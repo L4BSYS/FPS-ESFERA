@@ -75,8 +75,8 @@ const MELEE_STATS = {
 };
 
 /**
- * Fists / boxing layer (Combat Lab). Symmetric player ↔ enemy.
- * strike = future weapon swing hook; guard = future shield hook (RMB hold).
+ * Fists / boxing layer (global when empty hands; Combat Lab forces it).
+ * Symmetric player ↔ enemy. strike = weapon swing hook; guard = shield hook (RMB hold).
  * Future ladder: fists(short) → dagger(mid) → machete(long).
  */
 const MELEE_FISTS = {
@@ -91,7 +91,7 @@ const MELEE_FISTS = {
     guardDamageMult: 0.18,
     chipDamage: true,
     forgive: 0.08,
-    // S1 Strict Soft (Combat Lab): clash priority + Aguante
+    // S1 Strict Soft: clash priority + Aguante
     clashWindowMs: 140,
     punchCost: 9,
     guardDrainPerSec: 12,
@@ -300,6 +300,7 @@ const ITEM_DEFINITIONS = {
                 b.rotation.x = Math.PI / 2; b.position.set(i * 0.09, 0.14, 0); g.add(b);
             }
             g.isCollectible = true;
+            g.inContact = true; // walk-over like food/toxin
             g.type = 'ammo';
             g.userData = {
                 ammoType: 'pistol',

@@ -59,10 +59,10 @@
      * no mesh through camera; holster pistol sits on hip when tool ≠ gun.
      */
     grips: {
-      // Barrel along look, grip in palm, slight muzzle-down cant (classic FPS hip-ready).
+      // Barrel along look; grip centered on hand cube (not past knuckles).
       pistol: {
-        local: [0, -0.18, 0.14], palm: [0.018, 0.022, 0.018],
-        mode: 'hold', holdEuler: [0.20, 0.04, 0.10], lookFollow: 0.16, smooth: 11
+        local: [0, -0.18, 0.14], palm: [0, 0.0, 0.0],
+        mode: 'hold', holdEuler: [0.12, 0.02, 0.06], lookFollow: 0.14, smooth: 11
       },
       // Shaft up-forward; head above fist to screen-right (claw readable).
       hammer: {
@@ -101,7 +101,26 @@
       anatomicalRight: '-X',
       note: 'With +Z forward and right-handed, anatomical right is −X. Joints *_R live at x≤0.'
     },
-    poseIds: ['idle', 'walk', 'sprint', 'jump', 'fall', 'land', 'crouch', 'crouch_walk', 'use', 'swing', 'punch', 'guard', 'reload', 'flinch', 'hurt', 'limp', 'dead'],
+    poseIds: [
+      'idle', 'walk', 'sprint', 'jump', 'fall', 'land', 'crouch', 'crouch_walk',
+      'use', 'swing', 'punch', 'guard', 'reload', 'flinch', 'hurt', 'limp', 'dead',
+      'holster', 'draw',
+      'talk', 'wave', 'cheer', 'point', 'sit', 'emote_shrug', 'emote_no'
+    ],
+    /**
+     * Overlays (sketch ITER4). priority 1 = presence; 4 = holster/draw; combat beats both.
+     */
+    poseMeta: {
+      holster:     { loop: false, duration: 0.32, priority: 4 },
+      draw:        { loop: false, duration: 0.36, priority: 4 },
+      talk:        { loop: true,  duration: 3.0, priority: 1 },
+      wave:        { loop: true,  duration: 1.6, priority: 1 },
+      cheer:       { loop: true,  duration: 2.0, priority: 1 },
+      point:       { loop: false, duration: 1.4, priority: 1 },
+      sit:         { loop: true,  duration: 3.5, priority: 1 },
+      emote_shrug: { loop: false, duration: 1.1, priority: 1 },
+      emote_no:    { loop: false, duration: 1.0, priority: 1 }
+    },
     actions: ['idle', 'walk', 'sprint', 'jump', 'fall', 'crouch', 'use'],
     /**
      * body.on(name) catalog (ITER5). Driver/Character emit; audio/VFX/combat listen.
@@ -111,7 +130,9 @@
       { id: 'footstep', args: 'side: L|R' },
       { id: 'landed', args: 'speed: m/s' },
       { id: 'fired', args: '' },
-      { id: 'reloaded', args: '' },
+      { id: 'reload', args: 'start mag' },
+      { id: 'reload_seat', args: 'mag seats mid-reload' },
+      { id: 'reloaded', args: 'rack / done' },
       { id: 'holstered', args: '' },
       { id: 'drawn', args: '' },
       { id: 'flinched', args: '' },
@@ -135,7 +156,9 @@
     feel: {
       land: { duration: 0.3, hipsSink: 0.14, kneeAdd: 1.0, hipPull: 0.5, spineAdd: 0.15, speedRef: 9 },
       bob: { walk: 0.022, sprint: 0.035 },
-      sway: { yawScale: 0.04, pitchScale: 0.04, yawClamp: 0.35, pitchClamp: 0.3, follow: 7, firstPersonOnly: true }
+      sway: { yawScale: 0.04, pitchScale: 0.04, yawClamp: 0.35, pitchClamp: 0.3, follow: 7, firstPersonOnly: true },
+      // NPC head/neck track (player uses camera). gazeYaw in flags is body-relative rad.
+      gaze: { maxYaw: 1.0, maxPitch: 0.55, headShare: 0.6, neckShare: 0.4, follow: 8 }
     },
     crouchPolicy: {
       heightFactor: 0.65,
@@ -208,9 +231,9 @@
       { id: 'ankle_R', parent: 'knee_R', restLocal: { x: 0, y: -0.34, z: 0 } }
     ],
     sockets: [
-      // Past the wrist joint toward palm tip (was -0.06 into the forearm volume).
-      { id: 'wrist_R', joint: 'wrist_R', name: 'toolMount', off: [0, -0.11, 0.02], rotX: Math.PI / 2 },
-      { id: 'wrist_L', joint: 'wrist_L', name: 'socket_wrist_L', off: [0, -0.06, 0] },
+      // Center of wrist_R hand cube (extras off y≈-0.04). Was -0.11 → past knuckles.
+      { id: 'wrist_R', joint: 'wrist_R', name: 'toolMount', off: [0, -0.05, 0.01], rotX: Math.PI / 2 },
+      { id: 'wrist_L', joint: 'wrist_L', name: 'socket_wrist_L', off: [0, -0.05, 0] },
       { id: 'back', joint: 'chest', name: 'socket_back', off: [0, 0.05, -0.12] },
       { id: 'hip_R', joint: 'hips', name: 'socket_hip_R', off: [-0.17, -0.05, 0] }
     ],
@@ -228,7 +251,7 @@
       newModule: 'bodyRig.js',
       mapLayers: {
         BodyRig: 'joints + restLocal + sockets',
-        BodyDriver: 'poseId + overlays (use/swing/reload/flinch/hurt/limp/dead)',
+        BodyDriver: 'poseId + overlays (use/swing/reload/flinch/hurt/emotes/limp/dead)',
         BodySkin: 'box segments + extras',
         LocomotionOwner: 'Character capsule (unchanged)',
         toolMount: 'wrist_R (+ hip_R holster for pistol)',
@@ -246,7 +269,8 @@
         'Crouch capsule + poses',
         'Death crumple + corpse ballistic + VFX timing',
         'body.on events + capsule hitZones (head/torso/legs)',
-        'feel: land pose + 1P gun sway + walk bob'
+        'feel: land pose + 1P gun sway + walk bob',
+        'presence emotes + NPC gaze (NPC Presence v1)'
       ],
       doNotPort: [
         'stepCapsule (sketch)',
@@ -389,7 +413,12 @@
     setMode(mode);
     return {
       meshes: items,
+      mats: mats,
       setMode: setMode,
+      setColor: function (key, hex) {
+        var m = mats[key];
+        if (m && m.color && typeof hex === 'number') m.color.setHex(hex);
+      },
       dispose: function () {
         geoms.forEach(function (g) { g.dispose(); });
         Object.keys(mats).forEach(function (k) { mats[k].dispose(); });
@@ -426,6 +455,10 @@
       _guardWristAmt: 0,
       _guardFp: false,
       reloadT: 0,
+      _reloadSeatEmitted: false,
+      _reloadWrist: 0,
+      _reloadRack: 0,
+      _reloadClav: 0,
       flinchT: 0,
       hurtT: 0,
       deathT: 0,
@@ -434,6 +467,21 @@
       swX: 0,
       swP: 0,
       hitSide: 1,
+      // Presence emotes (single channel — sketch talk/wave/…)
+      emoteId: null,
+      emoteT: 0,
+      emoteDur: 0,
+      emoteW: 0,
+      emotePhase: 0,
+      // Holster / draw (prio 4) — single gun-act channel
+      gunActId: null,
+      gunActT: 0,
+      gunActDur: 0,
+      gunActW: 0,
+      gunActPhase: 0,
+      gunActSwapped: false,
+      gaze: 0,
+      gazeP: 0,
       forced: null,
       pose: {},
       lastStepSign: true,
@@ -441,6 +489,72 @@
       _prevFlinchT: 0,
       _prevHurtT: 0,
       onEvent: null
+    };
+
+    var EMOTE_IDS = {
+      talk: 1, wave: 1, cheer: 1, point: 1, sit: 1, emote_shrug: 1, emote_no: 1
+    };
+
+    d.combatBusy = function () {
+      return d.punchT > 0.05 || d.swingT > 0.05 || d.flinchT > 0 || d.hurtT > 0.15 ||
+        d.deathT > 0 || d.guardOn || d.guardW > 0.35 || d.reloadT > 0.05 || d.useT > 0.05 ||
+        !!(d.gunActId && d.gunActT > 0);
+    };
+
+    d.cancelEmote = function () {
+      d.emoteId = null;
+      d.emoteT = 0;
+      d.emoteDur = 0;
+      d.emotePhase = 0;
+    };
+
+    d.cancelGunAct = function () {
+      d.gunActId = null;
+      d.gunActT = 0;
+      d.gunActDur = 0;
+      d.gunActPhase = 0;
+      d.gunActSwapped = false;
+    };
+
+    d.isEmoting = function () {
+      return !!(d.emoteId && d.emoteT > 0);
+    };
+
+    d.isGunActing = function () {
+      return !!(d.gunActId && d.gunActT > 0);
+    };
+
+    d.playEmote = function (id, opts) {
+      if (!id || !EMOTE_IDS[id]) return false;
+      if (d.combatBusy()) return false;
+      opts = opts || {};
+      var meta = (BODY_DEF.poseMeta && BODY_DEF.poseMeta[id]) || {};
+      var dur = (opts.duration != null && opts.duration > 0.2)
+        ? opts.duration
+        : ((meta.duration != null && meta.duration > 0.2) ? meta.duration : 1.2);
+      d.emoteId = id;
+      d.emoteDur = dur;
+      d.emoteT = dur;
+      d.emotePhase = 0;
+      ev('overlay', id);
+      return true;
+    };
+
+    /** Holster or draw overlay. onSwap(id) called once past mid-phase for mesh reparent. */
+    d.playGunAct = function (id, onSwap) {
+      if (id !== 'holster' && id !== 'draw') return false;
+      if (d.flinchT > 0 || d.deathT > 0 || d.punchT > 0.05 || d.guardOn) return false;
+      d.cancelEmote();
+      var meta = (BODY_DEF.poseMeta && BODY_DEF.poseMeta[id]) || {};
+      var dur = (meta.duration != null && meta.duration > 0.15) ? meta.duration : 0.34;
+      d.gunActId = id;
+      d.gunActDur = dur;
+      d.gunActT = dur;
+      d.gunActPhase = 0;
+      d.gunActSwapped = false;
+      d._gunActOnSwap = typeof onSwap === 'function' ? onSwap : null;
+      ev('overlay', id);
+      return true;
     };
 
     function ev(name, arg) {
@@ -454,12 +568,21 @@
     var landSpeedRef = feelLand.speedRef != null ? feelLand.speedRef : 9;
 
     d.setAction = function (name) {
-      if (name === 'use') { d.useT = 0.35; return; }
-      if (name === 'swing') { d.swingT = d.swingDur || 0.42; return; }
-      if (name === 'punch') { d.punchT = d.punchDur || 0.28; return; }
-      if (name === 'reload') { d.reloadT = 0.85; return; }
-      if (name === 'flinch') { d.flinchT = 0.38; return; }
-      if (name === 'hurt') { d.hurtT = Math.max(d.hurtT, 1.2); return; }
+      if (EMOTE_IDS[name]) { d.playEmote(name); return; }
+      if (name === 'holster' || name === 'draw') { d.playGunAct(name); return; }
+      if (name === 'use') { d.cancelEmote(); d.cancelGunAct(); d.useT = 0.35; return; }
+      if (name === 'swing') { d.cancelEmote(); d.cancelGunAct(); d.swingT = d.swingDur || 0.42; return; }
+      if (name === 'punch') { d.cancelEmote(); d.cancelGunAct(); d.punchT = d.punchDur || 0.28; return; }
+      if (name === 'reload') {
+        d.cancelEmote();
+        d.cancelGunAct();
+        d.reloadT = 0.85;
+        d._reloadSeatEmitted = false;
+        ev('reload');
+        return;
+      }
+      if (name === 'flinch') { d.cancelEmote(); d.cancelGunAct(); d.flinchT = 0.38; return; }
+      if (name === 'hurt') { d.cancelEmote(); d.cancelGunAct(); d.hurtT = Math.max(d.hurtT, 1.2); return; }
       if (BODY_DEF.actions.indexOf(name) < 0) return;
       d.forced = name;
     };
@@ -468,10 +591,13 @@
       var spd = Math.abs(speed || 0);
       d.landT = landDur;
       d.landAmt = Math.min(1, spd / landSpeedRef);
+      ev('landed', spd);
     };
 
     d.playSwing = function (opts) {
       opts = opts || {};
+      d.cancelEmote();
+      d.cancelGunAct();
       var dur = (opts.duration != null && opts.duration > 0.1) ? opts.duration : 0.42;
       d.swingDur = dur;
       d.swingT = dur;
@@ -481,6 +607,8 @@
 
     d.playPunch = function (opts) {
       opts = opts || {};
+      d.cancelEmote();
+      d.cancelGunAct();
       var dur = (opts.duration != null && opts.duration > 0.08) ? opts.duration : 0.28;
       d.punchDur = dur;
       d.punchT = dur;
@@ -490,11 +618,14 @@
     };
 
     d.setGuard = function (on) {
+      if (on) { d.cancelEmote(); d.cancelGunAct(); }
       d.guardOn = !!on;
     };
 
     d.playHit = function (opts) {
       opts = opts || {};
+      d.cancelEmote();
+      d.cancelGunAct();
       d.hitSide = opts.side != null ? opts.side : (Math.random() < 0.5 ? -1 : 1);
       var wasFlinch = d.flinchT <= 0;
       d.flinchT = opts.heavy ? 0.55 : 0.38;
@@ -509,6 +640,8 @@
     };
 
     d.playDeath = function () {
+      d.cancelEmote();
+      d.cancelGunAct();
       d.deathT = 0.001;
       d.flinchT = 0;
       d.hurtT = 0;
@@ -543,17 +676,67 @@
       if (d.hurtT > 0) d.hurtT -= dt;
       if (d.landT > 0) d.landT -= dt;
       if (d.deathT > 0) d.deathT += dt;
+      // Combat / gun-act cancels presence emotes
+      if (d.emoteId && (d.punchT > 0.05 || d.swingT > 0.05 || d.flinchT > 0 || d.hurtT > 0.15 ||
+          d.deathT > 0 || d.guardOn || d.guardW > 0.35 || d.reloadT > 0.05 || d.useT > 0.05 ||
+          d.gunActId)) {
+        d.cancelEmote();
+      }
+      // Moving cancels sit (sketch: sit ends if walking)
+      if (d.emoteId === 'sit' && fl.moving) d.cancelEmote();
+      if (d.emoteT > 0) {
+        d.emoteT -= dt;
+        d.emotePhase += dt;
+        if (d.emoteT <= 0) d.cancelEmote();
+      }
+      if (d.gunActT > 0) {
+        d.gunActT -= dt;
+        d.gunActPhase += dt;
+        var gProg = d.gunActDur > 0.05 ? (1 - Math.max(0, d.gunActT) / d.gunActDur) : 1;
+        if (!d.gunActSwapped && gProg >= 0.45) {
+          d.gunActSwapped = true;
+          try {
+            if (typeof d._gunActOnSwap === 'function') d._gunActOnSwap(d.gunActId);
+          } catch (e) {}
+        }
+        if (d.gunActT <= 0) {
+          if (!d.gunActSwapped) {
+            try {
+              if (typeof d._gunActOnSwap === 'function') d._gunActOnSwap(d.gunActId);
+            } catch (e) {}
+          }
+          d.cancelGunAct();
+        }
+      }
       d.useW += ((d.useT > 0 ? 1 : 0) - d.useW) * Math.min(1, dt * 18);
       d.swingW += ((d.swingT > 0 ? 1 : 0) - d.swingW) * Math.min(1, dt * 16);
       d.punchW += ((d.punchT > 0 ? 1 : 0) - d.punchW) * Math.min(1, dt * 18);
+      d.emoteW += ((d.emoteT > 0 ? 1 : 0) - d.emoteW) * Math.min(1, dt * 12);
+      d.gunActW += ((d.gunActT > 0 ? 1 : 0) - d.gunActW) * Math.min(1, dt * 14);
       // Snappier raise into guard so 1P muro appears on RMB hold
       d.guardW += (((d.guardOn || fl.guarding) ? 1 : 0) - d.guardW) * Math.min(1, dt * 20);
 
+      // Gaze smooth (NPC). flags.gazeYaw / gazePitch = body-relative rad.
+      var feelGaze = (BODY_DEF.feel && BODY_DEF.feel.gaze) || {};
+      var gMax = feelGaze.maxYaw != null ? feelGaze.maxYaw : 1.0;
+      var gMaxP = feelGaze.maxPitch != null ? feelGaze.maxPitch : 0.55;
+      var gFollow = feelGaze.follow != null ? feelGaze.follow : 8;
+      var wantG = Math.max(-gMax, Math.min(gMax, fl.gazeYaw || 0));
+      var wantGP = Math.max(-gMaxP, Math.min(gMaxP, fl.gazePitch || 0));
+      var gk = Math.min(1, dt * gFollow);
+      d.gaze += (wantG - d.gaze) * gk;
+      d.gazeP += (wantGP - d.gazeP) * gk;
+
+      // Mag seats ~halfway through the 0.85s reload overlay
+      if (prevReload > 0.42 && d.reloadT <= 0.42 && !d._reloadSeatEmitted) {
+        d._reloadSeatEmitted = true;
+        ev('reload_seat');
+      }
       if (prevReload > 0 && d.reloadT <= 0) ev('reloaded');
       if (prevFlinch <= 0 && d.flinchT > 0) ev('overlay', 'flinch');
       if (prevHurt <= 0.15 && d.hurtT > 0.15) ev('overlay', 'hurt');
 
-      // Dominant poseId (overlays beat locomotion)
+      // Dominant poseId (overlays beat locomotion; combat beats emotes)
       if (fl.down === 'dead' || d.deathT > 0.55) d.poseId = 'dead';
       else if (fl.down === 'limp' || (d.deathT > 0 && d.deathT <= 0.55)) d.poseId = 'limp';
       else if (d.flinchT > 0) d.poseId = 'flinch';
@@ -565,6 +748,8 @@
       else if (d.reloadT > 0) d.poseId = 'reload';
       else if (d.useT > 0) d.poseId = 'use';
       else if (d.guardW > 0.35 || d.guardOn || fl.guarding) d.poseId = 'guard';
+      else if (d.gunActId && d.gunActT > 0) d.poseId = d.gunActId;
+      else if (d.emoteId && d.emoteT > 0) d.poseId = d.emoteId;
       else if (d.landT > 0) d.poseId = 'land';
       else d.poseId = d.baseId;
 
@@ -779,20 +964,79 @@
         d._guardWristAmt = 0;
       }
 
-      // Reload: gun toward chest / mag well (simple stub)
+      // Reload (criollo): (1) L baja busca mag (2) ambos convergen — L por debajo de R (3) vuelven.
+      // GEOMETRY: gun-forward R wrist is ~0.70m from L shoulder; arm length ~0.55m — L cannot
+      // touch R if R stays in aim hold. Real reload cants the gun in; we ease R toward midline
+      // while L crosses under. Optional clavicle pull on shoulder_L closes the last gap.
+      d._reloadWrist = 0;
+      d._reloadRack = 0;
+      d._reloadClav = 0;
       if (d.reloadT > 0) {
-        var rw = Math.min(1, d.reloadT / 0.4);
-        shR = [-1.0 * rw + shR[0] * (1 - rw), 0.35 * rw, 0.25 * rw];
-        elR = -1.2 * rw + elR * (1 - rw);
-        shL = [-0.9 * rw + shL[0] * (1 - rw), -0.2 * rw, 0.4 * rw];
-        elL = -1.0 * rw + elL * (1 - rw);
+        var rDur = 0.85;
+        var rt = 1 - Math.max(0, Math.min(1, d.reloadT / rDur));
+        var _rs = function (a, b, x) {
+          var u = Math.max(0, Math.min(1, (x - a) / Math.max(1e-6, b - a)));
+          return u * u * (3 - 2 * u);
+        };
+        var _rp = function (x, i0, i1, o0, o1) {
+          return _rs(i0, i1, x) * (1 - _rs(o0, o1, x));
+        };
+        var downW = _rp(rt, 0.0, 0.12, 0.28, 0.42);
+        var underW = _rp(rt, 0.28, 0.40, 0.64, 0.82);
+        var lW = Math.min(1, downW + underW);
+        var fpR = !!fl.fp;
+        if (lW > 0.01) {
+          var mixU = underW / Math.max(1e-6, downW + underW);
+          // 1) hip/mag  2) meet under R (reachable pair from analytic)
+          var downSh = fpR ? [-0.55, 0.2, 0.5] : [-0.4, 0.25, 0.45];
+          var downEl = -1.5;
+          var underSh = fpR ? [-1.25, -0.55, 0.05] : [-1.2, -0.45, 0.08];
+          var underEl = fpR ? -0.75 : -0.85;
+          var tSh = [
+            downSh[0] + (underSh[0] - downSh[0]) * mixU,
+            downSh[1] + (underSh[1] - downSh[1]) * mixU,
+            downSh[2] + (underSh[2] - downSh[2]) * mixU
+          ];
+          var tEl = downEl + (underEl - downEl) * mixU;
+          shL = [
+            shL[0] * (1 - lW) + tSh[0] * lW,
+            shL[1] * (1 - lW) + tSh[1] * lW,
+            shL[2] * (1 - lW) + tSh[2] * lW
+          ];
+          elL = elL * (1 - lW) + tEl * lW;
+          d._reloadWrist = underW;
+          d._reloadClav = underW;
+        }
+        // R eases in so mag well is reachable (required — not optional juice)
+        if (underW > 0.01) {
+          var rSh = fpR ? [-1.5, 0.62, -0.1] : [-1.4, 0.5, -0.08];
+          var rEl = fpR ? -0.6 : -0.7;
+          shR = [
+            shR[0] * (1 - underW) + rSh[0] * underW,
+            shR[1] * (1 - underW) + rSh[1] * underW,
+            shR[2] * (1 - underW) + rSh[2] * underW
+          ];
+          elR = elR * (1 - underW) + rEl * underW;
+        }
       }
 
       P.hips = [0, 0, 0];
       P.spine = [spineX, 0, 0];
       P.chest = P.chest || [spineX * 0.3, 0, 0];
-      P.neck = [-(fl.pitch || 0) * 0.2, 0, 0];
-      P.head = [-(fl.pitch || 0) * 0.5 + headX, 0, 0];
+      var neckPitch = -(fl.pitch || 0) * 0.2;
+      var headPitch = -(fl.pitch || 0) * 0.5 + headX;
+      // NPC gaze layer (sketch feel.gaze)
+      if (!fl.fp && !fl.down) {
+        var gHead = feelGaze.headShare != null ? feelGaze.headShare : 0.6;
+        var gNeck = feelGaze.neckShare != null ? feelGaze.neckShare : 0.4;
+        neckPitch += -d.gazeP * gNeck;
+        headPitch += -d.gazeP * gHead;
+        P.neck = [neckPitch, d.gaze * gNeck, 0];
+        P.head = [headPitch, d.gaze * gHead, 0];
+      } else {
+        P.neck = [neckPitch, 0, 0];
+        P.head = [headPitch, 0, 0];
+      }
       P.shoulder_L = shL;
       P.elbow_L = [elL, 0, 0];
       P.shoulder_R = shR;
@@ -810,6 +1054,111 @@
         var wIn = d._guardFp ? 0.85 : 0.45;
         P.wrist_L = [wFwd * wa, 0, wIn * wa];
         P.wrist_R = [wFwd * wa, 0, -wIn * wa];
+      }
+      // Reload: only L wrist opens toward underside of R hand / mag well
+      if (d._reloadWrist > 0.02) {
+        var rlw = d._reloadWrist;
+        var curWL = P.wrist_L || [0, 0, 0];
+        P.wrist_L = [
+          curWL[0] * (1 - rlw) + 0.45 * rlw,
+          curWL[1] * (1 - rlw) + (-0.1) * rlw,
+          curWL[2] * (1 - rlw) + 0.55 * rlw
+        ];
+      }
+
+      // Holster / draw arm dip (sketch)
+      var gaw = d.gunActW;
+      if (gaw > 0.02 && d.gunActId && d.deathT <= 0 && d.flinchT <= 0) {
+        var gid = d.gunActId;
+        var govp = d.gunActDur > 0.05 ? Math.min(1, 1 - Math.max(0, d.gunActT) / d.gunActDur) : 1;
+        var wd = gid === 'holster'
+          ? Math.min(1, govp / 0.45)
+          : (govp < 0.5 ? 1 : 1 - (govp - 0.5) / 0.5);
+        wd *= gaw;
+        var curShR = P.shoulder_R || [0, 0, 0];
+        var curElR = P.elbow_R || [0, 0, 0];
+        P.shoulder_R = [
+          curShR[0] * (1 - wd) + 0.05 * wd,
+          curShR[1] * (1 - wd),
+          curShR[2] * (1 - wd) + (-0.1) * wd
+        ];
+        P.elbow_R = [
+          curElR[0] * (1 - wd) + (-0.05) * wd,
+          curElR[1] * (1 - wd),
+          curElR[2] * (1 - wd)
+        ];
+      }
+
+      // Presence emotes (sketch ITER4) — mix over locomotion; combat already cancelled
+      var ew = d.emoteW;
+      if (ew > 0.02 && d.emoteId && d.deathT <= 0 && d.flinchT <= 0 && !d.gunActId) {
+        var eid = d.emoteId;
+        var t = d.emotePhase;
+        var ovp = d.emoteDur > 0.05 ? Math.min(1, 1 - Math.max(0, d.emoteT) / d.emoteDur) : 1;
+        var e = ew;
+        var aimP = (fl.gazePitch != null ? fl.gazePitch : (fl.pitch || 0));
+        function mx(jid, arr, w) {
+          var cur = P[jid] || [0, 0, 0];
+          var ww = w != null ? w : e;
+          P[jid] = [
+            cur[0] * (1 - ww) + arr[0] * ww,
+            cur[1] * (1 - ww) + arr[1] * ww,
+            cur[2] * (1 - ww) + arr[2] * ww
+          ];
+        }
+        function ad(jid, x, y, z) {
+          var cur = P[jid] || [0, 0, 0];
+          P[jid] = [cur[0] + x * e, cur[1] + y * e, cur[2] + z * e];
+        }
+        if (eid === 'talk') {
+          mx('shoulder_R', [-0.7 + Math.sin(t * 3.1) * 0.25, 0, -0.1], e);
+          mx('elbow_R', [-0.9 + Math.sin(t * 4.3) * 0.25, 0, 0], e);
+          mx('shoulder_L', [-0.5 + Math.sin(t * 2.3 + 1) * 0.2, 0, 0.1], e);
+          mx('elbow_L', [-0.8 + Math.sin(t * 3.7) * 0.2, 0, 0], e);
+          ad('head', Math.sin(t * 2.2) * 0.08, Math.sin(t * 1.3) * 0.15, 0);
+          ad('hips', 0, 0, Math.sin(t * 0.9) * 0.03);
+          ad('chest', 0, 0, -Math.sin(t * 0.9) * 0.03);
+        } else if (eid === 'wave') {
+          mx('shoulder_L', [-0.1, 0, 2.4], e);
+          mx('elbow_L', [-0.3, 0, 0.3 + Math.sin(t * 13) * 0.45], e);
+          ad('chest', 0, 0, -0.08);
+        } else if (eid === 'cheer') {
+          var b = Math.sin(t * 9);
+          mx('shoulder_L', [-0.2, 0, 2.6 + b * 0.15], e);
+          mx('shoulder_R', [-0.2, 0, -(2.6 + Math.sin(t * 9 + 1) * 0.15)], e);
+          mx('elbow_L', [-0.2, 0, 0], e);
+          mx('elbow_R', [-0.2, 0, 0], e);
+          ad('spine', -0.15, 0, 0);
+          hipsY += Math.abs(b) * 0.05 * e * (rig.params.sy || 1);
+        } else if (eid === 'point') {
+          mx('shoulder_R', [-(Math.PI / 2 + aimP * 0.35 + 0.05), 0, 0], e);
+          mx('elbow_R', [-0.05, 0, 0], e);
+          mx('shoulder_L', [-0.3, 0, 0.15], e);
+        } else if (eid === 'emote_shrug') {
+          var sh = 0.7 + 0.3 * Math.sin(ovp * Math.PI * 4);
+          mx('shoulder_L', [-0.5, 0, 0.5], e);
+          mx('shoulder_R', [-0.5, 0, -0.5], e);
+          mx('elbow_L', [-1.3 * sh, 0, 0], e);
+          mx('elbow_R', [-1.3 * sh, 0, 0], e);
+          ad('head', 0, 0, 0.18);
+          ad('chest', 0, 0, 0.05);
+        } else if (eid === 'emote_no') {
+          mx('head', [0, Math.sin(ovp * Math.PI * 6) * 0.55, 0], e);
+          mx('shoulder_L', [-1.0, 0, 0.3], e);
+          mx('elbow_L', [-1.4, 0, Math.sin(t * 14) * 0.4], e);
+        } else if (eid === 'sit') {
+          // Light squat read (sketch arms + small hips sink)
+          mx('shoulder_L', [-0.8, 0, 0.15], e);
+          mx('shoulder_R', [-0.8, 0, -0.15], e);
+          mx('elbow_L', [-0.4, 0, 0], e);
+          mx('elbow_R', [-0.4, 0, 0], e);
+          ad('head', 0.15, 0, 0);
+          hipsY = hipsY * (1 - 0.55 * e) + crouchHipsY * (0.55 * e);
+          mx('hip_L', [-CA * 0.45, 0, 0], e * 0.7);
+          mx('hip_R', [-CA * 0.45, 0, 0], e * 0.7);
+          mx('knee_L', [CK * 0.4, 0, 0], e * 0.7);
+          mx('knee_R', [CK * 0.4, 0, 0], e * 0.7);
+        }
       }
 
       // Hurt idle: hand to ribs, limp lean
@@ -881,6 +1230,14 @@
       });
       var hn = rig.joints.hips.node;
       hn.position.y += (hipsY - hn.position.y) * k;
+      // Reload clavicle: pull L shoulder toward midline so fists can meet (arm too short otherwise)
+      var shLN = rig.joints.shoulder_L && rig.joints.shoulder_L.node;
+      if (shLN && rig.restPose && rig.restPose.shoulder_L) {
+        var restXL = rig.restPose.shoulder_L.x;
+        var clavW = d._reloadClav || 0;
+        var wantXL = restXL * (1 - 0.5 * clavW); // up to halfway to sternum
+        shLN.position.x += (wantXL - shLN.position.x) * Math.min(1, dt * 14);
+      }
       return a;
     };
 
@@ -929,18 +1286,51 @@
     });
     var toolMount = sockets.wrist_R;
 
+    var gunGroup = null;
     var gunMat = null;
     var barrel = null;
     var grip = null;
-    if (opt.showGunStub) {
-      gunMat = new THREE.MeshStandardMaterial({ color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4 });
+    var hipSock = sockets.hip_R;
+    function buildGunStub() {
+      if (gunGroup) return gunGroup;
+      gunMat = new THREE.MeshStandardMaterial({
+        color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4
+      });
+      gunGroup = new THREE.Group();
+      gunGroup.name = 'npcGunStub';
       barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.22), gunMat);
       barrel.position.set(0, 0, 0.11);
       grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.10, 0.05), gunMat);
       grip.position.set(0, -0.07, 0.02);
       barrel.raycast = function () {};
       grip.raycast = function () {};
-      toolMount.add(barrel, grip);
+      gunGroup.add(barrel);
+      gunGroup.add(grip);
+      gunGroup.traverse(function (o) {
+        if (o.isMesh) { o.castShadow = true; o.raycast = function () {}; }
+      });
+      return gunGroup;
+    }
+    function placeGun(drawn) {
+      if (!gunGroup) return;
+      var sy = rig.params.sy || 1;
+      var parent = drawn ? toolMount : hipSock;
+      if (!parent) return;
+      parent.add(gunGroup);
+      if (drawn) {
+        // Grip mesh center ≈ (0,-0.07,0.02) → shift so grip sits at toolMount / hand cube center
+        gunGroup.position.set(0, 0.06 * sy, -0.02);
+        gunGroup.rotation.set(0, 0, 0);
+      } else {
+        // Holster: grip at hip, barrel down-back (sketch)
+        gunGroup.position.set(0, -0.07 * sy, 0);
+        gunGroup.rotation.set(Math.PI / 2, 0, 0);
+      }
+      gunGroup.visible = true;
+    }
+    if (opt.showGunStub) {
+      buildGunStub();
+      placeGun(!!opt.gunDrawn);
     }
 
     var headJoint = rig.getJoint('head').node;
@@ -963,11 +1353,16 @@
 
     driver.onEvent = function (name, arg) {
       if (name === 'footstep') emit('footstep', arg);
+      else if (name === 'landed') emit('landed', arg);
+      else if (name === 'reload') emit('reload', arg);
+      else if (name === 'reload_seat') emit('reload_seat', arg);
       else if (name === 'reloaded') emit('reloaded', arg);
       else if (name === 'swung') emit('swung', arg);
       else if (name === 'overlay') {
         if (arg === 'flinch') emit('flinched');
         else if (arg === 'hurt') emit('hurt');
+        else if (arg === 'holster') { /* mesh swap mid-act */ }
+        else if (arg === 'draw') { /* mesh swap mid-act */ }
       } else if (name === 'use') {
         emit('fired');
       }
@@ -984,6 +1379,8 @@
       headJoint: headJoint,
       bodyTypeId: opt.bodyTypeId || 'normie',
       down: null,
+      gunWanted: !!opt.gunDrawn,
+      gunDrawn: !!opt.gunDrawn,
       emit: emit,
       on: function (name, fn) {
         if (!name || typeof fn !== 'function') return;
@@ -1021,6 +1418,66 @@
       setGuard: function (on) {
         if (typeof driver.setGuard === 'function') driver.setGuard(!!on);
       },
+      playEmote: function (id, opts) {
+        if (body.down) return false;
+        if (typeof driver.playEmote === 'function') return driver.playEmote(id, opts);
+        return false;
+      },
+      cancelEmote: function () {
+        if (typeof driver.cancelEmote === 'function') driver.cancelEmote();
+      },
+      isEmoting: function () {
+        return typeof driver.isEmoting === 'function' ? driver.isEmoting() : false;
+      },
+      isGunActing: function () {
+        return typeof driver.isGunActing === 'function' ? driver.isGunActing() : false;
+      },
+      /** Ensure NPC pistol stub exists (kit pistol). Starts holstered unless drawn=true. */
+      ensureGunProp: function (drawn) {
+        buildGunStub();
+        placeGun(!!drawn);
+        body.gunDrawn = !!drawn;
+        body.gunWanted = !!drawn;
+        return gunGroup;
+      },
+      hideGunProp: function () {
+        if (gunGroup) {
+          gunGroup.visible = false;
+          if (gunGroup.parent) gunGroup.parent.remove(gunGroup);
+        }
+        body.gunWanted = false;
+        body.gunDrawn = false;
+        try { driver.cancelGunAct(); } catch (e) {}
+      },
+      placeGun: placeGun,
+      /**
+       * Request drawn (true) or holstered (false). Plays draw/holster overlay.
+       * No-op if no gun prop / already matching and not mid-act.
+       */
+      setGun: function (want) {
+        want = !!want;
+        if (body.down) return false;
+        if (!gunGroup) body.ensureGunProp(false);
+        if (!gunGroup) return false;
+        if (body.gunWanted === want && body.gunDrawn === want && !driver.isGunActing()) return true;
+        if (driver.isGunActing()) return false;
+        if (typeof driver.combatBusy === 'function' && driver.combatBusy() && !driver.isGunActing()) {
+          // Allow interrupting only emotes (combatBusy includes gun act); punches block
+          if (driver.punchT > 0.05 || driver.flinchT > 0 || driver.guardOn || driver.deathT > 0) {
+            return false;
+          }
+        }
+        var id = want ? 'draw' : 'holster';
+        var ok = driver.playGunAct(id, function (actId) {
+          var drawn = actId === 'draw';
+          placeGun(drawn);
+          body.gunDrawn = drawn;
+          if (drawn) emit('drawn');
+          else emit('holstered');
+        });
+        if (ok) body.gunWanted = want;
+        return ok;
+      },
       playLand: function (speed) {
         if (typeof driver.land === 'function') driver.land(speed);
       },
@@ -1040,6 +1497,20 @@
           c.mat.emissiveIntensity = 0.85;
         });
       },
+      /** Recolor one palette slot, keeping hit-flash restoration in sync. */
+      setPaletteColor: function (key, hex) {
+        if (typeof hex !== 'number') return false;
+        var mat = skin.mats && skin.mats[key];
+        if (!mat || !mat.color) return false;
+        mat.color.setHex(hex);
+        _baseColors.forEach(function (c) {
+          if (c.mat === mat) c.hex = hex;
+        });
+        return true;
+      },
+      setShirtColor: function (hex) {
+        return body.setPaletteColor('shirt', hex);
+      },
       getPoseId: function () {
         return driver.poseId;
       },
@@ -1050,6 +1521,10 @@
       update: function (dt, flags) {
         flags = flags || {};
         if (body.down) flags = Object.assign({}, flags, { down: body.down });
+        // NPC gun drawn drives aim/hold poses when kit pistol
+        if (mode === 'npc' && gunGroup && gunGroup.visible) {
+          flags.hasGun = !!body.gunDrawn;
+        }
         driver.update(dt, flags);
         if (_flashT > 0) {
           _flashT -= dt;

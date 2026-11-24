@@ -241,8 +241,22 @@
                    this.hitRemotePlayer(hitRemoteUid, hitPosition);
                    return;
                }
-               if (hitNPC) { // no friendly fire: spark only
-                   this.createImpactEffect(hitObject, hitPosition);
+               if (hitNPC) {
+                   // Capa 0: enemy-faction NPCs take damage; allies / untagged spark only
+                   var fightOk = false;
+                   try {
+                       if (this.shooter && typeof canNpcFightNpc === 'function') {
+                           fightOk = !!canNpcFightNpc(this.shooter, hitNPC);
+                       } else if (this.shooter && this.shooter.faction && hitNPC.faction &&
+                                  this.shooter.faction !== hitNPC.faction) {
+                           fightOk = true;
+                       }
+                   } catch (e) {}
+                   if (fightOk) {
+                       this.hitNpc(hitNPC, hitPosition);
+                   } else {
+                       this.createImpactEffect(hitObject, hitPosition);
+                   }
                    return;
                }
            } else {
@@ -269,6 +283,14 @@
                while (bw) {
                    if (bw.userData && bw.userData.benchRef && bw.userData.benchRef.hp > 0) {
                        damageWorkbench(bw.userData.benchRef, this.structureDamage || this.damage || 15);
+                       this.createImpactEffect(hitObject, hitPosition);
+                       return;
+                   }
+                   // T1 FactionAnchor (tótem de banda)
+                   if (bw.userData && bw.userData.factionAnchorRef && bw.userData.factionAnchorRef.hp > 0) {
+                       if (typeof damageFactionAnchor === 'function') {
+                           damageFactionAnchor(bw.userData.factionAnchorRef, this.structureDamage || this.damage || 15);
+                       }
                        this.createImpactEffect(hitObject, hitPosition);
                        return;
                    }
@@ -352,15 +374,27 @@
                   zone = classifyHitOnCharacter(npc, hitPosition.y);
               }
           } catch (e) {}
+          let fromPos = null;
+          try {
+              if (this.shooter && this.shooter.container) fromPos = this.shooter.container.position;
+              else if (this.owner !== 'enemy' && typeof player !== 'undefined' && player && player.container) {
+                  fromPos = player.container.position;
+              }
+          } catch (e) {}
           npc.takeDamage(damage, {
               zone: zone,
               hitY: hitPosition ? hitPosition.y : null,
               preScaled: true,
-              heavy: zone === 'head' || damage >= 25
+              heavy: zone === 'head' || damage >= 25,
+              from: fromPos,
+              fromNpc: (this.shooter && this.shooter !== player) ? this.shooter : null
           });
           
-          // Create blood effect
-          this.createBloodEffect(hitPosition);
+          // NPCs are robots — chips/arcs, not blood fountain
+          try {
+              if (typeof this.createNpcHitEffect === 'function') this.createNpcHitEffect(hitPosition);
+              else this.createBloodEffect(hitPosition);
+          } catch (e) {}
           try {
               const gain = zone === 'head' ? 1.05 : 0.9;
               playSoundAt('flesh_hit', hitPosition, { gain: gain, maxDist: 35 });
@@ -415,68 +449,24 @@
       }
 
       createImpactEffect(hitObject, hitPosition) {
+          let matHint = 'stone';
           try {
               let snd = 'impact_stone';
               let node = hitObject;
               while (node) {
                   const t = node.userData && node.userData.type;
-                  if (t === 'wood') { snd = 'impact_wood'; break; }
-                  if (t === 'metal') { snd = 'impact_metal'; break; }
-                  if (t === 'stone') { snd = 'impact_stone'; break; }
+                  if (t === 'wood') { snd = 'impact_wood'; matHint = 'wood'; break; }
+                  if (t === 'metal') { snd = 'impact_metal'; matHint = 'metal'; break; }
+                  if (t === 'stone') { snd = 'impact_stone'; matHint = 'stone'; break; }
                   node = node.parent;
               }
               playSoundAt(snd, hitPosition, { gain: 0.8, maxDist: 45 });
           } catch (e) {}
-          // Impact particles (Sparks/Dust)
-          const particleCount = 10;
-          const particles = new THREE.Group();
-          const particleGeo = new THREE.BoxGeometry(0.03, 0.03, 0.03); // Tiny boxes
-          const particleMat = new THREE.MeshStandardMaterial({
-              color: 0xaaaaaa,
-              emissive: 0x555555,
-              metalness: 0.2,
-              roughness: 0.8
-          });
-
-          for (let i = 0; i < particleCount; i++) {
-              const particle = new THREE.Mesh(particleGeo, particleMat.clone()); // Clone mat
-              const power = 0.5 + Math.random() * 1.0;
-              particle.userData.velocity = new THREE.Vector3(
-                  (Math.random() - 0.5) * power,
-                  (Math.random() - 0.5) * power,
-                  (Math.random() - 0.5) * power
-              );
-              particle.position.copy(hitPosition).add(particle.userData.velocity.clone().normalize().multiplyScalar(0.01)); // Start slightly offset
-              particle.userData.lifetime = 0.3 + Math.random() * 0.4;
-              particles.add(particle);
-          }
-          scene.add(particles);
-
-          // Animate particles
-          const animateParticles = () => {
-              let allDead = true;
-              const delta = 0.016;
-              particles.children.forEach(p => {
-                  if (p.userData.lifetime > 0) {
-                      allDead = false;
-                      p.userData.lifetime -= delta;
-                      p.position.add(p.userData.velocity.clone().multiplyScalar(delta));
-                      p.userData.velocity.y -= 3.0 * delta; // Gravity on particles
-                      p.material.opacity = p.userData.lifetime * 3;
-                      p.material.needsUpdate = true;
-                  } else {
-                       p.visible = false; // Hide dead particles
-                  }
-              });
-              if (allDead) {
-                  scene.remove(particles); // Clean up group
-              } else {
-                  requestAnimationFrame(animateParticles);
-              }
-          };
-          animateParticles();
-          // Optional: Add impact decal
-          this.createImpactDecal(hitObject, hitPosition);
+          try {
+              if (typeof playVfxHitHard === 'function') playVfxHitHard(hitPosition, matHint);
+              else if (typeof createHarvestEffect === 'function') createHarvestEffect(hitPosition, matHint);
+          } catch (e) {}
+          try { this.createImpactDecal(hitObject, hitPosition); } catch (e) {}
       }
 
       createImpactDecal(hitObject, position) {
@@ -552,114 +542,32 @@
         };
         animateExplosion();
       }
-      createBloodEffect(hitPosition) { 
-            const bloodCount = 12;
-            const bloodParticles = new THREE.Group();
-            const bloodGeo = new THREE.SphereGeometry(0.04, 4, 4);
-            const bloodMat = new THREE.MeshStandardMaterial({
-                color: 0x8A0303, // Dark red
-                roughness: 0.8
-            });
-
-            for (let i = 0; i < bloodCount; i++) {
-                const particle = new THREE.Mesh(bloodGeo, bloodMat.clone());
-                const power = 0.2 + Math.random() * 0.4;
-                particle.userData.velocity = new THREE.Vector3(
-                    (Math.random() - 0.5) * power,
-                    (Math.random() * 0.6) * power, // Mostly upwards/outwards
-                    (Math.random() - 0.5) * power
-                );
-                particle.position.copy(hitPosition).add(particle.userData.velocity.clone().normalize().multiplyScalar(0.02)); // Start slightly offset
-                particle.userData.lifetime = 0.6 + Math.random() * 0.6;
-                bloodParticles.add(particle);
-            }
-            scene.add(bloodParticles);
-
-            // Animate blood
-            const animateBlood = () => {
-                let allDead = true;
-                const delta = 0.016;
-                bloodParticles.children.forEach(p => {
-                     if (p.userData.lifetime > 0) {
-                         allDead = false;
-                         p.userData.lifetime -= delta;
-                         p.position.add(p.userData.velocity.clone().multiplyScalar(delta));
-                         p.userData.velocity.y -= 5.0 * delta; // Gravity
-                         p.material.opacity = p.userData.lifetime * 1.5;
-                         p.material.needsUpdate = true;
-                     } else {
-                         p.visible = false;
-                     }
-                });
-                if (allDead) {
-                    scene.remove(bloodParticles);
-                } else {
-                    requestAnimationFrame(animateBlood);
+      createBloodEffect(hitPosition) {
+            // Bullet hit player = flesh; callers for NPC should prefer createNpcHitEffect
+            try {
+                if (typeof playVfxHitFlesh === 'function') {
+                    playVfxHitFlesh(hitPosition);
+                    return;
                 }
-            };
-            animateBlood();
+            } catch (e) {}
+      }
+
+      createNpcHitEffect(hitPosition) {
+            try {
+                if (typeof playVfxHitRobot === 'function') {
+                    playVfxHitRobot(hitPosition);
+                    return;
+                }
+            } catch (e) {}
+            this.createBloodEffect(hitPosition);
       }
 
       createBlockHitEffect(block, hitPosition) {
-          const particleCount = 8 + Math.floor(Math.random() * 4);
-          const particles = new THREE.Group();
-          const matInfo = BLOCK_MATERIALS[block.userData.type];
-          
-          for (let i = 0; i < particleCount; i++) {
-              const size = 0.05 + Math.random() * 0.1;
-              const particle = new THREE.Mesh(
-                  new THREE.BoxGeometry(size, size, size),
-                  new THREE.MeshStandardMaterial({
-                      color: matInfo.material.color.clone(),
-                      roughness: matInfo.material.roughness,
-                      metalness: matInfo.material.metalness
-                  })
-              );
-              
-              particle.position.copy(hitPosition);
-              particle.position.add(new THREE.Vector3(
-                  (Math.random() - 0.5) * 0.3,
-                  (Math.random() - 0.5) * 0.3,
-                  (Math.random() - 0.5) * 0.3
-              ));
-              
-              particle.userData = {
-                  velocity: new THREE.Vector3(
-                      (Math.random() - 0.5) * 2,
-                      Math.random() * 1.5,
-                      (Math.random() - 0.5) * 2
-                  ),
-                  lifetime: 0.5 + Math.random() * 0.7
-              };
-              
-              particles.add(particle);
-          }
-          
-          scene.add(particles);
-          
-          // Animation loop
-          const animateParticles = () => {
-              let allDead = true;
-              const delta = 0.016;
-              
-              particles.children.forEach(p => {
-                  if (p.userData.lifetime > 0) {
-                      allDead = false;
-                      p.userData.lifetime -= delta;
-                      p.position.add(p.userData.velocity.clone().multiplyScalar(delta));
-                      p.userData.velocity.y -= 2.5 * delta; // Gravity
-                      p.material.opacity = p.userData.lifetime * 2;
-                  }
-              });
-              
-              if (allDead) {
-                  scene.remove(particles);
-              } else {
-                  requestAnimationFrame(animateParticles);
-              }
-          };
-          
-          animateParticles();
+          const t = (block && block.userData && block.userData.type) || 'stone';
+          try {
+              if (typeof playVfxHitHard === 'function') playVfxHitHard(hitPosition, t);
+              else if (typeof createHarvestEffect === 'function') createHarvestEffect(hitPosition, t);
+          } catch (e) {}
       }
 
       destroy() {

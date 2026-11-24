@@ -696,6 +696,7 @@ function revealTutorialStep5() {
       const npc = spawnRobot(new THREE.Vector3(26, 0, 28));
       if (npc) {
         npc.tutorialCombat = true;
+        npc.ignoreFactionAlliance = true; // tutorial must always fight
         npc.isHostile = true;
         npc.detectionRange = 22;
         DIRECTOR.step5Robot = npc;

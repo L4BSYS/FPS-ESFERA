@@ -1671,7 +1671,8 @@ function onlineWaveSpawns(wave) {
     const sp = pts[k % pts.length];
     out.push({
       x: sp.x + (onlineWaveRand(wave, k) - 0.5) * 4,
-      z: sp.z + (onlineWaveRand(wave, k + 97) - 0.5) * 4
+      z: sp.z + (onlineWaveRand(wave, k + 97) - 0.5) * 4,
+      faction: sp.faction || null
     });
   }
   return out;
@@ -1688,7 +1689,7 @@ function onlineSpawnWave(wave) {
   const pts = onlineWaveSpawns(wave);
   if (!pts.length) { ONLINE.pendingWave = wave; return false; }
   pts.forEach(function (p) {
-    try { spawnRobot(new THREE.Vector3(p.x, 0, p.z)); } catch (e) {}
+    try { spawnRobot(new THREE.Vector3(p.x, 0, p.z), { faction: p.faction || null }); } catch (e) {}
   });
   ONLINE.pendingWave = 0;
   ONLINE.spawnedWave = wave | 0;
@@ -1721,17 +1722,26 @@ function onlineEnsureNpcEid(npc) {
   npc.eid = onlineNextEid();
   return npc.eid;
 }
+var ONLINE_MOB_FACTIONS = ['red', 'blue', 'yellow'];
+
+function onlineMobFaction(arr) {
+  const fi = Number(arr && arr[5]);
+  return ONLINE_MOB_FACTIONS[fi] || null;
+}
+
 function onlinePackMob(npc) {
   if (!npc || !npc.container) return null;
   const p = npc.container.position;
   const yawRaw = ((npc.container.rotation.y % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
   const st = ONLINE_MOB_ST[npc.state] != null ? ONLINE_MOB_ST[npc.state] : 0;
+  const fi = ONLINE_MOB_FACTIONS.indexOf(npc.faction);
   return [
     Math.round(p.x * 10),
     Math.round(p.z * 10),
     Math.round((yawRaw / (Math.PI * 2)) * 16) % 16,
     Math.max(0, Math.round(Number(npc.health) || 0)),
-    st | 0
+    st | 0,
+    fi >= 0 ? fi : 3
   ];
 }
 function onlineClearLocalNpcsSilent() {
@@ -1742,10 +1752,7 @@ function onlineClearLocalNpcsSilent() {
         if (!n) return;
         n._deadCounted = true;
         n.state = 'dead';
-        if (n.mesh) {
-          const ci = collidableObjects.indexOf(n.mesh);
-          if (ci > -1) collidableObjects.splice(ci, 1);
-        }
+        if (typeof unregisterNpcCollidables === 'function') unregisterNpcCollidables(n);
         if (n.container && n.container.parent) scene.remove(n.container);
         else if (n.mesh && n.mesh.parent) scene.remove(n.mesh);
       } catch (e) {}
@@ -1760,8 +1767,13 @@ function onlineSpawnAdoptedMob(eid, arr) {
   const x = Number(arr[0]) / 10;
   const z = Number(arr[1]) / 10;
   if (!isFinite(x) || !isFinite(z)) return null;
+  const faction = onlineMobFaction(arr);
   let npc = null;
-  try { npc = spawnRobot(new THREE.Vector3(x, 0, z)); } catch (e) { return null; }
+  try {
+    npc = faction
+      ? spawnRobot(new THREE.Vector3(x, 0, z), { faction: faction })
+      : spawnRobot(new THREE.Vector3(x, 0, z));
+  } catch (e) { return null; }
   if (!npc) return null;
   npc.eid = String(eid);
   const hp = Math.max(1, Math.min(100000, Math.round(Number(arr[3]) || 100)));
@@ -1807,7 +1819,8 @@ function onlineDestroyPuppet(eid) {
   const p = ONLINE.puppets && ONLINE.puppets[eid];
   if (!p) return;
   try {
-    if (p.mesh) {
+    if (p.npc && typeof unregisterNpcCollidables === 'function') unregisterNpcCollidables(p.npc);
+    else if (p.mesh) {
       const ci = collidableObjects.indexOf(p.mesh);
       if (ci > -1) collidableObjects.splice(ci, 1);
     }
@@ -1835,8 +1848,13 @@ function onlineEnsurePuppet(eid, arr) {
   const yaw = (yaw16 / 16) * Math.PI * 2;
   if (!p) {
     if (typeof spawnRobot !== 'function') return null;
+    const faction = onlineMobFaction(arr);
     let npc = null;
-    try { npc = spawnRobot(new THREE.Vector3(x, 0, z)); } catch (e) { return null; }
+    try {
+      npc = faction
+        ? spawnRobot(new THREE.Vector3(x, 0, z), { faction: faction })
+        : spawnRobot(new THREE.Vector3(x, 0, z));
+    } catch (e) { return null; }
     if (!npc) return null;
     npc.isPuppet = true;
     npc.eid = String(eid);
@@ -1880,10 +1898,7 @@ function onlineApplyMobsToPuppets(data) {
           try {
             n._deadCounted = true;
             n.state = 'dead';
-            if (n.mesh) {
-              const ci = collidableObjects.indexOf(n.mesh);
-              if (ci > -1) collidableObjects.splice(ci, 1);
-            }
+            if (typeof unregisterNpcCollidables === 'function') unregisterNpcCollidables(n);
             if (n.container && n.container.parent) scene.remove(n.container);
           } catch (e) {}
           npcs.splice(i, 1);

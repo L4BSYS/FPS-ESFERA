@@ -104,6 +104,7 @@ function placeWorldContainer(opts) {
     slots: [],
     stock: null,
     cooldown: (typeof opts.cooldown === 'number') ? opts.cooldown : 1.25,
+    takeAmount: Math.max(1, (typeof opts.takeAmount === 'number') ? opts.takeAmount : 1),
     lastTakeAt: 0
   };
   try { mesh.userData.cid = cid; } catch (e) {}
@@ -279,7 +280,8 @@ function refreshContainerModal() {
   const left = document.createElement('section');
   left.className = 'rg-item-col';
   if (ref.mode === 'dispenser') {
-    left.innerHTML = '<div class="rg-inv-label">DISPENSER <span>saca de a 1</span></div>';
+    const takeN = Math.max(1, ref.takeAmount || 1);
+    left.innerHTML = '<div class="rg-inv-label">DISPENSER <span>saca de a ' + takeN + '</span></div>';
     const box = document.createElement('div');
     box.className = 'rg-inv-detail';
     const s = ref.stock || { name: 'Balas', amount: 0 };
@@ -292,13 +294,13 @@ function refreshContainerModal() {
     box.appendChild(h);
     const d = document.createElement('div');
     d.className = 'inv-detail-desc';
-    d.textContent = 'Stock: ' + stock + ' balas.\nTomá munición de a una; con una mesa asociada podés producir lotes usando el almacén.';
+    d.textContent = 'Stock: ' + stock + ' balas.\nTomá ' + takeN + ' por vez; con una mesa asociada podés producir lotes usando el almacén.';
     box.appendChild(d);
 
     const takeBtn = document.createElement('button');
     takeBtn.className = 'rg-btn rg-btn-primary';
     takeBtn.disabled = stock <= 0 || wait > 0.05;
-    takeBtn.textContent = stock <= 0 ? 'Vacío' : (wait > 0.05 ? ('Esperá ' + wait.toFixed(1) + 's') : 'Tomar 1');
+    takeBtn.textContent = stock <= 0 ? 'Vacío' : (wait > 0.05 ? ('Esperá ' + wait.toFixed(1) + 's') : ('Tomar ' + takeN));
     takeBtn.addEventListener('click', () => containerDispenseOne());
     box.appendChild(takeBtn);
 
@@ -795,6 +797,7 @@ function containerDispenseOne() {
     refreshContainerModal();
     return;
   }
+  const takeN = Math.max(1, Math.min(ref.takeAmount || 1, ref.stock.amount || 1));
   const guestChest = (typeof onlineChestsSync === 'function' && onlineChestsSync() &&
       typeof ONLINE !== 'undefined' && !ONLINE.isHost);
   if (guestChest) {
@@ -803,7 +806,7 @@ function containerDispenseOne() {
     setContainerStatus('Tomando…');
     try {
       onlineSendChestIntent({
-        cid: ref.cid, op: 'take', id: ref.stock.id || 'pistol_ammo', q: 1
+        cid: ref.cid, op: 'take', id: ref.stock.id || 'pistol_ammo', q: takeN
       });
     } catch (e) {}
     return;
@@ -812,19 +815,28 @@ function containerDispenseOne() {
   if (!inv) return;
   const s = ref.stock;
   let ok = false;
+  let given = takeN;
   if (s.type === 'ammo' || s.ammoType) {
-    ok = inv.addAmmo(s.ammoType || 'pistol', 1);
+    // Prefer addAmmoAmount so we only debit what actually fit (stack/bag limits)
+    if (typeof inv.addAmmoAmount === 'function') {
+      given = inv.addAmmoAmount(s.ammoType || 'pistol', takeN) || 0;
+      ok = given > 0;
+    } else {
+      ok = inv.addAmmo(s.ammoType || 'pistol', takeN);
+      given = ok ? takeN : 0;
+    }
   } else if (s.type === 'consumable' || s.healAmount || s.id === 'food' || s.id === 'toxin') {
     const def = resolveContainerDef(s.id);
-    const entry = Object.assign({}, def, { quantity: 1 });
+    const entry = Object.assign({}, def, { quantity: takeN });
     try { if (def.createModel) entry.model = def.createModel(); } catch (e) {}
     ok = inv.addItem(entry);
   } else if (s.type === 'resource') {
-    ok = inv.addResource(s.id, 1) > 0;
+    given = inv.addResource(s.id, takeN);
+    ok = given > 0;
     try { updateResourceHUD(); } catch (e) {}
   } else {
     const def = resolveContainerDef(s.id);
-    const entry = Object.assign({}, def, { quantity: 1 });
+    const entry = Object.assign({}, def, { quantity: takeN });
     try { if (def.createModel) entry.model = def.createModel(); } catch (e) {}
     ok = inv.addItem(entry);
   }
@@ -832,17 +844,17 @@ function containerDispenseOne() {
     setContainerStatus('No pudiste recibir el ítem (mochila?)');
     return;
   }
-  ref.stock.amount -= 1;
+  ref.stock.amount -= given;
   ref.lastTakeAt = now;
   try { playSound('pickup'); } catch (e) {}
-  setContainerStatus('Tomaste 1 × ' + (s.name || s.id));
+  setContainerStatus('Tomaste ' + given + ' × ' + (s.name || s.id));
   refreshContainerModal();
   try {
     if (typeof onlineChestsSync === 'function' && onlineChestsSync() &&
         typeof ONLINE !== 'undefined' && ONLINE.isHost && ref.cid) {
       const me = (typeof onlineUser === 'function') ? onlineUser() : null;
       onlinePublishChestEvent({
-        cid: ref.cid, op: 'take', id: s.id, q: 1, amount: ref.stock.amount, by: me ? me.uid : null
+        cid: ref.cid, op: 'take', id: s.id, q: given, amount: ref.stock.amount, by: me ? me.uid : null
       });
     }
   } catch (e) {}

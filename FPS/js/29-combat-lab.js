@@ -1,6 +1,6 @@
-// js/29-combat-lab.js — Combat Lab (jaula de betatest). Melee layer first.
+// js/29-combat-lab.js — Combat Lab (jaula de práctica). Hydra + telemetry + craft OFF.
 // LOAD: after 19-levels.js / 07-spawns.js (needs registerLevel helpers + spawnRobot).
-// Contract: COMBAT_LAB + runtime LAB. Melee feel resolves at swing peak.
+// Fists stack is global (empty hands / spawnRobot); lab adds meleeOnly, npcFights, HUD, F8.
 
 var COMBAT_LAB = {
   id: 'combat_lab',
@@ -300,16 +300,11 @@ function combatLabSilentClearNpcs() {
     var n = list[i];
     if (!n) continue;
     try { n._deadCounted = true; } catch (e) {}
-    try { n.state = 'dead'; n.health = 0; } catch (e) {}
     try {
-      if (n.mesh) {
-        var mi = collidableObjects.indexOf(n.mesh);
-        if (mi > -1) collidableObjects.splice(mi, 1);
-      }
-      if (n.collider) {
-        var ci = collidableObjects.indexOf(n.collider);
-        if (ci > -1) collidableObjects.splice(ci, 1);
-      }
+      n.state = 'dead'; n.health = 0;
+    } catch (e) {}
+    try {
+      if (typeof unregisterNpcCollidables === 'function') unregisterNpcCollidables(n);
     } catch (e) {}
     try {
       if (n.body && typeof n.body.dispose === 'function') n.body.dispose();
@@ -324,39 +319,72 @@ function combatLabSilentClearNpcs() {
 function applyCombatLabEnemyPolicy(npc) {
   if (!npc || !COMBAT_LAB || !COMBAT_LAB.enemyPolicy) return npc;
   var ep = COMBAT_LAB.enemyPolicy;
-  if (ep.meleeOnly || LAB.layer === 'melee' || LAB.layer === 'fists') {
-    npc.rangedRange = 0;
-    npc.canRanged = false;
-    npc.attackMode = 'melee';
+  var wantFists = !!(ep.fists || LAB.layer === 'fists');
+  var meleeOnly = !!(ep.meleeOnly || LAB.layer === 'melee' || LAB.layer === 'fists');
+  if (wantFists && typeof enableFistsCombat === 'function') {
+    enableFistsCombat(npc, {
+      meleeOnly: meleeOnly,
+      guardChance: ep.guardChance != null ? ep.guardChance : 0.35,
+      guardDuration: ep.guardDuration != null ? ep.guardDuration : 0.65,
+      damage: ep.damage,
+      speed: ep.speed,
+      detectionRange: ep.detectionRange,
+      attackRange: (typeof ep.attackRange === 'number') ? ep.attackRange : undefined,
+      attackCooldownBase: 0.42
+    });
+  } else {
+    if (meleeOnly) {
+      npc.rangedRange = 0;
+      npc.canRanged = false;
+      npc.attackMode = 'melee';
+    }
+    if (wantFists) {
+      npc.fistsCombat = true;
+      npc.guardChance = ep.guardChance != null ? ep.guardChance : 0.35;
+      npc.guardDuration = ep.guardDuration != null ? ep.guardDuration : 0.65;
+      npc.attackCooldownBase = 0.42;
+      npc.nextHand = Math.random() < 0.5 ? 1 : -1;
+    }
+    if (ep.damage != null) npc.attackDamage = ep.damage;
+    if (ep.speed != null) {
+      try { npc.config.speed = ep.speed; npc.speed = ep.speed; } catch (e) {}
+    }
+    try {
+      var fr = (typeof meleeShortReach === 'function')
+        ? meleeShortReach()
+        : ((typeof meleeReachFor === 'function') ? meleeReachFor('short') : 1.35);
+      if (typeof ep.attackRange === 'number') npc.attackRange = ep.attackRange;
+      else if (wantFists) npc.attackRange = fr + 0.05;
+    } catch (e) {
+      if (typeof ep.attackRange === 'number') npc.attackRange = ep.attackRange;
+    }
+    if (ep.detectionRange != null) npc.detectionRange = ep.detectionRange;
+    try {
+      npc.stamina = npc.maxStamina || 100;
+      npc.staminaExhausted = false;
+      npc._staminaRestTimer = 0;
+    } catch (e) {}
   }
-  if (ep.fists || LAB.layer === 'fists') {
-    npc.fistsCombat = true;
-    npc.guardChance = ep.guardChance != null ? ep.guardChance : 0.35;
-    npc.guardDuration = ep.guardDuration != null ? ep.guardDuration : 0.65;
-    npc.attackCooldownBase = 0.42;
-    npc.nextHand = Math.random() < 0.5 ? 1 : -1;
-  }
-  if (ep.damage != null) npc.attackDamage = ep.damage;
-  if (ep.speed != null) {
-    try { npc.config.speed = ep.speed; npc.speed = ep.speed; } catch (e) {}
-  }
-  // Engage range = short band (+tiny slack) unless policy overrides with a number
-  try {
-    var fr = (typeof meleeShortReach === 'function')
-      ? meleeShortReach()
-      : ((typeof meleeReachFor === 'function') ? meleeReachFor('short') : 1.35);
-    if (typeof ep.attackRange === 'number') npc.attackRange = ep.attackRange;
-    else npc.attackRange = fr + 0.05;
-  } catch (e) {
-    if (typeof ep.attackRange === 'number') npc.attackRange = ep.attackRange;
-  }
-  if (ep.detectionRange != null) npc.detectionRange = ep.detectionRange;
   npc.labEnemy = true;
-  // Fresh Aguante for fists S1
+  // Lab sparring must ignore player faction/alliances: it is a training enemy.
+  npc.ignoreFactionAlliance = true;
+  // Capa 1: re-snapshot bases after lab fists stats, then bias (keep spawn personality id)
   try {
-    npc.stamina = npc.maxStamina || 100;
-    npc.staminaExhausted = false;
-    npc._staminaRestTimer = 0;
+    if (typeof applyNpcPersonality === 'function') {
+      npc._persBase = null;
+      applyNpcPersonality(npc, npc.personality || null);
+    }
+  } catch (e) {}
+  // Arena de puños: sin pistola / holster-draw (kit unarmed)
+  try {
+    if (typeof applyNpcWeaponKit === 'function') applyNpcWeaponKit(npc, 'unarmed');
+    else {
+      npc.weaponKit = 'unarmed';
+      npc.holsters = false;
+      npc.canRanged = false;
+      npc.rangedRange = 0;
+      if (npc.body && typeof npc.body.hideGunProp === 'function') npc.body.hideGunProp();
+    }
   } catch (e) {}
   return npc;
 }

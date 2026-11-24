@@ -34,8 +34,12 @@ function buildPlaygroundLevel() {
           'Girá a la derecha → herramientas.',
           'Girá a la izquierda → mochila y cofre.',
           'Giro completo (norte) → zonas de daño y cura.',
-          'Sureste → combate (pistola, melee, oleadas).',
-          '1–5 cinturón. R recarga el arma. Q mochila.'
+          'Sureste → combate (pistola, puños).',
+          'Idle: gestos, sit, nodos; sprint/crouch al andar.',
+          'Draw solo si te ven/oyen. Crouch detrás de un árbol tapa LOS.',
+          'Pasos, desenfundar y golpes tienen sonido (acercate).',
+          'R recarga: L baja → bajo la pistola → vuelve.',
+          '1–5 cinturón. Q mochila.'
         ]
       }
     );
@@ -69,23 +73,23 @@ function buildPlaygroundLevel() {
     } catch (e) {}
   } catch (e) { console.warn('playground sector herramientas', e); }
 
+  // Materias primas livianas: 1–2 por tipo (la escena ya carga bandas + props).
   try {
     const topY = function (x, z) {
       try { return (typeof groundTopY === 'function') ? groundTopY(x, z) : 0; } catch (e) { return 0; }
     };
-    [['wood', -11, 0], ['wood', -12.5, 2.5], ['stone', -11.5, -2], ['metal', -13.5, 1]].forEach(function (c) {
+    // Junto a herramientas: un ejemplar de cada
+    [['wood', -11, 0], ['stone', -11.5, -2], ['metal', -13.5, 1]].forEach(function (c) {
       const n = createResourceNode(c[0], new THREE.Vector3(c[1], topY(c[1], c[2]), c[2]));
       collidableObjects.push(n); scene.add(n);
     });
-    [[-6.8, -0.6], [-7.2, 2.8], [-4.8, 3.2]].forEach(function (c) {
-      placeWorldItem('branch', new THREE.Vector3(c[0], 0.35, c[1]));
+    placeWorldItem('branch', new THREE.Vector3(-6.8, 0.35, -0.6));
+    placeWorldItem('pebble', new THREE.Vector3(-6.5, 0.35, -1.4));
+    // Lejos: un segundo de cada tipo (sin clusters densos)
+    [['wood', -22, 8], ['stone', 22, 14], ['metal', 32, 8]].forEach(function (c) {
+      const n = createResourceNode(c[0], new THREE.Vector3(c[1], topY(c[1], c[2]), c[2]));
+      collidableObjects.push(n); scene.add(n);
     });
-    [[-6.5, -1.4], [-7.4, -2.2]].forEach(function (c) {
-      placeWorldItem('pebble', new THREE.Vector3(c[0], 0.35, c[1]));
-    });
-    [['wood', -22, 8, 5], ['wood', 26, -10, 4], ['stone', 22, 14, 5],
-     ['stone', -16, 28, 4], ['metal', 32, 8, 4], ['metal', -26, -8, 4]]
-      .forEach(function (c) { spawnResourceCluster(c[0], c[1], c[2], c[3]); });
   } catch (e) { console.warn('playground resources', e); }
 
   // --- Este (+X): Contenedor ---
@@ -166,27 +170,27 @@ function buildPlaygroundLevel() {
   } catch (e) { console.warn('playground zonas daño/cura', e); }
 
   // --- Sureste: Combate ---
-  // Una sola autoridad de presión: oleadas (enemySpawns).
-  // Zona spawn = anillo + tótem (autoSpawn:false). Al prender, el tótem registra waveSpawns.
+  // NPCs = territorios de banda (T5). Sin oleadas / arena spawn.
   try {
-    waveNumber = 0;
-    waveRespawnAt = 0;
-
     const combatCartelX = 12.5;
     const combatCartelZ = 14.5;
     const faceSpawn = Math.atan2(-combatCartelX, -combatCartelZ);
     placeCartel(
-      ['Combate', 'Pistola · melee · olas', 'E tótem = oleadas'],
+      ['Combate', 'Pistola · puños', 'Bandas en el mapa'],
       {
         x: combatCartelX, z: combatCartelZ, rotY: faceSpawn, width: 2.6, height: 1.45, style: 'poste',
         detail: [
           'Pistola: click dispara · R recarga (cargador 12).',
-          'Sin balas o con otra herramienta: click = melee.',
-          'Manos / hacha / pico / martillo / antorcha también pegan.',
-          'Balas en el piso o en el dispenser (E · Tomar 1).',
-          'Tótem naranja: prende el anillo y activa las oleadas.',
-          'Sin robots al inicio: vos elegís cuándo pelear.',
-          'Autoridad de combate: solo el sistema de oleadas.'
+          'Manos vacías: LMB = puño · RMB = guardia (Aguante).',
+          'Clash: si ambos pegan a la vez, gana quien inicia antes.',
+          'En idle gesticulan; de cerca saludan; al alertarse desenfundan.',
+          'Facciones: camiseta roja / azul / amarilla. Misma facción = aliados.',
+          'Bandas distintas pelean entre sí; te odian hasta que te unas (E en ancla).',
+          'Territorios: oeste rojos · este azules · norte amarillos (paz al inicio).',
+          'Personalidad: bravucón / cagón / equilibrado. Pack vs lone por color.',
+          'Con herramienta: click = melee / cosecha (como siempre).',
+          'Balas en el piso o en el dispenser (E · Tomar 100).',
+          'Ancla de banda: bala o melee baja la barra; romper apaga el territorio.'
         ]
       }
     );
@@ -207,33 +211,79 @@ function buildPlaygroundLevel() {
       mode: 'dispenser',
       x: 13.6, z: 12.2, rotY: faceSpawn,
       label: 'Dispenser de balas',
-      cooldown: 1.25,
-      stock: { id: 'pistol_ammo', name: 'Balas de pistola', amount: 36 }
+      cooldown: 0.6,
+      takeAmount: 100,
+      stock: { id: 'pistol_ammo', name: 'Balas de pistola', amount: 500 }
     });
 
     [[11.5, 15.8], [14.2, 16.5]].forEach(function (c) {
       placeWorldItem('scrap', new THREE.Vector3(c[0], 0.35, c[1]));
     });
-
-    const zSpawn = placeWorldZone({
-      mode: 'spawn', x: 24, z: 26, radius: 7,
-      autoSpawn: false,
-      activateRange: 36,
-      label: 'Arena de combate'
-    });
-    placeTotemBeacon({
-      role: 'zone_switch',
-      zoneId: zSpawn.id,
-      x: zSpawn.x,
-      z: zSpawn.z,
-      label: 'Arena de combate',
-      lines: ['Tótem', 'Olas OFF', 'E — prender'],
-      waveSpawns: [
-        { x: 24, z: 26 },
-        { x: 27, z: 23 }
-      ]
-    });
   } catch (e) { console.warn('playground sector combate', e); }
+
+  // T5: tres territorios lejos del spawn (0,0) — paz inicial; spawn despierta por proximidad.
+  try {
+    if (typeof placeFactionTerritoryBundle === 'function') {
+      const territoryDetail = function (name, packLone) {
+        return [
+          'Territorio ' + name + '.',
+          'Piso bipolar: cura a la banda, daña al resto.',
+          'Acercate: spawn keep-alive 2 melee + 1 ranged.',
+          'Estrategia: ' + packLone + '.',
+          'Romper ancla apaga zona + para la fábrica.',
+          'E en el ancla: unirte (alianza acumulativa).',
+          'Aliado: no te atacan; la zona te cura.'
+        ];
+      };
+      // Triángulo: oeste / este / norte (detrás del spawn que mira +Z)
+      [
+        { faction: 'red', x: -34, z: 18, packLone: 'pack (juntos)' },
+        { faction: 'blue', x: 34, z: 18, packLone: 'lone (cada uno solo)' },
+        { faction: 'yellow', x: 0, z: -34, packLone: 'pack (juntos)' }
+      ].forEach(function (t) {
+        placeFactionTerritoryBundle({
+          faction: t.faction,
+          x: t.x,
+          z: t.z,
+          radius: 8,
+          enabled: true,
+          wakeSpawn: true,
+          activateRange: 26,
+          detail: territoryDetail(
+            ({ red: 'Rojos', blue: 'Azules', yellow: 'Amarillos' })[t.faction],
+            t.packLone
+          )
+        });
+        // H2: un nodo cerca del ancla (work simbólico; sin clusters densos)
+        try {
+          // Keep nodes inside HIVE_WORK_SEEK (~13) and HIVE_HOME_RADIUS (~12)
+          var nx = t.x + (t.faction === 'blue' ? -7 : 7);
+          var nz = t.z + (t.faction === 'yellow' ? 6 : -2);
+          var kind = t.faction === 'red' ? 'wood' : (t.faction === 'blue' ? 'stone' : 'metal');
+          var y = (typeof groundTopY === 'function') ? groundTopY(nx, nz) : 0;
+          var node = createResourceNode(kind, new THREE.Vector3(nx, y, nz));
+          if (node) {
+            collidableObjects.push(node);
+            scene.add(node);
+          }
+        } catch (eN) {}
+      });
+      placeCartel(
+        ['Bandas', '3 anclas en el mapa', 'E = unirse · paz al inicio'],
+        {
+          x: 0, z: -6, rotY: 0, width: 2.5, height: 1.35, style: 'poste',
+          detail: [
+            'Oeste (−X): Rojos (pack).',
+            'Este (+X): Azules (lone).',
+            'Norte (−Z): Amarillos (pack).',
+            'Spawn dormido hasta que te acerques.',
+            'E en el ancla: alianza acumulativa (podés ser amigo de las 3).',
+            'Misma camiseta = aliados entre NPCs; bandas distintas pelean.'
+          ]
+        }
+      );
+    }
+  } catch (e) { console.warn('playground faction territory T5', e); }
 
   // Comida / toxina / llave (próximo pase de sectores).
   createLevelItem(ITEM_DEFINITIONS.toxin, -2, 28);

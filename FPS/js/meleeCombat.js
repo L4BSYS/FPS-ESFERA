@@ -11,14 +11,23 @@
     return 1.35;
   }
 
-  /** Push living NPC hit proxies (mesh + collider). Skips attacker. */
+  /** Push living NPC hit proxies (mesh + collider). Skips attacker. Same-faction allies skipped for NPC attackers. */
   function meleeCollectNpcTargets(attacker, out) {
     out = out || [];
     try {
       if (typeof npcs === 'undefined' || !npcs) return out;
+      var isPlayerAtk = !!(attacker && attacker.camera);
       for (var i = 0; i < npcs.length; i++) {
         var n = npcs[i];
         if (!n || n === attacker || n.health <= 0 || n.state === 'dead') continue;
+        // Player hits everyone ("todos me odian"). NPC→NPC respects factions / lab FFA.
+        if (!isPlayerAtk) {
+          if (typeof canNpcFightNpc === 'function') {
+            if (!canNpcFightNpc(attacker, n)) continue;
+          } else if (attacker && attacker.faction && n.faction && attacker.faction === n.faction) {
+            continue;
+          }
+        }
         if (n.mesh) out.push(n.mesh);
         if (n.collider) out.push(n.collider);
       }
@@ -37,6 +46,41 @@
       if (player.mesh) out.push(player.mesh);
     } catch (e) {}
     return out;
+  }
+
+  /**
+   * Alive FactionAnchor meshes for melee rays.
+   * Player: all alive anchors (allied destroyable per territory contract).
+   * NPC: only other-faction anchors.
+   */
+  function meleeCollectFactionAnchorTargets(attacker, out) {
+    out = out || [];
+    try {
+      if (typeof factionAnchors === 'undefined' || !factionAnchors) return out;
+      var isPlayerAtk = !!(attacker && attacker.camera);
+      for (var i = 0; i < factionAnchors.length; i++) {
+        var a = factionAnchors[i];
+        if (!a || !a.alive || !(a.hp > 0) || !a.mesh) continue;
+        if (!isPlayerAtk && attacker && attacker.faction && a.faction === attacker.faction) continue;
+        out.push(a.mesh);
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  /** Walk hit object → FactionAnchor ref or null. */
+  function meleeIdentifyFactionAnchor(obj) {
+    while (obj) {
+      try {
+        if (obj.userData && obj.userData.factionAnchorRef &&
+            obj.userData.factionAnchorRef.hp > 0 &&
+            obj.userData.factionAnchorRef.alive !== false) {
+          return obj.userData.factionAnchorRef;
+        }
+      } catch (e) {}
+      obj = obj.parent;
+    }
+    return null;
   }
 
   /**
@@ -151,12 +195,67 @@
     } catch (e) {}
   }
 
+  /**
+   * Enable fists / boxing layer on a character (player or NPC).
+   * Shared by global spawnRobot and Combat Lab enemy policy.
+   * @param {object} ch
+   * @param {object} [opts]
+   * @param {boolean} [opts.meleeOnly] — disable ranged (lab arena)
+   * @param {number} [opts.guardChance]
+   * @param {number} [opts.guardDuration]
+   * @param {number} [opts.damage]
+   * @param {number} [opts.speed]
+   * @param {number} [opts.detectionRange]
+   * @param {number} [opts.attackRange] — absolute; else short reach + slack
+   * @param {number} [opts.attackCooldownBase]
+   */
+  function enableFistsCombat(ch, opts) {
+    if (!ch) return ch;
+    opts = opts || {};
+    ch.fistsCombat = true;
+    ch.guardChance = (opts.guardChance != null) ? opts.guardChance : 0.35;
+    ch.guardDuration = (opts.guardDuration != null) ? opts.guardDuration : 0.65;
+    ch.attackCooldownBase = (opts.attackCooldownBase != null) ? opts.attackCooldownBase : 0.42;
+    try {
+      ch.nextHand = Math.random() < 0.5 ? 1 : -1;
+    } catch (e) {}
+    if (opts.meleeOnly) {
+      ch.rangedRange = 0;
+      ch.canRanged = false;
+      ch.attackMode = 'melee';
+    }
+    if (opts.damage != null) ch.attackDamage = opts.damage;
+    if (opts.speed != null) {
+      try {
+        if (ch.config) ch.config.speed = opts.speed;
+        ch.speed = opts.speed;
+      } catch (e) {}
+    }
+    try {
+      var fr = meleeShortReach();
+      if (typeof opts.attackRange === 'number') ch.attackRange = opts.attackRange;
+      else ch.attackRange = fr + 0.05;
+    } catch (e) {
+      if (typeof opts.attackRange === 'number') ch.attackRange = opts.attackRange;
+    }
+    if (opts.detectionRange != null) ch.detectionRange = opts.detectionRange;
+    try {
+      ch.stamina = ch.maxStamina || 100;
+      ch.staminaExhausted = false;
+      ch._staminaRestTimer = 0;
+    } catch (e) {}
+    return ch;
+  }
+
   global.meleeShortReach = meleeShortReach;
   global.meleeCollectNpcTargets = meleeCollectNpcTargets;
   global.meleeCollectPlayerTargets = meleeCollectPlayerTargets;
+  global.meleeCollectFactionAnchorTargets = meleeCollectFactionAnchorTargets;
+  global.meleeIdentifyFactionAnchor = meleeIdentifyFactionAnchor;
   global.meleeIdentifyHit = meleeIdentifyHit;
   global.meleeForgivenessHit = meleeForgivenessHit;
   global.meleeLiveAimPos = meleeLiveAimPos;
   global.meleeClashVerdict = meleeClashVerdict;
   global.meleeCancelPending = meleeCancelPending;
+  global.enableFistsCombat = enableFistsCombat;
 })(typeof window !== 'undefined' ? window : this);

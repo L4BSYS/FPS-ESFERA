@@ -909,14 +909,22 @@
           typeof player !== 'undefined' && player && player.currentTool === TOOLS.HAMMER;
       bar.style.display = show ? 'flex' : 'none';
   }
-  function createHarvestEffect(position) {
+  /** Harvest / hard-surface FX. Optional materialHint: wood|stone|metal. */
+  function createHarvestEffect(position, materialHint) {
+      try {
+          if (typeof playVfxHitHard === 'function') {
+              playVfxHitHard(position, materialHint || 'stone');
+              return;
+          }
+      } catch (e) {}
+      // Fallback if 31-combat-vfx not loaded
       const spark = new THREE.Mesh(
-          new THREE.SphereGeometry(0.1),
-          new THREE.MeshBasicMaterial({ color: 0xffff00 })
+          new THREE.SphereGeometry(0.08, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0x8D9094, transparent: true, opacity: 0.7 })
       );
       spark.position.copy(position);
       scene.add(spark);
-      setTimeout(() => scene.remove(spark), 300);
+      setTimeout(() => scene.remove(spark), 220);
   }
   function buildResourceNodeModel(type) {
       // Modelo con la base apoyada en y=0 para que se asiente en el suelo

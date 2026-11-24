@@ -59,6 +59,7 @@
       // Host/offline: real damaging bullet. Guest: cosmetic tracer only.
       const guestCombat = (typeof onlineIsGuestCombat === 'function' && onlineIsGuestCombat());
       const bullet = new Bullet(bulletOrigin, bulletDirection);
+      try { bullet.shooter = player; } catch (e) {}
       if (guestCombat) {
           bullet.cosmetic = true;
           try {
@@ -71,20 +72,28 @@
 
       // Effects
       playSound('gunshot');
+      try { if (player && typeof player.emitNoise === 'function') player.emitNoise(0.75); } catch (e) {}
       player.applyRecoil();
 
-      // Muzzle flash
+      // Muzzle flash (catalog puff + soft borrowed light)
+      try {
+          let fwd = new THREE.Vector3(0, 0, -1);
+          try {
+              if (player && player.camera) player.camera.getWorldDirection(fwd);
+          } catch (e) {}
+          if (typeof playVfxMuzzlePuff === 'function') playVfxMuzzlePuff(bulletOrigin, fwd);
+      } catch (e) {}
       if (!muzzleFlash) {
-          muzzleFlash = new THREE.PointLight(0xFFA500, 1, 0.5);
-          muzzleFlash.distance = 0.5;
+          muzzleFlash = new THREE.PointLight(0xD8A657, 1, 2.2);
+          muzzleFlash.distance = 2.2;
           muzzleFlash.decay = 2;
           scene.add(muzzleFlash);
       }
       muzzleFlash.position.copy(bulletOrigin);
-      muzzleFlash.intensity = 1;
+      muzzleFlash.intensity = 0.85;
       setTimeout(() => {
           muzzleFlash.intensity = 0;
-      }, 50);
+      }, 45);
 
       // Weapon kickback: camera-viewmodel only.
       // Body-mounted gun must NOT accumulate position.z — sway is skipped on toolMount,
@@ -193,6 +202,8 @@
 
           updateWaveManager();
           try { if (typeof updateWorldZones === 'function') updateWorldZones(delta); } catch (e) {}
+          try { if (typeof updateFactionTerritorySpawns === 'function') updateFactionTerritorySpawns(delta); } catch (e) {}
+          try { if (typeof updateFactionBrains === 'function') updateFactionBrains(delta); } catch (e) {}
           try { if (typeof trialUpdate === 'function') trialUpdate(); } catch (e) {}
           try { if (typeof updateAmbience === 'function') updateAmbience(delta); } catch (e) {}
           try { if (typeof updateNeuralFauna === 'function') updateNeuralFauna(delta); } catch (e) {}

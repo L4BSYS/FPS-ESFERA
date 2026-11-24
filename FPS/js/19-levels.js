@@ -217,6 +217,17 @@ function createLevelItem(itemDef, x, z, y) {
     model.inContact = true;
     model.type = itemDef.id;
   }
+  // Ammo: same walk-over pickup as food/toxin (NPC death drops + floor boxes)
+  if (itemDef.type === 'ammo') {
+    model.isCollectible = true;
+    model.inContact = true;
+    model.isPickupable = false; // contact pickup, not E-to-hands
+    model.type = 'ammo';
+    model.userData.ammoType = itemDef.ammoType || model.userData.ammoType || 'pistol';
+    model.userData.amount = (typeof itemDef.amount === 'number')
+      ? itemDef.amount
+      : (model.userData.amount || 12);
+  }
   if (itemDef.type === 'key' && typeof decorateGoldenKey === 'function') decorateGoldenKey(model);
   scene.add(model);
   collidableObjects.push(model);
@@ -229,6 +240,48 @@ function createLevelItem(itemDef, x, z, y) {
 // ------------------------------------------------------------
 // Tutorial (DIRECTOR + pasos): js/26-tutorial-director.js
 // Playground layout: js/25-playground.js
+
+/**
+ * La Grieta: one faction territory (ancla + zone + guards) per band.
+ * All three sit far from the north entrance so the player chooses a side.
+ */
+function buildGrietaFactionTerritories(def, missingOnly) {
+  const s = def.size || 160;
+  const edge = Math.max(30, s / 2 - 25);
+  const radius = Math.max(7, Math.min(10, s / 20));
+  const spots = [
+    { faction: 'red', x: -edge, z: edge * 0.18 },
+    { faction: 'blue', x: edge, z: edge * 0.18 },
+    { faction: 'yellow', x: 0, z: edge }
+  ];
+  const present = {};
+  if (missingOnly && typeof factionAnchors !== 'undefined' && factionAnchors) {
+    for (let a = 0; a < factionAnchors.length; a++) {
+      const anchor = factionAnchors[a];
+      if (anchor && anchor.alive && anchor.hp > 0 && anchor.faction) present[anchor.faction] = true;
+    }
+  }
+  for (let i = 0; i < spots.length; i++) {
+    const spot = spots[i];
+    if (missingOnly && present[spot.faction]) continue;
+    try {
+      if (typeof placeFactionTerritoryBundle !== 'function') return;
+      placeFactionTerritoryBundle({
+        faction: spot.faction,
+        x: spot.x,
+        z: spot.z,
+        radius: radius,
+        spawnRadius: Math.max(4, radius - 1),
+        activateRange: 34,
+        meleeCount: 2,
+        rangedCount: 1,
+        hp: 240
+      });
+    } catch (e) {
+      console.warn('faction territory ' + spot.faction, e);
+    }
+  }
+}
 
 function buildWorldLevel(def) {
   const s = def.size || 160;
@@ -243,12 +296,25 @@ function buildWorldLevel(def) {
   const fx = -Math.sin(rot), fz = -Math.cos(rot);
   const sx = spawn.x || 0, sz = spawn.z || 0;
 
-  try {
-    for (let i = 0; i < 4; i++) {
-      addEnemySpawn(THREE.MathUtils.randFloat(-b, b), THREE.MathUtils.randFloat(-b, b), true);
-    }
-    spawnRobot(); spawnRobot();
-  } catch (e) {}
+  if (def.id === 'mundo-1' && typeof placeFactionTerritoryBundle === 'function') {
+    // La Grieta: replace random spawns with the three faction territories.
+    buildGrietaFactionTerritories(def);
+  } else {
+    // Later campaign maps keep their mixed-band wave spawn points.
+    try {
+      const bands = ['red', 'blue', 'yellow'];
+      for (let i = 0; i < 4; i++) {
+        addEnemySpawn(
+          THREE.MathUtils.randFloat(-b, b),
+          THREE.MathUtils.randFloat(-b, b),
+          true,
+          bands[i % bands.length]
+        );
+      }
+      spawnRobot(null, { faction: bands[0] });
+      spawnRobot(null, { faction: bands[1] });
+    } catch (e) {}
+  }
 
   placeTotem(['La Grieta', 'construí tu base', 'y defendela'], sx + fx * 8, sz + fz * 8);
 }
@@ -260,6 +326,7 @@ function teardownLevel() {
   try { if (typeof deactivateCombatLab === 'function') deactivateCombatLab(); } catch (e) {}
   try { if (typeof clearWorldContainers === 'function') clearWorldContainers(); } catch (e) {}
   try { if (typeof clearWorldZones === 'function') clearWorldZones(); } catch (e) {}
+  try { if (typeof clearFactionAnchors === 'function') clearFactionAnchors(); } catch (e) {}
   try { if (typeof clearNeuralFauna === 'function') clearNeuralFauna(); } catch (e) {}
   try { if (typeof cancelPlacement === 'function') cancelPlacement(true); } catch (e) {}
   try { if (typeof decayingBlocks !== 'undefined' && decayingBlocks) decayingBlocks.length = 0; } catch (e) {}
@@ -404,6 +471,9 @@ function restoreLevelSnapshot(id) {
   try {
     const saved = JSON.parse(raw);
     if (!saved || saved.v !== 1 || !saved.data) return false;
+    // La Grieta replaced roaming wave spawns with faction territories: old
+    // snapshots must not bring the legacy enemySpawns back.
+    if (def.id === 'mundo-1') saved.data.spawns = [];
     applySceneData(saved.data);
     return true;
   } catch (e) {
@@ -455,6 +525,10 @@ function loadLevel(id, opts) {
     // En una sala coop el mundo lo manda el host: opts.skipRestore evita mezclar la base local.
     if (!opts.skipRestore) {
       try { restoreLevelSnapshot(def.id); } catch (e) { console.warn('restore snapshot', e); }
+    }
+    // Old snapshots predate the faction territories: restore any missing band.
+    if (def.id === 'mundo-1') {
+      try { buildGrietaFactionTerritories(def, true); } catch (e) { console.warn('faction territories', e); }
     }
     // Ambiente (cielo / luz / oscuridad) y fauna neuronal del mundo
     try { if (typeof applyLevelAmbience === 'function') applyLevelAmbience(def); } catch (e) {}

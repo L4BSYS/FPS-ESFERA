@@ -2,15 +2,21 @@
 var worldZones = [];
 var _zoneIdSeq = 1;
 
-function worldZoneColor(mode) {
+function worldZoneColor(mode, faction) {
+  if (mode === 'faction' || mode === 'bipolar') {
+    var shirt = (typeof FACTION_SHIRT !== 'undefined' && faction && FACTION_SHIRT[faction])
+      ? FACTION_SHIRT[faction]
+      : ({ red: 0xa53a3a, blue: 0x3a5a8a, yellow: 0xd6b73a }[faction] || 0x9e9e9e);
+    return { ring: shirt, emissive: shirt, fill: shirt };
+  }
   if (mode === 'heal') return { ring: 0x4caf50, emissive: 0x1b5e20, fill: 0x2e7d32 };
   if (mode === 'spawn') return { ring: 0xff9800, emissive: 0xe65100, fill: 0xf57c00 };
   return { ring: 0xf44336, emissive: 0xb71c1c, fill: 0xc62828 }; // damage
 }
 
-function buildWorldZoneMesh(mode, radius) {
+function buildWorldZoneMesh(mode, radius, faction) {
   const g = new THREE.Group();
-  const col = worldZoneColor(mode);
+  const col = worldZoneColor(mode, faction);
   const r = Math.max(1.5, radius || 6);
 
   const fill = new THREE.Mesh(
@@ -49,21 +55,31 @@ function buildWorldZoneMesh(mode, radius) {
   return g;
 }
 
-// opts: { id?, mode, x, z, radius, dps, hps, interval, maxAlive, activateRange, label, enabled, autoSpawn }
+// opts: { id?, mode, x, z, radius, dps, hps, interval, maxAlive, activateRange, label, enabled, autoSpawn, faction }
+// mode 'faction' | 'bipolar' = heal friends of faction / damage everyone else (T1 territorial)
 function placeWorldZone(opts) {
   opts = opts || {};
   let mode = opts.mode || 'damage';
-  if (mode !== 'damage' && mode !== 'heal' && mode !== 'spawn') mode = 'damage';
+  if (mode === 'bipolar') mode = 'faction';
+  if (mode !== 'damage' && mode !== 'heal' && mode !== 'spawn' && mode !== 'faction') mode = 'damage';
 
   const x = (typeof opts.x === 'number') ? opts.x : 0;
   const z = (typeof opts.z === 'number') ? opts.z : 0;
   const radius = (typeof opts.radius === 'number') ? opts.radius : 6;
+  // Every spawn/territory group owns one band. Explicit faction wins; spawn
+  // zones without one get a stable band so their waves are not mixed.
+  let faction = opts.faction || null;
+  if (!faction && (mode === 'spawn' || mode === 'faction')) {
+    faction = (typeof pickNpcFaction === 'function') ? pickNpcFaction() : 'red';
+  }
   const label = opts.label || (
     mode === 'heal' ? 'Zona de cura' :
-    mode === 'spawn' ? 'Zona de spawn' : 'Zona de daño'
+    mode === 'spawn' ? 'Zona de spawn' :
+    mode === 'faction' ? ('Territorio ' + (faction || '?')) :
+    'Zona de daño'
   );
 
-  const mesh = buildWorldZoneMesh(mode, radius);
+  const mesh = buildWorldZoneMesh(mode, radius, faction);
   mesh.position.set(x, 0, z);
 
   let id;
@@ -77,6 +93,7 @@ function placeWorldZone(opts) {
   const ref = {
     id: id,
     mode: mode,
+    faction: faction,
     label: label,
     mesh: mesh,
     x: x,
@@ -96,7 +113,8 @@ function placeWorldZone(opts) {
     spawnAcc: 0,
     // shared
     tickAcc: 0,
-    playerInside: false
+    playerInside: false,
+    anchorId: opts.anchorId != null ? opts.anchorId : null
   };
 
   mesh.userData.zoneRef = ref;
@@ -188,6 +206,50 @@ function isInsideWorldZone(zone, pos) {
   return (dx * dx + dz * dz) <= (zone.radius * zone.radius);
 }
 
+/** Friend of a faction zone: same NPC faction, or player with ally flag (T3). */
+function isFactionZoneFriend(zone, entity) {
+  if (!zone || !zone.faction || !entity) return false;
+  try {
+    if (entity.camera || entity === player) {
+      if (typeof isPlayerFactionAlly === 'function') return isPlayerFactionAlly(zone.faction);
+      return !!(entity.factionAllies && entity.factionAllies[zone.faction]);
+    }
+  } catch (e) {}
+  return !!(entity.faction && entity.faction === zone.faction);
+}
+
+function applyFactionZoneTickToEntity(zone, entity, t) {
+  if (!zone || !entity || !(t > 0)) return;
+  if (entity.health == null || entity.health <= 0) return;
+  if (entity.state === 'dead') return;
+  const friend = isFactionZoneFriend(zone, entity);
+  const maxHp = entity.maxHealth || 100;
+  if (friend) {
+    const before = entity.health;
+    entity.health = Math.min(maxHp, before + (zone.hps || 10) * t);
+    if (entity.health > before) {
+      try {
+        if (entity.updateStatsHUD) entity.updateStatsHUD();
+        if (entity.mesh && entity.mesh.userData) entity.mesh.userData.health = entity.health;
+      } catch (e) {}
+    }
+  } else {
+    // Soft DoT (no takeDamage flinch spam) — same feel as classic damage zones
+    const dmg = (zone.dps || 12) * t;
+    entity.health = Math.max(0, entity.health - dmg);
+    try {
+      if (entity.updateStatsHUD) entity.updateStatsHUD();
+      if (entity.mesh && entity.mesh.userData) entity.mesh.userData.health = entity.health;
+    } catch (e) {}
+    if (entity.health <= 0) {
+      try {
+        if (entity === player && typeof showGameOver === 'function') showGameOver();
+        else if (typeof entity.die === 'function') entity.die();
+      } catch (e2) {}
+    }
+  }
+}
+
 function countZoneSpawnAlive(zone) {
   if (!zone || typeof npcs === 'undefined') return 0;
   let n = 0;
@@ -204,12 +266,27 @@ function worldZoneSpawnOne(zone) {
   const rad = Math.random() * zone.radius * 0.75;
   const sx = zone.x + Math.cos(ang) * rad;
   const sz = zone.z + Math.sin(ang) * rad;
+  // One band per spawn group. Legacy/serialized zones without faction still
+  // cycle so older worlds keep their mixed waves.
+  let faction = zone.faction || null;
+  if (!faction) {
+    try {
+      const list = (typeof NPC_FACTIONS !== 'undefined' && NPC_FACTIONS.length)
+        ? NPC_FACTIONS : ['red', 'blue', 'yellow'];
+      zone._factionCursor = (zone._factionCursor || 0) | 0;
+      faction = list[zone._factionCursor % list.length];
+      zone._factionCursor++;
+    } catch (e) {}
+  }
   let npc = null;
   try {
-    npc = spawnRobot(new THREE.Vector3(sx, 0, sz));
+    npc = faction
+      ? spawnRobot(new THREE.Vector3(sx, 0, sz), { faction: faction })
+      : spawnRobot(new THREE.Vector3(sx, 0, sz));
   } catch (e) { return null; }
   if (npc) {
     npc.zoneSpawnId = zone.id;
+    npc.faction = faction || npc.faction;
     npc.isHostile = true;
     try { npc.detectionRange = Math.max(npc.detectionRange || 16, 18); } catch (e) {}
   }
@@ -277,6 +354,36 @@ function updateWorldZones(delta) {
           }
         }
       }
+      continue;
+    }
+
+    // T1 territorial: heal faction friends / damage everyone else (player + NPCs)
+    if (z.mode === 'faction') {
+      z.tickAcc += delta;
+      if (z.tickAcc < 0.25) continue;
+      const t = z.tickAcc;
+      z.tickAcc = 0;
+      if (p && p.container && isInsideWorldZone(z, p.container.position)) {
+        applyFactionZoneTickToEntity(z, p, t);
+        z._fxAcc = (z._fxAcc || 0) + t;
+        if (z._fxAcc >= 0.9) {
+          z._fxAcc = 0;
+          try {
+            if (isFactionZoneFriend(z, p)) playSound('health-regen');
+            else { p.applyDamageEffect(); playSound('damage-taken'); }
+          } catch (e) {}
+        }
+      }
+      try {
+        if (typeof npcs !== 'undefined' && npcs) {
+          for (let ni = 0; ni < npcs.length; ni++) {
+            const n = npcs[ni];
+            if (!n || !n.container || n.health <= 0 || n.state === 'dead') continue;
+            if (!isInsideWorldZone(z, n.container.position)) continue;
+            applyFactionZoneTickToEntity(z, n, t);
+          }
+        }
+      } catch (e) {}
       continue;
     }
 

@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>La Máquina Increíble</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap');
+
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent;}
+body{margin:0;background:#1a1a2e;font-family:'Nunito',sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow-x:hidden;padding:0;}
+
+#header{width:100%;background:linear-gradient(135deg,#16213e,#0f3460);padding:8px 16px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 3px 15px #000a;}
+#header h1{font-family:'Fredoka One',cursive;color:#e2b96e;font-size:clamp(1rem,3vw,1.5rem);margin:0;letter-spacing:1px;text-shadow:0 2px 6px #0008;}
+#level-badge{background:#e2b96e;color:#16213e;border-radius:20px;padding:4px 14px;font-weight:800;font-size:.8rem;}
+
+#main{display:flex;flex-direction:column;align-items:center;width:100%;max-width:960px;padding:10px;}
+
+#canvas-wrap{position:relative;border-radius:16px;overflow:hidden;box-shadow:0 8px 40px #0009;border:3px solid #0f3460;width:100%;max-width:900px;}
+#canvas-wrap canvas{display:block;width:100%;height:auto;touch-action:none;}
+
+#toolbox{width:100%;max-width:900px;margin-top:8px;background:linear-gradient(160deg,#16213e,#0d1b35);border-radius:16px;padding:10px 12px;box-shadow:0 4px 20px #0008;border:1.5px solid #1e3a5f;}
+
+.mode-tabs{display:flex;gap:6px;margin-bottom:8px;}
+.mode-tab{flex:1;background:#0f3460;border:none;color:#8fb8e0;font-family:'Nunito',sans-serif;font-weight:700;font-size:.8rem;padding:8px 4px;border-radius:10px;cursor:pointer;transition:.15s;letter-spacing:.5px;}
+.mode-tab.active{background:#e2b96e;color:#16213e;box-shadow:0 2px 10px #e2b96e88;}
+.mode-tab:hover:not(.active){background:#1e3a5f;color:#c8dff5;}
+
+#tools-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;margin-bottom:10px;}
+.tool-card{background:#0f3460;border:2px solid #1e4a7a;border-radius:12px;padding:6px 4px;cursor:pointer;text-align:center;transition:.15s;position:relative;}
+.tool-card:hover{border-color:#e2b96e;background:#1a3a60;}
+.tool-card.selected{border-color:#e2b96e;background:#1e4060;box-shadow:0 0 0 2px #e2b96e55,0 3px 12px #e2b96e44;}
+.tool-icon{font-size:1.5rem;line-height:1;}
+.tool-name{font-size:.6rem;font-weight:700;color:#8fb8e0;margin-top:3px;text-transform:uppercase;letter-spacing:.5px;}
+.tool-card.selected .tool-name{color:#e2b96e;}
+.tool-card .tool-tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#000d;color:#e2b96e;font-size:.65rem;border-radius:8px;padding:4px 8px;white-space:nowrap;z-index:100;pointer-events:none;border:1px solid #e2b96e44;}
+.tool-card:hover .tool-tip{display:block;}
+
+#rotation-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;background:#0a1628;border-radius:10px;padding:8px 12px;}
+#rotation-row label{color:#8fb8e0;font-size:.75rem;font-weight:700;white-space:nowrap;min-width:70px;}
+#rotation-slider{flex:1;accent-color:#e2b96e;cursor:pointer;}
+#rotation-val{color:#e2b96e;font-weight:800;font-size:.8rem;min-width:40px;text-align:center;}
+.rot-btn{background:#1e3a5f;border:none;color:#8fb8e0;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:.8rem;font-weight:700;transition:.1s;}
+.rot-btn:hover{background:#e2b96e;color:#16213e;}
+
+#ball-controls{display:flex;align-items:center;gap:6px;margin-bottom:8px;background:#0a1628;border-radius:10px;padding:8px 12px;flex-wrap:wrap;}
+#ball-controls label{color:#8fb8e0;font-size:.75rem;font-weight:700;}
+.param-row{display:flex;align-items:center;gap:6px;flex:1;min-width:140px;}
+.param-row input[type=range]{flex:1;accent-color:#3c8aff;}
+.param-val{color:#3c8aff;font-weight:800;font-size:.8rem;min-width:32px;}
+
+#actions{display:flex;gap:6px;flex-wrap:wrap;}
+.act-btn{flex:1;min-width:90px;border:none;border-radius:10px;font-family:'Nunito',sans-serif;font-weight:800;font-size:.8rem;padding:10px 8px;cursor:pointer;transition:.12s;letter-spacing:.3px;}
+.act-btn:hover{filter:brightness(1.12);}
+.act-btn:active{transform:scale(.96);}
+.btn-start{background:linear-gradient(135deg,#2ecc71,#27ae60);color:#fff;box-shadow:0 3px 0 #1a7a40;}
+.btn-reset{background:linear-gradient(135deg,#e67e22,#d35400);color:#fff;box-shadow:0 3px 0 #7a3000;}
+.btn-undo{background:linear-gradient(135deg,#3498db,#2980b9);color:#fff;box-shadow:0 3px 0 #1a5580;}
+.btn-clear{background:linear-gradient(135deg,#e74c3c,#c0392b);color:#fff;box-shadow:0 3px 0 #7a1a10;}
+
+#status-bar{margin-top:8px;background:#0a1628;border-radius:10px;padding:7px 14px;color:#c8dff5;font-size:.78rem;font-weight:600;text-align:center;border:1px solid #1e3a5f;min-height:32px;}
+
+#editor-panel{margin-top:8px;background:#0a1628;border-radius:12px;padding:10px;border:1.5px solid #9b59b6;display:none;}
+#editor-panel h3{color:#d7b3f5;font-family:'Fredoka One',cursive;margin:0 0 8px;font-size:1rem;}
+.editor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;}
+.editor-btn2{background:#1a2a44;border:1.5px solid #3a4a6a;color:#8fb8e0;border-radius:8px;padding:8px;font-family:'Nunito',sans-serif;font-size:.75rem;font-weight:700;cursor:pointer;text-align:center;transition:.12s;}
+.editor-btn2:hover,.editor-btn2.sel{background:#9b59b6;color:#fff;border-color:#9b59b6;}
+
+@keyframes goalPulse{0%,100%{opacity:1;}50%{opacity:.55;}}
+#win-overlay{display:none;position:fixed;inset:0;background:#0009;z-index:999;align-items:center;justify-content:center;}
+#win-overlay.show{display:flex;}
+#win-box{background:linear-gradient(135deg,#16213e,#0f3460);border:3px solid #e2b96e;border-radius:24px;padding:36px 40px;text-align:center;box-shadow:0 20px 60px #000;}
+#win-box h2{font-family:'Fredoka One',cursive;color:#e2b96e;font-size:2rem;margin:0 0 12px;}
+#win-box p{color:#c8dff5;margin:0 0 20px;}
+#win-box button{background:#e2b96e;border:none;border-radius:12px;padding:12px 32px;font-family:'Nunito',sans-serif;font-weight:800;font-size:1rem;cursor:pointer;color:#16213e;}
+
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:#0a1628;}
+::-webkit-scrollbar-thumb{background:#1e3a5f;border-radius:4px;}
+
+/* ===== Responsive compact interface ===== */
+body{min-height:100dvh}
+#main{max-width:1180px;padding:8px;gap:8px}
+#canvas-wrap{max-width:1100px;width:100%;border-width:2px}
+#toolbox{max-width:1100px;margin-top:0;padding:9px}
+#tools-grid{grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:5px;margin-bottom:8px}
+.tool-card{min-height:62px;padding:6px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tool-icon{font-size:1.35rem}
+.tool-name{font-size:.62rem;line-height:1.1}
+.tool-card.special-tool{border-style:dashed;border-color:#9b79c8}
+.tool-card.special-tool .tool-name{color:#d7b3f5}
+#rotation-row,#ball-controls{margin-bottom:7px;padding:7px 9px}
+#actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.act-btn{min-width:0;padding:10px 5px;font-size:.76rem}
+#status-bar{margin-top:7px;font-size:.75rem;padding:7px 9px}
+#header{position:sticky;top:0;z-index:50;padding:7px 12px}
+#header h1{font-size:clamp(.95rem,2.8vw,1.35rem)}
+#level-badge{padding:4px 10px}
+button,input{touch-action:manipulation}
+@media(max-width:640px){
+  #main{padding:5px;gap:6px}
+  #canvas-wrap{border-radius:10px}
+  #toolbox{border-radius:11px;padding:7px}
+  #tools-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .tool-card{min-height:56px;border-radius:9px}
+  .tool-icon{font-size:1.25rem}
+  .tool-name{font-size:.58rem}
+  #rotation-row{gap:5px;padding:6px}
+  #rotation-row label{min-width:55px;font-size:.68rem}
+  .rot-btn{padding:7px 10px;min-width:34px}
+  #ball-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  #ball-controls>label{grid-column:1/-1}
+  .param-row{min-width:0;gap:4px}
+  .param-row span:first-child{font-size:.62rem!important}
+  #actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .act-btn{padding:11px 5px;font-size:.78rem}
+  #win-box{margin:14px;padding:26px 20px}
+}
+@media(min-width:900px){
+  #main{display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;max-width:1400px}
+  #canvas-wrap{grid-column:1;grid-row:1 / span 2}
+  #toolbox{grid-column:2;grid-row:1 / span 2}
+  #tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #ball-controls{display:flex;flex-direction:column;align-items:stretch}
+  .param-row{min-width:0}
+}
+
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+</head>
+<body>
+
+<div id="header">
+  <h1>⚙️ Mighty Contraption</h1>
+  <div id="level-badge">LEVEL 1</div>
+</div>
+
+<div id="main">
+  <div id="canvas-wrap">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <div id="toolbox">
+<!-- SHARED ROTATION CONTROL -->
+    <div id="rotation-row">
+      <label id="rot-label">🔄 Angle:</label>
+      <button class="rot-btn" onclick="adjustAngle(-15)" title="Rotate -15°">◀</button>
+      <input type="range" id="rotation-slider" min="0" max="359" value="0" oninput="onRotSlider(this.value)">
+      <button class="rot-btn" onclick="adjustAngle(15)" title="Rotate +15°">▶</button>
+      <span id="rotation-val">0°</span>
+      <button id="sel-delete-btn" class="rot-btn" style="display:none;background:#e74c3c;color:#fff;" onclick="deleteSelected()" title="Delete selected (Del)">🗑</button>
+    </div>
+
+    <div id="build-panel">
+      <div id="tools-grid"></div>
+
+      <div id="ball-controls">
+        <label>🔵 Ball:</label>
+        <div class="param-row">
+          <span style="color:#aaa;font-size:.72rem;">Bounce</span>
+          <input type="range" id="ball-bounce" min="0" max="100" value="68" oninput="updateBallParams()">
+          <span class="param-val" id="bounce-val">0.68</span>
+        </div>
+        <div class="param-row">
+          <span style="color:#aaa;font-size:.72rem;">Launch ⬇</span>
+          <input type="range" id="ball-launch-y" min="-50" max="50" value="-14" oninput="updateBallParams()">
+          <span class="param-val" id="launchy-val">-1.4</span>
+        </div>
+        <div class="param-row">
+          <span style="color:#aaa;font-size:.72rem;">Launch ➡</span>
+          <input type="range" id="ball-launch-x" min="-50" max="50" value="22" oninput="updateBallParams()">
+          <span class="param-val" id="launchx-val">2.2</span>
+        </div>
+      </div>
+
+      <div id="actions">
+        <button class="act-btn btn-start" id="start-btn" onclick="startSim()">▶ START</button>
+        <button class="act-btn btn-reset" id="reset-btn" onclick="resetLevel()" disabled>↺ RESET BALL</button>
+        <button class="act-btn btn-undo" id="undo-btn" onclick="undoLast()">↩ UNDO</button>
+        <button class="act-btn btn-clear" onclick="clearAll()">🗑 CLEAR</button>
+        <button class="act-btn btn-undo" onclick="saveLevel()">💾 SAVE LEVEL</button>
+        <button class="act-btn btn-undo" onclick="loadLevel()">📂 LOAD LEVEL</button>
+      </div>
+    </div>
+<div id="status-bar">⚙️ Select a tool and tap the canvas to place it, then press START!</div>
+  </div>
+</div>
+
+<div id="win-overlay">
+  <div id="win-box">
+    <h2>🎉 GOAL REACHED!</h2>
+    <p>You're a contraption genius!<br>Your machine worked perfectly.</p>
+    <button onclick="closeWin()">▶ Play Again</button>
+  </div>
+</div>
+
+<script>
+const {Engine,Render,Runner,Bodies,Body,Composite,Events,Constraint,Query} = Matter;
+
+const W = 900, H = 580;
+
+const TOOLS = [
+  { id:'ramp',       icon:'📐', name:'Ramp',        tip:'Tilted surface to slide the ball',      color:'#c9884a', stroke:'#7c4c28' },
+  { id:'block',      icon:'🧱', name:'Block',       tip:'Solid immovable block',                 color:'#b0aa7a', stroke:'#6a6242' },
+  { id:'domino',     icon:'🁣',  name:'Domino',      tip:'Falls and pushes other objects',        color:'#e0645a', stroke:'#9c2e26' },
+  { id:'bouncyBall', icon:'⚽', name:'Bouncy Ball', tip:'Extra bouncy helper ball',              color:'#f7d44a', stroke:'#e69500' },
+  { id:'spring',     icon:'🌀', name:'Spring',      tip:'Launches ball upward on contact',       color:'#a8e6cf', stroke:'#3d9970' },
+  { id:'bouncy',     icon:'🏓', name:'Bouncy Pad',  tip:'Super bounce surface',                  color:'#ff6b9d', stroke:'#c0065a' },
+  { id:'blower',     icon:'💨', name:'Blower',      tip:'Pushes ball sideways with air',         color:'#74b9ff', stroke:'#0984e3' },
+  { id:'magnet',     icon:'🧲', name:'Magnet',      tip:'Attracts the ball when nearby',         color:'#fd79a8', stroke:'#e84393' },
+  { id:'fan',        icon:'🌬️', name:'Fan',         tip:'Blows ball upward (anti-gravity zone)', color:'#55efc4', stroke:'#00b894' },
+  { id:'seesaw',     icon:'⚖️', name:'Seesaw',      tip:'Tips when ball lands on one side',      color:'#fdcb6e', stroke:'#e17055' },
+  { id:'balloon',    icon:'🎈', name:'Balloon',     tip:'Floats upward, lifts nearby ball',      color:'#fd79a8', stroke:'#d63031' },
+  { id:'conveyor',   icon:'➡️', name:'Conveyor',    tip:'Moves the ball along its surface',     color:'#636e72', stroke:'#2d3436' },
+  { id:'platform',   icon:'📌', name:'Platform',    tip:'Add a fixed level platform',              color:'#8a7055', stroke:'#5c4030', special:true },
+  { id:'levelRamp',  icon:'📐', name:'Level ramp',  tip:'Add a fixed angled level ramp',           color:'#7c5c3a', stroke:'#4a3020', special:true },
+  { id:'moveStart',  icon:'🔵', name:'Start point', tip:'Set the ball starting position',         color:'#3c8aff', stroke:'#0f3c7a', special:true },
+  { id:'moveGoal',   icon:'🎯', name:'Goal point',  tip:'Set the goal position',                   color:'#6fbf4c', stroke:'#2c6e1a', special:true },
+];
+
+// ===================== STATE =====================
+let engine, world, render, runner, canvas;
+let isBuilding = true, goalAchieved = false;
+let startBall = null, goalBody = null;
+let placedPieces = [];      // { type, bodies:[], constraints:[], forceObjects:[] }
+let editorObjects = [];
+let currentTool = 'ramp';
+let currentAngle = 0;
+let editorAngle = 0;
+let currentMode = 'build'; // single unified construction mode
+let editorSel = 'platform';
+let selectedPiece = null;
+let mousePos = { x: 0, y: 0 };
+let showPreview = false;
+let isTouching = false;
+let lastTouchPos = null;
+let forceObjects = [];
+let customBlueprint = null;
+let ballBounce = 0.68, ballLaunchX = 2.2, ballLaunchY = -1.4;
+let simulationSnapshot = null;
+let initialBallPosition = { x: 100, y: 260 };
+let isDraggingPiece = false, dragLast = null;
+
+// ===================== TOOL GRID =====================
+function buildToolsGrid() {
+  const grid = document.getElementById('tools-grid');
+  grid.innerHTML = '';
+  TOOLS.forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'tool-card' + (t.id === currentTool ? ' selected' : '') + (t.special ? ' special-tool' : '');
+    div.dataset.tool = t.id;
+    div.innerHTML = `<div class="tool-tip">${t.tip}</div><div class="tool-icon">${t.icon}</div><div class="tool-name">${t.name}</div>`;
+    div.onclick = () => {
+      currentTool = t.id;
+      if (selectedPiece) deselectPiece();
+      document.querySelectorAll('.tool-card').forEach(c => c.classList.remove('selected'));
+      div.classList.add('selected');
+      const hints = {
+        platform:'Tap the canvas to add a level platform',
+        levelRamp:'Tap the canvas to add a level ramp',
+        moveStart:'Tap the canvas to move the ball start point',
+        moveGoal:'Tap the canvas to move the goal'
+      };
+      setStatus(hints[t.id] || `Selected: ${t.name} — tap canvas to place`);
+    };
+    grid.appendChild(div);
+  });
+}
+
+// ===================== INIT MATTER =====================
+function initMatter() {
+  engine = Engine.create();
+  world = engine.world;
+  engine.gravity.y = 1.0;
+
+  canvas = document.getElementById('game-canvas');
+  canvas.width = W; canvas.height = H;
+
+  render = Render.create({ canvas, engine, options: { width: W, height: H, wireframes: false, background: '#1e3a5a' } });
+  Render.run(render);
+  runner = Runner.create();
+
+  function resizeCanvas() {
+    const wrap = document.getElementById('canvas-wrap');
+    const maxW = Math.min(wrap.clientWidth, 900);
+    canvas.style.width = maxW + 'px';
+    canvas.style.height = Math.round(maxW * H / W) + 'px';
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  Events.on(engine, 'beforeUpdate', applyForceFields);
+
+  Events.on(engine, 'collisionStart', e => {
+    if (goalAchieved || isBuilding) return;
+    for (let p of e.pairs) {
+      const a = p.bodyA, b = p.bodyB;
+      if ((a.label === 'startBall' && b.label === 'goal') || (b.label === 'startBall' && a.label === 'goal')) {
+        goalAchieved = true;
+        Runner.stop(runner);
+        setTimeout(() => document.getElementById('win-overlay').classList.add('show'), 600);
+        break;
+      }
+      if (a.label === 'spring' || b.label === 'spring') {
+        const ball = a.label === 'startBall' ? a : (b.label === 'startBall' ? b : null);
+        if (ball) Body.applyForce(ball, ball.position, { x: 0, y: -0.08 });
+      }
+      if (a.label === 'bouncy' || b.label === 'bouncy') {
+        const ball = a.label === 'startBall' ? a : (b.label === 'startBall' ? b : null);
+        if (ball) Body.setVelocity(ball, { x: ball.velocity.x, y: -18 });
+      }
+    }
+  });
+
+  setupCanvasInteraction();
+  Events.on(render, 'afterRender', drawOverlays);
+}
+
+// ===================== FORCE FIELDS =====================
+function applyForceFields() {
+  if (isBuilding || !startBall) return;
+  const ball = startBall;
+  const bp = ball.position;
+  for (let fo of forceObjects) {
+    const pos = fo.body.position;
+    switch (fo.type) {
+      case 'magnet': {
+        const dx = pos.x - bp.x, dy = pos.y - bp.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 150) {
+          const f = 0.0006 / Math.max(dist, 20);
+          Body.applyForce(ball, bp, { x: dx * f, y: dy * f });
+        }
+        break;
+      }
+      case 'fan': {
+        const dx = Math.abs(pos.x - bp.x), dy = bp.y - pos.y;
+        if (dx < 60 && dy > 0 && dy < 200) Body.applyForce(ball, bp, { x: 0, y: -0.003 });
+        break;
+      }
+      case 'blower': {
+        const dy = Math.abs(pos.y - bp.y), dx = bp.x - pos.x;
+        const dir = fo.params.dir || 1;
+        if (dy < 50 && dx * dir > 0 && Math.abs(dx) < 200) Body.applyForce(ball, bp, { x: 0.003 * dir, y: 0 });
+        break;
+      }
+      case 'balloon': {
+        const dx = pos.x - bp.x, dy = pos.y - bp.y;
+        if (Math.sqrt(dx * dx + dy * dy) < 40) Body.applyForce(ball, bp, { x: 0, y: -0.005 });
+        break;
+      }
+      case 'conveyor': {
+        const convTop = fo.body.bounds.min.y;
+        const dx = Math.abs(pos.x - bp.x);
+        if (Math.abs(bp.y - convTop) < 20 && dx < fo.params.halfW)
+          Body.applyForce(ball, bp, { x: fo.params.dir * 0.0008, y: 0 });
+        break;
+      }
+    }
+  }
+}
+
+// ===================== DRAW (force fields + selection + ghost) =====================
+function drawOverlays() {
+  const ctx = render.context;
+
+  for (let fo of forceObjects) {
+    const pos = fo.body.position;
+    ctx.save();
+    switch (fo.type) {
+      case 'magnet':
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 60, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(253,121,168,0.3)'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 120, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(253,121,168,0.12)'; ctx.lineWidth = 1; ctx.stroke();
+        break;
+      case 'fan':
+        ctx.fillStyle = 'rgba(85,239,196,0.08)';
+        ctx.fillRect(pos.x - 45, pos.y - 180, 90, 180);
+        ctx.strokeStyle = 'rgba(85,239,196,0.4)'; ctx.setLineDash([5, 5]); ctx.lineWidth = 1.5;
+        ctx.strokeRect(pos.x - 45, pos.y - 180, 90, 180); ctx.setLineDash([]);
+        break;
+      case 'blower': {
+        const dir = fo.params.dir || 1;
+        ctx.fillStyle = 'rgba(116,185,255,0.07)';
+        ctx.fillRect(pos.x, pos.y - 30, dir * 180, 60);
+        ctx.strokeStyle = 'rgba(116,185,255,0.35)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+        ctx.strokeRect(pos.x, pos.y - 30, dir * 180, 60); ctx.setLineDash([]);
+        for (let i = 1; i <= 3; i++) {
+          const ax = pos.x + dir * i * 40, ay = pos.y;
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax - dir * 14, ay - 8);
+          ctx.moveTo(ax, ay); ctx.lineTo(ax - dir * 14, ay + 8);
+          ctx.strokeStyle = 'rgba(116,185,255,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+        }
+        break;
+      }
+    }
+    ctx.restore();
+  }
+
+  // Selection glow
+  if (selectedPiece) {
+    ctx.save();
+    ctx.strokeStyle = '#e2b96e';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    selectedPiece.bodies.forEach(b => {
+      const bd = b.bounds, pad = 6;
+      ctx.strokeRect(bd.min.x - pad, bd.min.y - pad, bd.max.x - bd.min.x + pad * 2, bd.max.y - bd.min.y + pad * 2);
+    });
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Ghost preview
+  if (showPreview && !selectedPiece && isBuilding) {
+    if (true) {
+      drawGhostShape(ctx, currentTool, mousePos.x, mousePos.y, currentAngle * Math.PI / 180);
+    } else if (false) {
+      drawEditorGhost(ctx, mousePos.x, mousePos.y, editorAngle * Math.PI / 180);
+    }
+  }
+
+  // Goal pulse
+  if (goalBody && !goalAchieved) {
+    const gp = goalBody.position;
+    const t = Date.now() % 1200 / 1200;
+    const r = 24 + t * 28;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(gp.x, gp.y + 6, r, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(100,220,80,${0.5 * (1 - t)})`; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawGhostShape(ctx, toolId, x, y, angle) {
+  const t = TOOLS.find(tt => tt.id === toolId);
+  if (!t) return;
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = t.color; ctx.strokeStyle = t.stroke; ctx.lineWidth = 2;
+
+  switch (toolId) {
+    case 'ramp':   ctx.fillRect(-65, -7, 130, 14); ctx.strokeRect(-65, -7, 130, 14); break;
+    case 'block':  ctx.fillRect(-25, -25, 50, 50); ctx.strokeRect(-25, -25, 50, 50); break;
+    case 'domino': ctx.fillRect(-6, -35, 12, 70); ctx.strokeRect(-6, -35, 12, 70); break;
+    case 'spring': ctx.fillRect(-20, -10, 40, 20); ctx.strokeRect(-20, -10, 40, 20); break;
+    case 'bouncy': ctx.lineWidth = 3; ctx.fillRect(-50, -6, 100, 12); ctx.strokeRect(-50, -6, 100, 12); break;
+    case 'blower': ctx.fillRect(-18, -18, 36, 36); ctx.strokeRect(-18, -18, 36, 36); break;
+    case 'fan':    ctx.fillRect(-25, -8, 50, 16); ctx.strokeRect(-25, -8, 50, 16); break;
+    case 'conveyor': ctx.fillRect(-70, -7, 140, 14); ctx.strokeRect(-70, -7, 140, 14); break;
+    case 'platform': ctx.fillRect(-60, -8, 120, 16); ctx.strokeRect(-60, -8, 120, 16); break;
+    case 'levelRamp': ctx.fillRect(-80, -7, 160, 14); ctx.strokeRect(-80, -7, 160, 14); break;
+    case 'moveStart': ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'moveGoal': ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'seesaw':
+      ctx.fillRect(-80, -6, 160, 12); ctx.strokeRect(-80, -6, 160, 12);
+      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fillStyle = '#888'; ctx.fill();
+      break;
+    case 'bouncyBall': ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'magnet':     ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'balloon':    ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+  }
+  ctx.restore();
+
+  // Force-field hint (world-aligned)
+  ctx.save();
+  ctx.globalAlpha = 0.35;
+  if (toolId === 'blower') {
+    const dir = Math.cos(angle) >= 0 ? 1 : -1;
+    ctx.fillStyle = 'rgba(116,185,255,0.35)';
+    ctx.fillRect(x, y - 30, dir * 180, 60);
+  } else if (toolId === 'fan') {
+    ctx.fillStyle = 'rgba(85,239,196,0.3)';
+    ctx.fillRect(x - 45, y - 180, 90, 180);
+  } else if (toolId === 'magnet') {
+    ctx.strokeStyle = 'rgba(253,121,168,0.7)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 60, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 120, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawEditorGhost(ctx, x, y, angle) {
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  if (editorSel === 'platform') {
+    ctx.fillStyle = '#8a7055'; ctx.strokeStyle = '#5c4030'; ctx.lineWidth = 2;
+    ctx.fillRect(-60, -8, 120, 16); ctx.strokeRect(-60, -8, 120, 16);
+  } else if (editorSel === 'ramp') {
+    ctx.fillStyle = '#7c5c3a'; ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 2;
+    ctx.fillRect(-80, -7, 160, 14); ctx.strokeRect(-80, -7, 160, 14);
+  } else if (editorSel === 'start') {
+    ctx.fillStyle = '#3c8aff'; ctx.strokeStyle = '#0f3c7a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (editorSel === 'goal') {
+    ctx.fillStyle = '#6fbf4c'; ctx.strokeStyle = '#2c6e1a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ===================== BOUNDARY / DEFAULT LEVEL =====================
+function buildBoundary() {
+  Composite.add(world, [
+    Bodies.rectangle(W / 2, H + 30, W + 100, 60, { isStatic: true, label: 'ground', render: { fillStyle: '#4a7c59' } }),
+    Bodies.rectangle(-20, H / 2, 40, H, { isStatic: true, label: 'wall', render: { fillStyle: '#2c4a6e' } }),
+    Bodies.rectangle(W + 20, H / 2, 40, H, { isStatic: true, label: 'wall', render: { fillStyle: '#2c4a6e' } }),
+    Bodies.rectangle(W / 2, -20, W + 100, 40, { isStatic: true, label: 'ceiling', render: { fillStyle: '#2c4a6e' } }),
+  ]);
+}
+
+function resetSimState() {
+  forceObjects = [];
+  placedPieces = [];
+  editorObjects = [];
+  selectedPiece = null;
+  document.getElementById('sel-delete-btn').style.display = 'none';
+}
+
+function buildDefaultLevel() {
+  Composite.clear(world, false);
+  resetSimState();
+  buildBoundary();
+
+  // The three built-in level ramps are registered as ordinary pieces too,
+  // so they can be selected, dragged, rotated and removed with CLEAR LEVEL.
+  const defaultRamps = [
+    Bodies.rectangle(160, 320, 180, 16, { isStatic: true, angle: .1, label: 'default_ramp', render: { fillStyle: '#7c5c3a' } }),
+    Bodies.rectangle(420, 440, 160, 16, { isStatic: true, angle: -.12, label: 'default_ramp', render: { fillStyle: '#7c5c3a' } }),
+    Bodies.rectangle(680, 350, 140, 16, { isStatic: true, angle: .05, label: 'default_ramp', render: { fillStyle: '#7c5c3a' } }),
+  ];
+  defaultRamps.forEach(body => {
+    Composite.add(world, body);
+    placedPieces.push({ type: 'defaultRamp', bodies: [body], constraints: [], forceObjects: [], isDefault: true });
+  });
+
+  goalBody = Bodies.circle(820, H - 55, 22, { isStatic: true, isSensor: true, label: 'goal',
+    render: { fillStyle: '#6fbf4c', strokeStyle: '#2c6e1a', lineWidth: 3 } });
+  Composite.add(world, goalBody);
+
+  initialBallPosition = { x: 100, y: 260 };
+  startBall = Bodies.circle(initialBallPosition.x, initialBallPosition.y, 17, { restitution: ballBounce, friction: .04, frictionAir: .012,
+    density: .0006, label: 'startBall', isStatic: true,
+    render: { fillStyle: '#3c8aff', strokeStyle: '#0f3c7a', lineWidth: 2 } });
+  Composite.add(world, startBall);
+}
+
+// ===================== PLACE OBJECT =====================
+function placeObject(x, y) {
+  if (!isBuilding || currentMode === 'editor') return;
+  const t = TOOLS.find(tt => tt.id === currentTool);
+  if (!t) return;
+  const ang = currentAngle * Math.PI / 180;
+  if (currentTool === 'moveStart') {
+    initialBallPosition = { x, y };
+    Body.setPosition(startBall, { x, y });
+    Body.setVelocity(startBall, { x: 0, y: 0 });
+    setStatus('🔵 Starting position updated');
+    return;
+  }
+  if (currentTool === 'moveGoal') {
+    Body.setPosition(goalBody, { x, y });
+    setStatus('🎯 Goal position updated');
+    return;
+  }
+
+  const piece = { type: currentTool, bodies: [], constraints: [], forceObjects: [] };
+  let fo = null;
+
+  switch (currentTool) {
+    case 'platform':
+      piece.bodies.push(Bodies.rectangle(x, y, 120, 16, { isStatic: true, angle: ang, label: 'editor_platform',
+        render: { fillStyle: '#8a7055', strokeStyle: '#5c4030', lineWidth: 2 } }));
+      break;
+    case 'levelRamp':
+      piece.bodies.push(Bodies.rectangle(x, y, 160, 14, { isStatic: true, angle: ang, label: 'editor_ramp',
+        render: { fillStyle: '#7c5c3a', strokeStyle: '#4a3020', lineWidth: 2 } }));
+      break;
+    case 'ramp':
+      piece.bodies.push(Bodies.rectangle(x, y, 130, 14, { isStatic: true, angle: ang, label: 'player_ramp',
+        restitution: .4, friction: .3, render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } }));
+      break;
+    case 'block':
+      piece.bodies.push(Bodies.rectangle(x, y, 50, 50, { isStatic: true, angle: ang, label: 'player_block',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } }));
+      break;
+    case 'domino':
+      piece.bodies.push(Bodies.rectangle(x, y, 12, 70, { isStatic: false, angle: ang, label: 'player_domino',
+        restitution: .25, density: .001, friction: .4, render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } }));
+      break;
+    case 'bouncyBall':
+      piece.bodies.push(Bodies.circle(x, y, 14, { isStatic: false, restitution: .92, density: .0004,
+        frictionAir: .008, label: 'player_bouncyBall', render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } }));
+      break;
+    case 'spring':
+      piece.bodies.push(Bodies.rectangle(x, y, 40, 20, { isStatic: true, angle: ang, label: 'spring',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } }));
+      break;
+    case 'bouncy':
+      piece.bodies.push(Bodies.rectangle(x, y, 100, 12, { isStatic: true, angle: ang, label: 'bouncy',
+        restitution: 1.8, render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 3 } }));
+      break;
+    case 'blower': {
+      const b = Bodies.rectangle(x, y, 36, 36, { isStatic: true, angle: 0, label: 'blower',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } });
+      piece.bodies.push(b);
+      fo = { body: b, type: 'blower', params: { dir: Math.cos(ang) >= 0 ? 1 : -1, halfW: 180 } };
+      break;
+    }
+    case 'magnet': {
+      const b = Bodies.circle(x, y, 18, { isStatic: true, label: 'magnet',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } });
+      piece.bodies.push(b);
+      fo = { body: b, type: 'magnet', params: {} };
+      break;
+    }
+    case 'fan': {
+      const b = Bodies.rectangle(x, y, 50, 16, { isStatic: true, angle: 0, label: 'fan',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } });
+      piece.bodies.push(b);
+      fo = { body: b, type: 'fan', params: {} };
+      break;
+    }
+    case 'seesaw': {
+      const plank = Bodies.rectangle(x, y, 160, 12, { isStatic: false, angle: ang, label: 'seesaw',
+        density: .002, friction: .6, render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } });
+      const pivot = Bodies.circle(x, y, 5, { isStatic: true, label: 'pivot', render: { fillStyle: '#888' } });
+      const con = Constraint.create({ bodyA: plank, bodyB: pivot, pointA: { x: 0, y: 0 }, pointB: { x: 0, y: 0 },
+        stiffness: .9, render: { strokeStyle: '#aaa', lineWidth: 2 } });
+      piece.bodies.push(plank, pivot);
+      piece.constraints.push(con);
+      break;
+    }
+    case 'balloon': {
+      const b = Bodies.circle(x, y, 20, { isStatic: false, density: .00008, frictionAir: .08, label: 'balloon',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } });
+      piece.bodies.push(b);
+      fo = { body: b, type: 'balloon', params: {} };
+      break;
+    }
+    case 'conveyor': {
+      const b = Bodies.rectangle(x, y, 140, 14, { isStatic: true, angle: ang, label: 'conveyor',
+        render: { fillStyle: t.color, strokeStyle: t.stroke, lineWidth: 2 } });
+      piece.bodies.push(b);
+      fo = { body: b, type: 'conveyor', params: { dir: Math.cos(ang) >= 0 ? 1 : -1, halfW: 70 } };
+      break;
+    }
+  }
+
+  if (piece.bodies.length === 0) return;
+  piece.bodies.forEach(b => Composite.add(world, b));
+  piece.constraints.forEach(c => Composite.add(world, c));
+  if (fo) { forceObjects.push(fo); piece.forceObjects.push(fo); }
+  placedPieces.push(piece);
+  setStatus(`✅ Placed ${t.name} — tap it to select & fine-tune`);
+}
+
+function removePiece(piece) {
+  piece.bodies.forEach(b => Composite.remove(world, b));
+  piece.constraints.forEach(c => Composite.remove(world, c));
+  piece.forceObjects.forEach(fo => { forceObjects = forceObjects.filter(f => f !== fo); });
+}
+
+// ===================== SELECTION =====================
+function getPieceAtPoint(x, y) {
+  for (let i = placedPieces.length - 1; i >= 0; i--) {
+    const p = placedPieces[i];
+    for (let b of p.bodies) {
+      if (Query.point([b], { x, y }).length > 0) return p;
+    }
+  }
+  return null;
+}
+
+function getPieceCenter(piece) {
+  let sx = 0, sy = 0;
+  piece.bodies.forEach(b => { sx += b.position.x; sy += b.position.y; });
+  return { x: sx / piece.bodies.length, y: sy / piece.bodies.length };
+}
+
+function getPieceAngleDeg(piece) {
+  const raw = piece.bodies[0].angle * 180 / Math.PI;
+  return Math.round(((raw % 360) + 360) % 360);
+}
+
+function selectPiece(piece) {
+  selectedPiece = piece;
+  const deg = getPieceAngleDeg(piece);
+  document.getElementById('rotation-slider').value = deg;
+  document.getElementById('rotation-val').textContent = deg + '°';
+  document.getElementById('rot-label').textContent = '🔄 Adjust:';
+  document.getElementById('sel-delete-btn').style.display = '';
+  const t = TOOLS.find(tt => tt.id === piece.type);
+  setStatus(`Selected ${t ? t.name : piece.type} — drag to move, twist with two fingers to rotate`);
+}
+
+function deselectPiece() {
+  if (!selectedPiece) return;
+  selectedPiece = null;
+  document.getElementById('sel-delete-btn').style.display = 'none';
+  if (true) {
+    document.getElementById('rotation-slider').value = currentAngle;
+    document.getElementById('rotation-val').textContent = currentAngle + '°';
+    document.getElementById('rot-label').textContent = '🔄 Angle:';
+    setStatus('🔧 Click empty space to place — or tap an item to adjust');
+  }
+}
+
+function rotateSelectedPiece(newAngleRad) {
+  if (!selectedPiece) return;
+  const center = getPieceCenter(selectedPiece);
+  const delta = newAngleRad - selectedPiece.bodies[0].angle;
+  selectedPiece.bodies.forEach(b => Body.rotate(b, delta, center));
+  // Update force params that depend on angle
+  const ang = selectedPiece.bodies[0].angle;
+  selectedPiece.forceObjects.forEach(fo => {
+    if (fo.type === 'blower' || fo.type === 'conveyor') {
+      fo.params.dir = Math.cos(ang) >= 0 ? 1 : -1;
+    }
+  });
+}
+
+function deleteSelected() {
+  if (!selectedPiece) return;
+  const piece = selectedPiece;
+  removePiece(piece);
+  placedPieces = placedPieces.filter(p => p !== piece);
+  deselectPiece();
+  setStatus('🗑 Removed selected item');
+}
+
+// ===================== EDITOR =====================
+function edSel(type, btn) {
+  editorSel = type;
+  document.querySelectorAll('.editor-btn2').forEach(b => b.classList.remove('sel'));
+  btn.classList.add('sel');
+  const hints = {
+    platform: '📌 Click canvas to add a static platform',
+    ramp: '📐 Click canvas to add an angled ramp',
+    start: '🔵 Click canvas to set the start ball position',
+    goal: '🎯 Click canvas to set the goal position'
+  };
+  setStatus(hints[type] || 'Click canvas');
+}
+
+function handleEditorClick(x, y) {
+  if (currentMode !== 'editor') return;
+  const ang = editorAngle * Math.PI / 180;
+  if (editorSel === 'platform') {
+    const b = Bodies.rectangle(x, y, 120, 16, { isStatic: true, angle: ang, label: 'editor_platform',
+      render: { fillStyle: '#8a7055', strokeStyle: '#5c4030', lineWidth: 2 } });
+    Composite.add(world, b); editorObjects.push(b);
+  } else if (editorSel === 'ramp') {
+    const b = Bodies.rectangle(x, y, 160, 14, { isStatic: true, angle: ang, label: 'editor_ramp',
+      render: { fillStyle: '#7c5c3a', strokeStyle: '#4a3020', lineWidth: 2 } });
+    Composite.add(world, b); editorObjects.push(b);
+  } else if (editorSel === 'start') {
+    const old = Composite.allBodies(world).find(b => b.label === 'startBall');
+    if (old) Composite.remove(world, old);
+    startBall = Bodies.circle(x, y, 17, { restitution: ballBounce, friction: .04, frictionAir: .012,
+      density: .0006, label: 'startBall', isStatic: true,
+      render: { fillStyle: '#3c8aff', strokeStyle: '#0f3c7a', lineWidth: 2 } });
+    Composite.add(world, startBall);
+    setStatus('🔵 Start ball moved!');
+  } else if (editorSel === 'goal') {
+    const old = Composite.allBodies(world).find(b => b.label === 'goal');
+    if (old) Composite.remove(world, old);
+    goalBody = Bodies.circle(x, y, 22, { isStatic: true, isSensor: true, label: 'goal',
+      render: { fillStyle: '#6fbf4c', strokeStyle: '#2c6e1a', lineWidth: 3 } });
+    Composite.add(world, goalBody);
+    setStatus('🎯 Goal moved!');
+  }
+}
+
+function editorUndo() {
+  if (editorObjects.length === 0) { setStatus('Nothing to undo'); return; }
+  Composite.remove(world, editorObjects.pop());
+  setStatus('↩ Removed last editor object');
+}
+
+function saveLevel() {
+  const bodies = Composite.allBodies(world);
+  const platforms = bodies.filter(b => b.label === 'editor_platform' || b.label === 'editor_ramp')
+    .map(b => ({
+      x: b.position.x, y: b.position.y,
+      w: b.label === 'editor_ramp' ? 160 : 120,
+      h: b.label === 'editor_ramp' ? 14 : 16,
+      angle: b.angle, color: b.render.fillStyle, label: b.label
+    }));
+  const ball = bodies.find(b => b.label === 'startBall');
+  const goal = bodies.find(b => b.label === 'goal');
+  customBlueprint = {
+    platforms,
+    start: ball ? { x: ball.position.x, y: ball.position.y } : null,
+    goal: goal ? { x: goal.position.x, y: goal.position.y } : null
+  };
+  localStorage.setItem('mcm_level', JSON.stringify(customBlueprint));
+  setStatus('💾 Level saved to browser!');
+}
+
+function loadLevel() {
+  const s = localStorage.getItem('mcm_level');
+  if (!s) { setStatus('⚠️ No saved level found'); return; }
+  customBlueprint = JSON.parse(s);
+  applyCustomLevel(customBlueprint);
+  deselectPiece();
+  setStatus('📂 Custom level loaded!');
+}
+
+function applyCustomLevel(bp) {
+  Composite.clear(world, false);
+  resetSimState();
+  buildBoundary();
+  (bp.platforms || []).forEach(p => {
+    const b = Bodies.rectangle(p.x, p.y, p.w, p.h, {
+      isStatic: true, angle: p.angle || 0, label: p.label || 'editor_platform',
+      render: { fillStyle: p.color || '#8a7055' }
+    });
+    Composite.add(world, b); editorObjects.push(b);
+  });
+  if (bp.start) {
+    initialBallPosition = { x: bp.start.x, y: bp.start.y };
+    startBall = Bodies.circle(bp.start.x, bp.start.y, 17, { restitution: ballBounce, friction: .04,
+      frictionAir: .012, density: .0006, label: 'startBall', isStatic: true,
+      render: { fillStyle: '#3c8aff', strokeStyle: '#0f3c7a', lineWidth: 2 } });
+    Composite.add(world, startBall);
+  } else {
+    startBall = Bodies.circle(100, 260, 17, { label: 'startBall', isStatic: true,
+      render: { fillStyle: '#3c8aff', strokeStyle: '#0f3c7a', lineWidth: 2 } });
+    Composite.add(world, startBall);
+  }
+  if (bp.goal) {
+    goalBody = Bodies.circle(bp.goal.x, bp.goal.y, 22, { isStatic: true, isSensor: true, label: 'goal',
+      render: { fillStyle: '#6fbf4c', strokeStyle: '#2c6e1a', lineWidth: 3 } });
+    Composite.add(world, goalBody);
+  } else {
+    goalBody = Bodies.circle(820, H - 55, 22, { isStatic: true, isSensor: true, label: 'goal',
+      render: { fillStyle: '#6fbf4c', strokeStyle: '#2c6e1a', lineWidth: 3 } });
+    Composite.add(world, goalBody);
+  }
+}
+
+function clearEditor() {
+  if (!confirm('Clear all editor objects?')) return;
+  editorObjects.forEach(b => Composite.remove(world, b));
+  editorObjects = [];
+  setStatus('🧹 Editor cleared');
+}
+
+// ===================== GAME CONTROLS =====================
+function startSim() {
+  if (!isBuilding) { resetSimulation(); return; }
+  if (goalAchieved) resetSimulation();
+  if (!startBall) { setStatus('Error: no start ball!'); return; }
+  deselectPiece();
+
+  simulationSnapshot = Composite.allBodies(world)
+    .filter(b => !b.isStatic || b.label === 'startBall')
+    .map(b => ({
+      body: b, x: b.position.x, y: b.position.y, angle: b.angle,
+      vx: b.velocity.x, vy: b.velocity.y, angularVelocity: b.angularVelocity,
+      wasStatic: b.isStatic
+    }));
+
+  Body.setStatic(startBall, false);
+  Body.setVelocity(startBall, { x: ballLaunchX, y: ballLaunchY });
+  isBuilding = false;
+  goalAchieved = false;
+  Runner.run(runner, engine);
+  const startButton = document.getElementById('start-btn');
+  startButton.textContent = '■ STOP';
+  startButton.classList.remove('btn-start');
+  startButton.classList.add('btn-reset');
+  document.getElementById('reset-btn').disabled = false;
+  setStatus('🚀 Simulation running — press STOP to return the ball and moving pieces');
+}
+
+function resetSimulation() {
+  Runner.stop(runner);
+  isBuilding = true;
+  goalAchieved = false;
+  document.getElementById('win-overlay').classList.remove('show');
+
+  if (simulationSnapshot) {
+    simulationSnapshot.forEach(s => {
+      if (!Composite.allBodies(world).includes(s.body)) return;
+      Body.setStatic(s.body, s.wasStatic);
+      Body.setPosition(s.body, { x: s.x, y: s.y });
+      Body.setAngle(s.body, s.angle);
+      Body.setVelocity(s.body, { x: 0, y: 0 });
+      Body.setAngularVelocity(s.body, 0);
+      s.body.force.x = 0; s.body.force.y = 0; s.body.torque = 0;
+    });
+  }
+
+  if (startBall) {
+    Body.setStatic(startBall, true);
+    Body.setPosition(startBall, initialBallPosition);
+    Body.setVelocity(startBall, { x: 0, y: 0 });
+    Body.setAngularVelocity(startBall, 0);
+  }
+
+  simulationSnapshot = null;
+  const startButton = document.getElementById('start-btn');
+  startButton.textContent = '▶ START';
+  startButton.classList.add('btn-start');
+  startButton.classList.remove('btn-reset');
+  document.getElementById('reset-btn').disabled = true;
+  setStatus('↺ Ball and moving objects reset. Your construction is preserved!');
+}
+
+function resetLevel() {
+  resetSimulation();
+}
+function undoLast() {
+  if (!isBuilding) { setStatus('Reset first!'); return; }
+  if (placedPieces.length === 0) { setStatus('Nothing to undo'); return; }
+  const piece = placedPieces.pop();
+  if (piece === selectedPiece) deselectPiece();
+  removePiece(piece);
+  setStatus('↩ Undone last object');
+}
+
+function clearAll() {
+  if (!isBuilding) return;
+  // Remove player-built objects AND the three ramps supplied by the starter level.
+  // Keep the arena boundary, ball and goal so the level remains playable/editable.
+  [...placedPieces].forEach(piece => removePiece(piece));
+  placedPieces = [];
+  forceObjects = [];
+  selectedPiece = null;
+  document.getElementById('sel-delete-btn').style.display = 'none';
+  showPreview = false;
+  setStatus('🗑 Level cleared — all ramps and placed objects removed');
+}
+
+function closeWin() {
+  document.getElementById('win-overlay').classList.remove('show');
+  resetSimulation();
+}
+
+// ===================== MODE SWITCH =====================
+function setMode() {
+  currentMode = 'build';
+  document.getElementById('rotation-slider').value = currentAngle;
+  document.getElementById('rotation-val').textContent = currentAngle + '°';
+}
+
+// ===================== ROTATION =====================
+function onRotSlider(v) {
+  const deg = parseInt(v);
+  if (false) {
+    editorAngle = deg;
+  } else if (selectedPiece) {
+    rotateSelectedPiece(deg * Math.PI / 180);
+  } else {
+    currentAngle = deg;
+  }
+  document.getElementById('rotation-val').textContent = deg + '°';
+}
+
+function adjustAngle(delta) {
+  let baseDeg;
+  if (currentMode === 'editor') baseDeg = editorAngle;
+  else if (selectedPiece) baseDeg = getPieceAngleDeg(selectedPiece);
+  else baseDeg = currentAngle;
+  const newDeg = ((baseDeg + delta) % 360 + 360) % 360;
+  document.getElementById('rotation-slider').value = newDeg;
+  onRotSlider(newDeg);
+}
+
+// ===================== BALL PARAMS =====================
+function updateBallParams() {
+  ballBounce = parseInt(document.getElementById('ball-bounce').value) / 100;
+  ballLaunchX = parseInt(document.getElementById('ball-launch-x').value) / 10;
+  ballLaunchY = parseInt(document.getElementById('ball-launch-y').value) / 10;
+  document.getElementById('bounce-val').textContent = ballBounce.toFixed(2);
+  document.getElementById('launchx-val').textContent = ballLaunchX.toFixed(1);
+  document.getElementById('launchy-val').textContent = ballLaunchY.toFixed(1);
+  if (startBall) startBall.restitution = ballBounce;
+}
+
+// ===================== CANVAS INTERACTION =====================
+function getCanvasXY(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = W / rect.width, sy = H / rect.height;
+  let cx, cy;
+  if (e.touches && e.touches.length > 0) {
+    cx = (e.touches[0].clientX - rect.left) * sx;
+    cy = (e.touches[0].clientY - rect.top) * sy;
+  } else if (e.changedTouches && e.changedTouches.length > 0) {
+    cx = (e.changedTouches[0].clientX - rect.left) * sx;
+    cy = (e.changedTouches[0].clientY - rect.top) * sy;
+  } else {
+    cx = (e.clientX - rect.left) * sx;
+    cy = (e.clientY - rect.top) * sy;
+  }
+  return { x: cx, y: cy };
+}
+
+function handleClick(pos) {
+  if (!isBuilding) return;
+  
+
+  const piece = getPieceAtPoint(pos.x, pos.y);
+  if (piece) {
+    if (piece === selectedPiece) deselectPiece();
+    else selectPiece(piece);
+    return;
+  }
+  if (selectedPiece) deselectPiece();
+  placeObject(pos.x, pos.y);
+}
+
+function movePieceBy(piece, dx, dy) {
+  if (!piece) return;
+  piece.bodies.forEach(b => Body.setPosition(b, { x: b.position.x + dx, y: b.position.y + dy }));
+}
+
+function setupCanvasInteraction() {
+  const activePointers = new Map();
+  let rotationGesture = null;
+  let dragTarget = null; // special draggable anchors: start ball or goal
+
+  const angleBetweenPointers = () => {
+    const pts = [...activePointers.values()];
+    if (pts.length < 2) return null;
+    return Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+  };
+
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const pos = getCanvasXY(e);
+    activePointers.set(e.pointerId, pos);
+    mousePos = pos;
+    isTouching = true;
+
+    // Two fingers twist the currently selected object around its own center.
+    if (activePointers.size === 2 && selectedPiece && isBuilding) {
+      const a = angleBetweenPointers();
+      rotationGesture = { startAngle: a, objectAngle: selectedPiece.bodies[0].angle };
+      isDraggingPiece = false;
+      showPreview = false;
+      setStatus('↻ Twist with two fingers to rotate the selected object');
+      return;
+    }
+
+    dragLast = pos;
+    dragTarget = null;
+    if (startBall && Query.point([startBall], pos).length) {
+      dragTarget = 'start';
+      isDraggingPiece = true;
+      showPreview = false;
+      setStatus('🔵 Dragging the ball start point');
+      return;
+    }
+    if (goalBody && Query.point([goalBody], pos).length) {
+      dragTarget = 'goal';
+      isDraggingPiece = true;
+      showPreview = false;
+      setStatus('🎯 Dragging the goal point');
+      return;
+    }
+    const piece = getPieceAtPoint(pos.x, pos.y);
+    if (piece) {
+      if (selectedPiece !== piece) selectPiece(piece);
+      isDraggingPiece = true;
+      showPreview = false;
+    } else {
+      isDraggingPiece = false;
+      showPreview = true;
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    const pos = getCanvasXY(e);
+    if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, pos);
+    mousePos = pos;
+
+    if (rotationGesture && activePointers.size >= 2 && selectedPiece && isBuilding) {
+      const angle = angleBetweenPointers();
+      if (angle !== null) {
+        const delta = angle - rotationGesture.startAngle;
+        rotateSelectedPiece(rotationGesture.objectAngle + delta);
+        const deg = getPieceAngleDeg(selectedPiece);
+        document.getElementById('rotation-slider').value = deg;
+        document.getElementById('rotation-val').textContent = deg + '°';
+      }
+      return;
+    }
+
+    if (activePointers.has(e.pointerId) && isDraggingPiece && isBuilding && dragLast) {
+      const dx = pos.x - dragLast.x, dy = pos.y - dragLast.y;
+      if (dragTarget === 'start' && startBall) {
+        Body.setPosition(startBall, pos);
+        initialBallPosition = { x: pos.x, y: pos.y };
+      } else if (dragTarget === 'goal' && goalBody) {
+        Body.setPosition(goalBody, pos);
+      } else if (selectedPiece) {
+        movePieceBy(selectedPiece, dx, dy);
+      }
+      dragLast = pos;
+    } else if (!isTouching) {
+      showPreview = true;
+    }
+  });
+
+  const finishPointer = e => {
+    const pos = getCanvasXY(e);
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) rotationGesture = null;
+
+    if (activePointers.size === 0) {
+      const dragged = isDraggingPiece;
+      isTouching = false;
+      isDraggingPiece = false;
+      dragLast = null;
+      showPreview = false;
+      if (!isBuilding || dragged) {
+        if (dragged && dragTarget !== 'start' && dragTarget !== 'goal') setStatus('↔ Object moved');
+        dragTarget = null;
+        return;
+      }
+      if (!getPieceAtPoint(pos.x, pos.y)) handleClick(pos);
+    } else {
+      // Continue a one-finger drag if one finger remains after a rotate gesture.
+      const remaining = [...activePointers.values()][0];
+      dragLast = remaining;
+      isDraggingPiece = !!selectedPiece;
+    }
+  };
+
+  canvas.addEventListener('pointerup', finishPointer);
+  canvas.addEventListener('pointercancel', e => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+      isTouching = false; isDraggingPiece = false; dragLast = null;
+      dragTarget = null; rotationGesture = null; showPreview = false;
+    }
+  });
+  canvas.addEventListener('pointerleave', () => {
+    if (!isTouching) showPreview = false;
+  });
+}
+// ===================== KEYBOARD =====================
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedPiece && isBuilding) {
+    e.preventDefault();
+    deleteSelected();
+  } else if (e.key === 'Escape' && selectedPiece) {
+    deselectPiece();
+  }
+});
+
+// ===================== STATUS =====================
+function setStatus(msg) {
+  document.getElementById('status-bar').textContent = msg;
+}
+
+// ===================== INIT =====================
+function init() {
+  buildToolsGrid();
+  initMatter();
+  buildDefaultLevel();
+  setMode();
+  setStatus('Choose a piece below, tap the board to place it, then press START. Drag placed pieces to move them.');
+}
+
+init();
+</script>
+</body>
+</html>

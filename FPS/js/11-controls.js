@@ -67,6 +67,10 @@
           // Cerrar paneles abiertos aunque el juego esté en pausa (Q/E)
           if (typeof invOpen !== 'undefined' && invOpen && (e.key || '').toLowerCase() === KeyMap.inventory && !isTypingTarget(e)) { toggleInventory(); return; }
           if (typeof totemOpen !== 'undefined' && totemOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleTotem(false); return; }
+          if (typeof joinFactionOpen !== 'undefined' && joinFactionOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) {
+              if (typeof closeJoinFactionModal === 'function') closeJoinFactionModal();
+              return;
+          }
           if (typeof cartelOpen !== 'undefined' && cartelOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleCartel(false); return; }
           if (typeof benchOpen !== 'undefined' && benchOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleBench(false); return; }
           if (typeof containerOpen !== 'undefined' && containerOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleContainer(false); return; }

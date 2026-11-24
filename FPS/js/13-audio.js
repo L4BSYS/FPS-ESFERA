@@ -266,6 +266,75 @@ function updateHeartbeat(delta) {
       playNoise({ duration: 0.12, gain: 0.12 * g, filter: 'lowpass', freq: 600, freqEnd: 150, q: 0.8 });
     };
 
+    // Body juice (NPC Presence / holster / fists)
+    soundGenerators['punch_swing'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playNoise({ duration: 0.09, gain: 0.1 * g, filter: 'bandpass', freq: 900, freqEnd: 280, q: 1.2, pan: pan });
+      playTone({ freq: 220, freqEnd: 90, duration: 0.08, type: 'triangle', gain: 0.06 * g, pan: pan });
+    };
+
+    soundGenerators['gun_draw'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playNoise({ duration: 0.07, gain: 0.1 * g, filter: 'highpass', freq: 2200, freqEnd: 900, q: 1.4, pan: pan });
+      playTone({ freq: 480, freqEnd: 220, duration: 0.1, type: 'square', gain: 0.05 * g, pan: pan });
+    };
+
+    soundGenerators['gun_holster'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playTone({ freq: 180, freqEnd: 90, duration: 0.09, type: 'sine', gain: 0.07 * g, pan: pan });
+      playNoise({ duration: 0.08, gain: 0.08 * g, filter: 'lowpass', freq: 700, freqEnd: 200, q: 0.9, pan: pan });
+    };
+
+    soundGenerators['body_fall'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playTone({ freq: 95, freqEnd: 35, duration: 0.28, type: 'sine', gain: 0.28 * g, pan: pan });
+      playNoise({ duration: 0.32, gain: 0.22 * g, filter: 'lowpass', freq: 500, freqEnd: 80, q: 0.7, pan: pan });
+      playNoise({ duration: 0.12, gain: 0.1 * g, filter: 'bandpass', freq: 400, freqEnd: 120, q: 1.2, delay: 0.12, pan: pan });
+    };
+
+    soundGenerators['body_flinch'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playTone({ freq: 260, freqEnd: 70, duration: 0.1, type: 'sawtooth', gain: 0.05 * g, pan: pan });
+      playNoise({ duration: 0.07, gain: 0.09 * g, filter: 'bandpass', freq: 1100, freqEnd: 400, q: 1.5, pan: pan });
+    };
+
+    // Reload acting: mag out → seat → rack
+    soundGenerators['gun_reload'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playTone({ freq: 320, freqEnd: 180, duration: 0.07, type: 'square', gain: 0.055 * g, pan: pan });
+      playNoise({ duration: 0.08, gain: 0.09 * g, filter: 'highpass', freq: 1800, freqEnd: 700, q: 1.2, pan: pan });
+      playTone({ freq: 140, freqEnd: 90, duration: 0.1, type: 'sine', gain: 0.05 * g, pan: pan, delay: 0.05 });
+    };
+
+    soundGenerators['gun_mag_seat'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playTone({ freq: 240, freqEnd: 160, duration: 0.06, type: 'triangle', gain: 0.07 * g, pan: pan });
+      playNoise({ duration: 0.05, gain: 0.1 * g, filter: 'bandpass', freq: 900, freqEnd: 400, q: 1.6, pan: pan });
+    };
+
+    soundGenerators['gun_rack'] = (opts) => {
+      const o = opts || {};
+      const g = o.gain || 1;
+      const pan = o.pan || 0;
+      playNoise({ duration: 0.06, gain: 0.12 * g, filter: 'highpass', freq: 2400, freqEnd: 900, q: 1.3, pan: pan });
+      playTone({ freq: 520, freqEnd: 200, duration: 0.09, type: 'square', gain: 0.06 * g, pan: pan });
+      playTone({ freq: 180, freqEnd: 110, duration: 0.08, type: 'sine', gain: 0.05 * g, pan: pan, delay: 0.04 });
+    };
+
     soundGenerators['heartbeat'] = (opts) => {
       const g = (opts && opts.gain) || 1;
       const now = audioContext.currentTime;
@@ -555,5 +624,92 @@ function updateHeartbeat(delta) {
       clearInterval(musicInterval);
       musicInterval = null;
     }
+  }
+
+  /**
+   * Wire bodyRig events → procedural SFX (NPC Presence / holster / fists / reload juice).
+   * Player: skip footstep (Character.updateFootsteps owns 1P).
+   * NPC: spatial footstep + combat/holster/death cues.
+   * Reload: SFX only (mag → seat → rack). Pose is bodyRig; no brass/spark VFX.
+   */
+  function bindBodyJuice(character, opts) {
+    opts = opts || {};
+    if (!character || !character.body || typeof character.body.on !== 'function') return false;
+    if (character._bodyJuiceBound) return true;
+    character._bodyJuiceBound = true;
+    const isPlayer = !!character.camera || opts.asPlayer === true;
+    const maxDist = opts.maxDist != null ? opts.maxDist : 42;
+
+    function pos() {
+      try {
+        if (character.container && character.container.position) return character.container.position;
+      } catch (e) {}
+      return null;
+    }
+
+    function sfx(name, gain, md) {
+      try {
+        const p = pos();
+        if (p && typeof playSoundAt === 'function' && !isPlayer) {
+          playSoundAt(name, p, { gain: gain != null ? gain : 1, maxDist: md != null ? md : maxDist });
+        } else {
+          playSound(name, { gain: gain != null ? gain : 1 });
+        }
+      } catch (e) {}
+    }
+
+    character.body.on('footstep', function () {
+      if (isPlayer) return; // 1P uses updateFootsteps
+      if (character.state === 'dead') return;
+      let sprint = false;
+      try { sprint = !!character.isSprinting; } catch (e) {}
+      sfx('footstep', sprint ? 0.75 : 0.55, 28);
+    });
+
+    character.body.on('landed', function (speed) {
+      if (isPlayer) return;
+      const g = Math.min(1.1, 0.45 + (Math.abs(speed || 0) / 12));
+      sfx('land', g, 32);
+    });
+
+    character.body.on('swung', function () {
+      // Punch / tool swing whoosh
+      sfx('punch_swing', isPlayer ? 0.7 : 0.85, 30);
+    });
+
+    character.body.on('flinched', function () {
+      sfx('body_flinch', isPlayer ? 0.55 : 0.8, 32);
+    });
+
+    character.body.on('hurt', function () {
+      sfx('flesh_hit', isPlayer ? 0.5 : 0.7, 30);
+    });
+
+    character.body.on('drawn', function () {
+      sfx('gun_draw', 0.85, 34);
+    });
+
+    character.body.on('holstered', function () {
+      sfx('gun_holster', 0.75, 30);
+    });
+
+    character.body.on('fired', function () {
+      if (isPlayer) return; // player gunshot from shoot()
+      sfx('enemy_shot', 0.9, 45);
+    });
+
+    character.body.on('reload', function () {
+      sfx('gun_reload', isPlayer ? 0.85 : 0.9, 34);
+    });
+
+    character.body.on('reload_seat', function () {
+      sfx('gun_mag_seat', isPlayer ? 0.8 : 0.85, 32);
+    });
+
+    character.body.on('reloaded', function () {
+      sfx('gun_rack', isPlayer ? 0.9 : 0.95, 36);
+    });
+
+    return true;
   }
 

@@ -310,10 +310,21 @@ function placeTotem(lines, x, z, opts) {
   [base, baseStep, pole, rope1, rope2, runeL, runeR, top, topRing].forEach(m => { m.castShadow = true; g.add(m); });
   g.position.set(x, 0, z);
   const role = opts.role || (opts.zoneId != null ? 'zone_switch' : (opts.onActivate ? 'key' : 'lore'));
+  let faction = opts.faction || null;
+  if (!faction && opts.zoneId != null && typeof findWorldZoneById === 'function') {
+    try {
+      const linkedZone = findWorldZoneById(opts.zoneId);
+      if (linkedZone) faction = linkedZone.faction || null;
+    } catch (e) {}
+  }
   const waveSpawns = Array.isArray(opts.waveSpawns)
     ? opts.waveSpawns.filter(function (p) { return p && typeof p.x === 'number' && typeof p.z === 'number'; })
         .map(function (p) { return { x: p.x, z: p.z }; })
     : null;
+  // A totem that spawns waves owns one band for the whole group.
+  if (!faction && waveSpawns && waveSpawns.length && typeof pickNpcFaction === 'function') {
+    faction = pickNpcFaction();
+  }
   const tb = {
     lines: (lines || []).slice(0, 4),
     detail: Array.isArray(opts.detail) ? opts.detail.slice(0, 12) : null,
@@ -321,6 +332,7 @@ function placeTotem(lines, x, z, opts) {
     top: top,
     pos: new THREE.Vector3(x, 0, z),
     role: role,
+    faction: faction,
     zoneId: opts.zoneId != null ? opts.zoneId : null,
     label: opts.label || null,
     onActivate: typeof opts.onActivate === 'function' ? opts.onActivate : null,
@@ -361,6 +373,11 @@ function tintTotemByRole(tb) {
       tb.top.material.color.setHex(0xffd54f);
       tb.top.material.emissive.setHex(0xff8f00);
       tb.top.material.emissiveIntensity = 0.9;
+    } else if (tb.faction && typeof FACTION_SHIRT !== 'undefined' && FACTION_SHIRT[tb.faction]) {
+      const shirt = FACTION_SHIRT[tb.faction];
+      tb.top.material.color.setHex(shirt);
+      tb.top.material.emissive.setHex(shirt);
+      tb.top.material.emissiveIntensity = 0.8;
     }
   } catch (e) {}
 }
@@ -379,8 +396,13 @@ function ensureTotemWaveSpawns(tb) {
   if (!tb || tb._waveSpawnsRegistered) return false;
   const pts = tb.waveSpawns;
   if (!pts || !pts.length) return false;
+  // Legacy totems without a band get one before their first wave.
+  if (!tb.faction && typeof pickNpcFaction === 'function') {
+    tb.faction = pickNpcFaction();
+    tintTotemByRole(tb);
+  }
   for (let i = 0; i < pts.length; i++) {
-    addEnemySpawn(pts[i].x, pts[i].z, false);
+    addEnemySpawn(pts[i].x, pts[i].z, false, tb.faction || null);
   }
   tb._waveSpawnsRegistered = true;
   try {
@@ -414,6 +436,7 @@ function toggleTotem(open, tb) {
       const title = modal.querySelector('.rg-title');
       if (title) {
         if (currentTotem.role === 'key') title.textContent = '🗿 Tótem puzzle';
+        else if (currentTotem.role === 'faction_anchor') title.textContent = '🏴 Ancla de facción';
         else title.textContent = '🗿 Tótem';
       }
       fillTotemModalBody(currentTotem);
@@ -452,6 +475,15 @@ function tryOpenTotem() {
                       const tag = z.enabled ? 'ON' : 'OFF';
                       const hint = z.enabled ? 'E — apagar' : 'E — prender';
                       tb.lines = ['Tótem', tag, hint];
+                  }
+              } catch (e) {}
+              return true;
+          }
+          // T3 FactionAnchor: E → join / alliance modal (cumulative)
+          if (tb.role === 'faction_anchor' && tb.factionAnchor) {
+              try {
+                  if (typeof tryJoinFactionAnchor === 'function') {
+                      tryJoinFactionAnchor(tb.factionAnchor);
                   }
               } catch (e) {}
               return true;
@@ -1015,7 +1047,7 @@ function placeStaticBox(kind, pos, rotY, dims, color) {
   placedStatics.push(entry);
   return mesh;
 }
-let enemySpawns = []; // {x, z, marker}
+let enemySpawns = []; // { x, z, marker, faction }
 var creatorBarBtns = [];
 var paletteOpen = false;
 var paletteHold = false;
@@ -1023,8 +1055,9 @@ let creatorGhost = null;
 let creatorGhostKey = '';
 let creatorGhostMats = [];
 
-function addEnemySpawn(x, z, withMarker) {
-  const sp = { x, z, marker: null };
+function addEnemySpawn(x, z, withMarker, faction) {
+  const sp = { x, z, marker: null, faction: faction || null };
+  if (!sp.faction && typeof pickNpcFaction === 'function') sp.faction = pickNpcFaction();
   if (withMarker) {
       const m = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.4, 0.8, 4, 8),
@@ -1084,8 +1117,8 @@ function placeDoor(pos, rotY) {
 }
 function placeEnemySpawn(pos) {
   const x = Math.round(pos.x * 100) / 100, z = Math.round(pos.z * 100) / 100;
-  addEnemySpawn(x, z, true);
-  try { spawnRobot(new THREE.Vector3(x, 0, z)); } catch (e) {}
+  const sp = addEnemySpawn(x, z, true);
+  try { spawnRobot(new THREE.Vector3(x, 0, z), { faction: sp.faction || null }); } catch (e) {}
   showPlacementMessage('Puse: spawn de enemigos (las oleadas salen de acá)');
 }
 function clearStructures() {
@@ -1121,6 +1154,7 @@ function clearWorld() {
       });
       placedStatics.length = 0;
       try { if (typeof clearWorldZones === 'function') clearWorldZones(); } catch (e) {}
+      try { if (typeof clearFactionAnchors === 'function') clearFactionAnchors(); } catch (e) {}
       [...npcs].forEach(n => { try { n.die(); } catch (e) {} });
       updateSpatialPartition();
       try { if (typeof grantCreatorHammer === 'function') grantCreatorHammer(); } catch (e) {}
@@ -1454,7 +1488,19 @@ function placeWorldItem(key, position) {
   model.isPickupable = true;
   model.name = itemDef.id;
   model.userData = Object.assign({}, model.userData, { collected: false, itemData: item, itemKey: key, creatorPlaced: true });
-  if (itemDef.type === 'consumable') { model.isCollectible = true; model.type = itemDef.id; }
+  if (itemDef.type === 'consumable') {
+    model.isCollectible = true;
+    model.inContact = true;
+    model.type = itemDef.id;
+  }
+  if (itemDef.type === 'ammo') {
+    model.isCollectible = true;
+    model.inContact = true;
+    model.isPickupable = false;
+    model.type = 'ammo';
+    model.userData.ammoType = itemDef.ammoType || model.userData.ammoType || 'pistol';
+    if (typeof model.userData.amount !== 'number') model.userData.amount = itemDef.amount || 12;
+  }
   if (itemDef.type === 'key' && typeof decorateGoldenKey === 'function') decorateGoldenKey(model);
   try { if (typeof ensureItemStableId === 'function') ensureItemStableId(model); } catch (e) {}
   scene.add(model);
@@ -1684,11 +1730,12 @@ function snapshotScene() {
         locked: !!(d.userData && d.userData.locked)
       };
     }),
-    spawns: enemySpawns.map(sp => ({ x: sp.x, z: sp.z })),
+    spawns: enemySpawns.map(sp => ({ x: sp.x, z: sp.z, faction: sp.faction || null })),
     zones: (typeof worldZones !== 'undefined' ? worldZones : []).map(function (z) {
       return {
         id: z.id,
         mode: z.mode,
+        faction: z.faction || null,
         x: Math.round(z.x * 100) / 100,
         z: Math.round(z.z * 100) / 100,
         radius: z.radius,
@@ -1699,19 +1746,30 @@ function snapshotScene() {
         interval: z.interval,
         maxAlive: z.maxAlive,
         activateRange: z.activateRange,
-        autoSpawn: z.autoSpawn !== false
+        autoSpawn: z.autoSpawn !== false,
+        anchorId: z.anchorId != null ? z.anchorId : null,
+        factionKeepAlive: !!z.factionKeepAlive,
+        wakeOnProximity: z.wakeOnProximity !== false,
+        rosterMelee: z.rosterMelee,
+        rosterRanged: z.rosterRanged
       };
     }),
     totems: totems.map(function (t) {
+      var anchor = t.factionAnchor || null;
       return {
         x: Math.round(t.pos.x * 100) / 100,
         z: Math.round(t.pos.z * 100) / 100,
         lines: t.lines,
         role: t.role || 'lore',
+        faction: t.faction || null,
         zoneId: t.zoneId != null ? t.zoneId : null,
         label: t.label || null,
         detail: t.detail || null,
-        waveSpawns: t.waveSpawns || null
+        waveSpawns: t.waveSpawns || null,
+        spawnZoneId: anchor && anchor.spawnZoneId != null ? anchor.spawnZoneId : null,
+        anchorKind: anchor ? (anchor.kind || 'totem') : null,
+        anchorHp: anchor && typeof anchor.hp === 'number' ? anchor.hp : null,
+        anchorMaxHp: anchor && typeof anchor.maxHp === 'number' ? anchor.maxHp : null
       };
     }),
     statics: placedStatics.map(x => ({
@@ -1781,15 +1839,17 @@ function deserializeProps(items, nodes, benches, extras) {
   });
   (Array.isArray(ex.spawns) ? ex.spawns : []).slice(0, 30).forEach(d => {
       if (typeof d.x !== 'number' || typeof d.z !== 'number') return;
-      addEnemySpawn(d.x, d.z, true);
+      addEnemySpawn(d.x, d.z, true, d.faction || null);
   });
   try { if (typeof clearWorldZones === 'function') clearWorldZones(); } catch (e) {}
+  try { if (typeof clearFactionAnchors === 'function') clearFactionAnchors(); } catch (e) {}
   (Array.isArray(ex.zones) ? ex.zones : []).slice(0, 30).forEach(function (d) {
       if (typeof d.x !== 'number' || typeof d.z !== 'number') return;
       if (typeof placeWorldZone !== 'function') return;
-      placeWorldZone({
+      const z = placeWorldZone({
         id: d.id,
         mode: d.mode,
+        faction: d.faction || null,
         x: d.x,
         z: d.z,
         radius: d.radius,
@@ -1802,11 +1862,53 @@ function deserializeProps(items, nodes, benches, extras) {
         activateRange: d.activateRange,
         autoSpawn: d.autoSpawn !== false
       });
+      if (z) {
+        if (d.anchorId != null) z.anchorId = d.anchorId;
+        if (d.factionKeepAlive) z.factionKeepAlive = true;
+        z.wakeOnProximity = d.wakeOnProximity !== false;
+        if (typeof d.rosterMelee === 'number') z.rosterMelee = d.rosterMelee;
+        if (typeof d.rosterRanged === 'number') z.rosterRanged = d.rosterRanged;
+        z.spawnAcc = 0;
+      }
   });
   (Array.isArray(ex.totems) ? ex.totems : []).slice(0, 30).forEach(t => {
       if (typeof t.x !== 'number' || typeof t.z !== 'number' || !Array.isArray(t.lines)) return;
+      if (t.role === 'faction_anchor' && t.faction && typeof placeFactionAnchor === 'function') {
+        const anchor = placeFactionAnchor({
+          faction: t.faction,
+          x: t.x,
+          z: t.z,
+          kind: t.anchorKind || 'totem',
+          hp: (typeof t.anchorMaxHp === 'number') ? t.anchorMaxHp : undefined,
+          zoneId: t.zoneId != null ? t.zoneId : null,
+          spawnZoneId: t.spawnZoneId != null ? t.spawnZoneId : null,
+          lines: t.lines.slice(0, 4),
+          detail: t.detail || null,
+          label: t.label || null
+        });
+        if (anchor) {
+          if (typeof t.anchorHp === 'number') {
+            anchor.hp = Math.max(1, Math.min(anchor.maxHp, t.anchorHp));
+            try { if (typeof updateFactionAnchorBar === 'function') updateFactionAnchorBar(anchor); } catch (e) {}
+            try { if (typeof tintFactionAnchor === 'function') tintFactionAnchor(anchor); } catch (e) {}
+          }
+          try {
+            const bz = (t.zoneId != null && typeof findWorldZoneById === 'function')
+              ? findWorldZoneById(t.zoneId) : null;
+            const sz = (t.spawnZoneId != null && typeof findWorldZoneById === 'function')
+              ? findWorldZoneById(t.spawnZoneId) : null;
+            if (bz) bz.anchorId = anchor.id;
+            if (sz) {
+              sz.anchorId = anchor.id;
+              sz.spawnAcc = 0;
+            }
+          } catch (e) {}
+        }
+        return;
+      }
       placeTotem(t.lines.slice(0, 4), t.x, t.z, {
         role: t.role || 'lore',
+        faction: t.faction || null,
         zoneId: t.zoneId != null ? t.zoneId : null,
         label: t.label || null,
         detail: t.detail || null,
@@ -2267,7 +2369,7 @@ function updateWaveManager() {
           // Puntos deterministas: todos los clientes generan los mismos enemigos.
           const pts = (typeof onlineWaveSpawns === 'function') ? onlineWaveSpawns(waveNumber) : [];
           pts.forEach(function (p) {
-              try { spawnRobot(new THREE.Vector3(p.x, 0, p.z)); } catch (e) {}
+              try { spawnRobot(new THREE.Vector3(p.x, 0, p.z), { faction: p.faction || null }); } catch (e) {}
           });
           try { if (typeof ONLINE !== 'undefined') ONLINE.spawnedWave = waveNumber; } catch (e) {}
           try { if (typeof onlinePublishEvent === 'function') onlinePublishEvent({ k: 'wave', w: waveNumber, n: pts.length }); } catch (e) {}
@@ -2278,7 +2380,10 @@ function updateWaveManager() {
       const pts = enemySpawns;
       for (let k = 0; k < count; k++) {
           const sp = pts[k % pts.length];
-          spawnRobot(new THREE.Vector3(sp.x + (Math.random() - 0.5) * 4, 0, sp.z + (Math.random() - 0.5) * 4));
+          spawnRobot(
+              new THREE.Vector3(sp.x + (Math.random() - 0.5) * 4, 0, sp.z + (Math.random() - 0.5) * 4),
+              { faction: sp.faction || null }
+          );
       }
       // De vez en cuando rebrota un cluster de recursos en un punto lejano del mapa
       try {

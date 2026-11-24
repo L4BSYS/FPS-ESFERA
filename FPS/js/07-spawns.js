@@ -65,7 +65,19 @@
 // --- Robot NPC Spawner ---
   // Legacy capsule/group is hit-proxy only; bodyRig is the visible doll.
   // Eye emissive + additive sprite glow removed (old robot facing cue; afeaba NPCs).
+  /**
+   * @param {THREE.Vector3|null} pos
+   * @param {number|object} [minX=-20] or opts { faction, personality, minX, maxX, minZ, maxZ, flavorId }
+   */
   function spawnRobot(pos = null, minX = -20, maxX = 20, minZ = -20, maxZ = 20) {
+      let opts = {};
+      if (minX && typeof minX === 'object') {
+          opts = minX;
+          minX = opts.minX != null ? opts.minX : -20;
+          maxX = opts.maxX != null ? opts.maxX : 20;
+          minZ = opts.minZ != null ? opts.minZ : -20;
+          maxZ = opts.maxZ != null ? opts.maxZ : 20;
+      }
       const robotGroup = new THREE.Group();
       robotGroup.name = "RobotNPC_VisualGroup"; // More descriptive name
 
@@ -99,27 +111,60 @@
       // (No eye slit / glow — facing comes from bodyRig orientation.)
 
       // --- NPC Character Setup ---
+      // Presence flavor (bodyType + emote bias + weaponKit) + Capa 0 faction shirt
+      let flavor = null;
+      try {
+        if (typeof pickNpcFlavor === 'function') {
+          flavor = pickNpcFlavor(opts.flavorId || null);
+        }
+      } catch (e) {}
+      let faction = opts.faction || null;
+      try {
+        if (!faction && typeof pickNpcFaction === 'function') faction = pickNpcFaction();
+      } catch (e) {}
+      if (!faction) faction = 'red';
+      const factionShirt = (typeof FACTION_SHIRT !== 'undefined' && FACTION_SHIRT[faction])
+          ? FACTION_SHIRT[faction]
+          : ({ red: 0xa53a3a, blue: 0x3a5a8a, yellow: 0xd6b73a }[faction] || 0xa53a3a);
+      const basePal = flavor && flavor.palette ? Object.assign({}, flavor.palette) : {};
+      basePal.shirt = factionShirt;
       const npcConfig = {
           // *** CHANGE: Use visual dimensions for collider ***
           height: robotTotalHeight, // Match visual capsule height
           radius: robotRadius,      // Match visual radius
           speed: 2.5,
           detectionRange: 18,
+          visionRange: 18,
+          hearingRange: 14,
           attackRange: 2.5,
           attackDamage: 8,
           gravity: PLAYER_CONFIG.gravity, // Use player gravity or define specific
+          bodyTypeId: flavor ? flavor.bodyTypeId : undefined,
+          palette: basePal,
+          presenceBias: flavor ? flavor.presenceBias : undefined,
+          socialBias: flavor && flavor.socialBias != null ? flavor.socialBias : undefined,
+          sitBias: flavor && flavor.sitBias != null ? flavor.sitBias : undefined,
+          flavorId: flavor ? flavor.id : undefined,
+          weaponKit: flavor && flavor.weaponKit ? flavor.weaponKit : 'pistol',
+          faction: faction
       };
+      // Tank reads a bit slower
+      if (flavor && flavor.bodyTypeId === 'tank') npcConfig.speed = 2.15;
+      if (flavor && flavor.bodyTypeId === 'slim') npcConfig.speed = 2.75;
       const npc = new NPC(scene, npcConfig, robotGroup); // Pass the created group as visual
+      try {
+        if (typeof applyNpcFaction === 'function') applyNpcFaction(npc, faction);
+        else npc.faction = faction;
+      } catch (e) { try { npc.faction = faction; } catch (e2) {} }
+      try {
+        if (typeof applyNpcWeaponKit === 'function') {
+          applyNpcWeaponKit(npc, npcConfig.weaponKit || 'pistol');
+        }
+      } catch (e) {}
 
-      const bodyMesh = robotGroup.getObjectByName("NPC_Body");
-      if (bodyMesh) {
-        bodyMesh.isEnemy = true;
-        bodyMesh.userData.parentCharacter = npc;
-        bodyMesh.userData.health = npc.health;
-
-        // Add to collidables only if bullets are supposed to hit this
-        collidableObjects.push(bodyMesh);
-      }
+      // Hit proxies: the NPC constructor already registers `robotGroup` (recursive
+      // raycasts + colliderBox). Do NOT push child meshes separately or they
+      // outlive the corpse as an invisible collider over the loot.
 
       // --- Initial Position ---
       // halfHeight is now calculated based on npcConfig.height
@@ -139,16 +184,29 @@
       npc.updateColliderBox();
 
       npcs.push(npc);
+      // Global fists / boxing AI (guard + punches in melee). Lab may override with meleeOnly.
+      try {
+        if (typeof enableFistsCombat === 'function') {
+          enableFistsCombat(npc, { meleeOnly: false, guardChance: 0.35, guardDuration: 0.65 });
+        } else {
+          npc.fistsCombat = true;
+          npc.guardChance = 0.35;
+          npc.guardDuration = 0.65;
+        }
+      } catch (e) {}
+      // Capa 1: personality biases flee/guard/dmg/senses/loco (after fists defaults)
+      try {
+        if (typeof applyNpcPersonality === 'function') {
+          applyNpcPersonality(npc, opts.personality || null);
+        }
+      } catch (e) {}
       // PR5a: stable eid for host mobs/{eid} publish/adopt (guest AI keeps its own eids).
       try {
         if (typeof onlineEnsureNpcEid === 'function') onlineEnsureNpcEid(npc);
         else if (!npc.eid) npc.eid = 'm' + (npcs.length);
       } catch (e) {}
-      // Ensure the visual mesh is added to collidables IF bullets should hit it directly
-      // If bullets hit the character collider, no need to add robotGroup here.
-      // collidableObjects.push(robotGroup); // Removed this - let bullets hit the NPC collider/character logic
-      // Add the NPC object itself or its collider to collidables if needed for interactions?
-      // Typically, NPC vs Player collision uses their respective Character colliders.
-      // NPC vs Static World collision is handled by the NPC's Character physics.
+      // The NPC constructor registers `robotGroup` as the single hit/collision proxy.
+      // Never register child meshes separately: they outlive the corpse and leave
+      // invisible colliders over dropped loot.
       return npc;
   }

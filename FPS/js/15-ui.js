@@ -146,6 +146,10 @@ var openModal = null;
 function closeTopModal() {
   if (openModal === 'inv') { toggleInventory(); return true; }
   if (openModal === 'totem') { toggleTotem(false); return true; }
+  if (openModal === 'joinFaction' && typeof closeJoinFactionModal === 'function') {
+    closeJoinFactionModal();
+    return true;
+  }
   if (openModal === 'cartel' && typeof toggleCartel === 'function') { toggleCartel(false); return true; }
   if (openModal === 'bench' && typeof toggleBench === 'function') { toggleBench(false); return true; }
   if (openModal === 'container' && typeof toggleContainer === 'function') { toggleContainer(false); return true; }

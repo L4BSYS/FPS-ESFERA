@@ -580,6 +580,11 @@ class Inventory {
         this.equippedItem = item;
 
         if (item.toolType) this.player.currentTool = item.toolType;
+        try {
+            if (this.player && typeof this.player.syncFistsGuardGate === 'function') {
+                this.player.syncFistsGuardGate();
+            }
+        } catch (e) {}
 
         if (item.ammoType) {
             this.ensureWeaponMagazine(item);
@@ -652,10 +657,10 @@ class Inventory {
         const take = Math.min(magSize - cur, reserve);
         this.removeAmmo(item.ammoType, take);
         item.magazine = cur + take;
-        try { playSound('ammo-pickup'); } catch (e) {}
+        // Reload SFX/VFX come from body.on('reload'|'reload_seat'|'reloaded') via bindBodyJuice
         this.updateAmmoUI();
         try { if (typeof shootCooldown !== 'undefined') shootCooldown = Math.max(shootCooldown || 0, 0.55); } catch (e) {}
-        // Fase C: reload pose on body
+        // Fase C: reload pose on body (emits reload → seat → reloaded)
         try {
             if (typeof player !== 'undefined' && player && player.body) {
                 if (typeof player.body.playReload === 'function') player.body.playReload();
@@ -800,6 +805,11 @@ class Inventory {
         if (!item) {
             this.unequipItem();
             this.player.currentTool = TOOLS.HANDS;
+            try {
+                if (this.player && typeof this.player.syncFistsGuardGate === 'function') {
+                    this.player.syncFistsGuardGate();
+                }
+            } catch (e) {}
             updateActionButton();
             this.updateQuickSlotUI();
             this.player.updateToolHUD();
@@ -813,6 +823,11 @@ class Inventory {
         if (item.toolType || item.type === 'weapon') {
             this.equipItem(item);
             this.player.currentTool = item.toolType || TOOLS.HANDS;
+            try {
+                if (this.player && typeof this.player.syncFistsGuardGate === 'function') {
+                    this.player.syncFistsGuardGate();
+                }
+            } catch (e) {}
             updateActionButton();
         } else if (item.type === 'ammo' || item.type === 'resource') {
             this._notify('Ese espacio guarda ' + item.name + ' (no se equipa)');
