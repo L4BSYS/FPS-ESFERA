@@ -54,13 +54,116 @@
 	<script src="https://kit.fontawesome.com/85d7ef1992.js" crossorigin="anonymous"></script>
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
 
-	<link rel="stylesheet" href="css/app.css?v=8" />
+	<link rel="stylesheet" href="css/app.css?v=14" />
+	<link rel="stylesheet" href="css/home.css?v=10" />
 
 	<script src="https://sdk.mercadopago.com/js/v2"></script>
 
 </head>
 
-<body class="mainFrame hero-anime">
+<body class="mainFrame hero-anime lagrieta-splash">
+	<!-- Puerta de entrada: fondo negro + logo. El sitio actual aparece al hacer click.
+	     El handler va inline (no depende de app.js módulo) para que el click siempre funcione. -->
+	<div id="site-splash" class="site-splash" role="dialog" aria-modal="true" aria-label="Entrar a La Grieta">
+		<button type="button" id="site-splash-enter" class="site-splash-enter" aria-label="Entrar a La Grieta">
+			<img src="images/logo_headcolor.png" alt="La Grieta" width="420" height="120" decoding="async" />
+		</button>
+	</div>
+	<script>
+		/* Sin menú contextual del navegador en todo el sitio */
+		document.addEventListener('contextmenu', function (e) {
+			e.preventDefault();
+		});
+		(function () {
+			function shouldSkipSplash() {
+				try {
+					var q = new URLSearchParams(window.location.search);
+					return !!(q.get('play') || q.get('mpReturn') || q.get('preapproval_id') || q.get('nosplash'));
+				} catch (e) {
+					return false;
+				}
+			}
+
+			function enterSiteFromSplash() {
+				var body = document.body;
+				if (!body) return;
+				var splash = document.getElementById('site-splash');
+				function reveal() {
+					window.__lagrietaSplashEntered = true;
+					body.classList.remove('lagrieta-splash');
+					body.classList.add('lagrieta-home');
+					if (splash) {
+						splash.setAttribute('hidden', '');
+						splash.setAttribute('aria-hidden', 'true');
+						splash.style.display = 'none';
+						splash.style.pointerEvents = 'none';
+					}
+					try {
+						document.dispatchEvent(new CustomEvent('lagrieta:splash-entered'));
+					} catch (e) {}
+				}
+				if (!body.classList.contains('lagrieta-splash')) {
+					reveal();
+					return;
+				}
+				var reduceMotion = false;
+				try {
+					reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+				} catch (e) {}
+				if (splash && !reduceMotion) {
+					splash.classList.add('is-leaving');
+					window.setTimeout(reveal, 350);
+				} else {
+					reveal();
+				}
+			}
+
+			window.enterSiteFromSplash = enterSiteFromSplash;
+
+			if (shouldSkipSplash()) {
+				window.__lagrietaSplashSkip = true;
+				window.__lagrietaSplashEntered = true;
+				document.body.classList.remove('lagrieta-splash');
+				document.body.classList.add('lagrieta-home');
+				var skipped = document.getElementById('site-splash');
+				if (skipped) {
+					skipped.setAttribute('hidden', '');
+					skipped.style.display = 'none';
+				}
+				return;
+			}
+
+			var btn = document.getElementById('site-splash-enter');
+			if (btn && btn.dataset.wired !== '1') {
+				btn.dataset.wired = '1';
+				btn.addEventListener('click', function (e) {
+					e.preventDefault();
+					e.stopPropagation();
+					enterSiteFromSplash();
+				});
+				/* También el contenedor: por si el hit-target del botón falla en algún browser */
+				var splash = document.getElementById('site-splash');
+				if (splash && splash.dataset.wired !== '1') {
+					splash.dataset.wired = '1';
+					splash.addEventListener('click', function (e) {
+						if (e.target === splash) enterSiteFromSplash();
+					});
+				}
+			}
+
+			/* Al salir del splash: activar layout y asegurar home montado */
+			document.addEventListener('lagrieta:splash-entered', function () {
+				try {
+					document.body.classList.add('lagrieta-home');
+					if (window.LaGrietaApp && typeof window.LaGrietaApp.loadHome === 'function') {
+						window.LaGrietaApp.loadHome();
+					} else if (window.LaGrietaHome && typeof window.LaGrietaHome.refresh === 'function') {
+						window.LaGrietaHome.refresh();
+					}
+				} catch (e) {}
+			});
+		})();
+	</script>
 
 	<div id="header" style="display: inline;" class="navigation-wrap bg-light start-header start-style">
 		<div class="container">
@@ -509,10 +612,11 @@
 	<!-- LaGrieta Scripts -->
 
 	<script src="js/factions.js?v=1"></script>
-	<script src="js/gameCatalog.js?v=9"></script>
+	<script src="js/gameCatalog.js?v=10"></script>
 	<script src="js/gameRegistry.js?v=1"></script>
+	<script src="js/home.js?v=18"></script>
 
-	<script type="module" src="js/app.js?v=22"></script>
+	<script type="module" src="js/app.js?v=30"></script>
 	<script type="module" src="js/authService.js"></script>
 
 	<!-- Scripts -->

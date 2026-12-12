@@ -9,10 +9,11 @@
 
     var registry = global.LaGrietaFactions;
     if (!registry) {
-        throw new Error('gameCatalog.js requiere cargar factions.js antes');
+        console.warn('gameCatalog.js: factions.js no está cargado aún; catálogo degradado.');
+        registry = { FACTIONS: {} };
     }
 
-    var FACTIONS = registry.FACTIONS;
+    var FACTIONS = registry.FACTIONS || {};
 
     var GAMES = [
         {

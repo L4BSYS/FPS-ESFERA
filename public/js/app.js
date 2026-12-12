@@ -45,7 +45,11 @@ window.LaGrietaApp = {
 	playGame: playGame,
 	openShell: openShell,
 	closeFps: closeFps,
-	isAdmin: isAdmin
+	isAdmin: isAdmin,
+	/* Splash: handler real vive inline en index.html */
+	enterSiteFromSplash: function () {
+		if (typeof window.enterSiteFromSplash === 'function') window.enterSiteFromSplash();
+	}
 };
 
 // El FPS avisa cuando captura un cuadrante. Refrescamos el mapa embebido
@@ -75,36 +79,83 @@ function loadLogin() {
 	})
 }
 
+/* Solo limpia restos del splash DESPUÉS de que el usuario entró.
+   Nunca matar el splash desde loadHome (eso dejaba flash → pantalla negra). */
+function dismissSplashIfEntered() {
+	if (!window.__lagrietaSplashEntered && !window.__lagrietaSplashSkip) return;
+	try {
+		document.body.classList.remove('lagrieta-splash');
+		var splash = document.getElementById('site-splash');
+		if (splash) {
+			splash.setAttribute('hidden', '');
+			splash.style.display = 'none';
+			splash.style.pointerEvents = 'none';
+		}
+	} catch (e) {}
+}
+
+function mountHome(output) {
+	try { document.getElementById('login').style.display = 'none'; } catch (e) {}
+	try { document.getElementById('profile').style.display = 'none'; } catch (e) {}
+	try { document.getElementById('loader').style.display = 'none'; } catch (e) {}
+	var content = document.getElementById('content');
+	if (!content) return;
+	content.style.display = 'block';
+	content.style.visibility = 'visible';
+	content.style.opacity = '1';
+	content.classList.remove('animate__animated', 'animate__fadeInDown', 'animate__fadeOut');
+	if (typeof output === 'string') {
+		content.innerHTML = output;
+	}
+	/* El home puede montarse detrás del splash; el layout full solo
+	   después de entrar, o si el splash fue salteado. */
+	var showFull = !!(window.__lagrietaSplashEntered || window.__lagrietaSplashSkip);
+	try {
+		if (showFull) document.body.classList.add('lagrieta-home');
+		if (window.LaGrietaHome && typeof window.LaGrietaHome.refresh === 'function') {
+			window.LaGrietaHome.refresh();
+		} else if (typeof window.__homeRefresh === 'function') {
+			window.__homeRefresh();
+		}
+		if (showFull) document.body.classList.add('lagrieta-home');
+	} catch (e) {
+		console.warn('No se pudo refrescar el home:', e);
+		if (showFull) document.body.classList.add('lagrieta-home');
+	}
+	dismissSplashIfEntered();
+}
+
 function loadHome() {
-	// Si el home ya está montado, sólo refrescamos (evita doble carga).
+	/* NO tocar el splash acá. */
 	if (document.getElementById('home-root')) {
-		// No pisar la pantalla de ingreso si el jugador la abrió mientras
-		// terminaba la carga inicial del home.
 		var loginEl = document.getElementById('login');
 		var loginOpen = !!(loginEl && loginEl.style.display === 'block');
 		if (loginOpen) {
 			document.getElementById('content').style.display = 'none';
 			document.getElementById('profile').style.display = 'none';
 		} else {
-			document.getElementById('login').style.display = 'none';
-			document.getElementById('profile').style.display = 'none';
-			document.getElementById('content').style.display = 'block';
+			mountHome();
 		}
-		document.getElementById('loader').style.display = 'none';
-		window.scrollTo(0, 0);
-		if (typeof window.__homeRefresh === 'function') window.__homeRefresh();
 		return;
 	}
 	if (window.__homeLoading) return;
 	window.__homeLoading = true;
 	loadContentUI();
 	$.ajax({
-		url: 'home.html?v=10',
+		url: 'home.html?v=15',
 		type: 'get',
+		dataType: 'html',
 		success: function (output) {
-			animateCSS('#content', 'fadeInDown');
-			document.getElementById('loader').style.display = 'none';
-			$('#content').html(output);
+			mountHome(output);
+		},
+		error: function (xhr, status, err) {
+			console.error('No se pudo cargar home.html:', status, err);
+			var content = document.getElementById('content');
+			if (content) {
+				content.style.display = 'block';
+				content.innerHTML = '<p style="color:#fff;padding:24px;text-align:center">No se pudo cargar el inicio. Revisá la consola o recargá.</p>';
+			}
+			try { document.getElementById('loader').style.display = 'none'; } catch (e) {}
 		},
 		complete: function () {
 			window.__homeLoading = false;
@@ -138,6 +189,7 @@ function setNavPlayLabel(signedIn) {
 function loadMap() {
 	document.getElementById('login').style.display = 'none';
 	document.getElementById('profile').style.display = 'none';
+	try { document.body.classList.remove('lagrieta-home'); } catch (e) {}
 	var content = document.getElementById('content');
 	content.style.display = 'block';
 	document.getElementById('loader').style.display = 'block';
@@ -362,6 +414,7 @@ function loadContentUI() {
 	document.getElementById('login').style.display = 'none';
 	document.getElementById('loader').style.display = 'block';
 	document.getElementById('profile').style.display = 'none';
+	try { document.body.classList.remove('lagrieta-home'); } catch (e) {}
 	animateCSS('#content', 'fadeInDown');
 	$('#content').html("<b>...</b>");
 	document.getElementById('content').style.display = 'block';
@@ -407,23 +460,26 @@ $(function () {
 });
 
 
-// CSS animator
+// CSS animator (no deja opacity colgada si no hay animationend)
 const animateCSS = (element, animation, prefix = 'animate__') =>
-	// We create a Promise and return it
-	new Promise((resolve, reject) => {
+	new Promise((resolve) => {
 		const animationName = `${prefix}${animation}`;
 		const node = document.querySelector(element);
-
-		node.classList.add(`${prefix}animated`, animationName);
-
-		// When the animation ends, we clean the classes and resolve the Promise
-		function handleAnimationEnd(event) {
-			event.stopPropagation();
+		if (!node) {
+			resolve('missing');
+			return;
+		}
+		function cleanup() {
 			node.classList.remove(`${prefix}animated`, animationName);
+			node.style.opacity = '';
 			resolve('Animation ended');
 		}
-
-		node.addEventListener('animationend', handleAnimationEnd, { once: true });
+		node.classList.add(`${prefix}animated`, animationName);
+		node.addEventListener('animationend', function (event) {
+			event.stopPropagation();
+			cleanup();
+		}, { once: true });
+		window.setTimeout(cleanup, 900);
 	});
 
 
@@ -438,9 +494,8 @@ $(document).ready(function () {
 
 	// For each link, add a click event listener
 	navbarLinks.forEach(function (link) {
-		link.addEventListener('click', function () {
-			if (!event.target.classList.contains('dropdown-toggle')) {
-				// If not, collapse the navbar
+		link.addEventListener('click', function (ev) {
+			if (!ev.target.classList.contains('dropdown-toggle')) {
 				$('#navbarSupportedContent').collapse('hide');
 			}
 		});
@@ -471,33 +526,34 @@ $(document).ready(function () {
 		loadContentUI();
 	});
 
-	$('.load-home').on('click', function (e) {
+	// Delegación: sobrevive re-renders y no depende del timing del DOM.
+	$(document).on('click', '.load-home', function (e) {
 		e.preventDefault();
 		loadHome();
 	});
 
-	$('.load-map').on('click', function (e) {
+	$(document).on('click', '.load-map', function (e) {
 		e.preventDefault();
 		loadMap();
 	});
 
-	$('.load-timeline').on('click', function (e) {
+	$(document).on('click', '.load-timeline', function (e) {
 		e.preventDefault();
-		//$(this).tab('show');
 		loadContentUI();
-
-
 		$.ajax({
 			url: 'historia.html?v=5',
-			//data: {action: 'level_view', game_id: data_id, level_id: level_id },
 			type: 'get',
+			dataType: 'html',
 			success: function (output) {
-				animateCSS('#content', 'fadeInDown');
 				document.getElementById('loader').style.display = 'none';
-				$('#content').html(output);
+				var content = document.getElementById('content');
+				if (content) {
+					content.style.display = 'block';
+					content.style.opacity = '1';
+					content.innerHTML = output;
+				}
 			}
 		});
-
 	});
 
 
@@ -681,7 +737,8 @@ var initApp = function () {
 			document.querySelector('#content').style.display = 'block';
 			document.querySelector('#profile').style.display = 'none';
 			document.getElementById('chatButton').style.display = 'none';
-			document.getElementById('tokenButton').style.display = 'none';
+			/* P.U.T.O. sigue visible sin sesión (default del HTML). */
+			document.getElementById('tokenButton').style.display = 'inline';
 			document.getElementById('walletButton').style.display = 'none';
 			renderNavBadge({ alignment: null });
 			closeFactionGate();

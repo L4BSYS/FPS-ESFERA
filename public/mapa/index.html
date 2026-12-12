@@ -59,9 +59,16 @@ header>*{pointer-events:auto}
 :root[data-embed="1"] #ctl .btn{background:rgba(29,29,29,.94);border:1px solid var(--line)}
 :root[data-embed="1"] #card{border:1px solid var(--line)}
 :root[data-embed="1"] .box{box-shadow:none}
+/* Preview del home: pan/zoom OK · sin HUD · sin fichas/entrar */
+:root[data-preview="1"] #ctl,
+:root[data-preview="1"] #card,
+:root[data-preview="1"] #hud,
+:root[data-preview="1"] #hover,
+:root[data-preview="1"] header{display:none!important}
 </style>
 </head>
 <body>
+<script>document.addEventListener('contextmenu',function(e){e.preventDefault()});</script>
 <canvas id="cv"></canvas>
 <header>
   <div class="title box"><h1>🗺️ Argenlandia · LaGrieta</h1><p>Tocá un cuadrante para entrar a su mundo · cada zona tiene dueño</p></div>
@@ -92,8 +99,10 @@ header>*{pointer-events:auto}
 <script>
 const $=id=>document.getElementById(id);
 const EMBED=new URLSearchParams(location.search).has('embed');
+const PREVIEW=new URLSearchParams(location.search).has('preview');
 const ADMIN=new URLSearchParams(location.search).get('admin')==='1';
 if(EMBED){document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
+if(PREVIEW){document.documentElement.dataset.preview='1';document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
 if(ADMIN)document.documentElement.dataset.admin='1';
 /* ===== 1) Silueta base (lon,lat) y grilla ===== */
 const MAIN=[[-67.2,-22.8],[-65.5,-22.1],[-64.6,-22.2],[-63.9,-22.0],[-62.8,-22.3],[-62.0,-22.5],[-60.0,-24.0],[-58.2,-25.3],[-57.6,-25.5],[-57.6,-27.3],[-55.9,-27.4],[-55.0,-26.0],[-54.6,-25.6],[-53.7,-26.3],[-54.5,-27.3],[-55.7,-28.2],[-56.8,-29.5],[-57.6,-30.2],[-58.2,-32.0],[-58.4,-33.0],[-58.4,-33.9],[-58.2,-34.3],[-57.5,-35.2],[-57.2,-36.2],[-56.7,-36.9],[-57.5,-38.0],[-58.8,-38.5],[-60.5,-38.9],[-62.2,-38.8],[-62.1,-39.3],[-62.2,-40.6],[-63.8,-41.0],[-65.1,-41.1],[-65.0,-42.0],[-63.6,-42.5],[-64.9,-42.8],[-65.0,-43.3],[-64.3,-44.3],[-65.7,-44.8],[-67.5,-45.9],[-67.5,-46.4],[-65.9,-47.75],[-67.7,-49.3],[-68.4,-50.0],[-68.4,-51.6],[-68.3,-52.4],[-69.0,-52.2],[-70.0,-52.0],[-72.3,-51.5],[-72.0,-50.0],[-73.5,-49.5],[-72.6,-47.5],[-72.0,-46.0],[-71.7,-44.5],[-71.9,-43.0],[-71.7,-41.8],[-71.5,-40.5],[-71.2,-39.0],[-70.4,-38.0],[-70.4,-36.5],[-70.0,-35.2],[-70.4,-33.9],[-70.0,-32.5],[-69.9,-30.5],[-69.0,-29.0],[-68.3,-27.0],[-68.5,-25.5],[-68.3,-24.0]];
@@ -232,11 +241,11 @@ const ptrs=new Map();let moved=0,pd=0;
 cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,pos(e));
   if(ptrs.size===1)moved=0;if(ptrs.size===2){const[a,b]=[...ptrs.values()];pd=Math.hypot(a.x-b.x,a.y-b.y);moved=99}cv.classList.add("drag")});
 cv.addEventListener("pointermove",e=>{const p=pos(e),prev=ptrs.get(e.pointerId);mouse=p;
-  if(!prev){const h=placeAt(p.x,p.y);if(h!==hov){hov=h;cv.style.cursor=h?"pointer":"grab"}dirty=true;readout(p);return}
+  if(!prev){const h=PREVIEW?null:placeAt(p.x,p.y);if(h!==hov){hov=h;cv.style.cursor=h?"pointer":"grab"}dirty=true;readout(p);return}
   if(ptrs.size===1){const dx=p.x-prev.x,dy=p.y-prev.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>5){view.x+=dx;view.y+=dy;userMoved=true;clampV();dirty=true}ptrs.set(e.pointerId,p);readout(p)}
   else if(ptrs.size===2){ptrs.set(e.pointerId,p);const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pd);pd=d;readout()}});
 function up(e){if(!ptrs.has(e.pointerId))return;const p=pos(e);ptrs.delete(e.pointerId);
-  if(!ptrs.size){cv.classList.remove("drag");if(moved<=5&&e.type==="pointerup"){const h=placeAt(p.x,p.y);if(h)openPlace(h);else{const c=Math.floor((p.x-view.x)/view.k),r=Math.floor((p.y-view.y)/view.k);if(c>=0&&r>=0&&c<COLS&&r<ROWS&&LAND[r*COLS+c])openQuadrant(c,r)}}}pd=0}
+  if(!ptrs.size){cv.classList.remove("drag");if(moved<=5&&e.type==="pointerup"&&!PREVIEW){const h=placeAt(p.x,p.y);if(h)openPlace(h);else{const c=Math.floor((p.x-view.x)/view.k),r=Math.floor((p.y-view.y)/view.k);if(c>=0&&r>=0&&c<COLS&&r<ROWS&&LAND[r*COLS+c])openQuadrant(c,r)}}}pd=0}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
 cv.addEventListener("pointerleave",()=>{mouse=null;hov=null;dirty=true});
 cv.addEventListener("dblclick",e=>{const p=pos(e);zoomAt(p.x,p.y,2)});

@@ -112,8 +112,6 @@
                     escapeHtml(faction.label) + '</span>' +
                     '<span class="influence-row-pct">' +
                     formatPercent(totals[key], sum) + '</span>' +
-                    '<span class="influence-row-value">' +
-                    formatNumber(totals[key]) + '</span>' +
                     '</div>';
             }).join('');
         }
@@ -123,21 +121,27 @@
             if (sum > 0 && leadKey) {
                 var leadFaction = factions[leadKey];
                 leading.innerHTML = 'Va ganando <strong class="influence-faction-' +
-                    leadKey + '">' + escapeHtml(leadFaction.label) +
-                    '</strong> con ' + formatNumber(totals[leadKey]) +
-                    ' de influencia. Cada partida puede darlo vuelta.';
+                    leadKey + '">' + escapeHtml(leadFaction.label) + '</strong>.';
             } else {
-                leading.innerHTML = 'Todavía no hay influencia registrada. ' +
-                    'La primera partida decide quién arranca arriba.';
+                leading.innerHTML = 'Sin influencia aún.';
             }
         }
 
         if (updated) {
             var millis = data && data.updatedAt && data.updatedAt.toMillis ?
                 data.updatedAt.toMillis() : null;
-            updated.textContent = millis ?
-                'Actualizado ' + new Date(millis).toLocaleString('es-AR') :
-                '';
+            if (!millis) {
+                updated.textContent = '';
+            } else {
+                try {
+                    updated.textContent = new Date(millis).toLocaleTimeString('es-AR', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                } catch (e) {
+                    updated.textContent = '';
+                }
+            }
         }
     }
 
@@ -200,6 +204,14 @@
     /* Acciones                                                            */
     /* ------------------------------------------------------------------ */
 
+    function pressFeedback(el) {
+        if (!el) return;
+        el.classList.add('is-pressed');
+        window.setTimeout(function () {
+            el.classList.remove('is-pressed');
+        }, 140);
+    }
+
     function openLogin() {
         if (global.LaGrietaApp && typeof global.LaGrietaApp.openLogin === 'function') {
             global.LaGrietaApp.openLogin();
@@ -224,136 +236,150 @@
         window.location.href = 'games/FPS/';
     }
 
+    function openHistoria() {
+        if (global.LaGrietaApp && typeof global.LaGrietaApp.loadTimeline === 'function') {
+            global.LaGrietaApp.loadTimeline();
+            return;
+        }
+        var link = document.querySelector('.load-timeline');
+        if (link) link.click();
+    }
+
+    function openMapa() {
+        if (global.LaGrietaApp && typeof global.LaGrietaApp.loadMap === 'function') {
+            global.LaGrietaApp.loadMap();
+            return;
+        }
+        var link = document.querySelector('.load-map');
+        if (link) link.click();
+    }
+
+    function setMenuNote(html) {
+        var note = document.getElementById('home-menu-note');
+        if (note) note.innerHTML = html || '';
+    }
+
     /* ------------------------------------------------------------------ */
-    /* CTA del hero                                                        */
+    /* Botón primario del menú (Ingresar / Jugar / …)                      */
     /* ------------------------------------------------------------------ */
 
     function renderCta(ctx) {
         var cta = document.getElementById('home-cta');
         if (!cta) return;
 
+        function primaryButton(id, label) {
+            return '<button type="button" class="home-menu-btn home-menu-btn-primary" id="' +
+                id + '">' + label + '</button>';
+        }
+
         if (!ctx.signedIn) {
-            cta.innerHTML =
-                '<button type="button" class="btn btn-warning" id="home-login">' +
-                'INGRESAR</button>' +
-                '<span class="home-cta-note">Para entrar al FPS y empujar la ' +
-                'grieta necesitás cuenta. El login es rápido y el bando se ' +
-                'elige una sola vez.</span>';
+            cta.innerHTML = primaryButton('home-login', 'INGRESAR');
+            setMenuNote('Entrá con tu cuenta para jugar.');
             var loginBtn = document.getElementById('home-login');
-            if (loginBtn) loginBtn.addEventListener('click', openLogin);
+            if (loginBtn) {
+                loginBtn.addEventListener('click', function () {
+                    pressFeedback(loginBtn);
+                    openLogin();
+                });
+            }
             return;
         }
 
         if (ctx.error) {
-            cta.innerHTML =
-                '<button type="button" class="btn btn-warning" id="home-retry">' +
-                'REINTENTAR</button>' +
-                '<span class="home-cta-note">No pudimos leer tu bando. ' +
-                'Revisá la conexión y probá de nuevo.</span>';
+            cta.innerHTML = primaryButton('home-retry', 'REINTENTAR');
+            setMenuNote('No se pudo leer tu bando.');
             var retryBtn = document.getElementById('home-retry');
-            if (retryBtn) retryBtn.addEventListener('click', refresh);
+            if (retryBtn) {
+                retryBtn.addEventListener('click', function () {
+                    pressFeedback(retryBtn);
+                    refresh();
+                });
+            }
             return;
         }
 
         if (!ctx.alignment) {
-            cta.innerHTML =
-                '<button type="button" class="btn btn-warning" id="home-choose">' +
-                'ELEGIR MI BANDO</button>' +
-                '<span class="home-cta-note">Ya estás adentro. Falta el paso ' +
-                'más importante: elegir de qué lado de la grieta jugás.</span>';
+            cta.innerHTML = primaryButton('home-choose', 'ELEGIR BANDO');
+            setMenuNote('Elegí de qué lado de la grieta jugás.');
             var chooseBtn = document.getElementById('home-choose');
-            if (chooseBtn) chooseBtn.addEventListener('click', openGate);
+            if (chooseBtn) {
+                chooseBtn.addEventListener('click', function () {
+                    pressFeedback(chooseBtn);
+                    openGate();
+                });
+            }
             return;
         }
 
         var faction = factionMeta(ctx.alignment);
-        cta.innerHTML =
-            '<button type="button" class="home-play" id="home-play">' +
-            '<i class="fa fa-play" aria-hidden="true"></i> JUGAR</button>' +
-            '<span class="home-cta-faction">' +
+        cta.innerHTML = primaryButton('home-play', '▶  JUGAR');
+        setMenuNote(
             '<span class="faction-badge faction-' + ctx.alignment + '">' +
-            (faction ? faction.short : '?') + '</span>' +
-            '<strong>Jugás para ' + escapeHtml(faction ? faction.label : '') +
-            '</strong></span>' +
-            '<span class="home-cta-note">Entrás directo al FPS: el sitio se ' +
-            'oculta y volvés desde el menú del juego.</span>';
+            escapeHtml(faction ? faction.short : '?') + '</span>' +
+            escapeHtml(faction ? faction.label : '')
+        );
         var playBtn = document.getElementById('home-play');
-        if (playBtn) playBtn.addEventListener('click', openGame);
+        if (playBtn) {
+            playBtn.addEventListener('click', function () {
+                pressFeedback(playBtn);
+                openGame();
+            });
+        }
     }
 
     /* ------------------------------------------------------------------ */
-    /* Mapa del home                                                       */
+    /* Menú fijo (Historia / Mapa) + tease mapa solo-mirar                 */
     /* ------------------------------------------------------------------ */
 
-    var mapAdmin = false;
+    function bindMenu() {
+        var rootEl = document.getElementById('home-root');
+        if (!rootEl || rootEl.dataset.menuBound === '1') return;
+        rootEl.dataset.menuBound = '1';
 
-    function mapUrl(focus) {
-        var url = 'mapa/?embed=1&v=6';
-        if (mapAdmin) url += '&admin=1';
-        if (focus) url += '&focus=' + encodeURIComponent(focus);
-        return url;
-    }
+        function wire(id, action) {
+            var btn = document.getElementById(id);
+            if (!btn) return;
+            btn.addEventListener('click', function () {
+                pressFeedback(btn);
+                action();
+            });
+        }
 
-    // Los ids y coordenadas técnicas sólo se muestran a administradores.
-    // El mapa arranca sin ellas y el padre le avisa cuando corresponde.
-    function syncMapAdmin() {
-        var api = global.LaGrietaApp;
-        if (!api || typeof api.isAdmin !== 'function') return;
-        api.isAdmin().then(function (admin) {
-            if (!admin || mapAdmin) return;
-            mapAdmin = true;
-            var frame = document.getElementById('home-map-frame');
-            if (!frame) return;
-            var src = frame.getAttribute('src') || 'mapa/?embed=1&v=6';
-            if (src.indexOf('admin=1') !== -1) return;
-            frame.src = src + (src.indexOf('?') === -1 ? '?' : '&') + 'admin=1';
-        });
+        wire('home-go-historia', openHistoria);
+        wire('home-go-mapa', openMapa);
     }
 
     function bindMap() {
+        /* Preview: pan/zoom en el iframe; sin abrir celdas (mapa ?preview=1). */
         var frame = document.getElementById('home-map-frame');
-        if (!frame || frame.dataset.bound === '1') return;
-        frame.dataset.bound = '1';
-        var chips = document.querySelectorAll('.home-map-chip');
-        for (var i = 0; i < chips.length; i++) {
-            chips[i].addEventListener('click', function () {
-                var focus = this.getAttribute('data-focus');
-                var game = this.getAttribute('data-game');
-                for (var j = 0; j < chips.length; j++) {
-                    chips[j].classList.toggle('is-active', chips[j] === this);
-                }
-                // Los lugares jugables abren la escena; el resto sólo enfoca
-                // el mapa para leer su ficha.
-                if (game && window.LaGrietaApp && window.LaGrietaApp.playGame) {
-                    var launch = {
-                        place: this.getAttribute('data-place') || '',
-                        from: 'home'
-                    };
-                    var quadrant = this.getAttribute('data-quadrant');
-                    if (quadrant) launch.quadrant = quadrant;
-                    var owner = this.getAttribute('data-owner');
-                    if (owner) launch.owner = owner;
-                    var env = this.getAttribute('data-env');
-                    if (env) launch.env = env;
-                    window.LaGrietaApp.playGame(game, launch);
-                    return;
-                }
-                if (!focus) return;
-                frame.src = mapUrl(focus);
-            });
-        }
+        if (!frame) return;
+        var want = 'mapa/?embed=1&preview=1&v=8';
+        var src = frame.getAttribute('src') || '';
+        if (src.indexOf('preview=1') === -1 || src.indexOf('v=8') === -1) frame.src = want;
     }
 
     /* ------------------------------------------------------------------ */
     /* Ciclo de vida                                                       */
     /* ------------------------------------------------------------------ */
 
+    function setHomeShell(on) {
+        try {
+            /* Solo activar layout full si el splash ya se pasó (o se salteó). */
+            if (on && !(global.__lagrietaSplashEntered || global.__lagrietaSplashSkip)) {
+                return;
+            }
+            document.body.classList.toggle('lagrieta-home', !!on);
+        } catch (e) {}
+    }
+
     function refresh() {
         root = document.getElementById('home-root');
-        if (!root) return Promise.resolve();
+        if (!root) {
+            return Promise.resolve();
+        }
+        setHomeShell(true);
+        bindMenu();
         bindMap();
-        syncMapAdmin();
-        // El CTA no espera a Firestore: el botón JUGAR aparece al toque.
         var context = loadContext().then(function (ctx) {
             renderCta(ctx);
             return ctx;
@@ -383,7 +409,10 @@
 
     bindGlobal();
     global.__homeRefresh = refresh;
-    global.LaGrietaHome = { refresh: refresh };
+    global.LaGrietaHome = {
+        refresh: refresh,
+        setHomeShell: setHomeShell
+    };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', refresh);
