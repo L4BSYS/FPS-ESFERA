@@ -1,14 +1,193 @@
 <link rel="stylesheet" href="css/wiki.css?v=2">
 
+<style>
+	/* ===== Componentes nuevos del archivo (se pueden mover a wiki.css) ===== */
+	.wiki .wiki-warning {
+		display: flex;
+		gap: .8rem;
+		align-items: flex-start;
+		margin: 1.25rem 0;
+		padding: 1rem 1.1rem;
+		border: 1px solid rgba(230, 166, 58, .45);
+		background: linear-gradient(180deg, rgba(230, 166, 58, .14), rgba(230, 166, 58, .04));
+		border-radius: 10px;
+		font-size: .95rem;
+		line-height: 1.55;
+	}
+	.wiki .wiki-warning-tag {
+		flex: 0 0 auto;
+		font-weight: 700;
+		text-transform: uppercase;
+		font-size: .7rem;
+		letter-spacing: .09em;
+		padding: .3rem .6rem;
+		border-radius: 999px;
+		background: rgba(230, 166, 58, .2);
+		color: #e6a63a;
+		border: 1px solid rgba(230, 166, 58, .45);
+		white-space: nowrap;
+	}
+	.wiki .wiki-quote {
+		margin: 1.2rem 0;
+		padding: .9rem 1.15rem;
+		border-left: 3px solid #c0392b;
+		background: rgba(192, 57, 43, .07);
+		font-style: italic;
+		line-height: 1.6;
+	}
+	.wiki .wiki-quote cite {
+		display: block;
+		margin-top: .4rem;
+		font-style: normal;
+		font-size: .82rem;
+		opacity: .7;
+	}
+	.wiki .wiki-faction-psyche {
+		display: grid;
+		gap: .45rem;
+		margin-top: .9rem;
+		font-size: .9rem;
+		line-height: 1.5;
+	}
+	.wiki .wiki-faction-psyche span {
+		display: inline-block;
+		min-width: 5.6rem;
+		font-weight: 700;
+		opacity: .85;
+	}
+	.wiki .wiki-faction-capital {
+		display: inline-block;
+		margin-top: .6rem;
+		padding: .35rem .7rem;
+		border-radius: 999px;
+		font-size: .78rem;
+		font-weight: 700;
+		letter-spacing: .03em;
+		background: rgba(255, 255, 255, .06);
+		border: 1px solid rgba(255, 255, 255, .14);
+	}
+	.wiki .wiki-faction.is-peronia .wiki-faction-capital { border-color: rgba(192, 57, 43, .5); }
+	.wiki .wiki-faction.is-chetoslovakia .wiki-faction-capital { border-color: rgba(52, 111, 190, .5); }
+	.wiki .wiki-faction.is-franja .wiki-faction-capital { border-color: rgba(214, 176, 40, .5); }
+	.wiki .wiki-mirror-grid,
+	.wiki .wiki-unity-grid {
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+		margin: 1rem 0;
+	}
+	.wiki .wiki-mirror-card,
+	.wiki .wiki-unity-card {
+		padding: 1rem 1.1rem;
+		border-radius: 10px;
+		border: 1px solid rgba(255, 255, 255, .1);
+		background: rgba(255, 255, 255, .03);
+		line-height: 1.55;
+		font-size: .93rem;
+	}
+	.wiki .wiki-mirror-card h3,
+	.wiki .wiki-unity-card h3 {
+		margin: 0 0 .45rem;
+		font-size: 1rem;
+	}
+	.wiki .wiki-mirror-card.is-peronia { border-color: rgba(192, 57, 43, .45); }
+	.wiki .wiki-mirror-card.is-chetoslovaquia { border-color: rgba(52, 111, 190, .45); }
+	.wiki .wiki-mirror-card.is-franja { border-color: rgba(214, 176, 40, .45); }
+	.wiki .wiki-voices {
+		display: grid;
+		gap: .75rem;
+		margin: 1rem 0;
+	}
+	.wiki .wiki-voice {
+		padding: .85rem 1rem;
+		border-radius: 10px;
+		border: 1px solid rgba(255, 255, 255, .08);
+		background: rgba(255, 255, 255, .02);
+		font-size: .92rem;
+		line-height: 1.5;
+	}
+	.wiki .wiki-voice cite {
+		display: block;
+		margin-top: .35rem;
+		font-style: normal;
+		font-size: .78rem;
+		opacity: .65;
+	}
+	.wiki .wiki-edition {
+		display: inline-block;
+		margin-top: .75rem;
+		font-size: .78rem;
+		letter-spacing: .04em;
+		opacity: .65;
+	}
+	/* ===== Capitales / búnkeres ===== */
+	.wiki .wiki-capitals {
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		margin: 1rem 0 1.25rem;
+	}
+	.wiki .wiki-capital {
+		position: relative;
+		padding: 1.1rem 1.1rem 1rem;
+		border-radius: 12px;
+		border: 1px solid rgba(255, 255, 255, .1);
+		background: rgba(255, 255, 255, .03);
+		line-height: 1.55;
+		font-size: .93rem;
+	}
+	.wiki .wiki-capital .wiki-faction-tag {
+		position: absolute;
+		top: -12px;
+		left: 12px;
+		width: 26px;
+		height: 26px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		font-weight: 800;
+		font-size: .8rem;
+		background: #111;
+		border: 2px solid currentColor;
+	}
+	.wiki .wiki-capital.is-peronia { border-color: rgba(192, 57, 43, .5); color: #c0392b; }
+	.wiki .wiki-capital.is-chetoslovaquia { border-color: rgba(52, 111, 190, .5); color: #346fbe; }
+	.wiki .wiki-capital.is-franja { border-color: rgba(214, 176, 40, .5); color: #d6b028; }
+	.wiki .wiki-capital h3 {
+		margin: .35rem 0 .35rem;
+		font-size: 1.05rem;
+		color: #fff;
+	}
+	.wiki .wiki-capital p {
+		color: #e6e6e6;
+		margin: 0 0 .6rem;
+	}
+	.wiki .wiki-capital-meta {
+		display: inline-block;
+		font-size: .76rem;
+		font-weight: 700;
+		letter-spacing: .04em;
+		padding: .3rem .6rem;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, .06);
+		border: 1px solid rgba(255, 255, 255, .14);
+		color: #fff;
+	}
+</style>
+
 <div class="wiki" id="wiki-root">
 	<header class="wiki-head">
-		<span class="wiki-eyebrow">Archivo de La Grieta</span>
+		<span class="wiki-eyebrow">Archivo de La Grieta · Tomo I</span>
 		<h1>Wiki del Lore</h1>
 		<p>
 			Todo lo que se sabe de Argenlandia, la grieta y el conurbano cósmico.
-			Este archivo crece con cada partida y cada pedazo de historia que
-			aparezca en el FPS.
+			Escrito por los dos bandos, corregido por ninguno, financiado por los
+			de siempre. Este archivo crece con cada partida y cada pedazo de
+			historia que aparezca en el FPS.
 		</p>
+		<span class="wiki-edition">
+			Edición revisada por el pueblo (y por el otro pueblo también).
+		</span>
 		<div class="wiki-search">
 			<i class="fa fa-search" aria-hidden="true"></i>
 			<input id="wiki-search" type="search" autocomplete="off"
@@ -23,22 +202,46 @@
 			<a href="#origen" class="is-active">Origen de la grieta</a>
 			<a href="#cronologia">Cronología</a>
 			<a href="#facciones">Facciones</a>
+			<a href="#espejo">El espejo</a>
 			<a href="#lugares">Geografía</a>
 			<a href="#personajes">Personajes</a>
 			<a href="#objetos">Objetos y cultura</a>
 			<a href="#fps">El mundo jugable</a>
+			<a href="#union">Lo que nos une</a>
 			<a href="#glosario">Glosario</a>
 		</nav>
 
 		<div class="wiki-body" id="wiki-body">
 			<article class="wiki-article" id="origen">
 				<h2>Origen de la grieta</h2>
+
+				<div class="wiki-warning">
+					<span class="wiki-warning-tag">Advertencia del archivo</span>
+					<p>
+						Este documento fue redactado por peronistas, chetos, franjas
+						y algún que otro infiltrado. Si leés algo que te parece una
+						barbaridad, probablemente lo dijo el otro. Si leés algo que
+						te parece obvio, probablemente lo dijiste vos. El archivo no
+						toma partido: toma nota.
+					</p>
+				</div>
+
 				<p>
 					Argenlandia es una distopía satírica donde la política, la
 					corrupción y la rivalidad partieron el país en dos mitades que
 					se miran con desconfianza. A esa fractura se la conoce como
 					<strong>la grieta</strong>: no es sólo una línea en un mapa, es
 					una forma de vivir, de votar y de cagarse en el otro.
+				</p>
+				<p>
+					La grieta no nació de una idea: nació de un negocio. Cada vez
+					que dos argentinos se odian, alguien cobra. Cada vez que se
+					insultan en una mesa de asado, alguien vende el carbón. Cada
+					vez que un canal de televisión arma una mesa de "debate", un
+					auspiciante paga la pauta. La grieta no es de izquierda ni de
+					derecha: es una franquicia. Se abre en cualquier barrio, con
+					cualquier apellido, a cualquier hora. El único requisito es
+					tener a alguien enfrente a quien culpar.
 				</p>
 				<p>
 					Durante décadas, el poder se turnó entre los mismos apellidos.
@@ -53,10 +256,27 @@
 					base levantada en el FPS empuja la influencia de un bando. El
 					mundo que se juega es el mundo que queda.
 				</p>
+
+				<blockquote class="wiki-quote">
+					La grieta te quiere enojado. Un enojado no piensa: vota. Un
+					enojado no dialoga: comparte. Un enojado consume, y mientras
+					consume, los de arriba se sirven otro champán y nos dicen
+					"qué lindo debate, muchachos".
+					<cite>— Cuaderno de notas de un vecino de Villa Esperanza</cite>
+				</blockquote>
+
+				<div class="wiki-callout">
+					<strong>La grieta S.A.:</strong> ningún bando tiene el monopolio
+					de la corrupción, la viveza ni el choreo. Pero los dos tienen el
+					mismo discurso: "el otro es peor". Mientras discutimos quién es
+					peor, el país sigue esperando que alguien abra la tranquera.
+				</div>
+
 				<div class="wiki-callout">
 					<strong>Regla de oro:</strong> nadie cambia de bando dos veces
 					sin que la grieta lo note. La elección inicial es un compromiso
-					con el lore.
+					con el lore. Y, como todo compromiso en Argenlandia, se puede
+					romper... pero se paga.
 				</div>
 			</article>
 
@@ -64,7 +284,7 @@
 				<h2>Cronología</h2>
 				<p>
 					Las fechas que el archivo pudo rescatar del ruido. Algunas son
-					historia; otras, propaganda con fecha.
+					historia; otras, propaganda con fecha. Casi todas, ambas cosas.
 				</p>
 				<ol class="wiki-timeline">
 					<li>
@@ -72,7 +292,9 @@
 						<div>
 							<strong>Lujania</strong>
 							<p>La Virgen tira más que una yunta de bueyes. Nace el
-								mito fundacional de la Capital de La Fe.</p>
+								mito fundacional de la Capital de La Fe. Primer caso
+								documentado de fe con fines inmobiliarios. Siglos
+								después, sería también la capital de Peronia.</p>
 						</div>
 					</li>
 					<li>
@@ -80,7 +302,8 @@
 						<div>
 							<strong>Unifederales</strong>
 							<p>Bernardino y los 33 Orientales: el primer intento de
-								unir lo que ya estaba partido.</p>
+								unir lo que ya estaba partido. Spoiler: no funcionó.
+								Spoiler 2: tampoco los siguientes.</p>
 						</div>
 					</li>
 					<li>
@@ -89,7 +312,8 @@
 							<strong>MADO</strong>
 							<p>Se pierde comunicación con el Complejo «Más Allá Del
 								Ojo». Mandan a un técnico de SEGBA a reportar. Llamado
-								al patriotismo.</p>
+								al patriotismo. Nadie preguntó si el técnico quería
+								ir.</p>
 						</div>
 					</li>
 					<li>
@@ -97,7 +321,8 @@
 						<div>
 							<strong>Teleportador CapiPeronístico Molecular</strong>
 							<p>Fabricación nacional. Primera prueba documentada:
-								27/10/1986, 16:00.</p>
+								27/10/1986, 16:00. El técnico volvió. Contó lo que
+								vio. Nadie le creyó. Lo echaron.</p>
 						</div>
 					</li>
 					<li>
@@ -105,7 +330,9 @@
 						<div>
 							<strong>Argenlipsis</strong>
 							<p>La caída de las .com. El país aprende a sobrevivir
-								con lo puesto y un poco de chamuyo.</p>
+								con lo puesto y un poco de chamuyo. Los que se fueron
+								"a laburar a Miami" volvieron al año siguiente con un
+								emprendimiento de velas artesanales.</p>
 						</div>
 					</li>
 					<li>
@@ -113,7 +340,9 @@
 						<div>
 							<strong>K-Lipsis</strong>
 							<p>Bienvenidos a la Matanza. Turbulento comienzo del
-								conurbano como territorio propio.</p>
+								conurbano como territorio propio. Los vecinos
+								aplauden. Los intendentes también. Los de arriba ni
+								se enteraron.</p>
 						</div>
 					</li>
 					<li>
@@ -121,7 +350,8 @@
 						<div>
 							<strong>Makrisis</strong>
 							<p>Bienvenidos a la Matanza. CasaNova: la grieta se
-								mete adentro de las casas.</p>
+								mete adentro de las casas. Literalmente. El living se
+								divide en dos, el sillón en tres.</p>
 						</div>
 					</li>
 					<li>
@@ -129,7 +359,9 @@
 						<div>
 							<strong>Kuarentonga</strong>
 							<p>Bienvenidos a la Matanza. Encierro, barbijo y
-								vecinos organizándose como pueden.</p>
+								vecinos organizándose como pueden. Primera vez que la
+								grieta se toma vacaciones y el virus no respeta
+								bandos.</p>
 						</div>
 					</li>
 					<li>
@@ -137,7 +369,9 @@
 						<div>
 							<strong>Peronia</strong>
 							<p>El mundo del mañana con acento de barrio. El
-								milagro colectivo se vuelve política de Estado.</p>
+								milagro colectivo se vuelve política de Estado. El
+								mate pasa a ser recurso estratégico. Lujania se
+								consolida como capital-búnker.</p>
 						</div>
 					</li>
 					<li>
@@ -145,7 +379,9 @@
 						<div>
 							<strong>Chetoslovaquia</strong>
 							<p>La derecha y la izquierda se centralizan en un mismo
-								living con vista al río.</p>
+								living con vista al río. Siguen discutiendo, pero
+								ahora con aire acondicionado. Chetos Hills se funda
+								como capital-búnker del bando.</p>
 						</div>
 					</li>
 					<li>
@@ -153,7 +389,9 @@
 						<div>
 							<strong>Franja Degrassa</strong>
 							<p>Conurbanizamiento del sistema solar. El caos ya no
-								tiene fronteras planetarias.</p>
+								tiene fronteras planetarias. La grieta llega a Marte.
+								Villa Esperanza queda consagrada como capital-búnker
+								de la Franja.</p>
 						</div>
 					</li>
 				</ol>
@@ -163,7 +401,9 @@
 				<h2>Facciones</h2>
 				<p>
 					Tres formas de entender Argenlandia. Elegís una y tu mejor
-					partida empuja su influencia en la grieta.
+					partida empuja su influencia en la grieta. Ninguna es la buena:
+					todas son la tuya. Cada bando tiene su <strong>capital</strong>:
+					un búnker inexpugnable desde el que se organiza todo.
 				</p>
 				<div class="wiki-factions">
 					<div class="wiki-faction is-peronia">
@@ -174,7 +414,18 @@
 							organización popular puede sostener lo que el mercado
 							abandona. Su épica es la del laburante que no afloja.
 						</p>
+						<div class="wiki-faction-psyche">
+							<span>Lo que dicen:</span> "El pueblo unido jamás será
+							vencido."
+							<br>
+							<span>Lo que temen:</span> que los abandonen (otra vez).
+							<br>
+							<span>Lo que comparten:</span> el miedo a que la casa se
+							les caiga encima y nadie los ayude.
+						</div>
 						<span class="wiki-faction-meta">Color: rojo · Símbolo: puño</span>
+						<br>
+						<span class="wiki-faction-capital">Capital: Lujania · Búnker inexpugnable</span>
 					</div>
 					<div class="wiki-faction is-chetoslovakia">
 						<span class="wiki-faction-tag">C</span>
@@ -185,7 +436,18 @@
 							cerrado. Su épica es la del que llegó y no quiere que
 							le rompan el jardín.
 						</p>
+						<div class="wiki-faction-psyche">
+							<span>Lo que dicen:</span> "El que labura, progresa."
+							<br>
+							<span>Lo que temen:</span> que les invadan la casa (y el
+							jardín).
+							<br>
+							<span>Lo que comparten:</span> el miedo a perder lo
+							poco o mucho que tienen.
+						</div>
 						<span class="wiki-faction-meta">Color: azul · Símbolo: edificio</span>
+						<br>
+						<span class="wiki-faction-capital">Capital: Chetos Hills · Búnker inexpugnable</span>
 					</div>
 					<div class="wiki-faction is-franja">
 						<span class="wiki-faction-tag">D</span>
@@ -196,43 +458,229 @@
 							quilombo y se quedan. Su épica es la del que ya no
 							tiene nada que perder.
 						</p>
+						<div class="wiki-faction-psyche">
+							<span>Lo que dicen:</span> "Si no estás con nosotros,
+							estás en contra. Y si estás en contra, ya fue."
+							<br>
+							<span>Lo que temen:</span> que los ignoren (otra vez).
+							<br>
+							<span>Lo que comparten:</span> el cansancio de que
+							nunca nadie los nombre en serio.
+						</div>
 						<span class="wiki-faction-meta">Color: dorado · Símbolo: rayo</span>
+						<br>
+						<span class="wiki-faction-capital">Capital: Villa Esperanza · Búnker inexpugnable</span>
 					</div>
 				</div>
+
+				<div class="wiki-warning">
+					<span class="wiki-warning-tag">Capitales</span>
+					<p>
+						Las tres capitales —<strong>Lujania</strong>,
+						<strong>Chetos Hills</strong> y <strong>Villa Esperanza</strong>—
+						no se pueden conquistar. Son búnkeres: ahí se progresa, se
+						guarda el botín y se planifica la ofensiva. Perdés partidas,
+						perdés bases, perdés el alma... pero la capital queda. Ni
+						siquiera la grieta se anima a tanto.
+					</p>
+				</div>
+
 				<p class="wiki-note">
 					En los márgenes del archivo aparecen viejos poderes: los
 					Libertarios, los Comerciantes, los Transportistas y los
 					Financistas. Ninguno logró una bandera propia; todos negocian
-					en las sombras.
+					en las sombras. Y, curiosamente, todos cenan juntos los
+					domingos. Ninguno tiene capital, pero todos tienen la llave
+					del búnker ajeno.
 				</p>
+
+				<blockquote class="wiki-quote">
+					"El otro no es tu enemigo. El otro es tu espejo con otra
+					camiseta. Y el búnker del otro es igual al tuyo: cuatro
+					paredes, un mate y la ilusión de que desde ahí se puede
+					cambiar el mundo."
+					<cite>— Inscripción anónima en un baño de Villa Esperanza</cite>
+				</blockquote>
+			</article>
+
+			<article class="wiki-article" id="espejo">
+				<h2>El espejo: ponerse en los zapatos del otro</h2>
+				<p>
+					Este archivo tiene una sección incómoda. Es la que nadie lee en
+					voz alta. La que se comparte poco y se piensa mucho. Porque la
+					grieta, cuando se mira de cerca, se parece bastante a un mismo
+					miedo con dos trajes distintos.
+				</p>
+
+				<h3>Lo que todos quieren (aunque no lo digan)</h3>
+				<div class="wiki-mirror-grid">
+					<div class="wiki-mirror-card">
+						<h3>Un laburo</h3>
+						<p>Que no te exploten y que te alcance para comer, pagar
+							el alquiler y darte un gusto una vez al mes.</p>
+					</div>
+					<div class="wiki-mirror-card">
+						<h3>Una casa</h3>
+						<p>Que sea tuya, que no te la saquen, que los pibes
+							duerman tranquilos y que no se inunde cuando llueve.</p>
+					</div>
+					<div class="wiki-mirror-card">
+						<h3>Salud</h3>
+						<p>Que la guardia te atienda un martes a las 3 de la
+							mañana sin que te pidan la tarjeta antes del suero.</p>
+					</div>
+					<div class="wiki-mirror-card">
+						<h3>Que los pibes estén bien</h3>
+						<p>Que estudien, que no se metan en nada raro, que
+							vuelvan a casa. Y que, si la pegan, no se olviden de
+							dónde vinieron.</p>
+					</div>
+				</div>
+
+				<h3>Lo que todos temen (aunque no lo admitan)</h3>
+				<div class="wiki-mirror-grid">
+					<div class="wiki-mirror-card is-peronia">
+						<h3>Peronia teme...</h3>
+						<p>...que los dejen afuera. Otra vez. Que el esfuerzo
+							colectivo no alcance y que, al final del día, la
+							única red sea el barrio y el barrio ya no dé más.</p>
+					</div>
+					<div class="wiki-mirror-card is-chetoslovaquia">
+						<h3>Chetoslovaquia teme...</h3>
+						<p>...que les rompan el jardín. Que el esfuerzo personal
+							no alcance y que, al final del día, la única red sea
+							una alarma y una reja. Y que la reja no alcance.</p>
+					</div>
+					<div class="wiki-mirror-card is-franja">
+						<h3>La Franja teme...</h3>
+						<p>...que no los nombren nunca. Que la historia pase por
+							al lado, que los dos bandos discutan sobre ellos sin
+							ellos, y que el conurbano cósmico sea, otra vez, el
+							patio trasero de alguien.</p>
+					</div>
+				</div>
+
+				<div class="wiki-warning">
+					<span class="wiki-warning-tag">Ejercicio del espejo</span>
+					<p>
+						Antes de putear al otro, preguntate: <strong>¿qué te da
+						miedo a vos?</strong> Escribilo. Guardalo. Después leé lo
+						que el otro escribió. Si los dos escribieron lo mismo con
+						distintas palabras, el problema no es el otro: es el
+						sistema que nos enseñó a odiarnos para no mirar para
+						arriba.
+					</p>
+				</div>
+
+				<blockquote class="wiki-quote">
+					"Todos votamos con miedo. Ninguno vota con esperanza. Y los
+					que nos quieren enojados saben perfectamente que un enojado
+					no pregunta, no dialoga, no se pone en el lugar del otro. Un
+					enojado compra. Un enojado vota. Un enojado no se da cuenta
+					de que el problema no es el de enfrente."
+					<cite>— El Jubilado Justiciero, en una plaza de Villa Esperanza</cite>
+				</blockquote>
 			</article>
 
 			<article class="wiki-article" id="lugares">
 				<h2>Geografía</h2>
+				<p>
+					El mapa oficial, el real y el que aparece en las campañas
+					electorales. A veces coinciden; casi nunca los tres juntos.
+				</p>
+
+				<h3>Las tres capitales (y sus búnkeres)</h3>
+				<p>
+					Cada facción tiene una ciudad-búnker que no se puede conquistar.
+					Ahí se progresa, se guarda el botín y se planea la ofensiva.
+					Son el corazón del lore y el punto de respawn de cada bando.
+				</p>
+				<div class="wiki-capitals">
+					<div class="wiki-capital is-peronia">
+						<span class="wiki-faction-tag">P</span>
+						<h3>Lujania</h3>
+						<p>
+							Capital de Peronia. La Basílica y sus devotos fanáticos
+							marcan el pulso de la fe oficial. Los milagros se
+							documentan; las limosnas, no. El búnker peronista está
+							debajo del altar mayor y tiene salida a la cancha.
+						</p>
+						<span class="wiki-capital-meta">Búnker: La Basílica · Inexpugnable</span>
+					</div>
+					<div class="wiki-capital is-chetoslovaquia">
+						<span class="wiki-faction-tag">C</span>
+						<h3>Chetos Hills</h3>
+						<p>
+							Capital de Chetoslovaquia. Barrio cerrado elevado a
+							categoría de ciudad. Tiene su propio código postal, su
+							propio clima y su propia idea de la realidad. El country
+							dentro del country.
+						</p>
+						<span class="wiki-capital-meta">Búnker: El Country · Inexpugnable</span>
+					</div>
+					<div class="wiki-capital is-franja">
+						<span class="wiki-faction-tag">D</span>
+						<h3>Villa Esperanza</h3>
+						<p>
+							Capital de la Franja Degrassa. Base inicial de la
+							rebelión. Desde acá se gesta todo lo que después sale
+							mal. El nombre no es ironía: es esperanza de verdad,
+							conurbano mediante. Su búnker es la cancha del barrio,
+							techada con chapas y mala leche.
+						</p>
+						<span class="wiki-capital-meta">Búnker: La Cancha · Inexpugnable</span>
+					</div>
+				</div>
+
+				<div class="wiki-warning">
+					<span class="wiki-warning-tag">Regla de conquista</span>
+					<p>
+						Todo el mapa es disputable <strong>menos las tres
+						capitales</strong>. Podés tomar bases, cortar rutas,
+						robar recursos y hacer retroceder al otro bando. Pero
+						Lujania, Chetos Hills y Villa Esperanza no caen: son
+						búnkeres. Ahí el otro se reagrupa, guarda el botín y
+						vuelve a intentarlo. La grieta se puede correr, pero no
+						se puede cerrar por la fuerza.
+					</p>
+				</div>
+
+				<h3>Otros lugares</h3>
 				<dl class="wiki-terms">
-					<dt>Villa Esperanza</dt>
-					<dd>Base inicial de la rebelión. Desde acá se gesta todo lo
-						que después sale mal.</dd>
 					<dt>El Capitolio</dt>
-					<dd>Sede del gobierno y epicentro del poder político. Los
-						pasillos tienen más historia que los discursos.</dd>
-					<dt>Lujania</dt>
-					<dd>Capital de La Fe. Su Basílica y sus devotos fanáticos
-						marcan el pulso de la fe oficial.</dd>
+					<dd>Sede formal del gobierno y epicentro del poder político.
+						Los pasillos tienen más historia que los discursos, y las
+						alfombras, más secretos que los archivos. No es capital de
+						nadie: es el lugar donde los tres bandos fingen que se
+						hablan. Se puede conquistar, pero nadie sabe muy bien para
+						qué.</dd>
 					<dt>Monte Libertador</dt>
 					<dd>Montaña mitológica cargada de leyendas, secretos y
-						algún que otro iluminado.</dd>
+						algún que otro iluminado. Dicen que quien sube sin
+						pecados ve el país entero. Nadie subió sin pecados.</dd>
 					<dt>Complejo «Más Allá Del Ojo»</dt>
 					<dd>Instalación de comunicaciones perdida en 1986. Nadie
-						volvió a reportar lo que vio.</dd>
+						volvió a reportar lo que vio. El técnico que volvió
+						reportó. Pero de eso no se habla.</dd>
 					<dt>La Matanza</dt>
 					<dd>Territorio del conurbano profundo. Acá se jugaron
-						K-Lipsis, Makrisis y Kuarentonga.</dd>
+						K-Lipsis, Makrisis y Kuarentonga. La Matanza no es un
+						lugar: es un verbo. Zona disputable entre la Franja y
+						Peronia, con Chetoslovaquia mirando de lejos.</dd>
 					<dt>Conurbano Cósmico</dt>
 					<dd>El sistema solar después del conurbanizamiento. Bases,
 						pruebas de tiempo y vecinos armados. Es el escenario
-						del FPS.</dd>
+						del FPS y, según los expertos, el único lugar donde
+						Peronia, Chetoslovaquia y la Franja se sientan a comer
+						un asado sin tirarse con la parrilla.</dd>
 				</dl>
+
+				<p class="wiki-note">
+					El país real queda entre medio de todos estos lugares. No
+					aparece en el mapa porque nadie lo fundó: se hace todos los
+					días, en cada colectivo, en cada changa, en cada mate que se
+					comparte entre gente que vota distinto y se quiere igual.
+				</p>
 
 				<div class="wiki-map" id="mapa">
 					<div class="wiki-map-head">
@@ -244,7 +692,9 @@
 					<p class="wiki-map-hint">
 						Arrastrá para mover, usá la rueda o pellizcá para acercar y
 						tocá un lugar para leer su lore. Los territorios se reparten
-						entre Peronia, la Franja Degrassa y Chetoslovaquia.
+						entre Peronia, la Franja Degrassa y Chetoslovaquia. Las tres
+						capitales están marcadas con un candado: no se pueden
+						conquistar.
 					</p>
 					<div class="wiki-map-frame">
 						<iframe src="mapa/?embed=1&v=6"
@@ -258,19 +708,42 @@
 				<dl class="wiki-terms">
 					<dt>Pandora</dt>
 					<dd>Comerciante astuta con ojo para los negocios. Siempre
-						tiene algo que te puede servir, y siempre cobra.</dd>
+						tiene algo que te puede servir, y siempre cobra. Dicen
+						que, en el fondo, es la única que no se cree el cuento
+						de la grieta: para ella, todos los clientes son iguales.
+						Tiene un puesto en cada capital y nunca se queda en
+						ninguna.</dd>
 					<dt>El Gato</dt>
 					<dd>Chetoslovako hábil en el arte del engaño. Sonríe antes
-						de clavarte el puñal y después te ofrece un café.</dd>
+						de clavarte el puñal y después te ofrece un café. Si le
+						preguntás por qué hace lo que hace, te responde con otra
+						pregunta. Y gana. Vive en Chetos Hills, pero tiene un
+						departamento en Lujania "por las dudas".</dd>
 					<dt>El Jubilado Justiciero</dt>
 					<dd>Sabiduría de barrio con paciencia limitada. Recuerda
-						todas las promesas incumplidas desde 1986.</dd>
+						todas las promesas incumplidas desde 1986. Vota a uno y
+						carga con la culpa; critica al otro y se queda tranquilo.
+						En el fondo, sabe que la grieta no se arregla con un
+						voto, pero va igual. Su búnker es la plaza, y la plaza
+						no se conquista.</dd>
 					<dt>El Libertino</dt>
 					<dd>Temperamental, brillante y peligroso. Discute con
-						cualquiera y gana casi siempre.</dd>
+						cualquiera y gana casi siempre. Su única debilidad: en
+						el fondo, también quiere que los pibes estén bien. Pero
+						no lo dice en público. Tiene un búnker propio, pero no
+						lo registró en ninguna facción.</dd>
 					<dt>Los vecinos</dt>
 					<dd>La verdadera multitud del lore. Sobreviven, comercian,
-						construyen y, de vez en cuando, empujan la grieta.</dd>
+						construyen y, de vez en cuando, empujan la grieta. Son
+						los que comparten el mate con el vecino del bando
+						contrario y discuten de fútbol para no discutir de
+						política. Su búnker es la vereda.</dd>
+					<dt>El Técnico de SEGBA</dt>
+					<dd>El que volvió del Complejo «Más Allá Del Ojo». No se
+						sabe si es héroe, víctima o chamuyero. El archivo lo
+						registra, el lore lo discute, la grieta lo usa. Dicen
+						que conoce un atajo entre las tres capitales que ningún
+						bando logró mapear.</dd>
 				</dl>
 			</article>
 
@@ -279,20 +752,36 @@
 				<dl class="wiki-terms">
 					<dt>Libro Gordo de Petete</dt>
 					<dd>Item legendario. Contiene el saber acumulado de
-						Argenlandia y un par de recetas de tuco.</dd>
+						Argenlandia y un par de recetas de tuco. Nadie lo leyó
+						entero, pero todos dicen que lo tienen. Hay una copia
+						en cada búnker, y las tres están subrayadas distinto.</dd>
 					<dt>Figuritas de ídolos</dt>
 					<dd>Coleccionables del fútbol argentino. Valen más por la
-						nostalgia que por el papel.</dd>
+						nostalgia que por el papel. La única colección que une a
+						Peronia, Chetoslovaquia y la Franja en una misma mesa.</dd>
 					<dt>Soberanos ($ö)</dt>
 					<dd>Moneda digital de curso virtual en Argenlandia. Un
-						Soberano equivale a un peso argentino, según el
-						archivo oficial.</dd>
+						Soberano equivale a un peso argentino, según el archivo
+						oficial. Según el mercado paralelo, a un peso y medio.
+						Según tu abuela, a nada.</dd>
 					<dt>Código P.U.T.O.</dt>
 					<dd>Código Personal Único Temporal Obligatorio. Sirve para
-						identificarte cuando el sistema te lo pide.</dd>
+						identificarte cuando el sistema te lo pide. No sirve
+						para identificar quién te lo pide ni por qué. Pero sirve.
+						En los búnkeres te lo piden dos veces: una para entrar y
+						otra para salir.</dd>
 					<dt>Teleportador CapiPeronístico</dt>
 					<dd>Tecnología nacional de cruce instantáneo. Inestable,
-						ruidosa y motivo de más de un incidente.</dd>
+						ruidosa y motivo de más de un incidente. El manual de uso
+						tiene 300 páginas y una sola regla: no lo uses en
+						horario pico. Conecta las tres capitales entre sí, pero
+						nunca de la misma forma dos veces.</dd>
+					<dt>El mate</dt>
+					<dd>Recurso estratégico. Se ceba con cualquier mano, se
+						toma con cualquier bando, se comparte con el que tenés
+						al lado. La única regla es no dejar de cebar. En los
+						búnkeres se ceba en ronda, y nadie pregunta de qué
+						bando es el que tiene al lado.</dd>
 				</dl>
 			</article>
 
@@ -307,39 +796,216 @@
 					<li>Explorás el mapa en primera persona y construís tu base.</li>
 					<li>Completás pruebas de tiempo que aportan influencia.</li>
 					<li>Jugás solo o en salas online con otros vecinos.</li>
+					<li>Volvés a tu <strong>capital-búnker</strong> para
+						progresar: mejoras, inventario y nuevas pruebas.</li>
 					<li>Tu mejor resultado empuja al bando que elegiste.</li>
 				</ul>
+				<p class="wiki-note">
+					Las tres capitales —Lujania, Chetos Hills y Villa
+					Esperanza— son <strong>zonas seguras</strong>: no se pueden
+					conquistar ni atacar. Ahí se guarda el progreso y se
+					planifica la ofensiva. El resto del mapa es disputable, y
+					está bien que así sea: la grieta necesita territorio donde
+					pelearse.
+				</p>
 				<p class="wiki-note">
 					Desde el inicio del sitio podés entrar con el botón
 					<strong>JUGAR</strong>. El menú y la barra del sitio se ocultan
 					mientras jugás y vuelven cuando salís.
 				</p>
+
+				<blockquote class="wiki-quote">
+					"En el FPS sos tu bando. En el chat, sos todos los bandos a
+					la vez. Ahí te das cuenta de que el pibe del otro lado
+					también está tratando de ganar, de construir algo, de que
+					no lo boludeen. Y que, si se cruzan en la vida real, se
+					toman una birra."
+					<cite>— Un vecino del conurbano, reseñando el juego</cite>
+				</blockquote>
+			</article>
+
+			<article class="wiki-article" id="union">
+				<h2>Lo que nos une (aunque no lo digamos)</h2>
+				<p>
+					Este archivo tiene una sección prohibida por ambos bandos:
+					la de las cosas que compartimos. No porque no existan, sino
+					porque si las reconocemos, la grieta pierde sentido. Y si la
+					grieta pierde sentido, ¿de qué vive el que nos la vende
+					todos los días?
+				</p>
+				<div class="wiki-unity-grid">
+					<div class="wiki-unity-card">
+						<h3>El asado</h3>
+						<p>Ningún bando tiene el monopolio del asado. Se prende
+							igual en Villa Esperanza, en Chetos Hills y en
+							Lujania. La única discusión válida es la del punto
+							de la carne. Y esa sí que no se perdona.</p>
+					</div>
+					<div class="wiki-unity-card">
+						<h3>El fútbol</h3>
+						<p>La única grieta que no se resuelve con un debate
+							televisivo. Se resuelve con un penal. Y, cuando la
+							selección juega, todos nos abrazamos como si fuéramos
+							hermanos. Después del partido, volvemos a discutir,
+							pero con la camiseta puesta.</p>
+					</div>
+					<div class="wiki-unity-card">
+						<h3>La familia</h3>
+						<p>Tu vieja vota distinto. Tu primo vota peor. Tu tío
+							vota por el que le cae bien al almacenero. Y sin
+							embargo, en el cumpleaños, se comparte la torta y se
+							discute del tiempo. La grieta se mete en la mesa,
+							pero no en el corazón.</p>
+					</div>
+					<div class="wiki-unity-card">
+						<h3>El laburo</h3>
+						<p>Todos queremos uno. Nadie quiere que le rompan el
+							suyo. Y, en el fondo, todos sabemos que el del otro
+							también está remando. Lo que no sabemos es cómo hacer
+							para que ninguno se ahogue.</p>
+					</div>
+					<div class="wiki-unity-card">
+						<h3>La joda</h3>
+						<p>El carnaval no pregunta bando. La previa no pregunta
+							bando. La murga, el baile, la birra en la esquina: la
+							grieta se toma vacaciones los sábados a la noche.</p>
+					</div>
+					<div class="wiki-unity-card">
+						<h3>El dólar</h3>
+						<p>Todos lo miran, nadie lo tiene. Es la única cosa que
+							nos iguala: al cheto y al laburante, al peronista y
+							al libertario. Los tres miran la misma cotización y
+							los tres se agarran la cabeza.</p>
+					</div>
+					<div class="wiki-unity-card">
+						<h3>El búnker</h3>
+						<p>Los tres bandos tienen uno. Los tres lo cuidan como
+							si fuera el último rincón del mundo. Y los tres, en
+							el fondo, saben que un búnker sin gente afuera es
+							sólo una pieza vacía con olor a humedad.</p>
+					</div>
+				</div>
+
+				<blockquote class="wiki-quote">
+					"No hay grieta que aguante un asado bien hecho, un penal en
+					el último minuto y una vieja que te pregunte si comiste. La
+					grieta se sostiene con hambre, con miedo y con televisión.
+					La argentinidad, con mate, con fútbol y con memoria."
+					<cite>— Fragmento del archivo, autor desconocido, fecha estimada: siempre</cite>
+				</blockquote>
+
+				<h3>Voces del conurbano</h3>
+				<p>Testimonios recogidos en las orillas de la grieta.</p>
+				<div class="wiki-voices">
+					<div class="wiki-voice">
+						"Yo no odio al cheto. Odio no poder darle a mi vieja lo
+						que el cheto le da a la suya. Y sé que el cheto, en el
+						fondo, también tiene miedo de perder lo que tiene. Pero
+						cuando estás en la lona, el miedo del otro no te
+						alimenta."
+						<cite>— Laburante de Villa Esperanza</cite>
+					</div>
+					<div class="wiki-voice">
+						"Yo no odio al negro. Odio que me rompan la casa. Y sí,
+						tengo miedo de que me roben. No sé si soy mala persona
+						por eso. Lo que sí sé es que el miedo no me lo inventé
+						yo: me lo vendieron. Y me lo siguen vendiendo cada
+						domingo a la noche."
+						<cite>— Vecina de Chetos Hills</cite>
+					</div>
+					<div class="wiki-voice">
+						"Yo no odio a nadie. Estoy cansado. Hace veinte años que
+						estoy cansado. No de un bando: del sistema. Y cuando
+						escucho a los dos bandos putearse, me dan ganas de
+						preguntarles si alguna vez se sentaron a hablar con
+						alguien como yo."
+						<cite>— Pibe de la Franja Degrassa</cite>
+					</div>
+					<div class="wiki-voice">
+						"Mi vieja vota distinto que yo. Nos cagamos a puteadas
+						en el grupo de WhatsApp y después nos tomamos un mate.
+						Somos argentinos, no somos boludos. La grieta es un
+						chivo expiatorio que nos regalaron para no mirar a los
+						de arriba."
+						<cite>— Anónimo del conurbano</cite>
+					</div>
+					<div class="wiki-voice">
+						"El que te dice que la grieta no es un negocio es porque
+						todavía no encontró cómo cobrar. Y el que te dice que su
+						búnker es el mejor, es porque nunca vio el de al lado."
+						<cite>— Pandora, entre dos ventas</cite>
+					</div>
+				</div>
 			</article>
 
 			<article class="wiki-article" id="glosario">
 				<h2>Glosario</h2>
 				<dl class="wiki-terms">
 					<dt>La grieta</dt>
-					<dd>Fractura política, social y geográfica de Argenlandia.</dd>
+					<dd>Fractura política, social y geográfica de Argenlandia.
+						También, modelo de negocio, espectáculo televisivo y
+						chivo expiatorio de todos nuestros males.</dd>
 					<dt>Influencia</dt>
 					<dd>Puntaje acumulado por bando. Se calcula con el mejor
-						resultado de cada jugador en cada juego.</dd>
+						resultado de cada jugador en cada juego. La influencia
+						no se hereda: se juega. Como el país.</dd>
 					<dt>Empuje</dt>
-					<dd>Aporte de una partida a la influencia de tu bando.</dd>
+					<dd>Aporte de una partida a la influencia de tu bando. Cada
+						empuje es chiquito; la suma es la que hace la
+						diferencia. Como en la vida.</dd>
 					<dt>Bando</dt>
 					<dd>Peronia, Chetoslovaquia o Franja Degrassa. Se elige una
-						sola vez.</dd>
+						sola vez. Pero, se sabe, la grieta se puede cruzar
+						caminando. Aunque no conviene.</dd>
+					<dt>Capital</dt>
+					<dd>Ciudad-búnker de cada facción. <strong>Lujania</strong>
+						(Peronia), <strong>Chetos Hills</strong> (Chetoslovaquia)
+						y <strong>Villa Esperanza</strong> (Franja Degrassa).
+						No se pueden conquistar: son el corazón del lore y el
+						punto de respawn de cada bando.</dd>
+					<dt>Búnker</dt>
+					<dd>Base de operaciones de una facción. Ahí se progresa, se
+						guarda el botín y se planifica la ofensiva. Inexpugnable
+						por diseño y por lore. Tres búnkeres, tres formas de
+						mirar el mismo país.</dd>
+					<dt>Conquista</dt>
+					<dd>Lo que se puede hacer con todo el mapa <em>menos</em>
+						con las tres capitales. Bases, rutas, recursos y
+						territorio: todo disputable. La grieta se corre, pero
+						no se cierra por la fuerza.</dd>
 					<dt>Conurbano cósmico</dt>
-					<dd>El sistema solar después del conurbanizamiento. Escenario
-						del FPS.</dd>
+					<dd>El sistema solar después del conurbanizamiento.
+						Escenario del FPS. También, la prueba de que la grieta
+						puede viajar más rápido que la luz.</dd>
 					<dt>Argenlandia</dt>
-					<dd>El mundo. Una distopía con humor negro y olor a asado.</dd>
+					<dd>El mundo. Una distopía con humor negro y olor a asado.
+						Un país que se rompe todos los días y se arregla todas
+						las noches, con un mate y una discusión.</dd>
+					<dt>Chetificar</dt>
+					<dd>Verbo. Proceso por el cual alguien asciende y se olvida
+						de dónde vino. No es exclusivo de un bando: también
+						pasa en Peronia y en la Franja.</dd>
+					<dt>Argendolor</dt>
+					<dd>Sustantivo. Dolor de país que se hereda de generación
+						en generación. Se alivia con asado, se agrava con
+						televisión.</dd>
 				</dl>
+
+				<div class="wiki-callout">
+					<strong>Cierre del archivo (por ahora):</strong> la grieta no
+					se cierra con una elección, ni con un decreto, ni con un
+					portal. Se cierra con un mate compartido, con una charla
+					incómoda y con la decisión diaria de no creerle al que nos
+					quiere enojados. El país que se juega es el país que queda.
+					Y el país que queda depende de que, en algún momento,
+					dejemos de mirar al de enfrente y empecemos a mirar para
+					arriba. Juntos. Aunque cada uno vuelva después a su búnker.
+				</div>
 			</article>
 
 			<p id="wiki-empty" class="wiki-empty" hidden>
 				No hay nada en el archivo con esa palabra. Probá con «grieta»,
-				«Peronia» o «conurbano».
+				«Peronia», «capital», «búnker» o «espejo».
 			</p>
 		</div>
 	</div>
