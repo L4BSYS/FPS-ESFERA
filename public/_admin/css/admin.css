@@ -1,0 +1,881 @@
+/* ==================================================
+   ADMIN — panel de gestión de La Grieta
+   ================================================== */
+
+body.mainFrame {
+    background: #f2f2f2;
+}
+
+/* app.css centra #content; el panel necesita alineación normal. */
+#content {
+    text-align: left;
+}
+
+#content p {
+    padding-top: 0;
+    text-align: left;
+}
+
+.admin-shell {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 18px 60px;
+}
+
+.admin-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin: 18px 0 16px;
+}
+
+.admin-eyebrow {
+    color: #8a6d12;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.admin-head h1 {
+    margin: 4px 0 4px;
+    color: #1b1b1b;
+    font-size: clamp(24px, 3vw, 34px);
+    line-height: 1.1;
+    text-align: left;
+}
+
+.admin-head p {
+    margin: 0;
+    color: #5f5f5f;
+    font-size: 14px;
+}
+
+.admin-content {
+    width: 100%;
+    padding: 18px;
+    border: 1px solid #e0e0e0;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+    color: #222222;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, sans-serif;
+}
+
+.admin-content:empty {
+    display: none;
+}
+
+.admin-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.admin-toolbar .admin-toolbar-spacer {
+    flex: 1;
+}
+
+.admin-toolbar-label {
+    color: #666666;
+    font-size: 12px;
+}
+
+.admin-toolbar select {
+    width: auto;
+    display: inline-block;
+}
+
+.admin-note {
+    margin: 0 0 14px;
+    color: #666666;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.admin-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+}
+
+.admin-quick-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px;
+    border: 1px solid #e4e4e4;
+    border-left: 5px solid #c9a227;
+    border-radius: 12px;
+    background: #fafafa;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.admin-quick-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.08);
+}
+
+.admin-quick-card strong {
+    color: #1b1b1b;
+    font-size: 15px;
+}
+
+.admin-quick-card span {
+    color: #666666;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.admin-empty {
+    padding: 26px;
+    border: 1px dashed #cccccc;
+    border-radius: 12px;
+    color: #777777;
+    text-align: center;
+}
+
+/* --- DataTables --- */
+
+.admin-content #data-table {
+    margin: 0 !important;
+    font-size: 12px;
+}
+
+.admin-content #data-table thead th {
+    border-bottom: 2px solid #e4e4e4;
+    color: #444444;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.admin-content #data-table td {
+    vertical-align: middle;
+}
+
+.admin-content .dataTables_wrapper .dataTables_filter input {
+    border: 1px solid #cccccc;
+    border-radius: 8px;
+    padding: 4px 8px;
+}
+
+#data-table pre {
+    max-width: 420px;
+    margin: 0;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* --- Influencia --- */
+
+.admin-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.admin-faction-card {
+    padding: 16px;
+    border: 1px solid #e4e4e4;
+    border-top: 5px solid var(--faction-color, #777777);
+    border-radius: 14px;
+    background: #fafafa;
+}
+
+.admin-faction-card .admin-faction-name {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: #333333;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.admin-faction-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--faction-color, #777777);
+}
+
+.admin-faction-value {
+    margin: 8px 0 2px;
+    color: #1b1b1b;
+    font-size: 30px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.admin-faction-share {
+    color: #777777;
+    font-size: 12px;
+}
+
+.admin-faction-leading {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(201, 162, 39, 0.18);
+    color: #7a5f0c;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.admin-panel {
+    margin-top: 18px;
+    padding: 16px;
+    border: 1px solid #e4e4e4;
+    border-radius: 14px;
+    background: #fafafa;
+}
+
+.admin-panel h3 {
+    margin: 0 0 10px;
+    color: #333333;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.admin-game-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(60px, auto));
+    gap: 10px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid #ededed;
+    font-size: 13px;
+}
+
+.admin-game-row:last-child {
+    border-bottom: 0;
+}
+
+.admin-game-name {
+    color: #333333;
+    font-weight: 600;
+}
+
+.admin-game-value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-game-value.is-peronia {
+    color: #c23b22;
+}
+
+.admin-game-value.is-chetoslovakia {
+    color: #2f6fed;
+}
+
+.admin-game-value.is-franjaDegrassa {
+    color: #8a6d12;
+}
+
+/* --- Salas --- */
+
+.admin-room-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+}
+
+.admin-room-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    border: 1px solid #e4e4e4;
+    border-left: 5px solid #2f6fed;
+    border-radius: 12px;
+    background: #fafafa;
+}
+
+.admin-room-card.is-stale {
+    border-left-color: #c23b22;
+    background: #fff6f4;
+}
+
+.admin-room-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.admin-room-code {
+    color: #1b1b1b;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+
+.admin-room-status {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e8eefc;
+    color: #2f6fed;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.admin-room-status.is-ended {
+    background: #fde8e4;
+    color: #a32d18;
+}
+
+.admin-room-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+    color: #666666;
+    font-size: 12px;
+}
+
+.admin-room-meta strong {
+    color: #333333;
+}
+
+.admin-room-players {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.admin-room-player {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eeeeee;
+    color: #444444;
+    font-size: 11px;
+}
+
+.admin-room-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.admin-room-actions .btn {
+    font-size: 12px;
+}
+
+/* --- Home: tarjetas de estadística --- */
+
+.admin-stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 18px;
+    border: 1px solid #e4e4e4;
+    border-top: 4px solid #d9d9d9;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+}
+
+.admin-stat-label {
+    color: #7a7a7a;
+    font-size: 10px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.admin-stat-value {
+    color: #1b1b1b;
+    font-size: 28px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-stat-hint {
+    color: #8c8c8c;
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.admin-stat-card.is-amber { border-top-color: #c9a227; }
+.admin-stat-card.is-green { border-top-color: #1f8a5b; }
+.admin-stat-card.is-blue { border-top-color: #2f6fed; }
+.admin-stat-card.is-purple { border-top-color: #7a4fb3; }
+.admin-stat-card.is-red { border-top-color: #c23b22; }
+
+.admin-home-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 18px;
+}
+
+.admin-home-panel {
+    margin-top: 0;
+    text-align: left;
+}
+
+.admin-note-tight {
+    margin: 12px 0 0;
+    font-size: 11px;
+}
+
+/* --- Home: barras de facción --- */
+
+.admin-faction-bar {
+    padding: 9px 0;
+    border-bottom: 1px solid #ededed;
+}
+
+.admin-faction-bar:last-of-type {
+    border-bottom: 0;
+}
+
+.admin-faction-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.admin-faction-bar-head strong {
+    color: #1b1b1b;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-faction-track {
+    height: 8px;
+    margin: 6px 0 4px;
+    border-radius: 999px;
+    background: #eeeeee;
+    overflow: hidden;
+}
+
+.admin-faction-track span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--faction-color, #777777);
+    transition: width 0.4s ease;
+}
+
+/* --- Home: últimos registros --- */
+
+.admin-recent-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 6px;
+    border: 0;
+    border-bottom: 1px solid #ededed;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.admin-recent-user:last-child {
+    border-bottom: 0;
+}
+
+.admin-recent-user:hover {
+    background: #f7f7f7;
+}
+
+.admin-recent-id {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.admin-recent-id strong {
+    color: #222222;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-recent-id span {
+    color: #8c8c8c;
+    font-size: 11px;
+}
+
+/* --- Usuarios: cabecera y filtros --- */
+
+.admin-user-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.admin-users-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0 12px;
+}
+
+.admin-search {
+    flex: 1 1 260px;
+    min-width: 220px;
+}
+
+.admin-search input {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid #d8d8d8;
+    border-radius: 10px;
+    font-size: 13px;
+    outline: none;
+}
+
+.admin-search input:focus {
+    border-color: #c9a227;
+    box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.16);
+}
+
+.admin-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.admin-chip {
+    padding: 6px 10px;
+    border: 1px solid #dddddd;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #555555;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.admin-chip span {
+    margin-left: 2px;
+    color: #999999;
+    font-size: 11px;
+}
+
+.admin-chip.is-on {
+    border-color: #1b1b1b;
+    background: #1b1b1b;
+    color: #ffffff;
+}
+
+.admin-chip.is-on span {
+    color: #cfcfcf;
+}
+
+/* --- Usuarios: lista de tarjetas --- */
+
+.admin-user-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.admin-user-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1.2fr) auto;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px solid #e6e6e6;
+    border-radius: 12px;
+    background: #ffffff;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.admin-user-row:hover {
+    border-color: #d8d8d8;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+
+.admin-user-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.admin-user-id {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.admin-user-id strong {
+    color: #1b1b1b;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-user-id span {
+    color: #8c8c8c;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--avatar, #555555);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.admin-user-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.admin-faction-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border: 1px solid var(--faction-color, #bbbbbb);
+    border-radius: 999px;
+    background: #ffffff;
+    color: var(--faction-color, #777777);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.admin-faction-pill.is-none {
+    border-color: #dddddd;
+    color: #999999;
+    font-weight: 400;
+}
+
+.admin-role-pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #f0f0f0;
+    color: #666666;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.admin-role-pill.is-admin {
+    background: #fff4d6;
+    color: #8a6d12;
+}
+
+.admin-user-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    color: #8c8c8c;
+    font-size: 11px;
+}
+
+.admin-user-facts strong {
+    color: #444444;
+    font-weight: 600;
+}
+
+.admin-user-actions {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
+/* --- Usuarios: modal de edición --- */
+
+.admin-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(20, 20, 20, 0.55);
+}
+
+.admin-modal-backdrop[hidden] {
+    display: none;
+}
+
+.admin-modal {
+    width: min(560px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    padding: 20px;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3);
+}
+
+.admin-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.admin-modal-head h3 {
+    margin: 2px 0 4px;
+    color: #1b1b1b;
+    font-size: 20px;
+}
+
+.admin-modal-head p {
+    margin: 0;
+    color: #8c8c8c;
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.admin-modal-close {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: #f2f2f2;
+    color: #555555;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.admin-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.admin-form-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #777777;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.admin-form-grid input,
+.admin-form-grid select {
+    padding: 8px 10px;
+    border: 1px solid #d8d8d8;
+    border-radius: 8px;
+    color: #222222;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.admin-form-grid .admin-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding-top: 18px;
+    color: #444444;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.admin-modal-note {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #fff8e1;
+    color: #8a6d12;
+    font-size: 12px;
+}
+
+.admin-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+body.admin-modal-open {
+    overflow: hidden;
+}
+
+@media (max-width: 900px) {
+    .admin-home-cols {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-user-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "main actions"
+            "badges badges"
+            "facts facts";
+        gap: 8px 12px;
+    }
+
+    .admin-user-main { grid-area: main; }
+    .admin-user-badges { grid-area: badges; }
+    .admin-user-facts { grid-area: facts; }
+    .admin-user-actions {
+        grid-area: actions;
+        justify-content: flex-end;
+    }
+}
+
+@media (max-width: 720px) {
+    .admin-content {
+        padding: 12px;
+    }
+
+    .admin-game-row {
+        grid-template-columns: minmax(0, 1fr) repeat(3, minmax(48px, auto));
+        font-size: 12px;
+    }
+
+    .admin-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-user-row {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+            "main"
+            "badges"
+            "facts"
+            "actions";
+    }
+
+    .admin-user-actions {
+        justify-content: flex-start;
+    }
+}

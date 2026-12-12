@@ -1,0 +1,98 @@
+/* On-screen controls for touch devices. */
+
+#pad-controls {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    visibility: hidden;
+    pointer-events: none;
+    touch-action: none;
+}
+
+.pad-group {
+    position: absolute;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+}
+
+.pad-left {
+    left: calc(18px + env(safe-area-inset-left, 0px));
+}
+
+.pad-right {
+    right: calc(18px + env(safe-area-inset-right, 0px));
+}
+
+.pad-button {
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.45);
+    background: rgba(10, 12, 16, 0.55);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 55% 55%;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.15), 0 3px 10px rgba(0, 0, 0, 0.35);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.06s ease-out, background-color 0.06s ease-out;
+}
+
+.pad-button.pressed,
+.pad-button:active {
+    transform: scale(0.92);
+    background-color: rgba(90, 160, 255, 0.75);
+    border-color: #fff;
+}
+
+#control-left {
+    background-image: url("../images/arrow-left.png");
+}
+
+#control-right {
+    background-image: url("../images/arrow-right.png");
+}
+
+#control-up {
+    background-image: url("../images/arrow-up.png");
+}
+
+.pad-jump {
+    width: 88px;
+    height: 88px;
+    background-size: 50% 50%;
+}
+
+@media only screen and (max-width: 480px) {
+    .pad-button {
+        width: 64px;
+        height: 64px;
+    }
+
+    .pad-jump {
+        width: 78px;
+        height: 78px;
+    }
+}
+
+@media only screen and (max-height: 420px) {
+    .pad-button {
+        width: 58px;
+        height: 58px;
+    }
+
+    .pad-jump {
+        width: 70px;
+        height: 70px;
+    }
+
+    .pad-group {
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+}

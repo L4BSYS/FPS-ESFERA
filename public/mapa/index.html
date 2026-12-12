@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LaGrieta · Mapa de Argenlandia</title>
+<style>
+:root{--sea:#cfe3f1;--panel:#fff;--text:#1d2a35;--muted:#5d6d7a;--line:#1d2a35;--r1:#c23b22;--r2:#c9a227;--r3:#2f6fed;--accent:#2b6cb0;--shadow:rgba(0,0,0,.2);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sea:#0d1822;--panel:#1a2833;--text:#e8eef3;--muted:#9fb1bf;--line:#e8eef3;--r1:#e0604a;--r2:#e0b93f;--r3:#5b8ff5;--accent:#6db3f2;--shadow:rgba(0,0,0,.5)}}
+:root[data-theme="dark"]{--sea:#0d1822;--panel:#1a2833;--text:#e8eef3;--muted:#9fb1bf;--line:#e8eef3;--r1:#e0604a;--r2:#e0b93f;--r3:#5b8ff5;--accent:#6db3f2;--shadow:rgba(0,0,0,.5)}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--sea);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+#cv.drag{cursor:grabbing}
+.box{background:var(--panel);border-radius:12px;box-shadow:0 2px 10px var(--shadow)}
+header{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+header>*{pointer-events:auto}
+.title{padding:8px 14px}.title h1{margin:0;font-size:16px}.title p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.btn{background:var(--panel);color:var(--text);border:0;border-radius:10px;min-width:40px;height:40px;font-size:18px;cursor:pointer;box-shadow:0 2px 10px var(--shadow);padding:0 10px}
+.btn:hover{color:var(--accent)}
+.tools{display:flex;gap:8px;align-items:flex-start}
+#ctl{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:8px}
+#hud{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);padding:10px 12px;font-size:12px;max-width:calc(100% - 80px)}
+#hud div{display:flex;align-items:center;gap:8px;margin:3px 0}
+#hud i{width:12px;height:12px;border-radius:3px;border:1px solid var(--line);display:inline-block}
+#rd{color:var(--muted);font-variant-numeric:tabular-nums;margin-top:6px!important;border-top:1px solid color-mix(in srgb,var(--muted) 30%,transparent);padding-top:6px}
+:root:not([data-admin="1"]) #rd{display:none!important}
+#admin-badge{display:none;margin-top:6px;padding:5px 8px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+#hud #admin-badge{display:none}
+:root[data-admin="1"] #hud #admin-badge{display:block}
+#hover{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 150px);padding:8px 12px;font-size:12px;max-width:calc(100% - 100px);text-align:center;pointer-events:none}
+#hover[hidden]{display:none}
+#hover b{font-weight:700}
+#hover .go{color:var(--accent);font-weight:700}
+:root[data-embed="1"] #hover{bottom:10px;left:50%;font-size:11px}
+#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#modal.open{display:flex}
+#card{background:var(--panel);width:min(520px,100%);max-height:90%;overflow:auto;border-radius:16px;padding:18px;box-shadow:0 10px 40px var(--shadow)}
+#card h2{margin:0;font-size:20px}#card p{line-height:1.45}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.desc{color:var(--muted);font-size:13px}
+.coord{font-size:12px;color:var(--muted);margin:4px 0 10px}
+.tile-legend{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-top:4px}
+.tile-legend .desc{font-size:12px}
+.tile-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;width:92px;margin:6px 0 10px}
+.tile-grid i{display:block;aspect-ratio:1;border-radius:2px}
+.tile-grid i.n{background:transparent;border:1px dashed color-mix(in srgb,var(--muted) 45%,transparent)}
+.mixed{display:inline-block;padding:1px 6px;border-radius:999px;border:1px dashed var(--accent);color:var(--accent);font-size:11px;font-weight:700}
+.game-item{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid color-mix(in srgb,var(--muted) 35%,transparent);border-radius:12px;margin:8px 0;cursor:pointer;background:transparent;color:inherit;width:100%;text-align:left;font:inherit}
+.game-item:hover{border-color:var(--accent)}.game-item .ic{font-size:26px}.game-item b{display:block}.game-item span{font-size:12px;color:var(--muted)}
+.cta{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+.cta.ghost{background:transparent;color:var(--text);border:1px solid var(--muted)}
+/* Modo embebido en la wiki: sin cabecera propia y con la paleta del sitio. */
+:root[data-embed="1"]{--sea:#141414;--panel:#1d1d1d;--text:#f2f2f2;--muted:#a8a8a8;--line:#333333;--accent:#c9a227}
+:root[data-embed="1"] header{display:none}
+:root[data-embed="1"] #hud{left:10px;bottom:10px;max-width:calc(100% - 70px);padding:8px 10px;border:1px solid var(--line);font-size:11px}
+:root[data-embed="1"] #hud div{margin:2px 0}
+:root[data-embed="1"] #ctl{right:10px;bottom:10px}
+:root[data-embed="1"] #ctl .btn{background:rgba(29,29,29,.94);border:1px solid var(--line)}
+:root[data-embed="1"] #card{border:1px solid var(--line)}
+:root[data-embed="1"] .box{box-shadow:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<header>
+  <div class="title box"><h1>🗺️ Argenlandia · LaGrieta</h1><p>Tocá un cuadrante para entrar a su mundo · cada zona tiene dueño</p></div>
+  <div class="tools"><button class="btn" id="lore" title="Lore">📜</button><button class="btn" id="theme" title="Tema">🌓</button></div>
+</header>
+<div id="hud" class="box">
+  <div><i style="background:var(--r1)"></i>Peronia</div>
+  <div><i style="background:var(--r2)"></i>Franja Degrassa</div>
+  <div><i style="background:var(--r3)"></i>Chetoslovaquia</div>
+  <div id="rd">—</div>
+  <div id="admin-badge">Modo admin · coordenadas visibles</div>
+</div>
+<div id="ctl">
+  <button class="btn" id="zi" aria-label="Acercar">+</button>
+  <button class="btn" id="zo" aria-label="Alejar">−</button>
+  <button class="btn" id="zr" aria-label="Restablecer">⌂</button>
+</div>
+<div id="hover" class="box" hidden></div>
+<div id="modal"><div id="card"></div></div>
+
+<script src="../js/factions.js?v=1"></script>
+<script src="../js/gameCatalog.js?v=9"></script>
+<script src="../js/worldMap.js?v=4"></script>
+<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-functions.js"></script>
+<script src="../js/territoryClient.js?v=3"></script>
+<script>
+const $=id=>document.getElementById(id);
+const EMBED=new URLSearchParams(location.search).has('embed');
+const ADMIN=new URLSearchParams(location.search).get('admin')==='1';
+if(EMBED){document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
+if(ADMIN)document.documentElement.dataset.admin='1';
+/* ===== 1) Silueta base (lon,lat) y grilla ===== */
+const MAIN=[[-67.2,-22.8],[-65.5,-22.1],[-64.6,-22.2],[-63.9,-22.0],[-62.8,-22.3],[-62.0,-22.5],[-60.0,-24.0],[-58.2,-25.3],[-57.6,-25.5],[-57.6,-27.3],[-55.9,-27.4],[-55.0,-26.0],[-54.6,-25.6],[-53.7,-26.3],[-54.5,-27.3],[-55.7,-28.2],[-56.8,-29.5],[-57.6,-30.2],[-58.2,-32.0],[-58.4,-33.0],[-58.4,-33.9],[-58.2,-34.3],[-57.5,-35.2],[-57.2,-36.2],[-56.7,-36.9],[-57.5,-38.0],[-58.8,-38.5],[-60.5,-38.9],[-62.2,-38.8],[-62.1,-39.3],[-62.2,-40.6],[-63.8,-41.0],[-65.1,-41.1],[-65.0,-42.0],[-63.6,-42.5],[-64.9,-42.8],[-65.0,-43.3],[-64.3,-44.3],[-65.7,-44.8],[-67.5,-45.9],[-67.5,-46.4],[-65.9,-47.75],[-67.7,-49.3],[-68.4,-50.0],[-68.4,-51.6],[-68.3,-52.4],[-69.0,-52.2],[-70.0,-52.0],[-72.3,-51.5],[-72.0,-50.0],[-73.5,-49.5],[-72.6,-47.5],[-72.0,-46.0],[-71.7,-44.5],[-71.9,-43.0],[-71.7,-41.8],[-71.5,-40.5],[-71.2,-39.0],[-70.4,-38.0],[-70.4,-36.5],[-70.0,-35.2],[-70.4,-33.9],[-70.0,-32.5],[-69.9,-30.5],[-69.0,-29.0],[-68.3,-27.0],[-68.5,-25.5],[-68.3,-24.0]];
+const TDF=[[-68.6,-52.65],[-67.8,-53.8],[-66.4,-54.4],[-65.3,-54.7],[-66.5,-55.05],[-68.6,-54.9]];
+const WM=window.LaGrietaWorldMap;
+const {CELL,LON0,LAT0,DLON,COLS,ROWS}=WM;
+const rowOf=WM.rowOf, colOf=WM.colOf;
+const pip=(x,y,P)=>{let i=false;for(let a=0,b=P.length-1;a<P.length;b=a++){const[xi,yi]=P[a],[xj,yj]=P[b];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)i=!i}return i};
+
+/* Matriz fina: 0 mar, 1 Peronia (izq), 2 Franja Degrassa (centro), 3 Chetoslovaquia (der) */
+const MN=new Int16Array(ROWS).fill(-1),MX=new Int16Array(ROWS).fill(-1),B1=new Float32Array(ROWS),B2=new Float32Array(ROWS);
+const LAND=new Uint8Array(COLS*ROWS),REG=new Uint8Array(COLS*ROWS);
+for(let r=0;r<ROWS;r++){for(let c=0;c<COLS;c++){const lon=LON0+(c+.5)*DLON,lat=LAT0-(r+.5)*CELL;
+  if(pip(lon,lat,MAIN)||pip(lon,lat,TDF)){LAND[r*COLS+c]=1;if(MN[r]<0)MN[r]=c;MX[r]=c}}
+  if(MN[r]>=0){const w=MX[r]-MN[r]+1;B1[r]=MN[r]+w*.37+Math.sin(r*.11)*1.8+Math.sin(r*.37+1)*.8;B2[r]=MN[r]+w*.63+Math.sin(r*.09+2)*1.8+Math.sin(r*.31)*.8;
+    for(let c=MN[r];c<=MX[r];c++)if(LAND[r*COLS+c])REG[r*COLS+c]=c<B1[r]?1:c<B2[r]?2:3}}
+const band=(g,r)=>[[0,MN[r],B1[r],B2[r]][g],[0,B1[r],B2[r],MX[r]+1][g]];
+
+/* ===== 2) LOD: pirámide de bloques 1x1, 2x2, 4x4, 8x8 ===== */
+const LV={};
+for(const bs of [1,2,4,8]){const bc=Math.ceil(COLS/bs),br=Math.ceil(ROWS/bs),a=new Uint8Array(bc*br);
+  for(let r=0;r<br;r++)for(let c=0;c<bc;c++){const n=[0,0,0,0];let t=0;
+    for(let y=r*bs;y<Math.min(ROWS,r*bs+bs);y++)for(let x=c*bs;x<Math.min(COLS,c*bs+bs);x++){n[REG[y*COLS+x]]++;t++}
+    if(n[1]+n[2]+n[3]>=t*.4)a[r*bc+c]=n[1]>=n[2]&&n[1]>=n[3]?1:n[2]>=n[3]?2:3}
+  LV[bs]={bc,br,a}}
+
+/* ===== 3) LUGARES: definición canónica en worldMap.js ===== */
+const PLACES=WM.clonePlaces();
+PLACES.forEach(p=>{p.row=rowOf(p.lat);const[lo,hi]=band(p.reg,p.row);p.col=Math.floor(lo+(hi-lo)*p.t)});
+const QUADS=WM.buildQuadrants({COLS,ROWS,REG,LAND,places:PLACES});
+PLACES.forEach(p=>{const q=WM.quadrantForPlace(p);p.quadrant=q?q.id:null});
+const byId=id=>PLACES.find(p=>p.id===id);
+const RN=WM.REGION_LABELS;
+const LBL=[{g:1,lat:-30,rot:0},{g:3,lat:-30,rot:0},{g:2,lat:-38,rot:-90}];
+
+/* ===== 4) Render canvas con pan/zoom ===== */
+const cv=$("cv"),cx=cv.getContext("2d");let W=0,H=0,dpr=1,kFit=3,hov=null,mouse=null,dirty=true,userMoved=false;
+const view={x:0,y:0,k:3},C={};
+function themeMode(){const r=document.documentElement;if(r.dataset.theme)return r.dataset.theme;return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}
+function applyRegionColors(){const t=themeMode(),r=document.documentElement.style;r.setProperty("--r1",WM.factionColor(1,t));r.setProperty("--r2",WM.factionColor(2,t));r.setProperty("--r3",WM.factionColor(3,t))}
+function colors(){applyRegionColors();const s=getComputedStyle(document.documentElement);for(const n of["sea","panel","text","muted","line","r1","r2","r3"])C[n]=s.getPropertyValue("--"+n).trim();dirty=true}
+function resize(){dpr=window.devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;if(!W||!H)return;cv.width=W*dpr;cv.height=H*dpr;
+  const old=kFit;kFit=Math.min(W/COLS,H/ROWS)*.9;
+  // Mientras el jugador no movió la vista, cada cambio de tamaño reencuadra.
+  // Es clave cuando el mapa vive en un iframe cuyo alto cambia al cargar el CSS.
+  if(!userMoved||view.k===3||Math.abs(view.k-old)<1e-6)fit();else clampV();dirty=true}
+function fit(){view.k=kFit;view.x=(W-COLS*kFit)/2;view.y=(H-ROWS*kFit)/2;userMoved=false;dirty=true}
+function clampV(){view.k=Math.min(kFit*16,Math.max(kFit*.8,view.k));
+  let ccx=Math.min(COLS,Math.max(0,(W/2-view.x)/view.k)),ccy=Math.min(ROWS,Math.max(0,(H/2-view.y)/view.k));
+  view.x=W/2-ccx*view.k;view.y=H/2-ccy*view.k}
+function zoomAt(px,py,f){const k=Math.min(kFit*16,Math.max(kFit*.8,view.k*f)),r=k/view.k;view.x=px-(px-view.x)*r;view.y=py-(py-view.y)*r;view.k=k;userMoved=true;clampV();dirty=true}
+const sx=c=>c*view.k+view.x, sy=r=>r*view.k+view.y;
+const lodSize=()=>{for(const s of[1,2,4,8])if(s*view.k>=9)return s;return 8};
+const visible=p=>view.k/kFit>=p.z-1e-6;
+
+// Grilla de sectores 4x4 + tinte macro + tiles de control.
+function drawQuadrants(k){
+  const qs=WM.QUADRANT_SIZE,qpx=qs*k;
+  if(qpx<14)return;
+  const ctrls=WM.listControls();
+  if(ctrls.length){const t=themeMode();
+    for(const ctrl of ctrls){const q=WM.parseQuadrantId(ctrl.quadrantId);if(!q)continue;
+      const c0=q.qc*qs,r0=q.qr*qs,x=sx(c0),y=sy(r0),w=Math.min(qs,COLS-c0)*k,h=Math.min(qs,ROWS-r0)*k;
+      if(x+w<0||y+h<0||x>W||y>H)continue;
+      const macroF=ctrl.faction||ctrl.dominant||null;
+      if(macroF){cx.fillStyle=WM.factionRgba(macroF,.14,t);cx.fillRect(x,y,w,h)}
+      // Tiles: la unidad real de control. Se dibujan cuando hay zoom
+      // suficiente; si no, el macro ya cuenta la historia.
+      if(ctrl.tiles&&k>=4){
+        for(let i=0;i<ctrl.tiles.length;i++){const tile=ctrl.tiles[i];if(!tile||!tile.f)continue;
+          const tc=i%WM.TILES_PER_SIDE,tr=Math.floor(i/WM.TILES_PER_SIDE);
+          cx.fillStyle=WM.factionRgba(tile.f,.46,t);cx.fillRect(sx(c0+tc),sy(r0+tr),k,k)}}
+    }}
+  cx.save();cx.strokeStyle=C.text;cx.globalAlpha=qpx>=56?.2:.07;cx.lineWidth=1;
+  const qc0=Math.max(0,Math.floor(-view.x/qpx)),qc1=Math.min(QUADS.qcols,Math.ceil((W-view.x)/qpx));
+  const qr0=Math.max(0,Math.floor(-view.y/qpx)),qr1=Math.min(QUADS.qrows,Math.ceil((H-view.y)/qpx));
+  for(let qc=qc0;qc<=qc1;qc++){const x=Math.round(sx(qc*qs))+.5;if(x<-.5||x>W+.5)continue;cx.beginPath();cx.moveTo(x,Math.max(0,sy(qr0*qs)));cx.lineTo(x,Math.min(H,sy(qr1*qs)));cx.stroke()}
+  for(let qr=qr0;qr<=qr1;qr++){const y=Math.round(sy(qr*qs))+.5;if(y<-.5||y>H+.5)continue;cx.beginPath();cx.moveTo(Math.max(0,sx(qc0*qs)),y);cx.lineTo(Math.min(W,sx(qc1*qs)),y);cx.stroke()}
+  cx.restore();
+}
+
+function draw(){
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle=C.sea;cx.fillRect(0,0,W,H);
+  const k=view.k,bs=lodSize(),L=LV[bs],sz=bs*k,gap=sz>=26?1:0;
+  const c0=Math.max(0,Math.floor(-view.x/sz)),c1=Math.min(L.bc,Math.ceil((W-view.x)/sz));
+  const r0=Math.max(0,Math.floor(-view.y/sz)),r1=Math.min(L.br,Math.ceil((H-view.y)/sz));
+  const fills=[0,C.r1,C.r2,C.r3];
+  for(let r=r0;r<r1;r++)for(let c=c0;c<c1;c++){const v=L.a[r*L.bc+c];if(!v)continue;
+    const x=c*sz+view.x,y=r*sz+view.y,w=sz+(gap<1?gap:-gap);
+    cx.fillStyle=fills[v];cx.fillRect(x,y,w,w);
+    const h=((c*73856093)^(r*19349663)^(bs*83492791))>>>0;const m=h%4;
+    if(m===0){cx.fillStyle="rgba(255,255,255,.09)";cx.fillRect(x,y,w,w)}else if(m===1){cx.fillStyle="rgba(0,0,0,.08)";cx.fillRect(x,y,w,w)}}
+  drawQuadrants(k);
+  // etiquetas de región: aparecen al acercarse para no tapar los lugares
+  const al=Math.max(0,Math.min(1,(k-3.2)/1.8));
+  if(al>0){cx.save();cx.globalAlpha=al;cx.textAlign="center";cx.textBaseline="middle";cx.font="800 "+Math.max(11,2.1*k)+"px system-ui,sans-serif";
+    cx.lineJoin="round";cx.lineWidth=3;cx.strokeStyle=C.sea;cx.fillStyle=C.text;
+    for(const l of LBL){const r=rowOf(l.lat),[lo,hi]=band(l.g,r),x=sx((lo+hi)/2),y=sy(r);cx.save();cx.translate(x,y);cx.rotate(l.rot*Math.PI/180);cx.strokeText(RN[l.g],0,0);cx.fillText(RN[l.g],0,0);cx.restore()}
+    cx.restore()}
+  // celda bajo el cursor
+  if(mouse&&k>=8){const c=Math.floor((mouse.x-view.x)/k),r=Math.floor((mouse.y-view.y)/k);
+    if(c>=0&&r>=0&&c<COLS&&r<ROWS&&LAND[r*COLS+c]){cx.strokeStyle=C.line;cx.lineWidth=2;cx.strokeRect(sx(c),sy(r),k,k)}}
+  // lugares: primero marcadores, después etiquetas con anti-colisión
+  cx.textAlign="center";cx.textBaseline="middle";
+  const marks=[];
+  for(const p of PLACES){if(!visible(p))continue;const x=sx(p.col+.5),y=sy(p.row+.5);if(x<-40||y<-40||x>W+40||y>H+40)continue;
+    cx.beginPath();cx.arc(x,y,13,0,7);cx.fillStyle=C.panel;cx.fill();cx.lineWidth=p===hov?3:2;cx.strokeStyle=p.locked?C.muted:C.line;cx.stroke();
+    cx.font="15px system-ui,sans-serif";cx.fillStyle=C.text;cx.fillText(p.locked?"❓":p.icon,x,y+1);
+    marks.push({p,x,y})}
+  const used=marks.map(m=>({x:m.x-14,y:m.y-14,w:28,h:28}));
+  const hits=r=>used.some(u=>!(r.x+r.w<u.x||r.x>u.x+u.w||r.y+r.h<u.y||r.y>u.y+u.h));
+  for(const m of marks){const p=m.p,x=m.x,y=m.y,t=p.locked?"???":p.name;
+    cx.font="700 12px system-ui,sans-serif";const tw=cx.measureText(t).width,th=15;
+    let ly=y+25,r={x:x-tw/2-4,y:ly-th/2-2,w:tw+8,h:th+4};
+    if(hits(r)){ly=y-27;r={x:x-tw/2-4,y:ly-th/2-2,w:tw+8,h:th+4}}
+    if(hits(r)&&p!==hov)continue;
+    used.push(r);
+    cx.lineWidth=3.5;cx.strokeStyle=C.sea;cx.strokeText(t,x,ly);cx.fillStyle=C.text;cx.fillText(t,x,ly)}
+}
+function loop(){if(dirty){draw();dirty=false}requestAnimationFrame(loop)}
+
+function readout(e){
+  if(!ADMIN)return;
+  const bs=lodSize(),z=(view.k/kFit).toFixed(1);let t=`Zoom ×${z} · LOD ${bs}×${bs}`;
+  if(e){const c=Math.floor((e.x-view.x)/view.k),r=Math.floor((e.y-view.y)/view.k);
+    if(c>=0&&r>=0&&c<COLS&&r<ROWS){const g=REG[r*COLS+c];const q=WM.quadrantForCell(c,r);const tile=WM.tileIndexForCell(c,r);
+      t+=` · celda (${c}, ${r})`+(g?` · ${RN[g]}`:" · mar")+(q?` · ${q.id}`:"")+(tile!=null?` · tile ${tile}`:"");
+      if(q){const ctrl=WM.controlFor(q.id);if(ctrl){const f=WM.faction(ctrl.faction||ctrl.dominant);t+=` · ${f?f.short:(ctrl.faction||'mixto')} ${ctrl.points} pts`}}}}
+  $("rd").textContent=t}
+
+/* ===== 5) Interacción ===== */
+const pos=e=>{const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
+function placeAt(x,y){let best=null,bd=18;for(const p of PLACES){if(!visible(p))continue;const d=Math.hypot(x-sx(p.col+.5),y-sy(p.row+.5));if(d<bd){bd=d;best=p}}return best}
+cv.addEventListener("wheel",e=>{e.preventDefault();const p=pos(e);zoomAt(p.x,p.y,Math.exp(-e.deltaY*.0015));readout(p)},{passive:false});
+const ptrs=new Map();let moved=0,pd=0;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,pos(e));
+  if(ptrs.size===1)moved=0;if(ptrs.size===2){const[a,b]=[...ptrs.values()];pd=Math.hypot(a.x-b.x,a.y-b.y);moved=99}cv.classList.add("drag")});
+cv.addEventListener("pointermove",e=>{const p=pos(e),prev=ptrs.get(e.pointerId);mouse=p;
+  if(!prev){const h=placeAt(p.x,p.y);if(h!==hov){hov=h;cv.style.cursor=h?"pointer":"grab"}dirty=true;readout(p);return}
+  if(ptrs.size===1){const dx=p.x-prev.x,dy=p.y-prev.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>5){view.x+=dx;view.y+=dy;userMoved=true;clampV();dirty=true}ptrs.set(e.pointerId,p);readout(p)}
+  else if(ptrs.size===2){ptrs.set(e.pointerId,p);const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pd);pd=d;readout()}});
+function up(e){if(!ptrs.has(e.pointerId))return;const p=pos(e);ptrs.delete(e.pointerId);
+  if(!ptrs.size){cv.classList.remove("drag");if(moved<=5&&e.type==="pointerup"){const h=placeAt(p.x,p.y);if(h)openPlace(h);else{const c=Math.floor((p.x-view.x)/view.k),r=Math.floor((p.y-view.y)/view.k);if(c>=0&&r>=0&&c<COLS&&r<ROWS&&LAND[r*COLS+c])openQuadrant(c,r)}}}pd=0}
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+cv.addEventListener("pointerleave",()=>{mouse=null;hov=null;dirty=true});
+cv.addEventListener("dblclick",e=>{const p=pos(e);zoomAt(p.x,p.y,2)});
+$("zi").onclick=()=>{zoomAt(W/2,H/2,1.6);readout()};$("zo").onclick=()=>{zoomAt(W/2,H/2,1/1.6);readout()};$("zr").onclick=()=>{fit();readout()};
+$("theme").onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.dataset.theme=d?"light":"dark";colors()};
+if(!EMBED) matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",colors);
+addEventListener("resize",resize);
+// En iframes el tamaño cambia al cargar el CSS del contenedor sin un resize
+// de ventana. Observar el canvas mantiene el encuadre correcto.
+if(window.ResizeObserver){try{new ResizeObserver(function(){resize()}).observe(cv)}catch(e){}}
+
+/* ===== 6) Modal y entrada a los mundos ===== */
+const modal=$("modal"),card=$("card");
+function closeModal(){modal.classList.remove("open")}
+modal.addEventListener("pointerdown",e=>{if(e.target===modal)closeModal()});
+addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
+function unlock(id){const p=byId(id);if(p&&p.locked){p.locked=false;dirty=true;return true}return false}
+function goTo(id){const p=byId(id);if(!p)return;userMoved=true;view.k=Math.min(kFit*16,Math.max(view.k,kFit*p.z*1.4));view.x=W/2-(p.col+.5)*view.k;view.y=H/2-(p.row+.5)*view.k;clampV();dirty=true;readout()}
+function goToQuadrant(id){
+  const parsed=WM.parseQuadrantId(id);if(!parsed)return false;
+  const q=WM.quadrantForCell(parsed.qc*WM.QUADRANT_SIZE,parsed.qr*WM.QUADRANT_SIZE);if(!q)return false;
+  userMoved=true;view.k=Math.min(kFit*16,Math.max(view.k,kFit*6));
+  view.x=W/2-((q.c0+q.c1)/2)*view.k;view.y=H/2-((q.r0+q.r1)/2)*view.k;
+  clampV();dirty=true;readout();return true
+}
+// Control visible de un sector: el persistido si existe; si no, la facción
+// dominante de la región como estado provisorio. `faction` es el dueño macro
+// (mayoría de tiles); `dominant` es quien tiene más presencia aunque no
+// llegue a majority.
+function controlOfQuadrant(id){
+  const ctrl=WM.controlFor(id);
+  if(ctrl)return{
+    faction:ctrl.faction||null,
+    dominant:ctrl.dominant||ctrl.faction||null,
+    points:ctrl.points||0,
+    contested:!!ctrl.contested,
+    tiles:ctrl.tiles||null,
+    tileCounts:ctrl.tileCounts||null,
+    provisional:false
+  };
+  const meta=QUADS.byId[id];
+  return{faction:meta&&meta.faction||null,dominant:meta&&meta.faction||null,points:0,contested:false,tiles:null,tileCounts:null,provisional:true}
+}
+function tileSummary(control){
+  const counts=control&&control.tileCounts;
+  if(!counts)return'';
+  const parts=[];let owned=0;
+  Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).forEach(function(key){
+    const f=WM.faction(key);owned+=counts[key];
+    if(f)parts.push(f.label+' '+counts[key]+'/'+WM.TILES);
+  });
+  if(owned<WM.TILES)parts.push('Neutral '+(WM.TILES-owned)+'/'+WM.TILES);
+  return parts.join(' · ');
+}
+function tileGridHtml(control){
+  if(!control||!control.tiles)return'';
+  let cells='';
+  for(let i=0;i<WM.TILES;i++){
+    const tile=control.tiles[i],f=tile&&tile.f?WM.faction(tile.f):null;
+    cells+=f?`<i title="${f.label}" style="background:${f.color}"></i>`:'<i class="n" title="Neutral"></i>';
+  }
+  return `<div class="tile-legend"><span class="desc">Control por tile</span><span class="desc">${tileSummary(control)}</span></div><div class="tile-grid">${cells}</div>`;
+}
+function launchInSite(gameId,place,extra){
+  const params=Object.assign({place:place&&place.id||undefined,from:"map"},extra||{});
+  try{
+    if(window.parent!==window&&window.parent.LaGrietaApp&&window.parent.LaGrietaApp.playGame){
+      window.parent.LaGrietaApp.playGame(gameId,params);return
+    }
+  }catch(e){}
+  const url=new URL("../index.html",location.href);
+  url.searchParams.set("play",gameId);
+  Object.keys(params).forEach(k=>{if(params[k]!=null&&params[k]!=="")url.searchParams.set(k,params[k])});
+  location.href=url.toString()
+}
+// Un click en un lugar siempre muestra su ficha (lore + estado del sector).
+// El FPS sólo se lanza desde el botón "Entrar a este cuadrante".
+function openPlace(p){
+  const control=p.quadrant?controlOfQuadrant(p.quadrant):null;
+  const f=control&&(control.faction||control.dominant)?WM.faction(control.faction||control.dominant):null;
+  const coord=p.locked?(ADMIN?`Celda (${p.col}, ${p.row}) · ${RN[p.reg]}`:RN[p.reg]):(ADMIN?`Celda (${p.col}, ${p.row}) · ${RN[p.reg]} · lat ${p.lat}°`:RN[p.reg]);
+  const owner=f&&control&&control.faction?WM.faction(control.faction):null;
+  const controlHtml=control&&control.tiles
+    ?`<p class="desc">Sector: <b style="color:${owner?owner.color:'var(--muted)'}">${owner?owner.label:'Sin mayoría'}</b>${control.contested?' · <span class="mixed">mixto</span>':''} · ${control.points||0} pts</p>${tileGridHtml(control)}`
+    :(f?`<p class="desc">Control del sector: <b style="color:${f.color}">${f.label}</b>${control.provisional?" · provisorio":""}${control.contested?" · disputado":""}</p>`:'');
+  card.innerHTML=p.locked?`<div class="row"><h2>🔒 Lugar bloqueado</h2><button class="cta ghost" id="x">Cerrar</button></div>
+    <p class="coord">${coord}</p><p>Todavía no descubriste este lugar.</p>`
+  :`<div class="row"><h2>${p.icon} ${p.name}</h2><button class="cta ghost" id="x">Cerrar</button></div>
+    <p class="coord">${coord}</p><p class="desc">${p.desc}</p>
+    ${controlHtml}
+    ${p.quadrant?`<button class="cta" id="qenter">▶ Entrar a este cuadrante</button>`:""}`;
+  $("x").onclick=closeModal;
+  const qe=$("qenter");
+  if(qe)qe.onclick=()=>enterQuadrant(p.col,p.row,p.id);
+  modal.classList.add("open")}
+
+// Entrar a un sector: un clic, un mundo. El tile clickeado define dónde
+// aparece el ancla y qué control está en juego.
+function enterQuadrant(col,row,placeId){
+  const q=WM.quadrantForCell(col,row);if(!q)return false;
+  const meta=QUADS.byId[q.id]||{region:0,landRatio:0};
+  if(meta.landRatio<.05){notice("Ese cuadrante es mar abierto. Tocá un cuadrante con tierra para entrar.");return false}
+  const control=controlOfQuadrant(q.id);
+  const tile=WM.tileIndexForCell(col,row);
+  const tileEntry=control.tiles&&tile!=null?control.tiles[tile]:null;
+  // El FPS necesita el mapa de cuadrantes con lugares canónicos para rotular
+  // puertas y tótems con el mismo nombre que el atlas. Son pocos lugares.
+  const qplaces=[];
+  (QUADS.list||[]).forEach(function(m){
+    const ids=(m.placeIds||[]).filter(function(pid){
+      const p=byId(pid);
+      return p&&(ADMIN||!p.locked);
+    });
+    if(ids.length)qplaces.push(m.id+":"+ids[0]);
+  });
+  launchInSite("fps",null,{
+    quadrant:q.id,
+    owner:control.faction||control.dominant||undefined,
+    tileOwner:tileEntry&&tileEntry.f?tileEntry.f:undefined,
+    region:meta.region,
+    place:placeId||undefined,
+    tile:tile!=null?tile:undefined,
+    qplaces:qplaces.length?qplaces.join(","):undefined
+  });
+  return true;
+}
+function notice(text){
+  card.innerHTML=`<div class="row"><h2>La Grieta</h2><button class="cta ghost" id="x">Cerrar</button></div><p class="desc">${text}</p>`;
+  $("x").onclick=closeModal;modal.classList.add("open");
+}
+function quadrantBlurb(meta,control,places){
+  const reg=meta&&meta.region||0;
+  const base=reg===1?'Tierra de Peronia: fervor, lealtad y milagro colectivo.'
+    :reg===3?'Tierra de Chetoslovaquia: privilegio, orden y living con vista.'
+    :reg===2?'Franja Degrassa: caos, conurbano cósmico y un sistema que no da.'
+    :'Mar abierto de Argenlandia.';
+  const owner=control&&control.faction?WM.faction(control.faction):null;
+  const dominant=control&&control.dominant?WM.faction(control.dominant):null;
+  let status;
+  if(owner){
+    status=`Hoy lo controla ${owner.label}${control.provisional?' (provisorio)':''}${control.contested?' y el sector está mixto':''}.`;
+  }else if(dominant&&control&&control.tiles){
+    status=`No hay mayoría: ${dominant.label} tiene más presencia, pero el sector está en disputa.`;
+  }else{
+    status='Todavía no tiene dueño registrado.';
+  }
+  const placeLine=places.length?` Ahí viven ${places.join(', ')}.`:'';
+  return base+' '+status+placeLine;
+}
+
+// Click en un sector: primero la ficha (estado, tiles, lugares y vecinos),
+// después el botón explícito para entrar al FPS en el tile clickeado.
+function openQuadrant(col,row){
+  const q=WM.quadrantForCell(col,row);if(!q)return false;
+  const meta=QUADS.byId[q.id]||{region:0,landRatio:0,placeIds:[]};
+  const control=controlOfQuadrant(q.id);
+  const owner=control&&control.faction?WM.faction(control.faction):null;
+  const dominant=control&&control.dominant?WM.faction(control.dominant):null;
+  const regionName=RN[meta.region]||'Mar';
+  const placeObjs=(meta.placeIds||[]).map(byId).filter(function(p){return p&&(ADMIN||!p.locked)});
+  const places=placeObjs.map(function(p){return p.icon+' '+p.name});
+  const nb=WM.neighborQuadrants(q.id)||{};
+  const dirs=[['north','Norte'],['south','Sur'],['west','Oeste'],['east','Este']];
+  const neighborHtml=dirs.map(function(d){
+    const nid=nb[d[0]];if(!nid)return '';
+    const nc=controlOfQuadrant(nid);
+    const nf=nc&&nc.faction?WM.faction(nc.faction):(nc&&nc.dominant?WM.faction(nc.dominant):null);
+    const label=nc&&nc.faction&&nf?nf.label:(nf?nf.label+' (mixto)':'');
+    return `<button type="button" class="cta ghost" data-neighbor="${nid}" style="margin:4px 4px 0 0">`+
+      `${d[1]}: ${nid}${label?' · '+label:''}</button>`;
+  }).join('');
+  const tileIndex=WM.tileIndexForCell(col,row);
+  const tile=tileIndex!=null&&control&&control.tiles?control.tiles[tileIndex]:null;
+  const tileF=tile&&tile.f?WM.faction(tile.f):null;
+  const statusLine=owner
+    ?`Control del sector: <b style="color:${owner.color}">${owner.label}</b>${control.provisional?' · provisorio':''}${control.contested?' · <span class="mixed">mixto</span>':''} · ${control.points||0} pts`
+    :(dominant&&control.tiles?`Sector <span class="mixed">mixto</span> · domina <b style="color:${dominant.color}">${dominant.label}</b> · ${tileSummary(control)}`:'Sin control registrado.');
+  const composition=control&&control.tiles?tileGridHtml(control):'';
+  const tileLine=tileIndex!=null
+    ?`<p class="desc"><b>Tile ${tileIndex}</b> (${tileIndex%WM.TILES_PER_SIDE}, ${Math.floor(tileIndex/WM.TILES_PER_SIDE)}): ${tileF?tileF.label:'neutral'}${tile&&tile.p?' · '+tile.p+' pts':''}</p>`
+    :'';
+  card.innerHTML=`<div class="row"><h2>🗺️ Sector ${q.id}</h2><button class="cta ghost" id="x">Cerrar</button></div>
+    <p class="coord">${regionName} · ${Math.round((meta.landRatio||0)*100)}% tierra · 4×4 tiles</p>
+    <p class="desc">${quadrantBlurb(meta,control,places)}</p>
+    <p class="desc">${statusLine}</p>
+    ${composition}
+    ${tileLine}
+    ${places.length?`<p class="desc"><b>Lugares:</b> ${places.join(' · ')}</p>`:''}
+    ${neighborHtml?`<p class="desc"><b>Sectores conectados:</b><br>${neighborHtml}</p>`:''}
+    ${(meta.landRatio||0)>=.05?`<button class="cta" id="qenter">▶ Entrar al tile ${tileIndex!=null?tileIndex:0} (FPS)</button>`:`<p class="desc">Mar abierto: no se puede entrar.</p>`}`;
+  $("x").onclick=closeModal;
+  const qe=$("qenter");
+  if(qe)qe.onclick=()=>enterQuadrant(col,row,placeObjs[0]&&placeObjs[0].id);
+  card.querySelectorAll('[data-neighbor]').forEach(function(btn){
+    btn.onclick=function(){
+      const nid=btn.getAttribute('data-neighbor');
+      const parsed=WM.parseQuadrantId(nid);
+      if(!parsed)return;
+      goToQuadrant(nid);
+      setTimeout(function(){openQuadrant(parsed.qc*WM.QUADRANT_SIZE,parsed.qr*WM.QUADRANT_SIZE)},120);
+    };
+  });
+  modal.classList.add("open");
+  return true;
+}
+
+$("lore").onclick=()=>{card.innerHTML=`<div class="row"><h2>📜 Orígenes de LaGrieta</h2><button class="cta ghost" id="x">Cerrar</button></div>
+ <p>Argenlandia es una distopía irónica donde la política, la corrupción y la rivalidad dividieron a la sociedad. A un lado, <b>Peronia</b>, de fervor político y lealtad al líder. Al otro, <b>Chetoslovaquia</b>, orgullosa, elitista y aferrada a su privilegio. Entre ambas, la <b>Franja Degrassa</b>: La Grieta.</p>
+ <p>Libertarios, Comerciantes, Transportistas y Financistas tejen alianzas y conspiraciones. Te cruzarás con Pandora, El Gato, el Jubilado Justiciero y el Libertino, y buscarás ítems como el Libro Gordo de Petete y figuritas de ídolos del fútbol.</p>`;
+ $("x").onclick=closeModal;modal.classList.add("open")};
+
+/* ===== 7) Enlaces directos ===== */
+function applyDeepLink(){
+  const params=new URLSearchParams(location.search);
+  const focus=(params.get("focus")||"").trim();
+  if(!focus)return false;
+  if(focus.indexOf("quadrant:")===0){
+    const id=focus.slice(9),parsed=WM.parseQuadrantId(id);
+    if(!parsed||!goToQuadrant(id))return false;
+    const q=WM.quadrantForCell(parsed.qc*WM.QUADRANT_SIZE,parsed.qr*WM.QUADRANT_SIZE);
+    setTimeout(()=>{if(q)openQuadrant(q.c0,q.r0)},60);
+    return true}
+  const id=focus.indexOf("place:")===0?focus.slice(6):focus;
+  const p=byId(id);if(!p)return false;
+  goTo(id);setTimeout(()=>openPlace(p),60);return true
+}
+
+/* ===== 8) Estado territorial persistente ===== */
+function hydrateControls(){
+  const T=window.LaGrietaTerritory;
+  if(!T||!T.loadAll)return;
+  T.loadAll().then(map=>{
+    if(!map)return;
+    WM.setControls(map);
+    dirty=true;readout();
+  }).catch(()=>{});
+}
+addEventListener("message",e=>{
+  const data=e.data||{};
+  if(data.type==="lagrieta:refresh-controls")hydrateControls()
+});
+
+/* API pública para el resto del juego */
+window.LaGrieta={
+  goTo,goToQuadrant,enterQuadrant,openQuadrant,
+  places:PLACES,
+  quadrants:QUADS,
+  grid:{COLS,ROWS,REG,LAND,QUADRANT_SIZE:WM.QUADRANT_SIZE},
+  quadrantForCell:WM.quadrantForCell,
+  quadrantForPlace:WM.quadrantForPlace,
+  parseQuadrantId:WM.parseQuadrantId,
+  controlFor:WM.controlFor,
+  controlOfQuadrant,
+  hydrateControls,
+  setControls(map){WM.setControls(map);dirty=true},
+  setControl(id,data){const r=WM.setControl(id,data);dirty=true;return r},
+  addPlace(p){p.row=p.row??rowOf(p.lat);const[lo,hi]=band(p.reg,p.row);p.col=p.col??Math.floor(lo+(hi-lo)*(p.t??.5));p.z=p.z??1;const q=WM.quadrantForPlace(p);p.quadrant=q?q.id:null;PLACES.push(p);dirty=true}
+};
+
+colors();resize();readout();loop();hydrateControls();applyDeepLink();
+</script>
+</body>
+</html>

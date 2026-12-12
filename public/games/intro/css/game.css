@@ -1,0 +1,329 @@
+@font-face {
+	font-family: edunline;
+	src: url('../font/edunline.eot');
+	src: url('../font/edunline.ttf') format('truetype');
+font-weight: normal;
+font-style: normal;
+}
+
+
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: edunline, sans-serif;
+}
+
+body {
+    background-color: #000000;
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
+#game {
+    display: block;
+    margin: 0 auto;
+    touch-action: none;
+}
+
+#game-container {
+    position: relative;
+    text-align: center;
+}
+
+.game-info {
+    visibility: hidden;
+    position: absolute;
+    width: 100%;
+    top: 10px;
+    max-height: calc(100vh - 20px);
+    overflow-y: auto;
+    z-index: 15;
+}
+
+#pause-menu {
+    visibility: hidden;
+    display: none;
+    z-index: 30;
+}
+
+#game-buttons {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 8px;
+    z-index: 25;
+}
+
+body.game-running #game-buttons {
+    display: flex;
+}
+
+.hud-button {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    background: rgba(10, 12, 16, 0.5);
+    color: #fff;
+    font-family: edunline, sans-serif;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.hud-button:hover {
+    background: rgba(90, 160, 255, 0.65);
+}
+
+body.touch-playing,
+body.touch-playing #game-container {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.menu-item {
+    width: 50%;
+    margin-left: auto;
+    margin-right: auto;
+    background-color: #c0c0c0;
+    -moz-border-radius: 15px;
+    border-radius: 15px;
+    -webkit-border-radius: 15px;
+    border: 3px solid #707070;
+    padding: 5px;
+    margin-bottom: 10px;
+    font-weight: bold;
+}
+
+.menu-link:hover {
+    cursor: pointer;
+    opacity: 0.8;
+    border: 3px solid #a0a0a0;
+}
+
+.menu-text {
+    margin-bottom: 15px;
+    margin-top: 15px;
+}
+
+#game-over {
+    visibility: hidden;
+}
+
+
+.score1 {
+    font-size: 30px;
+}
+.score2 {
+    font-size: 27px;
+}
+.score3 {
+    font-size: 23px;
+}
+.score {
+    font-size: 20px;
+}
+.score_title {
+    font-size: 15px;
+}
+
+/* --- CheMario: bando e influencia --- */
+
+.faction-peronia {
+    --faction-color: #c23b22;
+}
+
+.faction-chetoslovakia {
+    --faction-color: #2f6fed;
+}
+
+.faction-franjaDegrassa {
+    --faction-color: #c9a227;
+}
+
+.faction-unknown {
+    --faction-color: #666666;
+}
+
+.faction-badge {
+    display: inline-block;
+    min-width: 1.3em;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: var(--faction-color, #666666);
+    color: #ffffff;
+    font-size: 0.8em;
+    font-weight: bold;
+    text-align: center;
+    vertical-align: middle;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.faction-badge.faction-franjaDegrassa {
+    color: #1a1a1a;
+    text-shadow: none;
+}
+
+.faction-button {
+    border: 2px solid rgba(0, 0, 0, 0.25);
+    border-radius: 10px;
+    background: var(--faction-color, #666666);
+    color: #ffffff;
+    font-family: edunline, sans-serif;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+
+.faction-button.faction-franjaDegrassa {
+    color: #1a1a1a;
+}
+
+.faction-button:hover {
+    filter: brightness(1.1);
+}
+
+.faction-chooser {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 8px 0;
+}
+
+.faction-chooser-title {
+    font-size: 14px;
+    margin: 6px 0;
+}
+
+.faction-me {
+    font-size: 16px;
+    margin: 6px 0;
+}
+
+.faction-message {
+    font-size: 13px;
+    margin: 6px 0;
+}
+
+.faction-rival {
+    color: #7a1a10;
+    font-weight: bold;
+}
+
+.faction-total {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-left: 5px solid var(--faction-color, #666666);
+    padding: 3px 6px;
+    margin: 4px 0;
+    font-size: 17px;
+    text-align: left;
+}
+
+.faction-total-label {
+    flex: 1;
+}
+
+.faction-total-value {
+    font-weight: bold;
+}
+
+.faction-leading {
+    background: rgba(255, 255, 255, 0.35);
+    border-radius: 0 8px 8px 0;
+}
+
+.faction-crown {
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.scoreboard-title {
+    font-size: 20px;
+    margin: 8px 0;
+}
+
+.score-row {
+    display: grid;
+    grid-template-columns: 1.6em 1fr auto;
+    align-items: center;
+    column-gap: 6px;
+    margin: 2px 0;
+    padding: 0 10px;
+    text-align: left;
+}
+
+/* Filas del top 10: rank + bando + nombre + puntos. */
+.score-row.score-ranked {
+    grid-template-columns: 2.4em 1.6em 1fr auto;
+}
+
+/* Filas del mejor de cada bando: etiqueta + bando + nombre + puntos. */
+.score-row.score-best {
+    grid-template-columns: 8.5em 1.6em 1fr auto;
+}
+
+.score-rank {
+    text-align: right;
+}
+
+.score-name {
+    overflow-wrap: anywhere;
+}
+
+.score-points {
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.faction-best-label {
+    font-size: 12px;
+    opacity: 0.85;
+    text-align: right;
+}
+
+.score-me {
+    outline: 2px solid #2f6fed;
+    outline-offset: 1px;
+    border-radius: 8px;
+}
+
+.faction-empty {
+    opacity: 0.7;
+}
+
+.influence-breakdown {
+    margin-top: 10px;
+}
+
+.influence-title {
+    font-size: 18px;
+    margin-bottom: 4px;
+}
+
+.influence-line {
+    font-size: 16px;
+}
+
+.influence-note {
+    font-size: 12px;
+    margin-top: 3px;
+}
+
+/* Media query for devices with a maximum width of 768px (typical for portrait mode) */
+@media only screen and (max-width: 768px) {
+    .menu-item {
+        width: 80%; /* Adjust the width as needed for portrait mode */
+        margin: 0 auto;
+    }
+}

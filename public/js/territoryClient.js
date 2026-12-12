@@ -1,0 +1,315 @@
+// territoryClient.js
+//
+// Puente cliente del sistema de cuadrantes. Lo usan el mapa, el host del
+// sitio y el FPS para hablar el mismo idioma:
+//   - leer el estado público de un cuadrante (Firestore `quadrants/{id}`),
+//   - abrir una sesión de juego validada por Cloud Functions,
+//   - reportar una captura o defensa.
+//
+// El cliente nunca es autoridad: el servidor decide el dueño, los puntos y
+// si una captura vale. Si Firebase no está disponible, todo degrada a un
+// estado local para que el mapa y el FPS sigan funcionando.
+
+(function (global) {
+    'use strict';
+
+    var VERSION = 2;
+    var TILES = 16;
+
+    var FACTION_KEYS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
+    var BAND_TO_FACTION = {
+        red: 'peronia',
+        blue: 'chetoslovakia',
+        yellow: 'franjaDegrassa'
+    };
+    var FACTION_LABELS = {
+        peronia: 'Peronia',
+        chetoslovakia: 'Chetoslovaquia',
+        franjaDegrassa: 'Franja Degrassa'
+    };
+
+    var CONFIG = global.LAGRIETA_FIREBASE_CONFIG || {
+        apiKey: 'AIzaSyDmRGzi6Vfekya8GkylXpmgMOzqa7npm24',
+        authDomain: 'jugandoenlagrieta.firebaseapp.com',
+        databaseURL: 'https://jugandoenlagrieta.firebaseio.com',
+        projectId: 'jugandoenlagrieta',
+        storageBucket: 'jugandoenlagrieta.appspot.com',
+        messagingSenderId: '675383101263',
+        appId: '1:675383101263:web:1f2e7115af91909d3b673a',
+        measurementId: 'G-RPB387PVLE'
+    };
+
+    function ensureFirebase() {
+        var fb = global.firebase;
+        if (!fb) return null;
+        try {
+            if (!fb.apps.length) fb.initializeApp(CONFIG);
+        } catch (e) {
+            return null;
+        }
+        return fb;
+    }
+
+    function firestore() {
+        var fb = ensureFirebase();
+        if (!fb || typeof fb.firestore !== 'function') return null;
+        try { return fb.firestore(); } catch (e) { return null; }
+    }
+
+    function functions() {
+        var fb = ensureFirebase();
+        if (!fb || typeof fb.functions !== 'function') return null;
+        try { return fb.functions(); } catch (e) { return null; }
+    }
+
+    function normalizeFaction(value) {
+        if (!value || typeof value !== 'string') return null;
+        var raw = value.trim();
+        if (FACTION_KEYS.indexOf(raw) !== -1) return raw;
+        var lower = raw.toLowerCase();
+        for (var i = 0; i < FACTION_KEYS.length; i++) {
+            if (FACTION_KEYS[i].toLowerCase() === lower) return FACTION_KEYS[i];
+        }
+        return null;
+    }
+
+    function factionFromBand(value) {
+        if (!value || typeof value !== 'string') return null;
+        return BAND_TO_FACTION[value.trim().toLowerCase()] || normalizeFaction(value);
+    }
+
+    function normalizeQuadrantId(value) {
+        if (!value || typeof value !== 'string') return null;
+        var m = /^qc(\d+)r(\d+)$/.exec(value.trim());
+        if (!m) return null;
+        return 'qc' + Number(m[1]) + 'r' + Number(m[2]);
+    }
+
+    // Tile local del sector: 0..15 (4x4). Null si no es válido.
+    function normalizeTile(value) {
+        if (value == null || value === '') return null;
+        var tile = Number(value);
+        if (!isFinite(tile) || Math.floor(tile) !== tile || tile < 0 || tile >= TILES) return null;
+        return tile;
+    }
+
+    // Normaliza los 16 tiles de un documento. El cliente sólo lee; el
+    // servidor es quien decide dueños y puntos.
+    function normalizeTiles(raw) {
+        if (!raw) return null;
+        var source = raw;
+        if (!Array.isArray(source)) {
+            if (typeof source !== 'object') return null;
+            source = [];
+            for (var i = 0; i < TILES; i++) source.push(raw[i] || raw[String(i)] || null);
+        }
+        var tiles = new Array(TILES);
+        for (var t = 0; t < TILES; t++) {
+            var entry = source[t];
+            if (!entry) { tiles[t] = null; continue; }
+            var owner = normalizeFaction(entry.f || entry.faction);
+            var points = entry.p != null ? entry.p : entry.points;
+            tiles[t] = owner ? {
+                f: owner,
+                p: Math.max(0, Math.round(Number(points) || 0))
+            } : null;
+        }
+        return tiles;
+    }
+
+    function tileCounts(tiles) {
+        var counts = {};
+        if (!tiles) return null;
+        tiles.forEach(function (tile) {
+            if (!tile || !tile.f) return;
+            counts[tile.f] = (counts[tile.f] || 0) + 1;
+        });
+        return counts;
+    }
+
+    function tileSummary(tiles) {
+        var counts = tileCounts(tiles);
+        if (!counts) return {dominant: null, majority: null, counts: null};
+        var dominant = null;
+        Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })
+            .forEach(function (key) { if (!dominant) dominant = key; });
+        var majority = dominant && counts[dominant] > TILES / 2 ? dominant : null;
+        return {dominant: dominant, majority: majority, counts: counts};
+    }
+
+    function fallbackControl(quadrantId, fallbackFaction) {
+        var faction = normalizeFaction(fallbackFaction);
+        return {
+            quadrantId: quadrantId,
+            faction: faction,
+            dominant: faction,
+            points: 0,
+            contested: false,
+            tiles: null,
+            tileCounts: null,
+            seasonId: null,
+            defense: { anchorHp: 240, npcTier: 1 },
+            source: 'fallback'
+        };
+    }
+
+    function controlFromDoc(quadrantId, data, fallbackFaction) {
+        if (!data) return fallbackControl(quadrantId, fallbackFaction);
+        // Un documento legacy de la grilla 8x8 no describe este sector 4x4.
+        // Se usa el fallback del mapa hasta que el servidor lo migre.
+        if (!data.tiles && data.schema !== 2) {
+            return fallbackControl(quadrantId, fallbackFaction);
+        }
+        var control = data.control || {};
+        var tiles = normalizeTiles(data.tiles);
+        var summary = tileSummary(tiles);
+        var faction = tiles ? summary.majority : normalizeFaction(control.faction);
+        if (!faction && !tiles) faction = normalizeFaction(fallbackFaction);
+        var points = Number(control.points);
+        return {
+            quadrantId: quadrantId,
+            faction: faction || null,
+            dominant: normalizeFaction(control.dominant) || summary.dominant || faction || null,
+            points: isFinite(points) ? Math.max(0, Math.round(points)) : 0,
+            contested: control.contested === true,
+            tiles: tiles,
+            tileCounts: summary.counts,
+            seasonId: control.seasonId || null,
+            defense: data.defense || { anchorHp: 240, npcTier: 1 },
+            source: 'firestore'
+        };
+    }
+
+    // Lee el estado de un cuadrante. Siempre resuelve: si no hay Firebase o
+    // el documento no existe, devuelve el control provisorio del mapa.
+    function load(quadrantId, fallbackFaction) {
+        var id = normalizeQuadrantId(quadrantId);
+        if (!id) return Promise.resolve(null);
+        var db = firestore();
+        if (!db) return Promise.resolve(fallbackControl(id, fallbackFaction));
+        return db.collection('quadrants').doc(id).get()
+            .then(function (snap) {
+                return controlFromDoc(id, snap.exists ? snap.data() : null, fallbackFaction);
+            })
+            .catch(function () {
+                return fallbackControl(id, fallbackFaction);
+            });
+    }
+
+    // Lee todos los sectores con control persistido. El mapa lo usa para
+    // pintar el estado real; los sectores sin documento quedan neutros y no
+    // cuestan lecturas. El tope cubre los 903 sectores del atlas.
+    function loadAll() {
+        var db = firestore();
+        if (!db) return Promise.resolve({});
+        return db.collection('quadrants').limit(1000).get()
+            .then(function (snapshot) {
+                var map = {};
+                snapshot.forEach(function (doc) {
+                    var data = doc.data() || {};
+                    var control = data.control || {};
+                    var tiles = normalizeTiles(data.tiles);
+                    // Documentos de la grilla 8x8 anterior no comparten
+                    // geometría con los sectores 4x4: no se pintan para no
+                    // mostrar control en el lugar equivocado. El servidor los
+                    // migra cuando alguien entra a ese sector.
+                    if (!tiles && data.schema !== 2) return;
+                    var summary = tileSummary(tiles);
+                    var macroFaction = normalizeFaction(control.faction);
+                    var faction = tiles ? summary.majority : macroFaction;
+                    if (!tiles && !faction) return;
+                    map[doc.id] = {
+                        quadrantId: doc.id,
+                        faction: faction || null,
+                        dominant: normalizeFaction(control.dominant) || summary.dominant || faction || null,
+                        points: Math.max(0, Math.round(Number(control.points) || 0)),
+                        contested: control.contested === true,
+                        tiles: tiles,
+                        tileCounts: summary.counts,
+                        seasonId: control.seasonId || null,
+                        defense: data.defense || null,
+                        updatedAt: control.updatedAt || null
+                    };
+                });
+                return map;
+            })
+            .catch(function () { return {}; });
+    }
+
+    function callable(name) {
+        var fns = functions();
+        if (!fns || typeof fns.httpsCallable !== 'function') return null;
+        try { return fns.httpsCallable(name); } catch (e) { return null; }
+    }
+
+    // Abre una sesión de cuadrante. El servidor valida bando, cuadrante y
+    // devuelve la semilla y el estado autoritativo. Nunca lanza: si falla,
+    // el FPS sigue en modo local.
+    function startSession(opts) {
+        opts = opts || {};
+        var id = normalizeQuadrantId(opts.quadrantId);
+        if (!id) return Promise.resolve(null);
+        var call = callable('startGameSession');
+        if (!call) return Promise.resolve(null);
+        var payload = {
+            quadrantId: id,
+            gameId: opts.gameId || 'fps',
+            mode: opts.mode === 'defend' ? 'defend' : 'attack',
+            owner: normalizeFaction(opts.owner)
+        };
+        var tile = normalizeTile(opts.tile);
+        if (tile != null) payload.tile = tile;
+        return call(payload).then(function (result) {
+            return result && result.data ? result.data : null;
+        }).catch(function (error) {
+            if (global.console && console.warn) {
+                console.warn('No se pudo abrir la sesión de cuadrante:', error);
+            }
+            return null;
+        });
+    }
+
+    // Reporta un evento de territorio. El servidor decide si la captura
+    // cambia el dueño del tile. Devuelve el estado nuevo o null si falló.
+    function report(opts) {
+        opts = opts || {};
+        var id = normalizeQuadrantId(opts.quadrantId);
+        if (!id || !opts.sessionId) return Promise.resolve(null);
+        var call = callable('reportTerritoryEvent');
+        if (!call) return Promise.resolve(null);
+        var payload = {
+            quadrantId: id,
+            sessionId: opts.sessionId,
+            type: opts.type === 'defend_anchor' ? 'defend_anchor' : 'capture_anchor'
+        };
+        var tile = normalizeTile(opts.tile);
+        if (tile != null) payload.tile = tile;
+        return call(payload).then(function (result) {
+            return result && result.data ? result.data : null;
+        }).catch(function (error) {
+            if (global.console && console.warn) {
+                console.warn('No se pudo reportar el evento de cuadrante:', error);
+            }
+            return null;
+        });
+    }
+
+    global.LaGrietaTerritory = {
+        VERSION: VERSION,
+        TILES: TILES,
+        FACTION_KEYS: FACTION_KEYS,
+        FACTION_LABELS: FACTION_LABELS,
+        BAND_TO_FACTION: BAND_TO_FACTION,
+        normalizeFaction: normalizeFaction,
+        factionFromBand: factionFromBand,
+        normalizeQuadrantId: normalizeQuadrantId,
+        normalizeTile: normalizeTile,
+        normalizeTiles: normalizeTiles,
+        tileCounts: tileCounts,
+        fallbackControl: fallbackControl,
+        load: load,
+        loadAll: loadAll,
+        startSession: startSession,
+        report: report
+    };
+})(typeof window !== 'undefined' ? window : globalThis);

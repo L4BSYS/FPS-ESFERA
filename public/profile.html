@@ -1,0 +1,381 @@
+<script src="js/profile.js?v=2"></script>
+
+<div class="card" id="profileCard" style="color: #000; max-width: 500px; margin: 0px auto; float: none; ">
+
+    <!-- front face of product -->
+    <div class="front">
+
+        <!--span class="new">N</span-->
+        <div class="card-header text">
+            DATOS REGISTRO &nbsp;
+
+            <span id="provider-icon" class="badge badge-success">
+                <i class="fab fa-google" aria-hidden="true"></i>
+                <i class="fab fa-facebook" aria-hidden="true"></i>
+                <i class="fab fa-twitter" aria-hidden="true"></i>
+                <i class="fa fa-at" aria-hidden="true"></i>
+                <i class="fa fa-mobile-alt" aria-hidden="true"></i>
+                <i class="fa fa-question-circle" aria-hidden="true"></i>
+            </span>
+
+            <div id="profile-actions" style="display: none; float: right;">
+                <button id="fullprofile-edit-button" type="button" class="btn btn-dark btn-sm"><i class="fas fa-id-card"></i></button>
+            </div>
+            
+            <span id="profile-counter" class="badge badge-pill badge-warning" style="display: block; float: right;">
+                <span id="profile-counter-total"></span>/<span id="profile-counter-target"></span>
+            </span>
+
+        </div>
+        <!--div class="img-wrap">
+            <img src="images/fondo_user.jpg" alt="" class="card-img-top quick-detail" data-id="" />
+            <i class="fa fa-heart "></i>
+        </div-->
+
+        <div class="card-body">
+
+            <div id="profile-faction-block" class="profile-faction-block" style="display: none;"></div>
+
+            <div id="user-maindata"> 
+
+                <div id="alert-name" class="alert alert-warning alert-dismissible fade show" role="alert"
+                    style="margin: 10px; padding: 5px;">
+                    <small class="text-muted">
+                        Ingrese Nombre-Apellido y presione <i class="fa fa-save" aria-hidden="true"></i>
+                    </small>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="padding: 0px;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+                <div class="input-group">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text" id="inputGroupPrepend"><i class="fa fa-user"
+                                aria-hidden="true"></i></span>
+                    </div>
+                    <input id="user-name" type="text" class="form-control" id="validationCustom01" placeholder="Nombre"
+                        value="" required readonly>
+
+                    <span class="input-group-text" id="name-check">
+                        <i class="fa fa-check-circle" aria-hidden="true"></i>
+                    </span>
+
+                    <div class="input-group-append" id="input-name-save">
+                        <button class="btn btn-outline-secondary" type="button" id="guardar-name"><i class="fa fa-save"
+                                aria-hidden="true"></i></button>
+                    </div>
+                </div>
+
+
+                <div id="alert-email" class="alert alert-warning alert-dismissible fade show" role="alert"
+                    style="margin: 10px; padding: 5px;">
+                    <small class="text-muted">
+                        Ingrese email y presione <i class="fa fa-save" aria-hidden="true"></i>
+                    </small>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="padding: 0px;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+                <div class="input-group">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text" id="inputGroupPrepend">
+                            <i class="fa fa-at" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <input id="user-email" type="text" class="form-control" id="validationCustomUsername"
+                        placeholder="Email" value="" required readonly>
+                    <div class="input-group-append">
+                        <span class="input-group-text emailVerified" id="email-check">
+                            <i class="fa fa-check-circle" aria-hidden="true"></i>
+                        </span>
+
+                        <span class="input-group-text emailUnverified" id="email-uncheck">
+                            <i class="fa fa-question-circle" aria-hidden="true" data-toggle="tooltip"
+                                data-placement="bottom" title="Email NO confirmado."></i>
+                        </span>
+                        <div class="input-group-append emailUnverified">
+                            <button class="btn btn-warning" type="button" id="enviar-email-confirmacion"><i
+                                    class="fa fa-envelope" aria-hidden="true"></i></button>
+                        </div>
+                        <div class="input-group-append emailUnverified">
+                            <button class="btn btn-outline-secondary" type="button" id="guardar-email"><i class="fa fa-save"
+                                    aria-hidden="true"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+
+                <div id="alert-phone" class="alert alert-warning alert-dismissible fade show" role="alert"
+                    style="margin: 10px; padding: 5px;">
+                    <small class="text-muted">
+                        Ingrese telefono +5411... y presione <i class="fa fa-save" aria-hidden="true"></i> y luego ingrese codigo de verificación.
+                    </small>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="padding: 0px;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+
+                <div class="input-group">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text" id="inputGroupPrepend"><i class="fa fa-phone"
+                                aria-hidden="true"></i></span>
+                    </div>
+                    <input id="user-phone" type="text" class="form-control" id="validationCustomUsername"
+                        placeholder="Telefono" value="" required readonly>
+
+                    <div class="input-group-append">
+                        <span class="input-group-text phoneVerified" id="phone-check">
+                            <i class="fa fa-check-circle" aria-hidden="true"></i>
+                        </span>
+
+                        <span class="input-group-text phoneUnverified" id="phone-uncheck">
+                            <i class="fa fa-question-circle" aria-hidden="true" data-toggle="tooltip"
+                                data-placement="bottom" title="Telefono NO confirmado."></i>
+                        </span>
+                        <div class="input-group-append phoneUnverified">
+                            <button class="btn btn-outline-secondary" type="button" id="guardar-phone"><i class="fa fa-save"
+                                    aria-hidden="true"></i></button>
+                        </div>
+
+                    </div>
+                </div>
+
+
+                <div id="alert-nickname" class="alert alert-warning alert-dismissible fade show" role="alert" style="margin: 10px; padding: 5px;">
+                    <small class="text-muted">
+                       Elegi una apodo para tu jugador.
+                    </small>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="padding: 0px;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+                <div class="input-group">
+                    <div class="input-group-prepend">
+                        <div class="input-group-text"><i class="fa fa-user-secret" aria-hidden="true" data-toggle="tooltip"
+                                data-placement="bottom" title="Eleji tu APODO."></i>
+                        </div>
+                    </div>
+
+                    <input id="nickname" type="text" class="form-control" placeholder="Apodo" value="">
+
+                    <div class="input-group-append">
+                        <button class="btn btn-outline-secondary" type="button" id="guardar-nickname"><i class="fa fa-save"
+                                aria-hidden="true"></i></button>
+                    </div>
+                </div>
+
+            </div>
+
+            <div id="user-extradata"> 
+
+                <div class="card-header text">
+                    DATOS PERSONALES
+                </div>
+
+                <div id="alert-otherdata" class="alert alert-warning alert-dismissible fade show" role="alert"
+                    style="margin: 10px; padding: 5px;">
+                    <small class="text-muted">
+                        Ingresa otros datos que nos sirvan para verificar tu identidad.
+                    </small>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="padding: 0px;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+                <div class="form-row">
+                    <div class="col">
+                        <input id="birthdate" type="date" class="form-control form-control-sm"
+                            placeholder="Fecha nacimiento" value="">
+                    </div>
+                    <div class="col">
+                        <div class="input-group">
+                            <input id="dni" type="text" class="form-control form-control-sm" placeholder="Documento"
+                                value="">
+                            <div class="input-group-append">
+                                <span class="input-group-text" id="basic-addon2">
+                                    <i class="fa fa-id-card" aria-hidden="true"></i>
+                                </span>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col">
+                        <div class="input-group">
+                            <input id="address" type="text" class="form-control form-control-sm" placeholder="Direccion"
+                                value="---">
+                            <div class="input-group-append">
+                                <span class="input-group-text" id="basic-addon2">
+                                    <i class="fa fa-address-book" aria-hidden="true"></i>
+                                </span>
+                            </div>
+                        </div>
+
+                    </div>
+                    <div class="col">
+                        <div class="input-group">
+                            <input id="city" type="text" class="form-control form-control-sm" placeholder="Ciudad" value="">
+                            <input id="postcode" type="hidden" value="">
+                            <input id="lat" type="hidden" value="">
+                            <input id="lng" type="hidden" value="">
+                            <div class="input-group-append" id="geolocate">
+                                <span class="input-group-text" id="basic-addon2">
+                                    <i class="fa fa-map-marked-alt" aria-hidden="true"></i>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="col">
+                        <div class="input-group">
+                            <input id="state" type="text" class="form-control form-control-sm" placeholder="Provincia"
+                                value="">
+                            <div class="input-group-append">
+                                <span class="input-group-text" id="basic-addon2">
+                                    <i class="fa fa-address-book" aria-hidden="true"></i>
+                                </span>
+                            </div>
+                        </div>
+
+                    </div>
+                    <div class="col">
+                        <div class="input-group">
+                            <input id="country" type="text" class="form-control form-control-sm" placeholder="Pais"
+                                value="">
+                            <div class="input-group-append">
+                                <span class="input-group-text" id="basic-addon2">
+                                    <i class="fa fa-address-book" aria-hidden="true"></i>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <div class="description clearfix">
+                        <div id="btn-guardar-perfil" class="btn btn-success" style="width: 100%;margin: 10px 0px 20px 0px;">
+                            <i class="fa fa-save" aria-hidden="true"></i>
+                            GUARDAR DATOS
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+
+            <div id="user-data" class="card-body" style="display: block;">
+                <!-- Nav tabs -->
+                <ul class="nav nav-tabs nav-fill" id="itemOptions" role="tablist">
+                    <li class="nav-item">
+                        <a class="nav-link active" id="wallet-tab" data-toggle="tab" href="#wallet" role="tab"
+                            aria-controls="wallet" aria-selected="true">
+                            <img src="images/wallet-app-icon.png" alt="LaGrieta"
+                                style="height: 30px; vertical-align: middle; margin-right: 10px;" />
+                            BILLETERA</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" id="avatar-tab" data-toggle="tab" href="#avatar" role="tab"
+                            aria-controls="avatar" aria-selected="false"><i class="fa fa-user-secret"
+                                aria-hidden="true"></i> PERFIL </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" id="status-tab" data-toggle="tab" href="#status" role="tab"
+                            aria-controls="status" aria-selected="false"><i class="fa fa-info" aria-hidden="true"></i>
+                            OPCIONES</a>
+                    </li>
+                </ul>
+
+                <!-- Tab panes -->
+
+                <!-- panel -->
+                <div class="tab-content" style="min-height: 5px;">
+
+                    <div class="tab-pane active" id="wallet" role="tabpanel" aria-labelledby="wallet-tab">
+
+                        <div id="bt_wallet" class="btn btn-outline-success" style="text-align: center; width: 100%;">
+                            <span id="profile_credits_current_total"
+                                style=" font-size: 28px;vertical-align: middle;">0</span>
+                            <img src="images/ArgenCoin_xxxsml.png" alt="ArgenCoin"
+                                style="height: 50px;width: 50px; vertical-align: middle;">
+                        </div>
+
+                        <div id="userpref-notifications" style="display: none;">
+                            <b>Subscripciones / Servicios <i class="fa fa-question-circle" aria-hidden="true"
+                                data-toggle="tooltip" data-placement="bottom"
+                                title="Servicios contratados y estados de pagos."></i></b>
+                            <ul id="NotificationList" class="list-group col" style="padding: 0px;">
+
+                            </ul>
+                        </div>
+
+                        <div id="userpref-transactions" style="display: none;">
+                            <div class="card-header text">
+                                <b>Transacciones</b> <i class="fa fa-question-circle" aria-hidden="true" data-toggle="tooltip"
+                                data-placement="bottom" title="Ultimas 10 transacciones registradas."></i>
+                            </div>
+                            
+                            <ul id="transactionsList" class="list-group col" style="padding: 0px;">
+
+                            </ul>
+                        </div>
+
+                    </div>
+                    <!-- panel -->
+
+                    <div class="tab-pane" id="avatar" role="tabpanel" aria-labelledby="avatar-tab">  
+                        <p style="font-size: 12px; line-height: 15px;">
+                            En <b>Argenlandia</b>, creemos en la importancia de conocer a nuestros ciudadanos para brindarles una experiencia única y personalizada. <br>
+                            <img src="images/ArgenTek_MascotaBase.png" style="float: right; width: 100px;"><br>
+                            Es por eso que hemos creado <b>MiModelo</b>, una herramienta innovadora que analiza diferentes aspectos de tu personalidad para proporcionarte servicios y contenidos que se adapten perfectamente a tus intereses y necesidades.<br>
+                            <br>
+                            ¿Te gustaría descubrir más sobre ti mismo y recibir una experiencia personalizada en Argenlandia? <br>
+                            ¡No esperes más! <br>
+                            Pulsa el botón <b>"Iniciar MiModelo"</b> y comienza el emocionante viaje de autoconocimiento.
+                        </p>
+                        
+                        <button id="loadProfiler" class="btn btn-warning" style="width: 100%;">Iniciar MiModelo</button>
+
+                    </div>
+
+                    <div class="tab-pane" id="status" role="tabpanel" aria-labelledby="status-tab">
+
+                        <b>Categorias <i class="fa fa-question-circle" aria-hidden="true" data-toggle="tooltip"
+                                data-placement="bottom"
+                                title="Ordenalas a tu gusto y selecciona tus favoritas, hay muchas cosas para ver."></i></b>
+                        <div id="userpref-categories">
+                            <ul id="CategoryList" class="list-group col">
+                                <li class="list-group-item" data-id="" style="font-weight: bold;padding: 5px 10px;">
+                                    <i class="fas fa-arrows-alt handle" style="float: left;"></i>
+                                    <span style="font-size: 13px;">--</span>
+                                    <i class="fa fa-heart favorito" data-id="" style="float: right; color: #ccc;"></i>
+                                </li>
+                            </ul>
+                            <input id="fav-cats" type="hidden" class="form-control" value=""
+                                style="text-align: center;">
+                            <input id="cats-order" type="hidden" class="form-control" value=""
+                                style="text-align: center;">
+                        </div>
+
+
+                        <div id="switch">
+                            <div id="circle"></div>
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+
+
+    </div>
+    <!-- front -->
+
+
+</div><!-- /product -->

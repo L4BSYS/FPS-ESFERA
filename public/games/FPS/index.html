@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/retro.css?v=8">
+  <title>FPS La Grieta — Jugando en La Grieta</title>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+  <div id="rg-crt"></div>
+  <div id="hud">
+    <div id="crosshair">+</div>
+    <div id="stats">Vida: 100</div>
+    <div id="objectiveHud" class="objective-hud"></div>
+    <div id="baseHud" class="base-hud">
+      <div class="base-head"><span class="base-label">🛠 Base</span><span id="baseHpTxt" class="base-hp">—</span></div>
+      <div class="rg-hpbar"><div id="baseHpBar"></div></div>
+      <div id="baseDist" class="base-dist"></div>
+    </div>
+    <div id="firebaseui-auth-container" style="display:none;"></div>
+    <div id="toolHud">Herramienta: Pistola</div>
+    <div id="weaponHud">
+        <div id="weaponInfo"></div>
+        <div id="ammoType"></div>
+        <div id="ammo"></div>
+    </div>
+    <div id="inventoryHud">
+        <div id="inventory" class="hud-element"></div>
+    </div>
+  </div>
+
+  <!-- Barra de construcción (martillo): materiales + cantidad -->
+  <div id="buildBar" class="build-bar">
+    <div class="build-title">Construir</div>
+    <div id="buildMats" class="build-mats"></div>
+    <div id="buildZone" class="build-zone ok">Dentro de tu base</div>
+    <div class="build-hint">Z · X · C o clic para elegir — clic para poner, clic derecho para romper · solo dentro del área de tu mesa</div>
+  </div>
+
+  <!-- Mobile Controls -->
+  <div id="mobileControls">
+    <div id="joystickLeft">
+      <div id="joystickKnob"></div>
+    </div>
+    <div id="rightTouchArea"></div>
+    <div class="mobileBtn mobileBtn-sm" id="menuBtn" title="Menú (pausa)">☰</div>
+    <div class="mobileBtn mobileBtn-sm" id="chatBtn" title="Chat">💬</div>
+    <div id="mobileButtons">
+      <div class="mobileBtn" id="secondaryBtn" title="Acción secundaria">↩</div>
+      <div class="mobileBtn" id="actionBtn">?</div>
+      <div class="mobileBtn" id="jumpBtn">↑</div>
+    </div>
+  </div>
+
+  <div id="quickSlots" class="quick-slots-container">
+      <div class="quick-slot" data-slot="0"></div>
+      <div class="quick-slot" data-slot="1"></div>
+      <div class="quick-slot" data-slot="2"></div>
+      <div class="quick-slot" data-slot="3"></div>
+      <div class="quick-slot" data-slot="4"></div>
+  </div>
+
+
+  <div id="interactionPrompt" class="interaction-prompt"></div>
+
+  <!-- Aviso mientras el mouse no está capturado (clic para jugar) -->
+  <div id="pointerHint" class="rg-pointer-hint" hidden>Clic para capturar el mouse</div>
+
+  <!-- Gestor de niveles (se rellena por JS: 19-levels.js) -->
+  <div id="mainMenu" class="rg-overlay"></div>
+
+  <div id="gameOver" class="rg-overlay">
+      <h2 id="gameOverTitle" class="rg-title danger">☠ MORISTE</h2>
+      <div id="gameOverStats" class="rg-stats"></div>
+      <div>
+        <button id="respawnBtn" onclick="respawnPlayer()" class="rg-btn rg-btn-primary">Reaparecer</button>
+        <button onclick="window.location.reload()" class="rg-btn">Reiniciar</button>
+        <button onclick="fpsExitToSite()" class="rg-btn rg-btn-danger">🚪 Salir al sitio</button>
+      </div>
+      <div id="gameOverHint" class="rg-hint">Reaparecer mantiene tu mundo, tus cosas y la oleada. Reiniciar borra todo.</div>
+  </div>
+
+  <div id="invModal" class="rg-overlay">
+    <div class="rg-panel rg-modalbox rg-inv-panel">
+      <div class="rg-inv-head">
+        <h2 class="rg-title">🎒 Mochila</h2>
+        <div class="rg-inv-capwrap" title="Espacios ocupados de la mochila">
+          <span id="invCapTxt">0/8</span>
+          <div class="rg-hpbar rg-capbar"><div id="invCapBar"></div></div>
+        </div>
+        <button onclick="toggleInventory()" class="rg-btn rg-btn-small">Cerrar (Q)</button>
+      </div>
+      <div id="invBagTierTxt" class="rg-inv-tier"></div>
+
+      <div class="rg-inv-main">
+        <section class="rg-inv-left">
+          <div class="rg-inv-label">CINTURÓN <span>teclas 1-5 · almacenamiento rápido</span></div>
+          <div id="invBelt" class="rg-belt"></div>
+          <div class="rg-inv-label">MOCHILA <span>arrastrá para distribuir</span></div>
+          <div id="invItems" class="rg-inv-grid"></div>
+        </section>
+
+        <section class="rg-inv-right">
+          <div id="invDetail" class="rg-inv-detail"></div>
+          <div class="rg-inv-label">CRAFTEO A MANO <span>sin mesa</span></div>
+          <div id="invCraft" class="rg-inv-craft rg-craft-grid"></div>
+          <div id="invFoot" class="rg-matbar"></div>
+        </section>
+      </div>
+
+      <div id="invMsg" class="rg-status"></div>
+      <div class="rg-hint">Arrastrá recursos, munición y herramientas entre cinturón y mochila · doble clic usa/equipa · clic derecho suelta · Q/ESC cierra</div>
+    </div>
+  </div>
+
+  <div id="totemModal" class="rg-overlay">
+    <div class="rg-panel rg-modalbox narrow">
+      <h2 class="rg-title">🗿 Tótem de info</h2>
+      <div id="totemBody" style="font-size:22px; line-height:1.6;"></div>
+      <div style="margin-top:12px;">
+        <button onclick="(typeof cartelOpen!=='undefined'&&cartelOpen)?toggleCartel(false):toggleTotem(false)" class="rg-btn rg-btn-small">Cerrar (E/ESC)</button>
+      </div>
+    </div>
+  </div>
+  <div id="containerModal" class="rg-overlay">
+    <div class="rg-panel rg-screen rg-container-screen">
+      <header class="rg-screen-head">
+        <h2 class="rg-title" id="containerTitle">🧰 Contenedor</h2>
+        <div id="containerMsg" class="rg-status"></div>
+        <button onclick="toggleContainer(false)" class="rg-btn rg-btn-small">Cerrar (E)</button>
+      </header>
+      <div class="rg-screen-body">
+        <div id="containerBody" class="rg-item-cols"></div>
+      </div>
+      <footer class="rg-screen-foot">
+        <div id="containerFoot" class="rg-matbar"></div>
+        <div class="rg-hint" id="containerHint">Clic para seleccionar · doble clic para mover · arrastrá entre cofre y mochila</div>
+      </footer>
+    </div>
+  </div>
+
+  <div id="benchModal" class="rg-overlay">
+    <div class="rg-panel rg-screen rg-bench-screen">
+      <header class="rg-screen-head">
+        <div style="flex:1; min-width:220px;">
+          <h2 class="rg-title">🛠 Mesa de trabajo</h2>
+          <div class="rg-hint">Estructura: <span id="benchHpTxt"></span></div>
+        </div>
+        <div class="rg-hpbar rg-bench-hp"><div id="benchHpBar" style="background:#4CAF50; width:100%;"></div></div>
+        <button onclick="repairBench()" class="rg-btn rg-btn-small rg-btn-warn">Reparar +100</button>
+        <button onclick="toggleBench(false)" class="rg-btn rg-btn-small">Cerrar (E)</button>
+      </header>
+      <div class="rg-screen-body rg-bench-body">
+        <section class="rg-bench-col">
+          <div class="rg-inv-label">FABRICAR EN LA MESA <span>armas · munición · vendas</span></div>
+          <div id="benchCraft" class="rg-craft-grid"></div>
+          <div id="benchFoot" class="rg-matbar"></div>
+
+          <div class="rg-inv-label">MEJORAS DE LA MESA</div>
+          <div id="benchUpgrades" class="bench-upgrades"></div>
+        </section>
+        <section class="rg-bench-col rg-bench-right">
+          <div class="rg-bench-scroll">
+            <div class="rg-inv-label">MOCHILA <span>clic para seleccionar · doble clic para guardar</span></div>
+            <div id="benchInv" class="rg-item-grid"></div>
+
+            <div class="rg-inv-label">ALMACÉN DE LA BASE <span>mesa + cofres asociados</span></div>
+            <div id="benchStorage" class="rg-item-grid rg-base-grid"></div>
+            <div id="benchStoreHint" class="rg-hint"></div>
+
+            <div class="rg-inv-label">DISPENSER DE MUNICIÓN</div>
+            <div id="benchDispenser" class="bench-disp"></div>
+          </div>
+
+          <div class="rg-inv-label">DETALLE</div>
+          <div id="benchDetail" class="rg-inv-detail rg-bench-detail"></div>
+        </section>
+      </div>
+      <footer class="rg-screen-foot">
+        <div id="benchMsg" class="rg-status"></div>
+        <div class="rg-hint" style="flex:1;">Reclama 14 bloques a la redonda: solo construís y colocás cofres/dispensers ahí. Si la rompen, tus bloques decaen y se libera la zona.</div>
+      </footer>
+    </div>
+  </div>
+
+
+  <!-- ✅ UMD-compatible Three.js and controls -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.7.7/dat.gui.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-functions.js"></script>
+  <script>
+    // Jugando en La Grieta Firebase config (same project as authService.js).
+    // Initialized synchronously so game code can use firebase.auth()/firestore() immediately.
+    window.LAGRIETA_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDmRGzi6Vfekya8GkylXpmgMOzqa7npm24",
+      authDomain: "jugandoenlagrieta.firebaseapp.com",
+      databaseURL: "https://jugandoenlagrieta.firebaseio.com",
+      projectId: "jugandoenlagrieta",
+      storageBucket: "jugandoenlagrieta.appspot.com",
+      messagingSenderId: "675383101263",
+      appId: "1:675383101263:web:1f2e7115af91909d3b673a",
+      measurementId: "G-RPB387PVLE"
+    };
+    try {
+      if (window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(window.LAGRIETA_FIREBASE_CONFIG);
+      }
+    } catch (e) { console.error('Firebase init failed:', e); }
+  </script>
+  <script>
+    // El modo cuadrante tiene que estar activo ANTES del auto-start de
+    // 16-boot.js. Si esperamos a 34-host.js, el primer build de mundo-1
+    // siembra las tres bases de campaña y después hay que limpiarlas.
+    try {
+      var fpsBootParams = new URLSearchParams(window.location.search);
+      if (fpsBootParams.get('quadrant')) {
+        window.__lagrietaQuadrantMode = true;
+        window.__lagrietaQuadrantArrive = (fpsBootParams.get('arrive') || '').toLowerCase();
+      }
+    } catch (e) {}
+  </script>
+  <script src="../../js/factions.js?v=1"></script>
+  <script src="../../js/worldMap.js?v=4"></script>
+  <script src="../../js/influenceClient.js?v=6"></script>
+  <script src="https://www.gstatic.com/firebasejs/ui/4.8.0/firebase-ui-auth__es.js"></script>
+  <script type="module" src="../../js/authService.js"></script>
+
+
+  <!-- Your main game logic -->
+  <!-- LaGrieta FPS: logic split by system. Classic scripts share globals: LOAD ORDER MATTERS. -->
+  <script src="js/01-config.js?v=6"></script>
+  <script src="js/02-systems.js?v=22"></script>
+  <script src="js/03-worlddata.js?v=8"></script>
+  <script src="js/31-combat-vfx.js?v=1"></script>
+  <script src="js/bodyRig.js?v=18"></script>
+  <script src="js/meleeCombat.js?v=9"></script>
+  <script src="js/04-character.js?v=49"></script>
+  <script src="js/npcPresence.js?v=33"></script>
+  <script src="js/05-inventory.js?v=11"></script>
+  <script src="js/06-entities.js?v=26"></script>
+  <script src="js/07-spawns.js?v=22"></script>
+  <script src="js/08-build.js?v=23"></script>
+  <script src="js/09-menu.js?v=6"></script>
+  <script src="js/10-init.js?v=7"></script>
+  <script src="js/11-controls.js?v=7"></script>
+  <script src="js/12-loop.js?v=26"></script>
+  <script src="js/13-audio.js?v=12"></script>
+  <script src="js/14-serialize.js?v=6"></script>
+  <script src="js/15-ui.js?v=7"></script>
+  <script src="js/17-net.js?v=6"></script>
+  <script src="js/18-trial.js?v=6"></script>
+  <script src="js/19-levels.js?v=19"></script>
+  <script src="js/20-neuralnet.js?v=6"></script>
+  <script src="js/21-ambience.js?v=6"></script>
+  <script src="js/22-neural-fauna.js?v=6"></script>
+  <script src="js/23-world-container.js?v=7"></script>
+  <script src="js/24-world-zone.js?v=9"></script>
+  <script src="js/32-faction-territory.js?v=8"></script>
+  <script src="js/33-faction-hive.js?v=16"></script>
+  <script src="js/26-tutorial-director.js?v=7"></script>
+  <script src="js/27-tech.js?v=6"></script>
+  <script src="js/28-online.js?v=7"></script>
+  <script src="js/25-playground.js?v=33"></script>
+  <script src="js/29-combat-lab.js?v=11"></script>
+  <script src="js/29-progress.js?v=6"></script>
+  <script src="js/30-influence.js?v=7"></script>
+  <script src="js/16-boot.js?v=6"></script>
+  <script src="../../js/territoryClient.js?v=3"></script>
+  <script src="js/34-host.js?v=16"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+

@@ -1,0 +1,84 @@
+var levels = [
+    {
+        name:"Nivel 1",
+        theme:'suse',
+        background: '#5c94fc',
+        template:  [
+            "G µµµµ13µµµµµ              1223                                                                     12223                                         me                                                                                                ",
+            "c     46                   4556             123               13                     1223           45556   y            13             13        ##               122222222223                13                                     13            ",
+            "c                                           456               46                     4556                                46    123      46       1223              455555555556                46          1223                       46            ",
+            "c                                                      13                123                     p                             456               4556                                                      4556                                   12",
+            "c             µ123      ?                              46                456               #########     #####?                               ###     #??#    13                 y                                      HH         °              45",
+            "c       y      456                                y           y                                                                  y                            46                                                       HHH        'R                ",
+            "x                                                                                                                                                                                                                     HHHH         |     *          ",
+            "dx                    m L e                                                           p           m                                          ~                                                         p             HHHHH         |    WWW     WWWW",
+            "dd              ?µ    #?#?#                       qw          qw                     #?#                      #        #k     ?  ?  ?      ###         ##           H  H         HH  H                ##?#          HHHHHH         |    lXj    W7777",
+            "dd`^                                      qw      as    ^     as                                                 ^                                                 HH  HH   ^   HHH  HH                            HHHHHHH     ^   |   WUUUW   78888",
+            "ddgK`^            ^              qw       as      as   /ü`    as        ^                                       /ü`                    ^                          HHH  HHH /ü` HHHH  HHH    ^   qw             qw HHHHHHHH    /ü`  |   XXOXX   788zz",
+            "ddKggK`      {=} /ü`          p  as       as p{=} as p/üüü`p  as  {==} /ü`      {=}            ~     {=}      p/üüü`p          {==}   /ü`     /`p p  p p         HHHH==HHHHKgKHHHHH  HHHH} /ü`  as   {=}   p p asHHHHHHHHH   /üKü`pH   XXBXX}{=78zzO",
+            "ddxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@@xxxxxxxxxxxxxxxxx     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@@@xxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+    },
+    {
+        name:"Nivel 2",
+        theme:'suse',
+        background: '#698abf',
+        template:  [
+            "#############################################                12223                                                       122223                                13                             ################################################################# ########      123         nEnnnnnnnnnnnnnnnEnnnnnnnnnnnnnnnEn              12223          nnnnnnnnnnnnnnnnnnnnnnn  123                    ttt      122222223      nnnnnnnnnnnnnn++++++                    +++++++++++++++++++++                +++++",
+            "#                                           ##     12223     45556                              13      WWWW       W     455556                                46       122223               µ###   #m     #m           #m                                    #      cc       456         NNN4556 NEN     NNN     NEN 123 NNN              45556          n                     n  456                   t   t     455555556                   n+++                        +XXXXXXXXXXXXXXXXX+                     +",
+            "# G      e   e                               #     45556                               WWWWW   W46  WWWWXOXXWWW    O                                 WWWWWWWWW          455556                ##    ##     ##      c    #####                                 #####ccccccnn               NEN     NNN   12NEN     NNN 456 NEN       1223           1223   n                               °            tt  c  tt            °                  n++     123      °          +XXXOXXcXOXcXXOXXX+   13     °          +",
+            "#                                    WW                                        13      XXXXX   O    XOXOXOXOXOX   WUW  W        y     WW ? WW ?? WW  XXXXXXXXX    c   c    c            123   #      ####   ##              ###                           p p #   ##ccc#nn      1222223   NNNNNNNNNENNNNNNNNNNNNNNNENNNNNNNNN       4556           4556   n       c       c              'R    13     tN  c c  Nt          'R               c  n+      456     'R          +XXXcXXXXXXXXXcXXX+   46    'R e        +",
+            "#WWWWWW WWW WW                       OO                             123        46      XOXOX   X    XXXXXXXXXXX   XXX  O   13       c XX   XX    XX  X X   X X                  c       456             #            c                                  ##?#??#    ##cc#nn      4555556   NENENENENNNENENENENENENENNNENENENEN                             n                        c      |    46     N         N           |    y             n+               |          +XXXXXXXXXXXXXXXXX+          |          +",
+            "####### ### ##                      ?XX?               13           456                XXXXX   X    XOXOXOXOXOX   XOX WUW  46         lj   lj    lj  XcX c XcX                         4556µ                                                    p                   ##c#nn                NNNNNNNNNENNNNNNNNNNNNNNNENNNNNNNNN              123            n              nnn   y      c   |        c  ntttttttttn c         |      n??n     t  n+            +++++++       +XXXXXXX   XXXXXXX+       +++++++       +",
+            "#     #h# #h#                      WOXXOW     c        46     c                        XOXOX  WUW   XXXXXXXXXXX   XXX XXX        c  WWUUWWWUUWWWWUUWWUWUWWWUWUWW WWWWWWWW WWW  WWWW   c                                         ?###     c   ########                ###nn       m        NENNNcNNNNNNNcNNNENNNcNNNNNNNcNNNEN3             456   ()       n      nnn             c     tttMttt  tt    nnnnnnnnnnn   tt   tttMttt           tEt n+ G          ++NNN++WWWWWWWpU+XXXXXp pXXXXX+UpWWWWWWW++NNN++       +",
+            "#     ### ###    ???   c?c      WWWXXXXXXW    !                                        XXXXX  XXX ? XOXOXOXOXOX ? XOX XOX           ############################ ######## ###  ####WW           y            c   ##   c                                                #n                 NNNNENENNENNENENNNNNENENNENNENENNNN6        c          []       n                            nnnnnnn  Fv    n         n   Fv   nnnnnnn           FVv n+            +NNcNN+++++++++++++++++++++++++++++++++++NNcNN+       +",
+            "# y                            WXOXOXOXOXOWp  ! y   c    c       c   y    #??#         XOXOX  XOX   XXXXXXXXXXX   XXX XXX       WWWW#                          # ##O#O#O# #O#  #lj###WWW                                                                              y             c     MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM            c       []       n                    nn      n     nttMMttttn         ntttMMtttn     n          nnnnnn+++          +NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN+     ° +",
+            "#WWW                           #############  !               ()                       XXXXX  XXX   XOXOXOXOXOX   XOX XOX       #####                       c  # #O#O#O## ###  ####O#### WWW            c   ###      #####                                p            G      c           NENNNNNNNENNNNNNNENNNNNNNENNNNNNNEN      c             []       n??n         c      nnn      n     nnnnnnnnnn  A m A  nnnnnnnnnn    :nnn                    +???   +NNNNNNNNNNNNNNNNNNNNNNENNNNNNNNNNNNNNNNNNNNNN     'R +",
+            "#lOj                         #################!               []                  p pWWUUUUUWWUUUWWWUUUUUUUUUUUWWWUUUWUUUWp p       #     A   !  A  !   A      #Ä########Ä#O#ÄÄ#lj###lj#Ä###W                                         #?#              ##?#?##                n           FVvN   NFVvN   NFVvN   NFVvN   NFVv                ()  []                           nnn      n: A                                 A :      n  p                    +NNENNNEcENNNNNNNNNENcFVvcNENNNNNNNNNEcENNN++++     | ++",
+            "#lOj            #  p   p   ######TTTTTTTTTTT#!!!###()###()### [] ###              ###########################################ÄÄÄÄÄÄÄ#   !     !     !!     ### ####################O#######O#W        ####                  #####                 qw               c  ##n  nnnn      ptttMMMMMtttMMMMMtptMMMMMtptMMMMMtttMMMMMtttp     nn c  []  []  ()               nnn  nnnnnn      n:      cccc    :  ccc  :    cccc      :nnnnnnnnnnnnnnnnn+            +NFVvNN+++NNNNNNENNVNNFVvNNVNNENNNNNN+++NNNccc+     | +",
+            "########  ######################TTTTTTTTTTTT#!!!## []   []    []  ##{=} # p     #####################################################cc !     !     !!      !# ############################### #### p #                     #             qw      as                 ###n  n        nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn     n    []  []  []         ÜÜÜÜÜ           n      n::   m         ::     ::         m   ::nnnnnnnnnnnnnnnnn++++         +NFVvNNNNNNNNNNNVNNVNNFVvNNVNNVNNNNNNNNNNNNccc+   ^ | +",
+            "########hh######c c c c c c p p TTTTTTTTTTTT!{}##@@@@@@@@@@@@@@@@@@####################  c cpc c c c c cQc c c c c cpc c c c c c c c  c ! p  !!! o !!!! p  !!#  c        c   cc                ########@@@@@@@@@@@@@@@@@@@@@#      p    {=as   p {as      p       ######nnn8ÖÖÖÖÖÖÖÖÖÖ8777777777777777777777777777777777777777778ÖÖÖÖÖÖÖ8n {=[] {[]p{[]     p  nhhhhhn  p   e p n   ~  nn::      p    n::::p::::n    p       :nnnnnnnnnnnnnnnnnn++   p    p   NF+vNNNNNNNN+pNVNNVNNFQvNNVNNVNp+NNNNNNNNNpop+  /B`| +",
+            "########hh##############################################################################################################################################################################################################################################################nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
+          ]
+    },
+    {
+        name:"Nivel 3",
+        theme:'suse',
+        background: '#afa9a7',
+         template:   [
+            "                      1223      88888888888888      12223            13  c                888888888888888888888888888888888888888  88888888888888888888888888888888888888888888888888888888888888 88  8  888 888888888889999999999999999999999999cc9",
+            "                      4556      8            8      45556           c46            1223   8            8888   888   8 888 888 8888 88888888888888888           8888            88888                                                      e999 99cc9",
+            "23  123    12223                8   y        8                                     4556                 8             8     8   8     8     88  8       :       88      :       888                                                     m 99    99c9",
+            "56  456    45556                8            8    c        c      qw   qw qw     c       c    t              888888             8 c          8  8       :  : :     :::  :        88 m                                     9999          999      999",
+            "                                8                              t  as   as as  t             77nttt         888    888888       88                   ::: :  ::: ::c::    :        8888                9?µµ               9?9 99               c    99",
+            "          c        c      !   c 8   888888888877 ! ! ! p! ! ! !nÖÖÖÖÖÖÖÖÖÖÖÖÖÖn !  ! p!  ! !79nnnn tttt88888    :      88888     µµ                   :::  :  :    :   ::  :                    9µµ                µ9??    G 9      µ c    °   c   9",
+            "       !             !    !         8        8977777777777777777777777777777777777777777777799nnn  nn888      :::          8                            ::::::: +++:::::::::         µ  y            c    9µµ               99          c 'R c    99",
+            "µ y    ! !      !    !    !   888   8 'R  'R 8nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn    888       ::   c  :     8                              ::::        ::::                       c   !    !  c              99             |       9",
+            "     ! ! ! !  ! ! !  !  ! ! ! 8     8  |WWW| 8                                                    88     A  :: A     ::    8        7 7                  :::::        :::::                      !   !    !  ! xxx          99       :     |       9",
+            "    !!!!p!!!  !p!!!! ! !!p!!!!8     8:G|XXX|:88?88?88?88?88?88?88?88?88?88?88?88?88?88?88?88?88?888    :     :    : 88888  8777777777 77                 99999        99999               7   7 !! p !! p ! p!! 7  p p   p   99      : :   |     ^ 9",
+            " {=}77777777  777777 7 77777778     8: |UOU|:      :c       c        c          c               c    : :  :  : :  :     8  888888888  77   p       p    9999999ÄÄÄÄÄÄ9999999   p    p   777   777777777777777777777999999999999999  ::::: :9 : :/B`9",
+            "777777777777ÖÖ777777Ö7Ö77777778  ~  8:pWlBjW:   c  : : c  p : : c :    : c p :     :   c  :  p    :  : :: :p : :: ::  p 8             77777777777777777777777777777777777777777777777777777ÖÖÖ777777777777777779999999999999999999999999999999999999",
+            "8888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888999999999999999999999999999999999999999"
+          ]
+    },
+    {
+        name:"Nivel 4",
+        theme:'suse',
+        background: '#06042a',
+        template: [
+            "8                                       c c      c c c   cc     c c c                                                        8",
+            "8 y                                    c                               c      ~                          e                   8",
+            "8           cc  ~                              o            Q         p c   zzzz                   zz      c                 8",
+            "8          zzzzzzz                  z c  zzzz zzzz zzzz c zzzz zzzzz zzzz               p                   m              ()8",
+            "8                             zzz   Z    z  z z    z  z   z      Z   Z  z             zzzzz                                []8",
+            "8 zzzz                              Zy   zZZZ z ZZ zzzz z zZm    Z   Z  z                       zz    ~      c             []8",
+            "8                        ??z        Z    z  Z z  Z z z  z z      Z   zzzz   y      zzz                z      zz          'R[]8",
+            "8    () zz                          z?zz z  Z z?zz z  z z zzzz   z   Z  Z                   zz                            |[]8",
+            "8    []          o            Q                 p o p                           zz          ()                            |[]8",
+            "8    []     zzzzzzzzz   zzzzzzzzz          z?z?z?z?zzzzz           zzzz     zz              []                         WUW|[]8",
+            "8 () []                                ()                                                () []                         lOj|888",
+            "8 [] []                          8   o []              p    8 Q  p        Q    p    Q8   [] [] 8    o  p  o 8 p  o  Q  lBj|888",
+            "88888888888@@@@@@@@@@@@@@@@@@@@@@88888888888888888888888888888888888@@8888888888888888@@@@@@@@@88888888888888888888888888888"
+          ]
+    }
+];

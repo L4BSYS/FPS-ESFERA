@@ -1,0 +1,575 @@
+// worldMap.js
+//
+// Núcleo compartido del atlas de Argenlandia: grilla, sectores 4x4,
+// tiles de control, lugares canónicos, paleta de facciones y estado
+// territorial.
+//
+// Un sector es la unidad que se juega en el FPS. Cada sector se divide en
+// 4x4 tiles: cada tile es una celda fina del mapa y la unidad real de
+// control. Un documento `quadrants/{id}` guarda los 16 tiles, así que subir
+// la resolución no multiplica documentos ni lecturas.
+//
+// No toca el DOM. Lo usa el mapa (public/mapa/index.html) y el host del FPS.
+//
+// Depende de public/js/factions.js, que debe cargarse antes.
+// El mapa dibuja la grilla fina por su cuenta; acá viven las coordenadas y
+// las reglas para que todos los sistemas hablen del mismo sector.
+
+(function (global) {
+    'use strict';
+
+    var VERSION = 2;
+
+    // ------------------------------------------------------------
+    //  1) Geometría base
+    // ------------------------------------------------------------
+
+    // Valores históricos del mapa: celda de 0.2° lat, longitud corregida
+    // por el coseno de 38° para que Argentina no se vea estirada.
+    var CELL = 0.2;
+    var LON0 = -74;
+    var LAT0 = -21;
+    var DLON = CELL / Math.cos(38 * Math.PI / 180);
+    var COLS = Math.ceil(21 / DLON);
+    var ROWS = Math.ceil(34.2 / CELL);
+
+    // Un sector es un bloque de 4x4 celdas. Son 21x43 = 903 sectores sobre
+    // Argenlandia. El FPS entra a un sector y el control real vive en sus
+    // 4x4 = 16 tiles (una celda fina cada uno).
+    var QUADRANT_SIZE = 4;
+    var TILE_SIZE = 1;
+    var TILES_PER_SIDE = Math.floor(QUADRANT_SIZE / TILE_SIZE);
+    var TILES = TILES_PER_SIDE * TILES_PER_SIDE;
+    var QCOLS = Math.ceil(COLS / QUADRANT_SIZE);
+    var QROWS = Math.ceil(ROWS / QUADRANT_SIZE);
+
+    var DEG = Math.PI / 180;
+    var COS_REF = Math.cos(38 * DEG);
+
+    function rowOf(lat) {
+        return Math.floor((LAT0 - lat) / CELL);
+    }
+
+    function colOf(lon) {
+        return Math.floor((lon - LON0) / DLON);
+    }
+
+    function cellCenterLatLon(col, row) {
+        return {
+            lat: LAT0 - (row + 0.5) * CELL,
+            lon: LON0 + (col + 0.5) * DLON
+        };
+    }
+
+    function inGrid(col, row, cols, rows) {
+        return col >= 0 && row >= 0 && col < (cols || COLS) && row < (rows || ROWS);
+    }
+
+    // ------------------------------------------------------------
+    //  2) Cuadrantes
+    // ------------------------------------------------------------
+
+    // Formato estable y sin ambigüedad: qc<col>r<row>, por ejemplo qc3r12.
+    function quadrantId(qc, qr) {
+        return 'qc' + qc + 'r' + qr;
+    }
+
+    function parseQuadrantId(id) {
+        if (!id || typeof id !== 'string') return null;
+        var m = /^qc(\d+)r(\d+)$/.exec(id.trim());
+        if (!m) return null;
+        return { id: 'qc' + Number(m[1]) + 'r' + Number(m[2]), qc: Number(m[1]), qr: Number(m[2]) };
+    }
+
+    // c1 y r1 son EXCLUSIVOS: el cuadrante cubre [c0, c1) x [r0, r1).
+    function quadrantForCell(col, row, cols, rows) {
+        var maxCols = cols || COLS;
+        var maxRows = rows || ROWS;
+        if (!inGrid(col, row, maxCols, maxRows)) return null;
+        var qc = Math.floor(col / QUADRANT_SIZE);
+        var qr = Math.floor(row / QUADRANT_SIZE);
+        var c0 = qc * QUADRANT_SIZE;
+        var r0 = qr * QUADRANT_SIZE;
+        var c1 = Math.min(maxCols, c0 + QUADRANT_SIZE);
+        var r1 = Math.min(maxRows, r0 + QUADRANT_SIZE);
+        return {
+            id: quadrantId(qc, qr),
+            qc: qc,
+            qr: qr,
+            c0: c0,
+            r0: r0,
+            c1: c1,
+            r1: r1,
+            width: c1 - c0,
+            height: r1 - r0
+        };
+    }
+
+    function quadrantForLatLon(lat, lon, cols, rows) {
+        if (typeof lat !== 'number' || typeof lon !== 'number') return null;
+        return quadrantForCell(colOf(lon), rowOf(lat), cols, rows);
+    }
+
+    // Los lugares del mapa resuelven su celda antes de llegar acá.
+    function quadrantForPlace(place) {
+        if (!place) return null;
+        if (typeof place.col === 'number' && typeof place.row === 'number') {
+            return quadrantForCell(place.col, place.row);
+        }
+        return null;
+    }
+
+    function quadrantCenterCell(quadrant) {
+        if (!quadrant) return null;
+        return {
+            col: (quadrant.c0 + quadrant.c1 - 1) / 2,
+            row: (quadrant.r0 + quadrant.r1 - 1) / 2
+        };
+    }
+
+    function quadrantCenterLatLon(quadrant) {
+        var center = quadrantCenterCell(quadrant);
+        if (!center) return null;
+        return cellCenterLatLon(center.col, center.row);
+    }
+
+    // Vecinos cardinales de un sector. Devuelve null cuando el vecino
+    // cae fuera de la grilla.
+    function neighborQuadrants(id) {
+        var parsed = parseQuadrantId(id);
+        if (!parsed) return null;
+        var qcols = QCOLS;
+        var qrows = QROWS;
+        function at(qc, qr) {
+            if (qc < 0 || qr < 0 || qc >= qcols || qr >= qrows) return null;
+            return quadrantId(qc, qr);
+        }
+        return {
+            north: at(parsed.qc, parsed.qr - 1),
+            south: at(parsed.qc, parsed.qr + 1),
+            west: at(parsed.qc - 1, parsed.qr),
+            east: at(parsed.qc + 1, parsed.qr)
+        };
+    }
+
+    // ------------------------------------------------------------
+    //  2b) Tiles de control (16 por sector)
+    // ------------------------------------------------------------
+
+    // Índice local estable 0..15, fila por fila dentro del sector.
+    function tileIndexForCell(col, row) {
+        var quadrant = quadrantForCell(col, row);
+        if (!quadrant) return null;
+        var tc = col - quadrant.qc * QUADRANT_SIZE;
+        var tr = row - quadrant.qr * QUADRANT_SIZE;
+        if (tc < 0 || tr < 0 || tc >= TILES_PER_SIDE || tr >= TILES_PER_SIDE) return null;
+        return tr * TILES_PER_SIDE + tc;
+    }
+
+    function tileForCell(col, row) {
+        var quadrant = quadrantForCell(col, row);
+        var index = tileIndexForCell(col, row);
+        if (!quadrant || index == null) return null;
+        return {
+            index: index,
+            tc: index % TILES_PER_SIDE,
+            tr: Math.floor(index / TILES_PER_SIDE),
+            col: col,
+            row: row,
+            quadrantId: quadrant.id
+        };
+    }
+
+    // Al cruzar una puerta, el tile de entrada del sector vecino mantiene la
+    // coordenada del eje de viaje y se pega al borde opuesto.
+    function tileIndexForSide(index, side) {
+        if (index == null || invalidTileIndex(index)) return null;
+        var tc = index % TILES_PER_SIDE;
+        var tr = Math.floor(index / TILES_PER_SIDE);
+        if (side === 'east') tc = 0;
+        else if (side === 'west') tc = TILES_PER_SIDE - 1;
+        else if (side === 'north') tr = TILES_PER_SIDE - 1;
+        else if (side === 'south') tr = 0;
+        else return index;
+        return tr * TILES_PER_SIDE + tc;
+    }
+
+    function invalidTileIndex(index) {
+        var value = Number(index);
+        return !isFinite(value) || value < 0 || value >= TILES || Math.floor(value) !== value;
+    }
+
+    function emptyTiles() {
+        var tiles = new Array(TILES);
+        for (var i = 0; i < TILES; i++) tiles[i] = null;
+        return tiles;
+    }
+
+    // Acepta array u objeto {0:{...}} y devuelve siempre 16 entradas.
+    // Cada tile guarda dueño (`f`) y puntos de defensa del dueño (`p`).
+    function normalizeTiles(raw) {
+        if (!raw) return null;
+        var source = raw;
+        if (!Array.isArray(source)) {
+            if (typeof source !== 'object') return null;
+            source = [];
+            for (var i = 0; i < TILES; i++) source.push(raw[i] || raw[String(i)] || null);
+        }
+        var tiles = new Array(TILES);
+        for (var t = 0; t < TILES; t++) {
+            var entry = source[t];
+            if (!entry) { tiles[t] = null; continue; }
+            var owner = normalizeFaction(entry.f || entry.faction);
+            var points = entry.p != null ? entry.p : entry.points;
+            tiles[t] = owner ? {
+                f: owner,
+                p: Math.max(0, Math.round(Number(points) || 0))
+            } : null;
+        }
+        return tiles;
+    }
+
+    // Control macro derivado de los tiles: mayoría estricta (> 8) para
+    // considerar el sector controlado. Si no hay mayoría, el sector es
+    // neutral pero conserva su facción dominante para pintar la ficha.
+    function macroFromTiles(tiles) {
+        var counts = Object.create(null);
+        var points = Object.create(null);
+        var factions = [];
+        for (var i = 0; i < TILES; i++) {
+            var tile = tiles && tiles[i];
+            if (!tile || !tile.f) continue;
+            if (counts[tile.f] == null) {
+                counts[tile.f] = 0;
+                points[tile.f] = 0;
+                factions.push(tile.f);
+            }
+            counts[tile.f]++;
+            points[tile.f] += tile.p || 0;
+        }
+        factions.sort(function (a, b) {
+            return (counts[b] - counts[a]) || (points[b] - points[a]);
+        });
+        var dominant = factions.length ? factions[0] : null;
+        var leaderCount = dominant ? counts[dominant] : 0;
+        var faction = leaderCount > TILES / 2 ? dominant : null;
+        return {
+            faction: faction,
+            dominant: dominant,
+            points: dominant ? points[dominant] : 0,
+            contested: factions.length > 0 && (factions.length > 1 || !faction),
+            tileCounts: counts
+        };
+    }
+
+    // Siembra los 16 tiles con el dueño macro actual. Se usa al migrar un
+    // documento viejo que sólo tenía `control.faction`.
+    function seedTiles(control) {
+        var tiles = emptyTiles();
+        var owner = control && normalizeFaction(control.faction);
+        if (owner) {
+            for (var i = 0; i < TILES; i++) tiles[i] = { f: owner, p: 0 };
+        }
+        return tiles;
+    }
+
+    // Recorre la matriz fina de regiones y arma el catálogo de cuadrantes.
+    // geo: { COLS, ROWS, REG, LAND, places }
+    function buildQuadrants(geo) {
+        geo = geo || {};
+        var cols = geo.COLS || COLS;
+        var rows = geo.ROWS || ROWS;
+        var REG = geo.REG || null;
+        var LAND = geo.LAND || null;
+        var places = geo.places || [];
+        var qcols = Math.ceil(cols / QUADRANT_SIZE);
+        var qrows = Math.ceil(rows / QUADRANT_SIZE);
+        var list = [];
+        var byId = Object.create(null);
+        var placeIds = Object.create(null);
+
+        for (var i = 0; i < places.length; i++) {
+            var placeQuadrant = quadrantForPlace(places[i]);
+            if (placeQuadrant) {
+                placeIds[placeQuadrant.id] = placeIds[placeQuadrant.id] || [];
+                placeIds[placeQuadrant.id].push(places[i].id);
+            }
+        }
+
+        for (var qr = 0; qr < qrows; qr++) {
+            for (var qc = 0; qc < qcols; qc++) {
+                var c0 = qc * QUADRANT_SIZE;
+                var r0 = qr * QUADRANT_SIZE;
+                var c1 = Math.min(cols, c0 + QUADRANT_SIZE);
+                var r1 = Math.min(rows, r0 + QUADRANT_SIZE);
+                var total = (c1 - c0) * (r1 - r0);
+                var landCells = 0;
+                var regionCells = { 1: 0, 2: 0, 3: 0 };
+
+                if (REG) {
+                    for (var r = r0; r < r1; r++) {
+                        for (var c = c0; c < c1; c++) {
+                            var index = r * cols + c;
+                            var reg = REG[index];
+                            if (reg >= 1 && reg <= 3) regionCells[reg]++;
+                            if (!LAND || LAND[index]) landCells++;
+                        }
+                    }
+                }
+
+                var dominant = 0;
+                var best = -1;
+                for (var key = 1; key <= 3; key++) {
+                    if (regionCells[key] > best) {
+                        best = regionCells[key];
+                        dominant = key;
+                    }
+                }
+
+                var id = quadrantId(qc, qr);
+                var quadrant = {
+                    id: id,
+                    qc: qc,
+                    qr: qr,
+                    c0: c0,
+                    r0: r0,
+                    c1: c1,
+                    r1: r1,
+                    width: c1 - c0,
+                    height: r1 - r0,
+                    region: dominant,
+                    faction: regionFaction(dominant),
+                    landCells: landCells,
+                    totalCells: total,
+                    landRatio: total ? landCells / total : 0,
+                    regionCells: regionCells,
+                    placeIds: placeIds[id] || []
+                };
+                list.push(quadrant);
+                byId[id] = quadrant;
+            }
+        }
+
+        return {
+            size: QUADRANT_SIZE,
+            cols: cols,
+            rows: rows,
+            qcols: qcols,
+            qrows: qrows,
+            list: list,
+            byId: byId
+        };
+    }
+
+    // ------------------------------------------------------------
+    //  3) Faccciones y regiones
+    // ------------------------------------------------------------
+
+    var registry = global.LaGrietaFactions || null;
+
+    if (!registry && typeof console !== 'undefined' && console.warn) {
+        console.warn('worldMap.js: falta cargar factions.js antes. La paleta y las etiquetas pueden no estar disponibles.');
+    }
+
+    var REGION_LABELS = registry
+        ? registry.REGION_LABELS
+        : { 0: 'Mar', 1: 'Peronia', 2: 'Franja Degrassa', 3: 'Chetoslovaquia' };
+
+    function faction(key) {
+        return registry ? registry.byKey(key) : null;
+    }
+
+    function normalizeFaction(value) {
+        return registry ? registry.normalize(value) : null;
+    }
+
+    function regionFaction(reg) {
+        var numeric = Number(reg);
+        if (!numeric) return null;
+        return registry ? registry.REGION_FACTION[numeric] || null : null;
+    }
+
+    function regionLabel(reg) {
+        var numeric = Number(reg);
+        return REGION_LABELS[numeric] || REGION_LABELS[0];
+    }
+
+    function factionColor(keyOrRegion, theme) {
+        return registry ? registry.color(keyOrRegion, theme) : null;
+    }
+
+    function factionRgba(keyOrRegion, alpha, theme) {
+        var hex = factionColor(keyOrRegion, theme);
+        if (!hex) return 'rgba(0,0,0,0)';
+        var value = hex.replace('#', '');
+        if (value.length === 3) {
+            value = value[0] + value[0] + value[1] + value[1] + value[2] + value[2];
+        }
+        var num = parseInt(value, 16);
+        if (isNaN(num)) return 'rgba(0,0,0,0)';
+        return 'rgba(' + ((num >> 16) & 255) + ',' + ((num >> 8) & 255) + ',' + (num & 255) + ',' + alpha + ')';
+    }
+
+    // ------------------------------------------------------------
+    //  4) Lugares canónicos
+    // ------------------------------------------------------------
+
+    // t = posición dentro de la banda de la región, z = zoom mínimo.
+    // El mapa resuelve row/col con su matriz REG; acá vive sólo la definición.
+    var CANONICAL_PLACES = [
+        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.5, z: 1, game: 'intro', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
+        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.55, z: 1, desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
+        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, game: 'fps', desc: 'La base inicial. Acá se gesta la rebelión.' },
+        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.5, z: 1, locked: true, desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.' },
+        { id: 'conurbano', name: 'Conurbano Profundo', icon: '\uD83C\uDF2D', lat: -36, reg: 1, t: 0.4, z: 2.5, desc: 'Fervor político, choripán y lealtad al líder carismático.' },
+        { id: 'chetohills', name: 'Cheto Hills', icon: '\uD83E\uDD42', lat: -30, reg: 3, t: 0.5, z: 2.5, desc: 'Barrio cerrado de Chetoslovacos orgullosos de su privilegio.' },
+        { id: 'pandora', name: 'Feria de Pandora', icon: '\uD83D\uDCB0', lat: -37.5, reg: 2, t: 0.5, z: 3, desc: 'Pandora, la astuta comerciante, tiene todo… a un precio.' },
+        { id: 'jubilado', name: 'Plaza del Jubilado Justiciero', icon: '\uD83D\uDC74', lat: -28.5, reg: 1, t: 0.3, z: 5, desc: 'Sabiduría de barrio. Siempre tiene algo para decirte.' },
+        { id: 'gato', name: 'Guarida de El Gato', icon: '\uD83D\uDC08\u200D\u2B1B', lat: -33.5, reg: 3, t: 0.7, z: 5, locked: true, desc: 'El Chetoslovako más hábil en el arte del engaño.' },
+        { id: 'libertino', name: 'Cueva del Libertino', icon: '\uD83E\uDD85', lat: -47, reg: 2, t: 0.5, z: 7, locked: true, desc: 'Temperamental y libertario. Mejor no despertarlo.' },
+        { id: 'figuritas', name: 'Kiosco de Figuritas', icon: '\u26BD', lat: -38.5, reg: 1, t: 0.6, z: 9, desc: 'Ídolos del fútbol argentino y el legendario Libro Gordo de Petete.' }
+    ];
+
+    function clonePlaces() {
+        return CANONICAL_PLACES.map(function (place) {
+            return {
+                id: place.id,
+                name: place.name,
+                icon: place.icon,
+                lat: place.lat,
+                reg: place.reg,
+                t: place.t,
+                z: place.z,
+                locked: !!place.locked,
+                game: place.game || null,
+                desc: place.desc
+            };
+        });
+    }
+
+    // ------------------------------------------------------------
+    //  5) Control territorial (memoria; Firestore lo hidrata después)
+    // ------------------------------------------------------------
+
+    var controls = Object.create(null);
+
+    function setControl(id, data) {
+        var parsed = parseQuadrantId(id);
+        if (!parsed) return null;
+        if (!data) {
+            delete controls[parsed.id];
+            return null;
+        }
+        var tiles = normalizeTiles(data.tiles);
+        var macro = tiles ? macroFromTiles(tiles) : null;
+        var key = normalizeFaction(data.faction) ||
+            (macro && (macro.faction || macro.dominant)) || null;
+        if (!key) {
+            delete controls[parsed.id];
+            return null;
+        }
+        var control = {
+            quadrantId: parsed.id,
+            faction: macro ? macro.faction : key,
+            dominant: macro ? macro.dominant : key,
+            points: macro ? macro.points : Math.max(0, Math.round(Number(data.points) || 0)),
+            contested: macro ? macro.contested : data.contested === true,
+            tiles: tiles,
+            tileCounts: macro ? macro.tileCounts : null,
+            seasonId: data.seasonId || null,
+            updatedAt: data.updatedAt || null
+        };
+        controls[parsed.id] = control;
+        return control;
+    }
+
+    function setControls(map) {
+        controls = Object.create(null);
+        if (!map) return;
+        Object.keys(map).forEach(function (id) {
+            setControl(id, map[id]);
+        });
+    }
+
+    function controlFor(id) {
+        var parsed = parseQuadrantId(id);
+        return parsed ? controls[parsed.id] || null : null;
+    }
+
+    function listControls() {
+        return Object.keys(controls).map(function (id) { return controls[id]; });
+    }
+
+    function clearControls() {
+        controls = Object.create(null);
+    }
+
+    // ------------------------------------------------------------
+    //  6) API pública
+    // ------------------------------------------------------------
+
+    global.LaGrietaWorldMap = {
+        VERSION: VERSION,
+
+        // Geometría
+        CELL: CELL,
+        LON0: LON0,
+        LAT0: LAT0,
+        DLON: DLON,
+        COLS: COLS,
+        ROWS: ROWS,
+        QUADRANT_SIZE: QUADRANT_SIZE,
+        TILE_SIZE: TILE_SIZE,
+        TILES_PER_SIDE: TILES_PER_SIDE,
+        TILES: TILES,
+        QCOLS: QCOLS,
+        QROWS: QROWS,
+
+        // Coordenadas
+        rowOf: rowOf,
+        colOf: colOf,
+        cellCenterLatLon: cellCenterLatLon,
+        inGrid: inGrid,
+
+        // Cuadrantes
+        quadrantId: quadrantId,
+        parseQuadrantId: parseQuadrantId,
+        quadrantForCell: quadrantForCell,
+        quadrantForLatLon: quadrantForLatLon,
+        quadrantForPlace: quadrantForPlace,
+        quadrantCenterCell: quadrantCenterCell,
+        quadrantCenterLatLon: quadrantCenterLatLon,
+        neighborQuadrants: neighborQuadrants,
+        buildQuadrants: buildQuadrants,
+
+        // Tiles de control
+        tileIndexForCell: tileIndexForCell,
+        tileForCell: tileForCell,
+        tileIndexForSide: tileIndexForSide,
+        invalidTileIndex: invalidTileIndex,
+        emptyTiles: emptyTiles,
+        normalizeTiles: normalizeTiles,
+        macroFromTiles: macroFromTiles,
+        seedTiles: seedTiles,
+
+        // Faccciones y regiones
+        faction: faction,
+        normalizeFaction: normalizeFaction,
+        regionFaction: regionFaction,
+        regionLabel: regionLabel,
+        factionColor: factionColor,
+        factionRgba: factionRgba,
+        REGION_LABELS: REGION_LABELS,
+
+        // Lugares
+        CANONICAL_PLACES: CANONICAL_PLACES,
+        clonePlaces: clonePlaces,
+
+        // Control territorial
+        setControl: setControl,
+        setControls: setControls,
+        controlFor: controlFor,
+        listControls: listControls,
+        clearControls: clearControls
+    };
+})(typeof window !== 'undefined' ? window : globalThis);

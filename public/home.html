@@ -1,0 +1,80 @@
+<link rel="stylesheet" href="css/home.css?v=5">
+
+<div class="home" id="home-root">
+	<section class="home-hero">
+		<div class="home-hero-text">
+			<span class="home-eyebrow">La Grieta · estado del mundo</span>
+			<h1>El futuro se empuja jugando.</h1>
+			<p>
+				Este es el estado actual de la grieta. Recorré el mapa, elegí un
+				lugar y entrá al FPS o a los próximos juegos. Cada partida empuja
+				la influencia de tu bando.
+			</p>
+			<div id="home-cta" class="home-cta">
+				<span class="home-cta-note">Cargando tu lugar en la grieta...</span>
+			</div>
+		</div>
+
+		<div class="influence-panel">
+			<h2 class="influence-title">
+				Estado de la grieta
+				<small id="influence-updated"></small>
+			</h2>
+			<div id="influence-stack" class="influence-stack">
+				<span class="is-empty"></span>
+			</div>
+			<div id="influence-legend" class="influence-legend"></div>
+			<p id="influence-leading" class="influence-leading">
+				Todavía no hay influencia registrada. La primera partida decide
+				quién arranca arriba.
+			</p>
+		</div>
+	</section>
+
+	<section class="home-map" aria-labelledby="home-map-title">
+		<div class="home-map-head">
+			<div>
+				<span class="home-eyebrow">Atlas de Argenlandia</span>
+				<h2 id="home-map-title">El mundo, cuadrante por cuadrante.</h2>
+				<p>
+					Arrastrá para recorrer, usá la rueda o pellizcá para acercar y
+					tocá un lugar para leer su lore y ver qué se juega ahí. El color
+					de cada territorio lo empuja la influencia de su bando.
+				</p>
+			</div>
+			<a class="home-map-open" href="mapa/" target="_blank" rel="noopener">
+				Abrir mapa completo ↗
+			</a>
+		</div>
+		<div class="home-map-body">
+			<div class="home-map-frame">
+				<iframe id="home-map-frame" src="mapa/?embed=1&v=6"
+					title="Mapa interactivo de Argenlandia" loading="lazy"></iframe>
+			</div>
+			<aside class="home-map-side">
+				<div>
+					<h3>Ir a un lugar</h3>
+					<div class="home-map-chips">
+						<button type="button" class="home-map-chip"
+							data-focus="place:esperanza">🏠 Villa Esperanza</button>
+						<button type="button" class="home-map-chip"
+							data-focus="place:capitolio">🏛️ El Capitolio</button>
+						<button type="button" class="home-map-chip"
+							data-focus="place:conurbano">🌭 Conurbano</button>
+						<button type="button" class="home-map-chip"
+							data-focus="place:pandora">💰 Pandora</button>
+						<button type="button" class="home-map-chip"
+							data-focus="place:chetohills">🥂 Cheto Hills</button>
+						<button type="button" class="home-map-chip"
+							data-focus="place:lujania">⛪ Lujania</button>
+					</div>
+				</div>
+				</aside>
+		</div>
+	</section>
+</div>
+
+<script src="js/factions.js?v=1"></script>
+<script src="js/gameCatalog.js?v=9"></script>
+<script src="js/gameRegistry.js?v=1"></script>
+<script src="js/home.js?v=13"></script>

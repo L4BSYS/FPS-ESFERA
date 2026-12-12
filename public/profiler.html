@@ -1,0 +1,98 @@
+<div id="faq-create-avatar">
+    <div class="card-header text-white bg-dark text-center">
+        División ArgenTek-Psico <img src="images/argentek_logo_sml.png" style="vertical-align: middle; height: 50px; width: 50px;">
+    </div>
+    <div>
+        <div id="answer_box" style="width: 100%; text-align: center;">
+
+            <div id="question">
+                Afirmacion...
+            </div>
+
+            <div id="answer">
+            </div>
+
+            <div id="answer_left_side" style="width: 40%; float: left; text-align:left; color:#95121e;">NO
+            </div>
+
+            <div id="answer_left_side" style="width: 20%; float: left; text-align:center; font-size: 10px;">
+                <span id="completed">0</span> de 44
+            </div>
+
+            <div id="answer_right_side" style="width: 40%;float: right; text-align:right; color:#006a22;">SI
+            </div>
+
+        </div>
+
+        <div id="all-results" style="display: none;">
+            <p id="result-words"></p>
+            <hr style="clear: both; margin: 0px;">
+            <div id="result-facets" class="result-facets"></div>
+        </div>
+
+        <div id="bt_results" style="display: none;">
+            <input type="button" id="results-toggle" value="Mostrar resultados">
+            <input id="delete-progress" type="button" value="Borrar variables"> 
+        </div>
+        <div style="display: none;">
+            <p>
+                <input id="save-progress" type="button" value="Guardar variables"> 
+                <input id="load-progress" type="button" value="Cargar variables">
+            </p>
+            <p><textarea id="progress-box" cols="50" rows="4" style="width: 100%;font-size: 8px; line-height: 9px;"></textarea></p>
+        </div>
+    </div>
+</div>
+
+<style type="text/css">
+    .profiler {
+        width: 33%;
+        float: left;
+        text-align: center;
+        border: thin solid #ccc;
+        padding: 2px;
+    }
+
+    .aspect {
+        font-size: 12px;
+        text-transform: uppercase;
+    }
+
+    .facet {
+        font-size: 10px;
+        text-transform: uppercase;
+        padding: 0px;
+        margin: 0px;
+    }
+
+    .aspect-amount {
+        font-size: 18px;
+    }
+
+    .aspect-count {
+        width: 20px;
+        float: right;
+        font-size: 10px;
+        display: none;
+
+    }
+
+    #answer {
+        cursor: pointer;
+        width: 300px;
+        height: 120px;
+        background: url('images/spectrum_300px.png');
+        background-repeat: no-repeat;
+        margin: 0px auto;
+    }
+
+    #question {
+        width: 100%;
+        font-size: 24px; 
+        font-weight: bold; 
+        padding: 10px; 
+        min-height: 50px;  
+        vertical-align: middle; 
+        text-align: center; 
+    }
+</style>

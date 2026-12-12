@@ -1,0 +1,194 @@
+<div class="content-container">
+
+
+
+  <div class="card text-center">
+    <div class="card-header">
+      MECENAS
+    </div>
+    <div class="card-body">
+      <h5 class="card-title">¡Únete a nuestro equipo de Mecenas y sé parte del emocionante mundo de Argenlandia!</h5>
+      <p class="card-text">
+        Estamos buscando el apoyo y la colaboración de Patrocinadores, Sponsors, Guias Espirituales, Colaboradores,
+        Aprendices y Amantes de los videojuegos para llevar a cabo el desarrollo de nuestro innovador juego y crear
+        una experiencia única para los jugadores. Como Mecenas, tendrás la oportunidad de formar parte de este
+        apasionante proyecto desde sus primeras etapas y ser testigo de su evolución. <br>
+        <hr />
+      <h4>¿Qué ofrecemos a nuestros Mecenas? </h4>
+      <b>Acceso exclusivo:</b> Obtendrás acceso privilegiado a los archivos base del desarrollo, incluyendo diseños
+      conceptuales, arte, música y guiones. Podrás seguir de cerca el proceso creativo y ver cómo cobran vida los
+      personajes y lugares de Argenlandia. <br>
+      <br>
+      <b>Reconocimiento:</b> Tu generoso apoyo será reconocido en los créditos del juego. Tu nombre quedará
+      inmortalizado en la historia de LaGrieta y serás parte esencial de su éxito. <br>
+      <br>
+      <b>Beneficios especiales:</b> Como Mecenas, recibirás actualizaciones periódicas sobre el progreso del juego,
+      noticias exclusivas, adelantos y acceso anticipado a demos y versiones beta. <br>
+      <br>
+      <b>Participación activa:</b> Tendrás la oportunidad de compartir tus ideas y sugerencias con nuestro equipo de
+      desarrollo. Queremos que tu voz sea escuchada y que puedas influir en la creación del juego. <br>
+      <br>
+      Si eres un apasionado de los videojuegos y estás interesado en ayudarnos a crear este fascinante universo, te
+      invitamos a colaborar como Mecenas. Tu apoyo financiero regular nos permitirá avanzar en el desarrollo de nuevas
+      características, mejorar la calidad del juego y ofrecer una experiencia inolvidable a los jugadores. <br>
+      <br>
+      <hr />
+      <div class="card text-white bg-dark mb-3" style="width: 100%;">
+        <div class="card-body">
+
+
+          <div style="text-align: center; width: 100%;">
+            <div id="subscriptionButtons" style="width: 100%; margin-top: 10px; text-align: center;">
+                <!-- Subscription buttons will be inserted here -->
+            </div>
+      
+            <div id="selectedSubscriptionInfo" class="card text-white bg-success mb-3" style="width: 100%;display: none; margin-top: 20px;">
+              <h3 id="subscriptionTitle" class="card-title"></h3>
+              <div class="card-body">
+                <p id="subscriptionDescription" class="card-text"></p>
+                <button id="confirmSubscriptionButton" class="btn btn-primary" style="margin-top: 10px;">
+                  Confirmar subscripcion 
+                  <span id="subscriptionPeriod" class="badge badge-info"></span> 
+                  <span id="subscriptionLevel" class="badge badge-dark"></span>
+                </button>
+              </div>
+            </div>      
+
+            <a id="BySubscription" mp-mode="dftl" style="display: none; width: 100%; height: 30px; float: left;" name="MP-payButton"
+                class='blue-ar-l-rn-none btn btn-primary btn-sm'>Pagar con Mercado Pago</a>
+        </div>
+
+        </div>
+      </div>
+      <br>
+      <hr />
+      <h4>¿Queres ayudar?</h4>
+      ¡No importa si eres un Curioso, un Aprendiz o un Amante de los videojuegos, todos son
+      bienvenidos a unirse a nuestra comunidad y aportar su granito de arena! <br>
+      <br>
+      ¡Juntos podemos hacer de este juego una realidad emocionante y memorable! <br>
+      <br>
+      ¡Gracias por tu interés y apoyo! <br>
+      <br>
+      El equipo de LaGrieta <br>
+      <br>
+      <div id="discord_channel" style="width: 100%; margin: 10px; text-align: center;">
+        <iframe src="https://discord.com/widget?id=769785756444655646&theme=dark" width="300" height="400"
+          allowtransparency="true" frameborder="0"
+          sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"></iframe>
+      </div>
+      </p>
+
+    </div>
+    <div class="card-footer text-muted">
+      Hay 0 mecenas, nadie nos quiere. Buuuuuuu.
+    </div>
+  </div>
+
+
+
+
+  <script type="text/javascript">
+    function initSubscriptionButtons() {
+        let buttonContainer = document.getElementById('subscriptionButtons');
+        getSubscriptions().get()
+            .then((querySnapshot) => {
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+
+                    const button = document.createElement('button');
+                    button.className = 'btn btn-dark credload-button';
+                    button.style.padding = '5px';
+                    button.style.margin = '5px';
+                    button.innerHTML = `${data.amount} <img src="images/ArgenCoin_xxxsml.png" alt="ArgenCoin" style="height: 50px;width: 50px;">`;
+
+                    button.addEventListener('click', function () {
+                      // Reset all buttons to original class
+                      const allButtons = document.querySelectorAll('#subscriptionButtons .btn');
+                      allButtons.forEach(btn => {
+                          btn.classList.remove('btn-success');
+                          btn.classList.add('btn-dark');
+                      });
+
+                      // Change the class of the clicked button
+                      this.classList.remove('btn-dark');
+                      this.classList.add('btn-success');                        
+                      
+                      // Display the selected subscription info
+                        document.getElementById('selectedSubscriptionInfo').style.display = 'block';
+                        document.getElementById('subscriptionTitle').innerText = data.title;
+                        document.getElementById('subscriptionDescription').innerText = data.description;
+                        document.getElementById('subscriptionPeriod').innerText = data.period;
+                        document.getElementById('subscriptionLevel').innerText = "Nivel: " + data.level;
+
+                        // Set an event listener for the confirm button
+                        document.getElementById('confirmSubscriptionButton').onclick = function() {
+                            createSubscription(firebase.auth().currentUser.uid, firebase.auth().currentUser.email, data.amount, doc.id);
+                        };
+                    });
+
+                    buttonContainer.appendChild(button);
+                });
+            })
+            .catch((error) => {
+                console.error("Error fetching subscriptions: ", error);
+            });
+    }
+
+    function getISO8601dateForMercadoPago(dateString) {
+      const date = new Date(dateString);
+      const microSeconds = date.getMilliseconds();
+      const tzOffset = -date.getTimezoneOffset();
+      const diffHour = String(Math.floor(Math.abs(tzOffset / 60))).padStart(2, '0');
+      const diffMin = String(Math.abs(tzOffset % 60)).padStart(2, '0');
+      const sign = tzOffset < 0 ? "-" : "+";
+      return `${date.toISOString().split('.')[0]}.${microSeconds}${sign}${diffHour}:${diffMin}`;
+    }
+
+    function createSubscription(userId, userEmail, transactionAmount, reasonId) {
+      firebase.auth().currentUser.getIdToken(true)
+        .then((idToken) => {
+          let endDate = new Date();
+          endDate.setFullYear(endDate.getFullYear() + 5);
+
+          const data = {
+            idToken: idToken,
+            data: {
+              reason: reasonId,
+              external_reference: userId,
+              payer_email: userEmail,
+              auto_recurring: {
+                frequency: 1,
+                frequency_type: "months",
+                start_date: getISO8601dateForMercadoPago(new Date()),
+                end_date: getISO8601dateForMercadoPago(endDate),
+                transaction_amount: transactionAmount,
+                currency_id: "ARS"
+              },
+              back_url: "https://jugandoenlagrieta.web.app/",
+              status: "pending"
+            }
+          };
+
+          const createSubscription = firebase.functions().httpsCallable('createSubscription');
+          createSubscription(data)
+            .then((result) => {
+              console.log(result.data);
+              document.getElementById('BySubscription').href = result.data.init_point;
+              document.getElementById('BySubscription').style.display = 'block'; // Show the button
+            })
+            .catch((error) => {
+              console.log("Error creating subscription:", error);
+            });
+        });
+    }
+
+    // Call the function to initialize the buttons on page load or whenever needed
+    initSubscriptionButtons();
+  </script>
+
+
+
+
+
+</div>

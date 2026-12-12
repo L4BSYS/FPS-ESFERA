@@ -1,0 +1,214 @@
+
+<div class="content-container">
+
+	<div class="alert alert-warning alert-dismissible fade show" role="alert" style="text-align: center;">
+		<span><strong>AVISO</strong> <br>
+        Estamos en proceso de remodelación y desarrollo. Asi que las cosas no van a funcionar como esperas. <br>
+		Si buscas cosas para descargar >> 
+		</span>
+		<a class="btn btn-primary btn-lg btn-block" href="https://jugandoenlagrieta.itch.io/" target="_blank" role="button">ENLACE ITCH.IO</a> 
+		<a class="btn btn-primary btn-lg btn-block" href="https://drive.google.com/drive/folders/1aAnUkDxQ4mRnp9oxMYmVj0xzZoo_DZOa?usp=sharing" target="_blank" role="button">ENLACE GOOGLE DRIVE</a> 
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+		  <span aria-hidden="true">&times;</span>
+		</button>
+	</div>
+
+
+    <style>
+        .card {
+            position: relative;
+            margin: 10px;
+        }
+
+        .badge-price {
+            position: absolute;
+            bottom: 23px;
+            /* Adjust according to your preference */
+            right: 10px;
+            /* Adjust according to your preference */
+            background-color: #0a9065;
+            font-size: 1rem;
+            z-index: 1;
+            /* Ensure badge appears above other content */
+        }
+    </style>
+
+    <!-- Categories Filter -->
+    <div class="d-block d-sm-none">
+        <select class="form-control" id="mobileCategoryFilter">
+            <!-- Options will be dynamically added here for mobile view -->
+        </select>
+    </div>
+
+    <div class="d-none d-sm-block btn-group" role="group" aria-label="Categories Filter" id="categoryFilterButtons"
+        style="text-align: center;">
+        <!-- Buttons will be dynamically added here for desktop view -->
+    </div>
+
+    <!-- Items Display -->
+    <div id="itemsDisplay" class="card-deck">
+        <!-- Cards will be dynamically added here -->
+    </div>
+
+
+    <script type="text/javascript">
+        function loadCategoryButtons() {
+            getCategories().get().then(querySnapshot => {
+                const categoryFilterButtons = document.getElementById('categoryFilterButtons');
+                const mobileCategoryFilter = document.getElementById('mobileCategoryFilter');
+                categoryFilterButtons.innerHTML = ''; // Clear any existing buttons
+                mobileCategoryFilter.innerHTML = ''; // Clear mobile filter options
+
+                querySnapshot.forEach(doc => {
+                    const category = doc.data();
+
+                    // For Desktop
+                    const btn = document.createElement('button');
+                    btn.className = 'btn btn-outline-dark btn-sm';
+                    btn.textContent = category.name;
+                    btn.addEventListener('click', function () {
+                        // If there's a previously selected button, revert its style
+                        if (selectedCategoryButton) {
+                            selectedCategoryButton.className = 'btn btn-outline-dark btn-sm';
+                        }
+
+                        // Update the style of the currently clicked button and set it as the selected button
+                        btn.className = 'btn btn-dark btn-sm';
+                        selectedCategoryButton = btn;
+
+                        displayItemsByCategory(doc.id);
+                    });
+                    categoryFilterButtons.appendChild(btn);
+
+                    // For Mobile
+                    const option = document.createElement('option');
+                    option.value = doc.id;
+                    option.textContent = category.name;
+                    mobileCategoryFilter.appendChild(option);
+                });
+
+                // Attach change event to mobile filter
+                mobileCategoryFilter.addEventListener('change', function () {
+                    displayItemsByCategory(this.value);
+                });
+
+                // Load items with categoryId = "juego" by default
+                displayItemsByCategory("juego");
+            });
+        }
+
+
+        function displayItemsByCategory(categoryId) {
+            getMarketItems().where('categoryId', '==', categoryId).get().then(querySnapshot => {
+                const itemsDisplay = document.getElementById('itemsDisplay');
+                itemsDisplay.innerHTML = ''; // Clear any existing items
+
+                // Check if the list is empty
+                if (querySnapshot.size === 0) {
+                    const emptyMessage = document.createElement('div');
+                    emptyMessage.className = 'alert alert-info';
+                    emptyMessage.style.width = '100%';
+                    emptyMessage.textContent = 'No hay items disponibles en esta categoría.';
+                    itemsDisplay.appendChild(emptyMessage);
+                    return; // Exit the function since there's no items to display
+                }
+
+                querySnapshot.forEach(doc => {
+                    const item = doc.data();
+
+                    const card = document.createElement('div');
+                    card.className = 'card';
+
+                    // Close Card Button
+                    const closeBtn = document.createElement('button');
+                    closeBtn.className = 'btn btn-sm btn-danger close-card';
+                    closeBtn.textContent = 'X';
+                    closeBtn.style.position = 'absolute';
+                    closeBtn.style.right = '10px';
+                    closeBtn.style.zIndex = '2'; // To ensure it's above the badge
+                    closeBtn.addEventListener('click', function () {
+                        card.remove();
+                    });
+                    card.appendChild(closeBtn);
+
+                    // Title above the image
+                    const cardTitle = document.createElement('h3');
+                    cardTitle.className = 'card-title';
+                    cardTitle.textContent = item.title;
+                    cardTitle.style.textAlign = 'center';
+                    card.appendChild(cardTitle);
+
+
+                    const img = document.createElement('img');
+                    img.className = 'card-img-top';
+                    img.src = item.pictureUrl;
+                    img.alt = item.title;
+                    card.appendChild(img); // Append image directly to the card
+
+                    const cardBody = document.createElement('div');
+                    cardBody.className = 'card-body';
+
+                    // Price Badge with currency image or Gratis badge
+                    const priceBadge = document.createElement('span');
+                    priceBadge.className = 'badge badge-price';
+                    if (item.unitPrice > 0) {
+                        priceBadge.innerHTML = `<img src="${mainCurrencyData.icon_url}" alt="${mainCurrencyData.title}" width="30"> ${item.unitPrice}`;
+                    } else {
+                        priceBadge.textContent = "GRATIS";
+                    }
+                    card.appendChild(priceBadge);
+
+                    const cardText = document.createElement('p');
+                    cardText.className = 'card-text';
+                    cardText.textContent = item.description;
+                    cardBody.appendChild(cardText);
+
+                    // Buy or Download button
+                    const actionButton = document.createElement('button');
+                    actionButton.className = item.unitPrice > 0 ? 'btn btn-success' : 'btn btn-info';
+                    actionButton.textContent = item.unitPrice > 0 ? 'Comprar' : 'Jugar';
+                    actionButton.style.width = '100%';
+                    actionButton.style.marginTop = '5px';
+                    // Add click event listener to the button only if price is 0
+                    if (item.unitPrice === 0) {
+                        actionButton.addEventListener('click', function() {
+                            window.open(item.downloadLink, '_blank'); // Open the link in a new tab
+                        });
+                    }
+
+
+                    cardBody.appendChild(actionButton);
+
+                    card.appendChild(cardBody);
+                    itemsDisplay.appendChild(card);
+                });
+
+
+
+            });
+        }
+
+        var selectedCategoryButton = null;
+        // Global variable to store the main currency data
+        var mainCurrencyData;
+        // Fetch the main currency data once when the page loads
+        function fetchMainCurrency() {
+            getMainCurrency().get().then(currencyDoc => {
+                if (!currencyDoc.exists) {
+                    console.error("No document found for the main currency!");
+                    return;
+                }
+                mainCurrencyData = currencyDoc.data();
+                //console.log("Fetched mainCurrencyData:", mainCurrencyData);  // This will print the fetched data
+
+                // Now that we have the main currency data, we can load the items
+                loadCategoryButtons();
+            }).catch(error => {
+                console.error("Error fetching main currency:", error); // This will print any errors that occur during fetching
+            });
+        }
+
+        fetchMainCurrency();
+
+    </script>
+</div>

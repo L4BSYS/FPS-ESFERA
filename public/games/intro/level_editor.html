@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Map Editor</title>
+    <style>
+        #menu-container {
+            width: 100%;
+            margin: 10px;
+        }
+
+        #editor-container {
+            width: 100%;
+            margin: 10px;
+        }
+
+        #level-container {
+            width: 100%;
+            margin: 10px;
+            overflow-x: auto;
+        }
+
+        #map-editor {
+            width: 100%;
+        }
+
+        .tile {
+            width: 16px;
+            height: 16px;
+            border: 1px solid #ccc;
+            cursor: pointer;
+            background-size: auto;
+            margin: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #level-canvas {
+            border: 1px solid #ccc;
+            margin: 0px;
+        }
+
+        .tile-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            float: left;
+            height: 50px;
+        }
+
+        .char-text {
+            margin-top: 2px;
+            font-size: 12px;
+        }
+
+        #level-dropdown {
+            margin-right: 10px;
+        }
+
+        .selected-tile {
+            border: 2px solid rgb(0, 255, 0);
+            /* You can customize the border style */
+        }
+
+        /* Add styles for collide tiles */
+        .collide-tile {
+            background-color: rgb(0, 0, 255);
+        }
+
+        /* Add styles for solid tiles */
+        .solid-tile {
+            background-color: gray;
+        }
+
+        /* Add styles for deadly tiles */
+        .deadly-tile {
+            background-color: red;
+        }
+
+        /* Add styles for specific types of tiles */
+        .coin-tile {
+            background-color: yellow;
+        }
+
+        .hidden_block-tile {
+            background-color: lightblue;
+        }
+
+        .respawn-tile {
+            background-color: rgb(255, 0, 204);
+        }
+
+        /* --- Improved editor layout --- */
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            margin: 0;
+            padding: 8px;
+            background: #1b1d21;
+            color: #eceff3;
+        }
+
+        #menu-container,
+        #editor-container {
+            width: auto;
+            margin: 0 0 10px 0;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 8px;
+            background: #25282e;
+            border: 1px solid #3a3f47;
+            border-radius: 8px;
+        }
+
+        .toolbar label {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 13px;
+        }
+
+        .toolbar button,
+        .toolbar select,
+        .toolbar input[type="text"],
+        .toolbar input[type="number"] {
+            font: inherit;
+            font-size: 13px;
+            padding: 5px 8px;
+            border-radius: 6px;
+            border: 1px solid #4a505a;
+            background: #343941;
+            color: #fff;
+        }
+
+        .toolbar button {
+            cursor: pointer;
+        }
+
+        .toolbar button:hover {
+            background: #476a9c;
+        }
+
+        #editor-status {
+            font-size: 12px;
+            color: #9fd4ff;
+            margin-left: auto;
+        }
+
+        #level-container {
+            width: auto;
+            margin: 0;
+            overflow: auto;
+            max-height: calc(100vh - 300px);
+            min-height: 220px;
+            background: #111;
+            border: 1px solid #3a3f47;
+            border-radius: 8px;
+            padding: 8px;
+        }
+
+        #level-canvas {
+            width: auto;
+            display: block;
+            image-rendering: pixelated;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        #map-editor {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px;
+            width: auto;
+            max-height: 210px;
+            overflow-y: auto;
+            padding-top: 6px;
+        }
+
+        .tile-container {
+            float: none;
+            height: auto;
+            margin: 0;
+        }
+
+        .tile {
+            margin: 1px;
+            image-rendering: pixelated;
+        }
+
+        .tile:hover {
+            outline: 1px solid #fff;
+        }
+
+        #json-output {
+            font-family: ui-monospace, monospace;
+            background: #111;
+            color: #cfe3ff;
+            border: 1px solid #3a3f47;
+            border-radius: 8px;
+            box-sizing: border-box;
+            padding: 8px;
+        }
+
+        .editor-help {
+            font-size: 12px;
+            color: #aab3bf;
+            margin: 0 0 8px 0;
+        }
+
+        /* --- Categorized palette --- */
+        .palette-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 300px;
+            gap: 10px;
+            margin-top: 8px;
+        }
+
+        @media (max-width: 900px) {
+            .palette-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .palette-group {
+            margin-bottom: 8px;
+            background: #202329;
+            border: 1px solid #363c45;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .palette-group h3 {
+            display: flex;
+            justify-content: space-between;
+            margin: 0;
+            padding: 6px 9px;
+            font-size: 12px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #a7d1ff;
+            background: #2b3038;
+            border-bottom: 1px solid #363c45;
+        }
+
+        .palette-group h3 span {
+            color: #8b94a1;
+            font-weight: normal;
+        }
+
+        .palette-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px;
+            padding: 6px;
+        }
+
+        #map-editor {
+            max-height: 360px;
+            overflow-y: auto;
+            padding: 0;
+            background: transparent;
+        }
+
+        .palette-empty {
+            padding: 18px;
+            color: #8b94a1;
+            font-size: 13px;
+        }
+
+        .tile {
+            border-radius: 3px;
+        }
+
+        .tile.selected-tile {
+            outline: 2px solid #63ff7a;
+            outline-offset: 1px;
+        }
+
+        .tile-info {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            align-self: start;
+            min-height: 90px;
+            padding: 10px;
+            background: #25282e;
+            border: 1px solid #3a3f47;
+            border-radius: 8px;
+        }
+
+        @media (min-width: 901px) {
+            .tile-info {
+                position: sticky;
+                top: 8px;
+            }
+        }
+
+        .tile-info-preview {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 54px;
+            width: 54px;
+            height: 54px;
+            background: #111;
+            border: 1px solid #3a3f47;
+            border-radius: 6px;
+            color: #637083;
+            font-size: 18px;
+            overflow: hidden;
+        }
+
+        .tile-info-preview canvas {
+            width: 48px;
+            height: 48px;
+            image-rendering: pixelated;
+        }
+
+        .tile-info-body {
+            min-width: 0;
+        }
+
+        .tile-info h3 {
+            margin: 0 0 3px;
+            font-size: 16px;
+        }
+
+        .tile-info-category {
+            margin-bottom: 5px;
+            color: #9fc9ff;
+            font-size: 12px;
+        }
+
+        .tile-info-desc {
+            color: #c8d0da;
+            font-size: 13px;
+            line-height: 1.35;
+        }
+
+        .tile-info-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 7px;
+        }
+
+        .info-badge {
+            padding: 2px 6px;
+            font-size: 11px;
+            color: #dfe8f3;
+            background: #37404b;
+            border: 1px solid #4a5563;
+            border-radius: 10px;
+        }
+
+        .info-badge.danger {
+            color: #ffd7d7;
+            background: #5a2a2a;
+            border-color: #8a3d3d;
+        }
+
+        .info-badge.good {
+            color: #d9ffe0;
+            background: #245332;
+            border-color: #377a4a;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="menu-container" class="toolbar">
+        <select id="level-dropdown"></select>
+        <button onclick="loadSelectedLevel()">Cargar nivel</button>
+        <label>Nombre
+            <input type="text" id="level-name" value="Nivel personalizado" style="width: 150px;">
+        </label>
+        <label>Fondo
+            <input type="color" id="background-color-input" value="#5c94fc" onchange="updateBackgroundColor()">
+        </label>
+        <label>Zoom
+            <select id="zoom-select" onchange="applyZoom()">
+                <option value="1">1x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2" selected>2x</option>
+                <option value="3">3x</option>
+            </select>
+        </label>
+        <button onclick="undo()">Deshacer</button>
+        <button onclick="redo()">Rehacer</button>
+        <button onclick="saveLocal()">Guardar local</button>
+        <button onclick="loadLocal()">Cargar local</button>
+        <button onclick="playtestLevel()">Probar nivel</button>
+        <button onclick="exportMap()">Actualizar JSON</button>
+        <button onclick="copyJson()">Copiar JSON</button>
+        <button onclick="downloadJson()">Descargar JSON</button>
+        <button onclick="document.getElementById('import-file').click()">Importar JSON</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+        <label>Ancho
+            <input type="number" id="level-width" value="100" min="10" style="width: 65px;">
+        </label>
+        <label>Alto
+            <input type="number" id="level-height" value="13" min="10" style="width: 55px;">
+        </label>
+        <button onclick="resizeLevel()">Redimensionar</button>
+        <button onclick="deleteAllTiles()">Limpiar nivel</button>
+        <span id="editor-status">Pinta con clic o arrastrando. Clic derecho borra.</span>
+    </div>
+
+    <div id="editor-container">
+        <div class="toolbar">
+            <strong>BLOQUES</strong>
+            <input type="search" id="palette-search" placeholder="Buscar bloque o funcion..." style="width: 220px;">
+            <button onclick="deselectTile()">Deseleccionar bloque</button>
+            <button onclick="setDeleteBlock()">Borrar bloques</button>
+            <span class="editor-help">Atajos: Ctrl+Z deshacer, Ctrl+Shift+Z rehacer, Esc deseleccionar.</span>
+        </div>
+        <div class="palette-layout">
+            <div id="map-editor"></div>
+            <aside id="tile-info" class="tile-info">
+                <div id="tile-info-preview" class="tile-info-preview">?</div>
+                <div class="tile-info-body">
+                    <h3 id="tile-info-name">Elegi un bloque</h3>
+                    <div id="tile-info-category" class="tile-info-category">La paleta esta agrupada por funcion.</div>
+                    <div id="tile-info-desc" class="tile-info-desc">
+                        Hace clic en un bloque para ver que hace y como se comporta en el juego.
+                    </div>
+                    <div id="tile-info-badges" class="tile-info-badges"></div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <div id="level-container">
+        <canvas id="level-canvas" width="1600" height="240"></canvas>
+    </div>
+
+    <!-- Add an input field for JSON representation -->
+    <textarea id="json-output" readonly
+        style="font-size: 8px; text-wrap: nowrap; width: 100%; height: 200px;"></textarea>
+
+    <script src="js/level_methods.js"></script>
+    <script src="js/levels.js"></script>
+    <script>
+
+        const size = {
+            tile: {
+                source: { w: 16, h: 16 },
+                target: { w: 32, h: 32 },
+            }
+        };
+
+        var spriteMap = new Image();
+        spriteMap.src = 'themes/suse/images/game_tiles.png';
+
+        const mapEditor = document.getElementById('map-editor');
+        const levelCanvas = document.getElementById('level-canvas');
+        const levelContext = levelCanvas.getContext('2d');
+
+        let selectedTile = null;
+        let isPainting = false;
+        let activePointerId = null;
+        let undoStack = [];
+        let redoStack = [];
+        const MAX_UNDO = 50;
+        const STORAGE_KEY = 'intro_editor_level';
+
+        // Create an empty level data array
+        const levelData = Array.from({ length: 15 }, () => Array.from({ length: 500 }, () => ' '));
+
+        const BLOCK_CATEGORY_ORDER = ['Sólidos', 'Objetos', 'Interactivos', 'Enemigos', 'Peligros', 'Decoración'];
+
+        function normalizeText(text) {
+            return String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        }
+
+        function getBlockInfo(char, block) {
+            const info = { category: 'Decoración', name: 'Decoración', description: '', badges: [] };
+
+            if (block.type === 'enemy') {
+                info.category = 'Enemigos';
+                info.name = 'Enemigo';
+                info.description = 'Camina de un lado a otro y daña al jugador si lo toca. Saltale encima para eliminarlo y sumar 1 punto.';
+                info.badges.push({ text: 'Mortal', className: 'danger' }, { text: 'Se puede pisar', className: 'good' });
+                if (block.speed_x >= 8) info.badges.push({ text: 'Velocidad alta' });
+                else if (block.speed_x >= 6) info.badges.push({ text: 'Velocidad media' });
+                else info.badges.push({ text: 'Velocidad baja' });
+            } else if (block.type === 'coin') {
+                info.category = 'Objetos';
+                info.name = 'Moneda';
+                info.description = 'Se recoge al tocarla y suma 1 punto al puntaje.';
+                info.badges.push({ text: '+1 punto', className: 'good' });
+            } else if (block.type === 'extra_life') {
+                info.category = 'Objetos';
+                info.name = 'Vida extra';
+                info.description = 'Se recoge al tocarla y suma una vida al jugador.';
+                info.badges.push({ text: '+1 vida', className: 'good' });
+            } else if (block.type === 'respawn') {
+                info.category = 'Interactivos';
+                info.name = 'Checkpoint';
+                info.description = 'Marca un punto de reaparición. Si el jugador muere, vuelve al checkpoint más cercano que haya pasado hacia la izquierda.';
+                info.badges.push({ text: 'Punto de control' });
+            } else if (block.type === 'trampoline') {
+                info.category = 'Interactivos';
+                info.name = 'Trampolín';
+                info.description = 'Rebota al jugador hacia arriba con más fuerza que un salto normal.';
+                info.badges.push({ text: 'Impulsa' });
+            } else if (block.type === 'exit') {
+                info.category = 'Interactivos';
+                info.name = 'Salida';
+                info.description = 'Al tocarla se completa el nivel y se pasa al siguiente.';
+                info.badges.push({ text: 'Fin de nivel', className: 'good' });
+            } else if (block.type === 'hidden_block') {
+                info.category = 'Interactivos';
+                info.name = 'Bloque oculto';
+                info.description = 'Es invisible hasta que el jugador lo golpea desde abajo. Después queda como un bloque sólido.';
+                info.badges.push({ text: 'Oculto' }, { text: 'Sólido' });
+            } else if (block.type === 'block_coin') {
+                info.category = 'Interactivos';
+                info.name = 'Bloque sorpresa';
+                info.description = 'Al golpearlo desde abajo aparece una moneda. Después queda como un bloque usado.';
+                info.badges.push({ text: 'Sorpresa' }, { text: 'Sólido' });
+            } else if (block.deadly) {
+                info.category = 'Peligros';
+                info.name = 'Peligro';
+                info.description = 'Mata al jugador al tocarlo. No se puede destruir ni pisar: hay que esquivarlo.';
+                info.badges.push({ text: 'Mortal', className: 'danger' });
+            } else if (block.solid) {
+                info.category = 'Sólidos';
+                info.name = 'Bloque sólido';
+                info.description = 'Frena el paso por todos lados. Usalo para pisos, paredes, techos y plataformas. Su dibujo puede cambiar, pero se comporta igual.';
+                info.badges.push({ text: 'Sólido' }, { text: 'Colisiona' });
+            } else if (block.collide) {
+                info.category = 'Interactivos';
+                info.name = 'Obstáculo especial';
+                info.description = 'Tiene colisión, pero no es un bloque sólido común. Probalo en el nivel para ver su efecto.';
+                info.badges.push({ text: 'Colisiona' });
+            } else {
+                info.category = 'Decoración';
+                info.name = 'Decoración';
+                info.description = 'Solo es visual: no colisiona ni afecta al jugador. Sirve para ambientar el nivel.';
+                info.badges.push({ text: 'Decorativo' });
+            }
+
+            return info;
+        }
+
+        function renderTileInfo(info, char, block) {
+            const nameEl = document.getElementById('tile-info-name');
+            const categoryEl = document.getElementById('tile-info-category');
+            const descEl = document.getElementById('tile-info-desc');
+            const badgesEl = document.getElementById('tile-info-badges');
+            const preview = document.getElementById('tile-info-preview');
+
+            nameEl.textContent = info.name;
+            categoryEl.textContent = info.category + (char ? ' · código "' + char + '"' : '');
+            descEl.textContent = info.description;
+
+            badgesEl.innerHTML = '';
+            (info.badges || []).forEach(badge => {
+                const span = document.createElement('span');
+                span.className = 'info-badge' + (badge.className ? ' ' + badge.className : '');
+                span.textContent = badge.text;
+                badgesEl.appendChild(span);
+            });
+
+            preview.innerHTML = '';
+            if (block && block.sx !== undefined) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 48;
+                canvas.height = 48;
+                const previewContext = canvas.getContext('2d');
+                previewContext.imageSmoothingEnabled = false;
+                previewContext.drawImage(
+                    spriteMap,
+                    block.sx * (size.tile.source.w + 1) + 0.5,
+                    block.sy * (size.tile.source.h + 1) + 0.5,
+                    size.tile.source.w - 0.8,
+                    size.tile.source.h - 0.8,
+                    0, 0, 48, 48
+                );
+                preview.appendChild(canvas);
+            } else {
+                preview.textContent = info.previewText || '?';
+            }
+        }
+
+        function showTileInfo(char) {
+            const block = blocks[char];
+            if (!block) return;
+            renderTileInfo(getBlockInfo(char, block), char, block);
+        }
+
+        function showEmptyTileInfo() {
+            renderTileInfo({
+                name: 'Elegí un bloque',
+                category: 'La paleta está agrupada por función',
+                description: 'Hacé clic en un bloque para ver qué hace y cómo se comporta en el juego. Usá el buscador para encontrarlo por nombre o función.',
+                badges: [],
+                previewText: '?'
+            }, null, null);
+        }
+
+        function showEraseInfo() {
+            renderTileInfo({
+                name: 'Borrar bloques',
+                category: 'Herramienta',
+                description: 'Hacé clic o arrastrá sobre el nivel para borrar. También podés borrar con clic derecho en cualquier momento.',
+                badges: [{ text: 'Herramienta' }],
+                previewText: 'X'
+            }, null, null);
+        }
+
+        // Function to create a tile element with associated character text
+        function createTile(char) {
+            const imageUrl = getImageUrl(char);
+            if (!imageUrl) {
+                return null;
+            }
+
+            const block = blocks[char];
+            const info = getBlockInfo(char, block);
+
+            const container = document.createElement('div');
+            container.classList.add('tile-container');
+            container.title = `${info.name} (${char}): ${info.description}`;
+
+            const tile = document.createElement('div');
+            tile.classList.add('tile');
+
+            // Add classes based on block properties.
+            if (block.collide) {
+                container.classList.add('collide-tile');
+            }
+            if (block.solid) {
+                container.classList.add('solid-tile');
+            }
+            if (block.type) {
+                container.classList.add(`${block.type}-tile`);
+            }
+            if (block.deadly) {
+                container.classList.add('deadly-tile');
+            }
+
+            tile.style.width = `${size.tile.source.w}px`;
+            tile.style.height = `${size.tile.source.h}px`;
+            prerenderTile(tile, char); // Pass the tile element to prerenderTile
+            tile.dataset.char = char;
+            tile.title = `${info.name} (${char})`;
+            tile.addEventListener('click', () => handleTileSelection(char));
+
+            if (selectedTile === char) {
+                tile.classList.add('selected-tile');
+            }
+
+            const charText = document.createElement('div');
+            charText.classList.add('char-text');
+            charText.innerText = char;
+
+            container.appendChild(tile);
+            container.appendChild(charText);
+
+            return container;
+        }
+
+        // Function to handle tile click in the map editor
+        function handleTileSelection(char) {
+            // Remove the selected class from all tiles
+            document.querySelectorAll('.tile').forEach(tile => {
+                tile.classList.remove('selected-tile');
+            });
+
+            // Set the selected tile to the clicked tile
+            selectedTile = char;
+
+            // Add the selected class to the clicked tile
+            const selectedTileElement = document.querySelector(`.tile[data-char="${char}"]`);
+            if (selectedTileElement) {
+                selectedTileElement.classList.add('selected-tile');
+            }
+
+            showTileInfo(char);
+            const info = getBlockInfo(char, blocks[char]);
+            setStatus(info.name + ' seleccionado. Pinta en el nivel con clic o arrastrando.');
+        }
+
+
+        function setStatus(message) {
+            const status = document.getElementById('editor-status');
+            if (status) status.innerText = message;
+        }
+
+        // --- Undo / redo ---
+        function snapshotLevel() {
+            return levelData.map(row => row.join(''));
+        }
+
+        function restoreLevel(snapshot) {
+            const rows = snapshot.map(row => row.split(''));
+            levelData.splice(0, levelData.length, ...rows);
+        }
+
+        function pushUndo() {
+            undoStack.push(snapshotLevel());
+            if (undoStack.length > MAX_UNDO) undoStack.shift();
+            redoStack = [];
+        }
+
+        function undo() {
+            if (!undoStack.length) {
+                setStatus('No hay acciones para deshacer.');
+                return;
+            }
+            redoStack.push(snapshotLevel());
+            restoreLevel(undoStack.pop());
+            renderLevel();
+            updateJsonOutput();
+            setStatus('Deshecho.');
+        }
+
+        function redo() {
+            if (!redoStack.length) {
+                setStatus('No hay acciones para rehacer.');
+                return;
+            }
+            undoStack.push(snapshotLevel());
+            restoreLevel(redoStack.pop());
+            renderLevel();
+            updateJsonOutput();
+            setStatus('Rehecho.');
+        }
+
+        // --- Zoom ---
+        function applyZoom() {
+            const zoomSelect = document.getElementById('zoom-select');
+            const scale = parseFloat(zoomSelect ? zoomSelect.value : '1') || 1;
+            levelCanvas.style.width = (levelCanvas.width * scale) + 'px';
+            levelCanvas.style.height = (levelCanvas.height * scale) + 'px';
+        }
+
+        // --- Painting ---
+        let strokeErase = false;
+
+        function eventToCell(event) {
+            const rect = levelCanvas.getBoundingClientRect();
+            const scaleX = levelCanvas.width / rect.width;
+            const scaleY = levelCanvas.height / rect.height;
+            const x = (event.clientX - rect.left) * scaleX;
+            const y = (event.clientY - rect.top) * scaleY;
+            return {
+                col: Math.floor(x / size.tile.source.w),
+                row: Math.floor(y / size.tile.source.h)
+            };
+        }
+
+        function redrawCell(row, col) {
+            const block = blocks[levelData[row][col]];
+            const x = col * size.tile.source.w;
+            const y = row * size.tile.source.h;
+            levelContext.clearRect(x, y, size.tile.source.w, size.tile.source.h);
+            if (block) {
+                levelContext.drawImage(
+                    spriteMap,
+                    block.sx * (size.tile.source.w + 1) + 0.5,
+                    block.sy * (size.tile.source.h + 1) + 0.5,
+                    size.tile.source.w,
+                    size.tile.source.h,
+                    x, y, size.tile.source.w, size.tile.source.h
+                );
+            }
+        }
+
+        function paintAt(event) {
+            const cell = eventToCell(event);
+            if (cell.row < 0 || cell.row >= levelData.length) return false;
+            if (cell.col < 0 || cell.col >= levelData[cell.row].length) return false;
+
+            const char = strokeErase ? ' ' : selectedTile;
+            if (char === null || char === undefined) return false;
+            if (levelData[cell.row][cell.col] === char) return false;
+
+            levelData[cell.row][cell.col] = char;
+            redrawCell(cell.row, cell.col);
+            return true;
+        }
+
+        function startPainting(event) {
+            if (event.button !== undefined && event.button !== 0 && event.button !== 2) return;
+
+            strokeErase = event.button === 2 || selectedTile === 'D';
+            if (!strokeErase && selectedTile === null) {
+                setStatus('Elegi un bloque de la paleta para pintar.');
+                return;
+            }
+
+            event.preventDefault();
+            isPainting = true;
+            activePointerId = event.pointerId;
+            if (levelCanvas.setPointerCapture) {
+                try { levelCanvas.setPointerCapture(event.pointerId); } catch (err) { }
+            }
+            pushUndo();
+            if (!paintAt(event)) undoStack.pop();
+        }
+
+        function movePainting(event) {
+            if (!isPainting || event.pointerId !== activePointerId) return;
+            event.preventDefault();
+            paintAt(event);
+        }
+
+        function stopPainting(event) {
+            if (!isPainting) return;
+            isPainting = false;
+            activePointerId = null;
+            updateJsonOutput();
+            setStatus(strokeErase ? 'Bloques borrados.' : 'Nivel modificado.');
+        }
+
+        function paintTile(event) {
+            // Kept for backwards compatibility; pointer events do the real work.
+            startPainting(event);
+            stopPainting(event);
+        }
+
+        // Function to prerender a tile background based on the character code
+        function prerenderTile(tile, char) {
+            const block = blocks[char];
+            tile.style.backgroundImage = `url('${spriteMap.src}')`;
+            tile.style.backgroundPosition = `-${block.sx * (size.tile.source.w + 1) + 0.5}px -${block.sy * (size.tile.source.h + 1) + 0.5}px`;
+        }
+
+        // Function to get the image URL for a character
+        function getImageUrl(char) {
+            const block = blocks[char];
+            if (block && block.sx !== undefined && block.sy !== undefined) {
+                return spriteMap.src;
+            }
+            console.error(`Image not found for character: ${char}`);
+            return null;
+        }
+
+        // Build the palette grouped by function, optionally filtered by search.
+        function buildPalette() {
+            const searchInput = document.getElementById('palette-search');
+            const query = normalizeText(searchInput ? searchInput.value : '').trim();
+            const groups = {};
+
+            Object.keys(blocks).forEach(char => {
+                const block = blocks[char];
+                const info = getBlockInfo(char, block);
+                if (query) {
+                    const haystack = normalizeText([
+                        char, info.name, info.category, info.description
+                    ].join(' '));
+                    if (haystack.indexOf(query) === -1) return;
+                }
+                if (!groups[info.category]) groups[info.category] = [];
+                groups[info.category].push(char);
+            });
+
+            mapEditor.innerHTML = '';
+            let total = 0;
+
+            BLOCK_CATEGORY_ORDER.forEach(category => {
+                const chars = groups[category];
+                if (!chars || !chars.length) return;
+
+                const section = document.createElement('section');
+                section.className = 'palette-group';
+
+                const title = document.createElement('h3');
+                title.textContent = category;
+                const count = document.createElement('span');
+                count.textContent = chars.length;
+                title.appendChild(count);
+
+                const grid = document.createElement('div');
+                grid.className = 'palette-grid';
+
+                chars.forEach(char => {
+                    const tileContainer = createTile(char);
+                    if (tileContainer) {
+                        grid.appendChild(tileContainer);
+                        total++;
+                    }
+                });
+
+                section.appendChild(title);
+                section.appendChild(grid);
+                mapEditor.appendChild(section);
+            });
+
+            if (!total) {
+                const empty = document.createElement('div');
+                empty.className = 'palette-empty';
+                empty.textContent = 'No hay bloques que coincidan con la búsqueda.';
+                mapEditor.appendChild(empty);
+            }
+        }
+
+        function createTileSelectionGrid() {
+            buildPalette();
+        }
+
+        // New function to set the selected block as the delete block
+        function setDeleteBlock() {
+            selectedTile = 'D';
+            // Remove the selected class from all tiles
+            document.querySelectorAll('.tile').forEach(tile => {
+                tile.classList.remove('selected-tile');
+            });
+            showEraseInfo();
+            setStatus('Modo borrar activado. Arrastra sobre el nivel.');
+            updateJsonOutput();
+        }
+
+        // Function to render the entire level
+        function renderLevel() {
+            levelContext.clearRect(0, 0, levelCanvas.width, levelCanvas.height); // Clear the level canvas
+
+            // Determine the size of the levelData array
+            const numRows = levelData.length;
+            const numCols = levelData.reduce((max, row) => Math.max(max, row.length), 0);
+
+            for (let row = 0; row < numRows; row++) {
+                for (let col = 0; col < numCols; col++) {
+                    const char = levelData[row][col];
+                    const block = blocks[char];
+
+                    if (block) {
+                        levelContext.drawImage(
+                            spriteMap,
+                            block.sx * (size.tile.source.w + 1) + 0.5, block.sy * (size.tile.source.h + 1) + 0.5, size.tile.source.w, size.tile.source.h,
+                            col * size.tile.source.w, row * size.tile.source.h, size.tile.source.w, size.tile.source.h
+                        );
+                    }
+                }
+            }
+        }
+
+
+        // Populate the dropdown with level names
+        const levelDropdown = document.getElementById('level-dropdown');
+        levels.forEach((level, index) => {
+            const option = document.createElement('option');
+            option.value = index;
+            option.text = level.name;
+            levelDropdown.add(option);
+        });
+
+        function loadSelectedLevel() {
+            const selectedIndex = levelDropdown.selectedIndex;
+            if (selectedIndex >= 0 && selectedIndex < levels.length) {
+                pushUndo();
+                loadLevel(levels[selectedIndex]);
+            }
+        }
+
+        function loadLevel(level) {
+            if (level && level.template) {
+                // Check if the level template is a string (multiline)
+                if (typeof level.template === 'string') {
+                    // Split the multiline string into rows without eating leading spaces.
+                    const rows = level.template.replace(/^\n+|\n+$/g, '').split('\n');
+
+                    // Convert each row into an array of characters
+                    const loadedLevelData = rows.map(row => row.split(''));
+
+                    // Ensure the level data array is large enough
+                    if (loadedLevelData.length > levelData.length) {
+                        levelData.push(...Array.from({ length: loadedLevelData.length - levelData.length }, () => Array.from({ length: levelData[0].length }, () => ' ')));
+                    }
+
+                    // Ensure each row has the correct length
+                    for (let i = 0; i < loadedLevelData.length; i++) {
+                        if (loadedLevelData[i].length > levelData[i].length) {
+                            levelData[i].push(...Array.from({ length: loadedLevelData[i].length - levelData[i].length }, () => ' '));
+                        }
+                    }
+
+                    // Update the level data with the loaded data
+                    levelData.splice(0, levelData.length, ...loadedLevelData);
+                } else if (Array.isArray(level.template)) {
+                    // If the level template is already in the array format, use it directly
+
+                    // Ensure the level data array is large enough
+                    if (level.template.length > levelData.length) {
+                        levelData.push(...Array.from({ length: level.template.length - levelData.length }, () => Array.from({ length: levelData[0].length }, () => ' ')));
+                    }
+
+                    // Ensure each row has the correct length
+                    for (let i = 0; i < level.template.length; i++) {
+                        if (level.template[i].length > levelData[i].length) {
+                            levelData[i].push(...Array.from({ length: level.template[i].length - levelData[i].length }, () => ' '));
+                        }
+                    }
+
+                    // If the level template is already in the array format, use it directly
+                    levelData.splice(0, levelData.length, ...level.template.map(row => [...row]));
+                }
+
+                // Normalize row lengths so every row can be painted and exported.
+                const maxCols = levelData.reduce((max, row) => Math.max(max, row.length), 0);
+                levelData.forEach(row => {
+                    if (row.length < maxCols) {
+                        row.push(...Array.from({ length: maxCols - row.length }, () => ' '));
+                    }
+                });
+
+                // Set the loaded background color
+                const backgroundColorInput = document.getElementById('background-color-input');
+                backgroundColorInput.value = level.background || '#5c94fc';
+
+                const levelNameInput = document.getElementById('level-name');
+                levelNameInput.value = level.name || 'Nivel personalizado';
+
+                // Update the background color of the level container
+                document.getElementById('level-canvas').style.backgroundColor = level.background || '#5c94fc';
+
+                // Calculate canvas size based on the loaded level
+                const canvasWidth = levelData[0].length * size.tile.source.w;
+                const canvasHeight = levelData.length * size.tile.source.h;
+
+                const levelWidthInput = document.getElementById('level-width');
+                const levelHeightInput = document.getElementById('level-height');
+                levelWidthInput.value = levelData[0].length;
+                levelHeightInput.value = levelData.length;
+
+                // Set the canvas size
+                levelCanvas.width = canvasWidth;
+                levelCanvas.height = canvasHeight;
+
+                applyZoom();
+                renderLevel(); // Render the entire level on the canvas
+
+                // Update the JSON output textarea
+                updateJsonOutput();
+                setStatus('Nivel cargado: ' + (level.name || 'sin nombre'));
+            }
+        }
+
+
+
+
+        function deleteAllTiles() {
+            if (!window.confirm('Borrar todo el nivel? Podes deshacerlo con Ctrl+Z.')) return;
+
+            pushUndo();
+            levelData.forEach(row => row.fill(' '));
+            renderLevel();
+            updateJsonOutput();
+            setStatus('Nivel vaciado. Ctrl+Z para deshacer.');
+        }
+
+        function getCurrentLevelObject() {
+            const nameInput = document.getElementById('level-name');
+            const backgroundColor = document.getElementById('background-color-input').value;
+            return {
+                name: (nameInput.value || 'Nivel personalizado').trim(),
+                theme: 'suse',
+                background: backgroundColor,
+                template: levelData.map(row => row.join('')),
+            };
+        }
+
+        function updateJsonOutput() {
+            document.getElementById('json-output').value =
+                JSON.stringify(getCurrentLevelObject(), null, 2);
+        }
+
+        function saveLocal() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(getCurrentLevelObject()));
+                setStatus('Nivel guardado en este navegador.');
+            } catch (err) {
+                setStatus('No se pudo guardar: ' + err.message);
+            }
+        }
+
+        function loadLocal() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                setStatus('No hay ningun nivel guardado en este navegador.');
+                return;
+            }
+            try {
+                pushUndo();
+                loadLevel(JSON.parse(raw));
+                setStatus('Nivel local cargado.');
+            } catch (err) {
+                setStatus('Archivo local invalido: ' + err.message);
+            }
+        }
+
+        function playtestLevel() {
+            updateJsonOutput();
+            localStorage.setItem('intro_playtest_level', JSON.stringify(getCurrentLevelObject()));
+            window.open('index.html?playtest=1', '_blank');
+            setStatus('Abriendo el nivel en una pestaña nueva...');
+        }
+
+        function copyJson() {
+            updateJsonOutput();
+            const output = document.getElementById('json-output');
+            const text = output.value;
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(function () {
+                    setStatus('JSON copiado al portapapeles.');
+                }).catch(function () {
+                    setStatus('No se pudo copiar automaticamente. Copialo desde el cuadro de texto.');
+                });
+            } else {
+                output.select();
+                document.execCommand('copy');
+                setStatus('JSON copiado.');
+            }
+        }
+
+        function downloadJson() {
+            updateJsonOutput();
+            const level = getCurrentLevelObject();
+            const filename = (level.name || 'nivel')
+                .toLowerCase()
+                .replace(/[^a-z0-9-_]+/gi, '-')
+                .replace(/^-+|-+$/g, '') || 'nivel';
+
+            const blob = new Blob([JSON.stringify(level, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename + '.json';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            setStatus('JSON descargado.');
+        }
+
+        function importJsonFile(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function () {
+                try {
+                    let data = JSON.parse(reader.result);
+                    if (Array.isArray(data)) {
+                        data = { name: 'Nivel importado', theme: 'suse', background: '#5c94fc', template: data };
+                    }
+                    if (!data || !data.template) throw new Error('Falta la propiedad template');
+                    pushUndo();
+                    loadLevel(data);
+                    setStatus('Nivel importado: ' + (data.name || 'sin nombre'));
+                } catch (err) {
+                    setStatus('No se pudo importar: ' + err.message);
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+
+
+        function deselectTile() {
+            // Remove the selected class from all tiles
+            document.querySelectorAll('.tile').forEach(tile => {
+                tile.classList.remove('selected-tile');
+            });
+
+            // Clear the selectedTile variable
+            selectedTile = null;
+            showEmptyTileInfo();
+            setStatus('Ningun bloque seleccionado.');
+        }
+
+        // Function to update the background color
+        function updateBackgroundColor() {
+            const colorInput = document.getElementById('background-color-input');
+            const backgroundColor = colorInput.value;
+
+            // Update the background color of the level container
+            document.getElementById('level-canvas').style.backgroundColor = backgroundColor;
+
+            // Update the JSON output with the new background color
+            updateJsonOutput();
+        }
+
+        // Function to resize the level canvas
+        function resizeLevel() {
+            const levelWidthInput = document.getElementById('level-width');
+            const levelHeightInput = document.getElementById('level-height');
+
+            const levelWidth = parseInt(levelWidthInput.value) || 100;
+            const levelHeight = parseInt(levelHeightInput.value) || 15;
+
+            if (levelWidth < 10 || levelHeight < 10) {
+                setStatus('El minimo es 10 x 10.');
+                return;
+            }
+
+            pushUndo();
+
+            // Calculate the canvas size based on the user input and block size
+            const canvasWidth = parseInt(size.tile.source.w * levelWidth);
+            const canvasHeight = parseInt(size.tile.source.h * levelHeight);
+
+            // Resize the level data array and fill empty spaces with blank characters
+            levelData.forEach(row => {
+                if (row.length < levelWidth) {
+                    row.push(...Array.from({ length: levelWidth - row.length }, () => ' '));
+                } else if (row.length > levelWidth) {
+                    row.splice(levelWidth);
+                }
+            });
+
+            if (levelData.length < levelHeight) {
+                levelData.push(...Array.from({ length: levelHeight - levelData.length }, () => Array.from({ length: levelWidth }, () => ' ')));
+            } else if (levelData.length > levelHeight) {
+                levelData.splice(levelHeight);
+            }
+
+            // Set the canvas size
+            levelCanvas.width = canvasWidth;
+            levelCanvas.height = canvasHeight;
+            applyZoom();
+
+            // Render the updated level
+            renderLevel();
+            updateJsonOutput();
+            setStatus('Nivel redimensionado a ' + levelWidth + ' x ' + levelHeight + '.');
+        }
+
+
+
+        // Function to export the current map
+        function exportMap() {
+            updateJsonOutput();
+            setStatus('JSON actualizado. Usa Copiar o Descargar JSON.');
+        }
+
+
+
+        // Create the grid of tiles
+        createTileSelectionGrid();
+
+        // Start with the first built-in level loaded.
+        if (levels.length > 0) loadLevel(levels[0]);
+
+        if (spriteMap.complete) {
+            renderLevel();
+        } else {
+            spriteMap.addEventListener('load', renderLevel);
+        }
+
+        // Painting with mouse, pen or finger (drag supported; right click erases).
+        levelCanvas.addEventListener('pointerdown', startPainting);
+        levelCanvas.addEventListener('pointermove', movePainting);
+        levelCanvas.addEventListener('pointerup', stopPainting);
+        levelCanvas.addEventListener('pointercancel', stopPainting);
+        levelCanvas.addEventListener('lostpointercapture', stopPainting);
+        levelCanvas.addEventListener('contextmenu', function (event) {
+            event.preventDefault();
+        });
+
+        document.getElementById('import-file').addEventListener('change', importJsonFile);
+        document.getElementById('level-name').addEventListener('input', updateJsonOutput);
+        document.getElementById('palette-search').addEventListener('input', buildPalette);
+
+        document.addEventListener('keydown', function (event) {
+            const target = event.target;
+            if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
+
+            const key = (event.key || '').toLowerCase();
+            const modifier = event.ctrlKey || event.metaKey;
+
+            if (modifier && key === 'z') {
+                event.preventDefault();
+                if (event.shiftKey) redo(); else undo();
+            } else if (modifier && key === 'y') {
+                event.preventDefault();
+                redo();
+            } else if (key === 'escape') {
+                deselectTile();
+            } else if (key === 'delete' || key === 'backspace') {
+                event.preventDefault();
+                setDeleteBlock();
+                setStatus('Modo borrar activado. Arrastra sobre el nivel.');
+            }
+        });
+    </script>
+
+</body>
+
+</html>

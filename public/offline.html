@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Jugando en LaGrieta</title>
+
+	<style type="text/css">
+		
+		body {
+		    display: flex;
+		    flex-direction: column;
+		    align-items: center;
+		    justify-content: center;
+		    margin: 0;
+		    background-color: #f0f0f0;
+		    font-family: Arial, sans-serif;
+		    height: 100vh;
+		}
+
+		#mazeContainer {
+		    flex: 1 0 auto;
+		    width: 100%;
+		    display: flex;
+		    flex-direction: column;
+		    justify-content: space-between;
+		}
+
+
+		#maze {
+		  display: grid;
+		  width: 100%;
+		  height: 100%;
+  		}
+
+		.cell {
+		  width: 100%;
+		  height: 100%;
+		  outline: 1px solid black;
+		}
+
+		.start {
+		  background-color: green;
+		}
+
+		.end {
+		  background-color: red;
+		}
+
+		.wall {
+		  background-color: black;
+		}
+
+		.path {
+		  background-color: white;
+		}
+
+		.player {
+		  background-color: blue;
+		}
+	</style>
+</head>
+<body>
+	<div id="mazeContainer">
+	    <div style="text-align: center; vertical-align: middle; font-size: 2vw; width: 100%; color: #ffffff; background-color: #000000; ">
+	    	<b>No hay conexion a internet. Hay que joderse.</b>
+	    	<br>Entretenete navegando el laberinto de LaGrieta. 
+	    </div>
+	    <div id="maze"></div>
+	    <div style="text-align: center; vertical-align: middle; font-size: 2vw; width: 100%; color: #ffffff; background-color: #000000; ">
+	    	<b>Si llegas al casillero rojo, hay sorpresa!</b>
+	    </div>
+	</div>
+
+
+	<script type="text/javascript">
+		// Maze dimensions
+		var cellSize = 20;  // size of each cell in pixels
+		var maxWidth = Math.floor(window.innerWidth / cellSize);
+		var maxHeight = Math.floor(window.innerHeight / cellSize);
+		var width = maxWidth < 50 ? maxWidth : 50;  // limiting maze width
+		var height = maxHeight < 50 ? maxHeight : 50;  // limiting maze height
+
+		// The maze array
+		var maze = [];
+
+		// The player's position
+		var playerX = 0;
+		var playerY = 0;
+
+		function createMaze() {
+			// Generate a random maze
+			do {
+			  for (var y = 0; y < height; y++) {
+			    maze[y] = [];
+			    for (var x = 0; x < width; x++) {
+			      if (Math.random() < 0.3) {
+			        // Create a wall
+			        maze[y][x] = 'wall';
+			      } else {
+			        // Create a path
+			        maze[y][x] = 'path';
+			      }
+			    }
+			  }
+
+			  // Set the start and end points
+			  maze[0][0] = 'start';
+			  maze[height-1][width-1] = 'end';
+			} while (!isDoable(maze));
+		}
+
+		createMaze();
+
+		// Update the maze's grid
+		var mazeElement = document.getElementById('maze');
+		mazeElement.style.gridTemplateColumns = `repeat(${width}, 1fr)`;
+		mazeElement.style.gridTemplateRows = `repeat(${height}, 1fr)`;
+
+
+        function isDoable() {
+            var visited = Array(height).fill().map(() => Array(width).fill(false));
+            function dfs(x, y) {
+                if (x < 0 || x >= width || y < 0 || y >= height || visited[y][x] || maze[y][x] === 'wall') return;
+                visited[y][x] = true;
+                dfs(x + 1, y);
+                dfs(x - 1, y);
+                dfs(x, y + 1);
+                dfs(x, y - 1);
+            }
+            dfs(0, 0);
+            return visited[height-1][width-1];
+        }
+
+
+		// Update the maze display
+		function updateMaze() {
+		  var mazeHtml = '';
+		  for (var y = 0; y < height; y++) {
+		    for (var x = 0; x < width; x++) {
+		      if (x === playerX && y === playerY) {
+		        mazeHtml += '<div class="cell player"></div>';
+		      } else {
+		        mazeHtml += '<div class="cell ' + maze[y][x] + '"></div>';
+		      }
+		    }
+		  }
+		  document.getElementById('maze').innerHTML = mazeHtml;
+		}
+
+		// Handle keypress events
+		window.onkeydown = function(e) {
+		  switch (e.key) {
+		    case 'ArrowUp':
+		      if (playerY > 0 && maze[playerY-1][playerX] !== 'wall') {
+		        playerY--;
+		      }
+		      break;
+		    case 'ArrowDown':
+		      if (playerY < height-1 && maze[playerY+1][playerX] !== 'wall') {
+		        playerY++;
+		      }
+		      break;
+		    case 'ArrowLeft':
+		      if (playerX > 0 && maze[playerY][playerX-1] !== 'wall') {
+		        playerX--;
+		      }
+		      break;
+		    case 'ArrowRight':
+		      if (playerX < width-1 && maze[playerY][playerX+1] !== 'wall') {
+		        playerX++;
+		      }
+		      break;
+		  }
+
+		  // Check if the player reached the end
+		  if (maze[playerY][playerX] === 'end') {
+		    alert('Llegaste, felicitaciones! Y? Volvio internet?');
+			// The maze array
+			maze = [];
+
+			// The player's position
+			playerX = 0;
+			playerY = 0;
+
+		    createMaze();
+		  }
+
+		  // Update the maze display
+		  updateMaze();
+		}
+
+		// Initialize the game
+		updateMaze();
+		
+	</script>
+
+	<script type="text/javascript">
+	if (window.navigator.maxTouchPoints > 0) {	
+		
+		var initialX = null;
+		var initialY = null;
+
+		function startTouch(e) {
+		  initialX = e.touches[0].clientX;
+		  initialY = e.touches[0].clientY;
+		};
+
+		function moveTouch(e) {
+		  if (initialX === null || initialY === null) {
+		    return;
+		  }
+
+		  var currentX = e.touches[0].clientX;
+		  var currentY = e.touches[0].clientY;
+
+		  var diffX = initialX - currentX;
+		  var diffY = initialY - currentY;
+
+		  if (Math.abs(diffX) > Math.abs(diffY)) {
+		    // sliding horizontally
+		    if (diffX > 0) {
+		      // swiped left
+		      if (playerX > 0 && maze[playerY][playerX-1] !== 'wall') {
+		        playerX--;
+		      }
+		    } else {
+		      // swiped right
+		      if (playerX < width-1 && maze[playerY][playerX+1] !== 'wall') {
+		        playerX++;
+		      }
+		    }  
+		  } else {
+		    // sliding vertically
+		    if (diffY > 0) {
+		      // swiped up
+		      if (playerY > 0 && maze[playerY-1][playerX] !== 'wall') {
+		        playerY--;
+		      }
+		    } else {
+		      // swiped down
+		      if (playerY < height-1 && maze[playerY+1][playerX] !== 'wall') {
+		        playerY++;
+		      }
+		    }
+		  }
+
+		  initialX = null;
+		  initialY = null;
+
+		  // Check if the player reached the end
+		  if (maze[playerY][playerX] === 'end') {
+		    alert('Llegaste, felicitaciones! Y? Volvio internet?');
+			// The maze array
+			maze = [];
+
+			// The player's position
+			playerX = 0;
+			playerY = 0;
+
+		    createMaze();
+		  }
+
+		  // Update the maze display
+		  updateMaze();
+		};
+
+
+	  	document.addEventListener("touchstart", startTouch, false);
+	  	document.addEventListener("touchmove", moveTouch, false);
+	}	
+
+	</script>
+
+</body>
+</html>

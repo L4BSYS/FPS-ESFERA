@@ -1,0 +1,1197 @@
+<!-- Moneda Principal:
+La moneda digital de esta app se llama Soberanos, 
+y segun su descripcion es Moneda de curso virtual de Argenlandia 
+y estan catalogados como Creditos. 
+Tipo de cambio: 1 $ö es equivalente a 1 $AR Peso Argentino.
+-->
+<div id="soberanosDisplay">
+    <h2>Moneda Digital</h2>
+    <div style="width: 100%; clear: both;height: 150px;">
+        <img id="soberanosPictureUrlDisplay" src=""
+            style="height: 150px; width: 150px; float: left; margin:0px 15px 0px 0px;">
+        <div>
+            La moneda digital de esta app se llama <span id="soberanosTitleDisplay"></span>,
+            y segun su descripcion es <span id="soberanosDescriptionDisplay"></span>
+            y estan catalogados como <span id="soberanosCategoryIdDisplay"></span>.
+            Tipo de cambio:
+            <img id="soberanosIconUrlDisplay" src="" style="height: 30px; margin:0px;">
+            <span id="soberanosQuantityDisplay"></span> <span id="soberanosCurrencyIdDisplay"></span> es
+            equivalente a <span id="soberanosUnitPriceDisplay"></span> $AR Peso Argentino.
+        </div>
+        <button id="editSoberanosButton">Editar</button>
+    </div>
+    <hr />
+    <div class="container">
+        <form id="manageSoberanosForm" style="display: none;">
+            <input type="hidden" id="soberanosId" value="Soberanos">
+            <div class="form-group">
+                <label for="soberanosTitle">Title</label>
+                <input type="text" id="soberanosTitle" placeholder="Title" required class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="soberanosDescription">Description</label>
+                <textarea id="soberanosDescription" placeholder="Description" required class="form-control"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="soberanosPictureUrl">Imagen Item</label>
+                <input type="text" id="soberanosPictureUrl" placeholder="Picture URL" required class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="soberanosIconUrl">Icon Moneda</label>
+                <input type="text" id="soberanosIconUrl" placeholder="Icon URL" required class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="soberanosCategoryId">Categoria</label>
+                <input type="text" id="soberanosCategoryId" placeholder="Category Id" required class="form-control">
+            </div>
+            <div class="form-row">
+                <div class="form-group col-md-4">
+                    <label for="soberanosQuantity">Cantidad</label>
+                    <input type="number" id="soberanosQuantity" placeholder="Quantity" required class="form-control">
+                </div>
+                <div class="form-group col-md-4">
+                    <label for="soberanosCurrencyId">Simbolo</label>
+                    <input type="text" id="soberanosCurrencyId" placeholder="Currency Id" required class="form-control">
+                </div>
+                <div class="form-group col-md-4">
+                    <label for="soberanosUnitPrice">Precio en Pesos</label>
+                    <input type="number" id="soberanosUnitPrice" placeholder="Unit Price" required class="form-control">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Actualizar Soberanos - Alerta devaluacion</button>
+            <button type="button" class="btn btn-secondary"
+                onclick="document.getElementById('manageSoberanosForm').style.display = 'none';">Close</button>
+        </form>
+    </div>
+
+</div>
+<script type="text/javascript">
+    // Define DOM elements
+    var soberanosTitleDisplay = document.getElementById('soberanosTitleDisplay');
+    var soberanosDescriptionDisplay = document.getElementById('soberanosDescriptionDisplay');
+    var soberanosPictureUrlDisplay = document.getElementById('soberanosPictureUrlDisplay');
+    var soberanosIconUrlDisplay = document.getElementById('soberanosIconUrlDisplay');
+    var soberanosCategoryIdDisplay = document.getElementById('soberanosCategoryIdDisplay');
+    var soberanosQuantityDisplay = document.getElementById('soberanosQuantityDisplay');
+    var soberanosCurrencyIdDisplay = document.getElementById('soberanosCurrencyIdDisplay');
+    var soberanosUnitPriceDisplay = document.getElementById('soberanosUnitPriceDisplay');
+    var editSoberanosButton = document.getElementById('editSoberanosButton');
+
+    var manageSoberanosForm = document.getElementById('manageSoberanosForm');
+    var soberanosTitleInput = document.getElementById('soberanosTitle');
+    var soberanosDescriptionInput = document.getElementById('soberanosDescription');
+    var soberanosPictureUrlInput = document.getElementById('soberanosPictureUrl');
+    var soberanosIconUrlInput = document.getElementById('soberanosIconUrl');
+    var soberanosCategoryIdInput = document.getElementById('soberanosCategoryId');
+    var soberanosQuantityInput = document.getElementById('soberanosQuantity');
+    var soberanosCurrencyIdInput = document.getElementById('soberanosCurrencyId');
+    var soberanosUnitPriceInput = document.getElementById('soberanosUnitPrice');
+
+    // Function to load and display Soberanos data
+    async function loadSoberanosData() {
+        const doc = await getMainCurrency().get();
+        if (doc.exists) {
+            const data = doc.data();
+            soberanosTitleDisplay.textContent = (data.title || '');
+            soberanosDescriptionDisplay.textContent = (data.description || '');
+            soberanosPictureUrlDisplay.src = (data.picture_url || '');
+            soberanosIconUrlDisplay.src = (data.icon_url || '');
+            soberanosCategoryIdDisplay.textContent = (data.category_id || '');
+            soberanosQuantityDisplay.textContent = (data.quantity || 1);
+            soberanosCurrencyIdDisplay.textContent = (data.currency_id || '');
+            soberanosUnitPriceDisplay.textContent = (data.unit_price || 1);
+
+            // Fill the form with Soberanos data
+            soberanosTitleInput.value = data.title || '';
+            soberanosDescriptionInput.value = data.description || '';
+            soberanosPictureUrlInput.value = data.picture_url || '';
+            soberanosIconUrlInput.value = data.icon_url || '';
+            soberanosCategoryIdInput.value = data.category_id || '';
+            soberanosQuantityInput.value = data.quantity || 1;
+            soberanosCurrencyIdInput.value = data.currency_id || '';
+            soberanosUnitPriceInput.value = data.unit_price || 1;
+        }
+    }
+
+    // Load Soberanos data
+    loadSoberanosData();
+
+    // Show the edit form when the button is clicked
+    $('#editSoberanosButton').click(function () {
+        $('#manageSoberanosForm').toggle();
+    });
+
+    // Handle form submission
+    manageSoberanosForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const title = soberanosTitleInput.value;
+        const description = soberanosDescriptionInput.value;
+        const pictureUrl = soberanosPictureUrlInput.value;
+        const iconUrl = soberanosIconUrlInput.value;
+        const categoryId = soberanosCategoryIdInput.value;
+        const quantity = parseInt(soberanosQuantityInput.value);
+        const soberanosId = soberanosCurrencyIdInput.value;
+        const unitPrice = parseFloat(soberanosUnitPriceInput.value);
+
+        getMainCurrency().set({
+            title: title,
+            description: description,
+            picture_url: pictureUrl,
+            icon_url: iconUrl,
+            category_id: categoryId,
+            quantity: quantity,
+            currency_id: soberanosId,
+            unit_price: unitPrice
+        });
+    });
+</script>
+
+
+
+
+<!-- Subscripciones en Moneda Principal y Mercado Pago - Mensual:
+Crear preapproval_plan_id en Mercadopago y cargar en formulario.
+-->
+<div id="marketSubscriptionsABM" class="card" style="width: 100%; clear: both;">
+    <div class="card-header">Subscriptions</div>
+    <div class="card-body">
+        <div id="emptyListHelpTextSubscriptions" class="alert alert-warning alert-dismissible fade show" role="alert">
+            <strong>Alerta!</strong> Hay que agregar Subscriptions para los usuarios Mecenas, me entende?
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+        <button id="subscriptionNew" class="btn btn-primary" style="width: 100%;">Crear Nueva Subscription</button>
+        <form id="subscriptionForm" style="display: none; margin: 20px;">
+            <div class="form-row">
+                <div class="col">
+                    <input type="text" class="form-control" id="subscriptionId" placeholder="ID" required>
+                </div>
+                <div class="col">
+                    <input type="text" class="form-control" id="subscriptionTitle" placeholder="Titulo" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="subscriptionDescription">Descripcion</label>
+                <textarea class="form-control" id="subscriptionDescription" rows="3" placeholder="Descripcion"
+                    required></textarea>
+            </div>
+            <div class="form-row">
+                <div class="col">
+                    <input type="number" class="form-control" id="subscriptionAmount" placeholder="Amount" required>
+                </div>
+                <div class="col">
+                    <input type="text" class="form-control" id="subscriptionPeriod" placeholder="Period" required>
+                </div>
+                <div class="col">
+                    <input type="number" class="form-control" id="subscriptionLevel" placeholder="Level" required>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-success" style="width: 100%;">Guardar Subscription</button>
+        </form>
+        <div id="tableSubscriptionsContainer">
+            <table id="subscriptionsTable">
+                <thead id="subscriptionsTableHeader">
+                    <!-- Subscriptions header will be inserted here -->
+                </thead>
+                <tbody id="subscriptionsTableBody">
+                    <!-- Subscriptions will be inserted here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script type="text/javascript">
+    // Define DOM elements
+    var subscriptionsTableBody = document.getElementById('subscriptionsTableBody');
+    var subscriptionsTableHeader = document.getElementById('subscriptionsTableHeader');
+    var subscriptionForm = document.getElementById('subscriptionForm');
+
+    var subscriptionIdInput = document.getElementById('subscriptionId');
+    var subscriptionTitleInput = document.getElementById('subscriptionTitle');
+    var subscriptionDescriptionInput = document.getElementById('subscriptionDescription');
+    var subscriptionAmountInput = document.getElementById('subscriptionAmount');
+    var subscriptionPeriodInput = document.getElementById('subscriptionPeriod');
+    var subscriptionLevelInput = document.getElementById('subscriptionLevel');
+
+    var fieldsSubscriptions = ['id', 'title', 'description', 'amount', 'period', 'level'];
+    var unsubscribeSubscriptions = null; // Initialize unsubscribe to null
+
+    // Function to load subscriptions
+    function loadSubscriptions() {
+        // Unsubscribe from previous snapshot listener, if any
+        if (unsubscribeSubscriptions) {
+            unsubscribeSubscriptions();
+        }
+
+        // Subscribe to updates and store the unsubscribe function
+        unsubscribeSubscriptions = getSubscriptions().onSnapshot((snapshot) => {
+            subscriptionsTableBody.innerHTML = ''; // Clear the table
+            subscriptionsTableHeader.innerHTML = ''; // Clear the table header
+
+            // Create table header
+            const tr = document.createElement('tr');
+            fieldsSubscriptions.forEach(field => {
+                const th = document.createElement('th');
+                th.textContent = field.charAt(0).toUpperCase() + field.slice(1); // Make first character uppercase
+                tr.appendChild(th);
+            });
+
+            // Add "Actions" to table header
+            const th = document.createElement('th');
+            th.textContent = 'Actions';
+            tr.appendChild(th);
+            subscriptionsTableHeader.appendChild(tr);
+
+            snapshot.forEach((doc) => {
+                // Get the document data
+                const data = doc.data();
+
+                // Create a new table row
+                const tr = document.createElement('tr');
+
+                // Insert the doc.id into the first cell (ID column)
+                const idTd = document.createElement('td');
+                idTd.textContent = doc.id;
+                tr.appendChild(idTd);
+
+                // Iterate over the fieldsSubscriptions and create a cell for each one (skip the 'id' field since we've already added it)
+                fieldsSubscriptions.slice(1).forEach(field => {
+                    const td = document.createElement('td');
+                    td.textContent = data[field];
+                    tr.appendChild(td);
+                });
+
+                // Create the "Actions" cell with "Edit" and "Delete" buttons
+                const actionsTd = document.createElement('td');
+                const editButton = document.createElement('button');
+                editButton.textContent = 'EDIT';
+                editButton.addEventListener('click', function () {
+                    subscriptionIdInput.value = doc.id;
+                    subscriptionTitleInput.value = data.title;
+                    subscriptionDescriptionInput.value = data.description;
+                    subscriptionAmountInput.value = data.amount;
+                    subscriptionPeriodInput.value = data.period;
+                    subscriptionLevelInput.value = data.level;
+                    $('#subscriptionForm').show();
+                });
+                const deleteButton = document.createElement('button');
+                deleteButton.textContent = 'DELETE';
+                deleteButton.addEventListener('click', function () {
+                    if (confirm('Seguro que queres borrar la subscription?')) {
+                        getSubscriptions().doc(doc.id).delete();
+                    }
+                });
+                actionsTd.appendChild(editButton);
+                actionsTd.appendChild(deleteButton);
+                tr.appendChild(actionsTd);
+
+                // Append the table row to the table body
+                subscriptionsTableBody.appendChild(tr);
+            });
+
+            // Destroy existing DataTable, if any
+            if ($.fn.DataTable.isDataTable('#subscriptionsTable')) {
+                $('#subscriptionsTable').DataTable().destroy();
+            }
+
+            // Initialize the DataTable
+            $('#subscriptionsTable').DataTable({
+                destroy: true,
+                responsive: true,
+                order: [[0, 'desc']], // Sort by the first column (Name) in ascending order
+                paging: true, // Enable pagination
+                searching: true, // Enable search functionality
+                language: {
+                    "decimal": ",",
+                    "emptyTable": "No hay información",
+                    "info": "Mostrando _START_ a _END_ de _TOTAL_ Entradas",
+                    "infoEmpty": "Mostrando 0 to 0 of 0 Entradas",
+                    "infoFiltered": "(Filtrado de _MAX_ total entradas)",
+                    "infoPostFix": "",
+                    "thousands": ".",
+                    "lengthMenu": "Mostrar _MENU_ Entradas",
+                    "loadingRecords": "Cargando...",
+                    "processing": "Procesando...",
+                    "search": "Buscar:",
+                    "zeroRecords": "Sin resultados encontrados",
+                    "paginate": {
+                        "first": "Primero",
+                        "last": "Ultimo",
+                        "next": "Siguiente",
+                        "previous": "Anterior"
+                    }
+                },
+                columnDefs: [
+                    {
+                        targets: "_all", // Target all columns
+                        createdCell: function (td, cellData, rowData, row, col) {
+                            $(td).css({ "padding": "0px", "margin": "0px", "font-size": "12px" }); // Add styles to cells
+                        }
+                    },
+                    { responsivePriority: 1, targets: -1 }
+                ]
+            });
+
+            // Check if the snapshot is empty
+            if (snapshot.empty) {
+                $('#emptyListHelpTextSubscriptions').show();
+                $('#tableSubscriptionsContainer').hide();
+            } else {
+                $('#emptyListHelpTextSubscriptions').hide();
+                $('#tableSubscriptionsContainer').show();
+            }
+
+        }, (error) => {
+            console.error('Error in snapshot listener:', error);
+        });
+    }
+
+
+
+    // Load subscriptions initially
+    loadSubscriptions();
+
+    // Handle form submission
+    subscriptionForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const subscriptionId = subscriptionIdInput.value;
+        const subscriptionTitle = subscriptionTitleInput.value;
+        const subscriptionDescription = subscriptionDescriptionInput.value;
+        const subscriptionAmount = parseFloat(subscriptionAmountInput.value);
+        const subscriptionPeriod = subscriptionPeriodInput.value;
+        const subscriptionLevel = parseInt(subscriptionLevelInput.value);
+
+        let promise; // Variable to hold the promise
+
+        if (subscriptionIdInput.value) { // If a subscription ID is set, update the subscription
+            promise = getSubscriptions().doc(subscriptionId).set({
+                title: subscriptionTitle,
+                description: subscriptionDescription,
+                amount: subscriptionAmount,
+                period: subscriptionPeriod,
+                level: subscriptionLevel
+            });
+        } else {
+            alert("La subscripción necesita un ID");
+            return false;
+        }
+
+        promise.then(function () {
+            // The document was successfully written or updated, refresh the table
+            loadSubscriptions();
+        }).catch(function (error) {
+            console.error("Error writing or updating document: ", error);
+        });
+
+        // Clear the form
+        subscriptionIdInput.value = '';
+        subscriptionTitleInput.value = '';
+        subscriptionDescriptionInput.value = '';
+        subscriptionAmountInput.value = '';
+        subscriptionPeriodInput.value = '';
+        subscriptionLevelInput.value = '';
+    });
+
+    // Toggle the visibility of the form when the "Crear Nueva Subscription" button is clicked
+    $('#subscriptionNew').click(function () {
+        $('#subscriptionForm').toggle();
+    });
+</script>
+
+
+
+<!-- Pseudo Monedas:
+messia	Messias	    $M€	1	Moneda de curso virtual de Chetoslovakia.
+matador	Matadores	$mä	1	Moneda de curso virtual de LaFranja deGrassa.
+diegote	Diegotes	$Di	1	Moneda de curso virtual de Peronia.
+-->
+<div id="pseudoCurrenciesABM" class="card" style="width: 100%; clear: both;">
+    <div class="card-header">Pseudo Monedas de curso virtual</div>
+    <div class="card-body">
+        <div id="emptyListHelpTextPseudoCurrency" class="alert alert-warning alert-dismissible fade show" role="alert">
+            <strong>Alerta!</strong> Los "Soberanos" se cambian por estas monedas y estas se usan en los juegos.
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+
+        <button id="currencyNew" class="btn btn-primary" style="width: 100%;">Crear Nueva Pseudo Moneda</button>
+
+        <form id="currencyForm" style="display: none; margin: 20px;">
+            <div class="form-row">
+                <div class="col">
+                    <input type="text" class="form-control" id="currencyIdInputField" placeholder="ID Moneda" required>
+                </div>
+                <div class="col">
+                    <input type="text" class="form-control" id="currencyName" placeholder="Nombre" required>
+                </div>
+                <div class="col">
+                    <input type="text" class="form-control" id="currencySymbol" placeholder="Simbolo" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="currencyExchangeRate">Cambio = 0.01 a 100 x 1 $öberano</label>
+                <input type="number" class="form-control" id="currencyExchangeRate" placeholder="Exchange Rate"
+                    min="0.01" max="100" step="0.01" required>
+            </div>
+            <div class="form-group">
+                <label for="currencyDescription">Descripcion</label>
+                <textarea class="form-control" id="currencyDescription" rows="3" placeholder="Descripcion"
+                    required></textarea>
+            </div>
+            <div class="form-group">
+                <label for="currencyPictureUrl">URL de la Imagen</label>
+                <input type="text" class="form-control" id="currencyPictureUrl" placeholder="URL de la Imagen">
+            </div>
+
+            <button type="submit" class="btn btn-success" style="width: 100%;">Guardar Pseudo Moneda</button>
+        </form>
+
+        <div id="tableCurrenciesContainer">
+            <table id="currenciesTable">
+                <thead id="currenciesTableHeader">
+                    <!-- Table headers will be inserted here -->
+                </thead>
+                <tbody id="currenciesTableBody">
+                    <!-- Pseudo Currencies will be inserted here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script type="text/javascript">
+    // Define DOM elements
+    var currenciesTableBody = document.getElementById('currenciesTableBody');
+    var currenciesTableHeader = document.getElementById('currenciesTableHeader');
+    var currencyForm = document.getElementById('currencyForm');
+
+    var currencyIdInputField = document.getElementById('currencyIdInputField');
+    var currencyNameInput = document.getElementById('currencyName');
+    var currencySymbolInput = document.getElementById('currencySymbol');
+    var currencyDescriptionInput = document.getElementById('currencyDescription');
+    var currencyExchangeRateInput = document.getElementById('currencyExchangeRate');
+    var currencyPictureUrlInput = document.getElementById('currencyPictureUrl');
+
+    var unsubscribePseudoCurrencies = null; // Initialize unsubscribe to null
+
+    // Define the list of fieldsCurrencies
+    var fieldsCurrencies = ['doc.id', 'name', 'symbol', 'exchangeRate', 'description', 'pictureUrl'];
+
+    // Function to load pseudo currencies
+    function loadCurrencies() {
+        // Unsubscribe from previous snapshot listener, if any
+        if (unsubscribePseudoCurrencies) {
+            unsubscribePseudoCurrencies();
+        }
+
+        // Subscribe to updates and store the unsubscribePseudoCurrencies function
+        unsubscribePseudoCurrencies = getCurrencies().onSnapshot((snapshot) => {
+            currenciesTableBody.innerHTML = ''; // Clear the table
+            currenciesTableHeader.innerHTML = ''; // Clear the table header
+            // Create table header
+            const tr = document.createElement('tr');
+            fieldsCurrencies.forEach(field => {
+                const th = document.createElement('th');
+                th.textContent = field.charAt(0).toUpperCase() + field.slice(1); // Make first character uppercase
+                tr.appendChild(th);
+            });
+            // Add "Actions" to table header
+            const th = document.createElement('th');
+            th.textContent = 'Actions';
+            tr.appendChild(th);
+            currenciesTableHeader.appendChild(tr);
+
+            snapshot.forEach((doc) => {
+                // Get the document data
+                const data = doc.data();
+
+                // Create a new table row
+                const tr = document.createElement('tr');
+
+                // Iterate over the fieldsCurrencies and create a cell for each one
+                fieldsCurrencies.forEach(field => {
+                    const td = document.createElement('td');
+                    if (field === 'doc.id') {
+                        td.textContent = doc.id; // Directly access doc.id
+                    } else {
+                        td.textContent = data[field];
+                    }
+                    tr.appendChild(td);
+                });
+
+                // Create the "Actions" cell with "Edit" and "Delete" buttons
+                const actionsTd = document.createElement('td');
+                const editButton = document.createElement('button');
+                editButton.textContent = 'EDIT';
+                editButton.addEventListener('click', function () {
+                    currencyIdInputField.value = doc.id;
+                    currencyNameInput.value = data.name;
+                    currencySymbolInput.value = data.symbol;
+                    currencyDescriptionInput.value = data.description;
+                    currencyExchangeRateInput.value = data.exchangeRate;
+                    currencyPictureUrlInput.value = data.pictureUrl;
+                    $('#currencyForm').show();
+                });
+                const deleteButton = document.createElement('button');
+                deleteButton.textContent = 'DELETE';
+                deleteButton.addEventListener('click', function () {
+                    if (confirm('Seguro que queres borrar la moneda? Seguro no la estan usando ya?')) {
+                        getCurrencies().doc(doc.id).delete();
+                    }
+                });
+                actionsTd.appendChild(editButton);
+                actionsTd.appendChild(deleteButton);
+                tr.appendChild(actionsTd);
+
+                // Append the table row to the table body
+                currenciesTableBody.appendChild(tr);
+            });
+
+            // Destroy existing DataTable, if any
+            if ($.fn.DataTable.isDataTable('#currenciesTable')) {
+                $('#currenciesTable').DataTable().destroy();
+            }
+
+            // Initialize the DataTable
+            $('#currenciesTable').DataTable({
+                destroy: true,
+                responsive: true,
+                order: [[0, 'desc']], // Sort by the first column (Name) in ascending order
+                paging: true, // Enable pagination
+                searching: true, // Enable search functionality
+                language: {
+                    "decimal": ",",
+                    "emptyTable": "No hay información",
+                    "info": "Mostrando _START_ a _END_ de _TOTAL_ Entradas",
+                    "infoEmpty": "Mostrando 0 to 0 of 0 Entradas",
+                    "infoFiltered": "(Filtrado de _MAX_ total entradas)",
+                    "infoPostFix": "",
+                    "thousands": ".",
+                    "lengthMenu": "Mostrar _MENU_ Entradas",
+                    "loadingRecords": "Cargando...",
+                    "processing": "Procesando...",
+                    "search": "Buscar:",
+                    "zeroRecords": "Sin resultados encontrados",
+                    "paginate": {
+                        "first": "Primero",
+                        "last": "Ultimo",
+                        "next": "Siguiente",
+                        "previous": "Anterior"
+                    }
+                },
+                columnDefs: [
+                    {
+                        targets: "_all", // Target all columns
+                        createdCell: function (td, cellData, rowData, row, col) {
+                            $(td).css({ "padding": "0px", "margin": "0px", "font-size": "12px" }); // Add styles to cells
+                        }
+                    },
+                    { responsivePriority: 1, targets: -1 }
+                ]
+            });
+
+            // Check if the snapshot is empty
+            if (snapshot.empty) {
+                $('#emptyListHelpTextPseudoCurrency').show();
+                $('#tableCurrenciesContainer').hide();
+            } else {
+                $('#emptyListHelpTextPseudoCurrency').hide();
+                $('#tableCurrenciesContainer').show();
+            }
+
+        }, (error) => {
+            console.error('Error in snapshot listener:', error);
+        });
+    }
+
+    // Load categories initially
+    loadCurrencies();
+
+    // Handle form submission
+    currencyForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const currencyId = currencyIdInputField.value;
+        const currencyName = currencyNameInput.value;
+        const currencySymbol = currencySymbolInput.value;
+        const currencyDescription = currencyDescriptionInput.value;
+        const currencyExchangeRate = parseFloat(currencyExchangeRateInput.value);
+        const currencyPictureUrl = currencyPictureUrlInput.value;
+
+
+        var exchangeRate = currencyExchangeRateInput.value;
+        if (exchangeRate < 0 || exchangeRate > 100) {
+            event.preventDefault();
+            alert("Cambio a Soberanos - de 0.01 a 1");
+        }
+
+        let promise; // Variable to hold the promise
+
+        if (currencyIdInputField.value) { // If a currency ID is set, update the currency
+            promise = getCurrencies().doc(currencyId).set({
+                name: currencyName,
+                symbol: currencySymbol,
+                description: currencyDescription,
+                exchangeRate: currencyExchangeRate,
+                pictureUrl: currencyPictureUrl
+            });
+        } else {
+            alert("La moneda necesita un ID");
+            return false;
+        }
+
+        promise.then(function () {
+            // The document was successfully written or updated, refresh the table
+            loadCurrencies();
+        }).catch(function (error) {
+            console.error("Error writing or updating document: ", error);
+        });
+
+        // Clear the form
+        currencyIdInputField.value = '';
+        currencyNameInput.value = '';
+        currencySymbolInput.value = '';
+        currencyDescriptionInput.value = '';
+        currencyExchangeRateInput.value = '';
+        currencyPictureUrlInput.value = '';
+        currencyIdInputField.value = '';
+    });
+
+    // Toggle the visibility of the form when the "Crear Nueva Pseudo Moneda" button is clicked
+    $('#currencyNew').click(function () {
+        $('#currencyForm').toggle();
+    });
+</script>
+
+
+<!-- Categorias:
+juego: Juegos: Juegos disponibles.
+servidor: Servidor Privado: Mapa de Argenlandia para juegos privados multijugador.	
+terreno: Terrenos: Compra y Venta de espacio virtual de Argenlandia.	
+propiedad: Propiedades: Compra, Venta y Alquiler de propiedades en Argenlandia.
+material: Materiales: Materiales necesarios para construccion en Terrenos.	
+moneda: Monedas: Compra y Venta de Pseudo Monedas de curso virtual en localidades de Argenlandia.
+publicidad:	Publicidades:  Alquiler de espacios de publicidad dentro de Argenlandia
+-->
+
+<div id="marketCategoriesABM" class="card" style="width: 100%; clear: both;">
+    <div class="card-header">Categorias</div>
+    <div class="card-body">
+
+        <div id="emptyListHelpTextCategories" class="alert alert-warning alert-dismissible fade show" role="alert">
+            <strong>Alerta!</strong> Hay que agregar Categorias para catalogar los items a la venta, me entende?
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+
+        <button id="categoryNew" class="btn btn-primary" style="width: 100%;">Crear Nueva Categoria</button>
+
+        <form id="categoryForm" style="display: none; margin: 20px;">
+            <div class="form-row">
+                <div class="col">
+                    <input type="text" class="form-control" id="categoryId" placeholder="ID" required>
+                </div>
+                <div class="col">
+                    <input type="text" class="form-control" id="categoryName" placeholder="Nombre" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="categoryDescription">Descripcion</label>
+                <textarea class="form-control" id="categoryDescription" rows="3" placeholder="Descripcion"
+                    required></textarea>
+            </div>
+            <button type="submit" class="btn btn-success" style="width: 100%;">Guardar Categoria</button>
+        </form>
+
+
+        <div id="tableCategoriesContainer">
+            <table id="categoriesTable">
+                <thead id="categoriesTableHeader">
+                    <!-- Table headers will be inserted here -->
+                </thead>
+                <tbody id="categoriesTableBody">
+                    <!-- Categories will be inserted here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script type="text/javascript">
+    var categoriesTableBody = document.getElementById('categoriesTableBody');
+    var categoriesTableHeader = document.getElementById('categoriesTableHeader');
+    var categoryForm = document.getElementById('categoryForm');
+
+    var categoryIdInput = document.getElementById('categoryId');
+    var categoryNameInput = document.getElementById('categoryName');
+    var categoryDescriptionInput = document.getElementById('categoryDescription');
+
+    var fieldsCategories = ['name', 'description'];
+    var unsubscribeCategories = null; // Initialize unsubscribe to null
+
+    // Function to load categories
+    function loadCategories() {
+        // Unsubscribe from previous snapshot listener, if any
+        if (unsubscribeCategories) {
+            unsubscribeCategories();
+        }
+
+        // Subscribe to updates and store the unsubscribe function
+        unsubscribeCategories = getCategories().onSnapshot((snapshot) => {
+            categoriesTableBody.innerHTML = ''; // Clear the table
+            categoriesTableHeader.innerHTML = ''; // Clear the table header
+
+            // Create table header
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<th>ID</th>';
+            fieldsCategories.forEach(field => {
+                const th = document.createElement('th');
+                th.textContent = field.charAt(0).toUpperCase() + field.slice(1); // Make first character uppercase
+                tr.appendChild(th);
+            });
+
+            // Add "Actions" to table header
+            const th = document.createElement('th');
+            th.textContent = 'Actions';
+            tr.appendChild(th);
+            categoriesTableHeader.appendChild(tr);
+
+            snapshot.forEach((doc) => {
+                // Get the document data
+                const data = doc.data();
+
+                // Create a new table row
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${doc.id}</td>`; // Add ID to row
+
+                // Iterate over the fieldsItems and create a cell for each one
+                fieldsCategories.forEach(field => {
+                    const td = document.createElement('td');
+                    td.textContent = data[field];
+                    tr.appendChild(td);
+                });
+
+                // Create the "Actions" cell with "Edit" and "Delete" buttons
+                const actionsTd = document.createElement('td');
+                const editButton = document.createElement('button');
+                editButton.textContent = 'EDITAR';
+                editButton.addEventListener('click', function () {
+                    categoryIdInput.value = doc.id;
+                    categoryNameInput.value = data.name;
+                    categoryDescriptionInput.value = data.description;
+                    $('#categoryForm').show();
+                });
+                const deleteButton = document.createElement('button');
+                deleteButton.textContent = 'BORRAR';
+                deleteButton.addEventListener('click', function () {
+                    if (confirm('Seguro que queres borrar la categoria? ya hay items en esta categoria? que pasa con elles?')) {
+                        getCategories().doc(doc.id).delete().then(function () {
+                            // The document was successfully deleted, refresh the table after a delay
+                            setTimeout(function () {
+                                loadCategories(); // refresh the categories list after successfully deleting a category
+                            }, 1500);
+
+                        }).catch(function (error) {
+                            console.error("Error removing document: ", error);
+                        });
+                    }
+                });
+                actionsTd.appendChild(editButton);
+                actionsTd.appendChild(deleteButton);
+                tr.appendChild(actionsTd);
+
+                // Append the table row to the table body
+                categoriesTableBody.appendChild(tr);
+            });
+
+            // Initialize the DataTable
+            $('#categoriesTable').DataTable({
+                destroy: true,
+                responsive: true,
+                order: [[0, 'desc']], // Sort by the first column (Name) in ascending order
+                paging: true, // Enable pagination
+                searching: true, // Enable search functionality
+                language: {
+                    "decimal": ",",
+                    "emptyTable": "No hay información",
+                    "info": "Mostrando _START_ a _END_ de _TOTAL_ Entradas",
+                    "infoEmpty": "Mostrando 0 to 0 of 0 Entradas",
+                    "infoFiltered": "(Filtrado de _MAX_ total entradas)",
+                    "infoPostFix": "",
+                    "thousands": ".",
+                    "lengthMenu": "Mostrar _MENU_ Entradas",
+                    "loadingRecords": "Cargando...",
+                    "processing": "Procesando...",
+                    "search": "Buscar:",
+                    "zeroRecords": "Sin resultados encontrados",
+                    "paginate": {
+                        "first": "Primero",
+                        "last": "Ultimo",
+                        "next": "Siguiente",
+                        "previous": "Anterior"
+                    }
+                },
+                columnDefs: [{
+                    targets: "_all", // Target all columns
+                    createdCell: function (td, cellData, rowData, row, col) {
+                        $(td).css({ "padding": "0px", "margin": "0px", "font-size": "12px" }); // Add styles to cells
+                    }
+                }]
+            });
+
+
+            // Check if the snapshot is empty
+            if (snapshot.empty) {
+                $('#emptyListHelpTextCategories').show();
+                $('#tableCategoriesContainer').hide();
+            } else {
+                $('#emptyListHelpTextCategories').hide();
+                $('#tableCategoriesContainer').show();
+            }
+        }, (error) => {
+            console.error('Error in snapshot listener:', error);
+        });
+    }
+
+    // Load categories initially
+    loadCategories();
+
+    // Handle form submission
+    categoryForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const categoryId = categoryIdInput.value;
+        const categoryName = categoryNameInput.value;
+        const categoryDescription = categoryDescriptionInput.value;
+
+        let promiseCategoryForm; // Variable to hold the promise
+
+        if (categoryIdInput.value) { // If a category ID is set, update the category
+            promiseCategoryForm = getCategories().doc(categoryId).set({
+                name: categoryName,
+                description: categoryDescription,
+            });
+        } else {
+            alert("La categoria necesita un ID");
+            return false;
+        }
+
+        promiseCategoryForm.then(function () {
+            // The document was successfully written or updated, refresh the table
+            $('#categoryForm').hide();
+        }).catch(function (error) {
+            console.error("Error writing or updating document: ", error);
+        });
+
+        setTimeout(function () {
+            loadCategories(); // refresh the categories list after successfully deleting a category
+        }, 3000);
+
+        // Clear the form
+        categoryIdInput.value = '';
+        categoryNameInput.value = '';
+        categoryDescriptionInput.value = '';
+    });
+
+    // Toggle the visibility of the form when the "Crear Nueva Categoria" button is clicked
+    $('#categoryNew').click(function () {
+        $('#categoryForm').toggle();
+    });
+
+</script>
+
+
+
+<!-- Items en Venta:
+exIMG: https://jugandoenlagrieta.web.app/images/games/0000_MiniaturaArenero.jpg	  
+
+- Argenlandia - Juego Base de Argenlandia. Definición de Territorio. Descubrimiento del Alambrado. Campañas de desierto y masacres.
+
+-->
+<div id="marketItemsABM" class="card" style="width: 100%; clear: both;">
+    <h2>Items a la venta</h2>
+    <button id="itemNew" class="btn btn-primary">Crear Nuevo Item</button>
+    <form id="addItemForm" style="display: none; margin: 20px;">
+        <input type="hidden" class="form-control" id="itemId">
+        <div class="form-row">
+            <div class="col">
+                <input type="text" class="form-control" id="itemTitle" placeholder="Item Title" required>
+            </div>
+            <div class="col">
+                <select class="form-control" id="itemCategoryId" required>
+                    <!-- Categories will be inserted here -->
+                </select>
+            </div>
+            <div class="col">
+                <input type="number" class="form-control" id="itemUnitPrice"
+                    placeholder="Precio Unitario del Item (en Soberanos)" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="itemDescription">Descripción del Item</label>
+            <textarea class="form-control" id="itemDescription" placeholder="Item Description" required></textarea>
+        </div>
+        <div class="form-group">
+            <label for="itemPictureUrl">URL de la Imagen del Item</label>
+            <input type="text" class="form-control" id="itemPictureUrl" placeholder="Item Picture URL" required>
+        </div>
+        <div class="form-group">
+            <label for="itemDownloadLink">Link de Descarga del Item</label>
+            <input type="text" class="form-control" id="itemDownloadLink" placeholder="Item Download Link" required>
+        </div>
+        <button type="submit" class="btn btn-success" style="width: 100%;">Guardar Item</button>
+    </form>
+
+    <div id="tableItemsContainer" class="table-responsive" style="margin-top: 20px;">
+        <table id="itemsTable" class="table table-striped table-bordered">
+            <thead id="itemsTableHeader">
+                <!-- Headers will be inserted here -->
+            </thead>
+            <tbody id="itemsTableBody">
+                <!-- Items will be inserted here -->
+            </tbody>
+        </table>
+    </div>
+
+    <p id="emptyListHelpTextItems" style="display: none;">No se encontraron items. ¡Crea uno nuevo!</p>
+</div>
+<script type="text/javascript">
+    // Define DOM elements
+    var itemsTableBody = document.getElementById('itemsTableBody');
+    var itemsTableHeader = document.getElementById('itemsTableHeader');
+    var addItemForm = document.getElementById('addItemForm');
+
+    var itemIdInput = document.getElementById('itemId');
+    var itemTitleInput = document.getElementById('itemTitle');
+    var itemDescriptionInput = document.getElementById('itemDescription');
+    var itemPictureUrlInput = document.getElementById('itemPictureUrl');
+    var itemCategoryIdInput = document.getElementById('itemCategoryId');
+    var itemUnitPriceInput = document.getElementById('itemUnitPrice');
+    var itemDownloadLinkInput = document.getElementById('itemDownloadLink');
+
+    var fieldsItems = ['id', 'categoryId', 'title', 'unitPrice', 'description', 'pictureUrl', 'downloadLink'];
+    var unsubscribeItems = null; // Initialize unsubscribe to null
+
+
+    // Function to load items
+
+    function loadItems() {
+        // Unsubscribe from previous snapshot listener, if any
+        if (unsubscribeItems) {
+            unsubscribeItems();
+        }
+
+        // Subscribe to updates and store the unsubscribeItems function
+        unsubscribeItems = getMarketItems().onSnapshot((snapshot) => {
+            itemsTableBody.innerHTML = ''; // Clear the table
+            itemsTableHeader.innerHTML = ''; // Clear the table header
+
+            // Create table header
+            const tr = document.createElement('tr');
+            fieldsItems.forEach(field => {
+                const th = document.createElement('th');
+                th.textContent = field.charAt(0).toUpperCase() + field.slice(1); // Make first character uppercase
+                tr.appendChild(th);
+            });
+            // Add "Actions" to table header
+            const th = document.createElement('th');
+            th.textContent = 'Actions';
+            tr.appendChild(th);
+            itemsTableHeader.appendChild(tr);
+
+            snapshot.forEach((doc) => {
+                // Get the document data
+                const data = doc.data();
+
+                // Create a new table row
+                const tr = document.createElement('tr');
+
+                // Iterate over the fieldsItems and create a cell for each one
+                fieldsItems.forEach(field => {
+                    const td = document.createElement('td');
+                    td.textContent = data[field];
+                    tr.appendChild(td);
+                });
+
+                // Create the "Actions" cell with "Edit" and "Delete" buttons
+                const actionsTd = document.createElement('td');
+                const editButton = document.createElement('button');
+                editButton.textContent = 'EDITAR';
+                editButton.addEventListener('click', function () {
+                    itemIdInput.value = doc.id;
+                    itemTitleInput.value = data.title;
+                    itemDescriptionInput.value = data.description;
+                    itemPictureUrlInput.value = data.pictureUrl;
+                    itemCategoryIdInput.value = data.categoryId;
+                    itemUnitPriceInput.value = data.unitPrice;
+                    itemDownloadLinkInput.value = data.downloadLink;
+                    $('#addItemForm').show();
+                });
+                const deleteButton = document.createElement('button');
+                deleteButton.textContent = 'BORRAR';
+                deleteButton.addEventListener('click', function () {
+                    if (confirm('Seguro que queres borrar el item? y si ya esta vendido?')) {
+                        getMarketItems().doc(doc.id).delete();
+                        // The document was successfully deleted, refresh the table after a delay
+                        setTimeout(function () {
+                            loadItems(); // refresh the categories list after successfully deleting a category
+                        }, 1000);
+
+                    }
+                });
+                actionsTd.appendChild(editButton);
+                actionsTd.appendChild(deleteButton);
+                tr.appendChild(actionsTd);
+
+                // Append the table row to the table body
+                itemsTableBody.appendChild(tr);
+            });
+
+            // Destroy existing DataTable, if any
+            if ($.fn.DataTable.isDataTable('#itemsTable')) {
+                $('#itemsTable').DataTable().destroy();
+            }
+
+            // Initialize the DataTable
+            $('#itemsTable').DataTable({
+                destroy: true,
+                responsive: true,
+                order: [[0, 'desc']], // Sort by the first column (Name) in ascending order
+                paging: true, // Enable pagination
+                searching: true, // Enable search functionality
+                language: {
+                    "decimal": ",",
+                    "emptyTable": "No hay información",
+                    "info": "Mostrando _START_ a _END_ de _TOTAL_ Entradas",
+                    "infoEmpty": "Mostrando 0 to 0 of 0 Entradas",
+                    "infoFiltered": "(Filtrado de _MAX_ total entradas)",
+                    "infoPostFix": "",
+                    "thousands": ".",
+                    "lengthMenu": "Mostrar _MENU_ Entradas",
+                    "loadingRecords": "Cargando...",
+                    "processing": "Procesando...",
+                    "search": "Buscar:",
+                    "zeroRecords": "Sin resultados encontrados",
+                    "paginate": {
+                        "first": "Primero",
+                        "last": "Ultimo",
+                        "next": "Siguiente",
+                        "previous": "Anterior"
+                    }
+                },
+                columnDefs: [
+                    {
+                        targets: "_all", // Target all columns
+                        createdCell: function (td, cellData, rowData, row, col) {
+                            $(td).css({ "padding": "0px", "margin": "0px", "font-size": "12px" }); // Add styles to cells
+                        }
+                    },
+                    { responsivePriority: 1, targets: -1 }
+                ]
+            });
+
+            // Check if the snapshot is empty
+            if (snapshot.empty) {
+                $('#emptyListHelpTextItems').show();
+                $('#tableItemsContainer').hide();
+            } else {
+                $('#emptyListHelpTextItems').hide();
+                $('#tableItemsContainer').show();
+            }
+        }, (error) => {
+            console.error('Error in snapshot listener:', error);
+        });
+    }
+
+    // Load items initially
+    loadItems();
+
+
+    // Function to load categories
+    function loadItemCategories() {
+        getCategories().get().then((querySnapshot) => {
+            querySnapshot.forEach((doc) => {
+                // Create a new option element
+                const option = document.createElement('option');
+                option.value = doc.id;
+                option.textContent = doc.data().name;
+
+                // Append the option to the category select input
+                itemCategoryIdInput.appendChild(option);
+            });
+        });
+    }
+
+    // Call the function to load categories
+    loadItemCategories();
+
+    // Handle form submission
+    addItemForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        console.log('Submitting item:', {id: itemIdInput.value, title: itemTitleInput.value, cat: itemCategoryIdInput.value});
+
+        const itemId = itemIdInput.value;
+        const itemTitle = itemTitleInput.value;
+        const itemDescription = itemDescriptionInput.value;
+        const itemPictureUrl = itemPictureUrlInput.value;
+        const itemCategoryId = itemCategoryIdInput.value;
+        const itemUnitPrice = parseFloat(itemUnitPriceInput.value);
+        const itemDownloadLink = itemDownloadLinkInput.value;
+
+        let promiseItem; // Variable to hold the promise
+
+        if (itemIdInput.value) { // If an item ID is set, update the item
+            promiseItem = getMarketItems().doc(itemId).set({
+                title: itemTitle,
+                description: itemDescription,
+                pictureUrl: itemPictureUrl,
+                categoryId: itemCategoryId,
+                unitPrice: itemUnitPrice,
+                downloadLink: itemDownloadLink,
+            });
+        } else {
+            promiseItem = getMarketItems().doc().set({
+                title: itemTitle,
+                description: itemDescription,
+                pictureUrl: itemPictureUrl,
+                categoryId: itemCategoryId,
+                unitPrice: itemUnitPrice,
+                downloadLink: itemDownloadLink,
+            });
+        }
+
+        promiseItem.then(function () {
+            // The document was successfully written or updated, refresh the table
+            setTimeout(function () {
+                loadItems();
+            }, 1000);
+            alert('Item guardado correctamente');
+            $('#addItemForm').hide();
+        }).catch(function (error) {
+            console.error("Error writing or updating document: ", error);
+            alert('Error al guardar item: ' + error.message);
+        });
+
+        // Clear the form
+        itemIdInput.value = '';
+        itemTitleInput.value = '';
+        itemDescriptionInput.value = '';
+        itemPictureUrlInput.value = '';
+        itemCategoryIdInput.value = '';
+        itemUnitPriceInput.value = '';
+        itemDownloadLinkInput.value = '';
+    });
+
+
+    // Toggle the visibility of the form when the "Crear Nuevo Item" button is clicked
+    $('#itemNew').click(function () {
+        itemCategoryIdInput.innerHTML = '';
+        loadItemCategories();
+        $('#addItemForm').toggle();
+    });
+
+</script>

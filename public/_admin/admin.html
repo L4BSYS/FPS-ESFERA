@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Admin Login</title>
+  <!-- Add Firebase SDK scripts -->
+  <!-- Firebase App (the core Firebase SDK) is always required and must be listed first -->
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-functions.js"></script>
+
+  <script>
+    // Your web app's Firebase configuration
+    var firebaseConfig = {
+      apiKey: "AIzaSyDmRGzi6Vfekya8GkylXpmgMOzqa7npm24",
+      authDomain: "jugandoenlagrieta.firebaseapp.com",
+      databaseURL: "https://jugandoenlagrieta.firebaseio.com",
+      projectId: "jugandoenlagrieta",
+      storageBucket: "jugandoenlagrieta.appspot.com",
+      messagingSenderId: "675383101263",
+      appId: "1:675383101263:web:1f2e7115af91909d3b673a",
+      measurementId: "G-RPB387PVLE"
+    };
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+
+
+  </script>
+
+  <link rel="stylesheet" type="text/css" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css" />
+  <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.13.5/css/jquery.dataTables.min.css" />
+  <link rel="stylesheet" type="text/css"
+    href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.jqueryui.min.css" />
+  <link rel="stylesheet" href="../css/bootstrap.min.css" />
+  <link rel="stylesheet" href="../css/bootstrap-slider.min.css" />
+  <link rel="stylesheet" href="../css/app.css" />
+  <link rel="stylesheet" href="./css/admin.css?v=6" />
+  <script type="text/javascript" src="../js/firebaseRefs.js"></script>
+  <script type="text/javascript" src="../js/factions.js?v=1"></script>
+  <script type="text/javascript" src="../js/gameCatalog.js?v=9"></script>
+</head>
+
+<body class="mainFrame hero-anime" style="display: none;">
+
+  <script>
+    // Check if a user is logged in
+    firebase.auth().onAuthStateChanged(function (user) {
+      if (user) {
+        // User is logged in, check if isAdmin
+        const docRef = getUsers().doc(user.uid);
+
+        docRef.get().then(function (doc) {
+          if (doc.exists && doc.data().isAdmin === true) {
+            // User is an admin, redirect to admin dashboard
+            //window.location.href = "/admin-dashboard.html";
+            //alert("Hola Admin.");
+            $('.mainFrame').show();
+          } else {
+            // User is not an admin, redirect to index.html
+            $('.mainFrame').hide();
+            window.location.href = "/index.html";
+          }
+        }).catch(function (error) {
+          console.log("Error getting user document:", error);
+          // Redirect to index.html in case of error
+          window.location.href = "/index.html";
+        });
+      } else {
+        // User is not logged in, redirect to index.html
+        window.location.href = "/index.html";
+      }
+    });
+  </script>
+
+
+  <div id="header" style="display: inline;" class="navigation-wrap bg-light start-header start-style">
+    <div class="containerHead">
+      <div class="row">
+        <div class="col-12">
+          <nav class="navbar navbar-expand-md navbar-light">
+
+            <a class="navbar-brand" href="https://jugandoenlagrieta.web.app/"><img src="../images/logo_head.png"
+                alt="Jugando @ LaGrieta"></a>
+
+            <nav class="navbar navbar-expand-lg navbar-light bg-light">
+              <a class="navbar-brand" href="#">Admin Panel</a>
+              <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav"
+                aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+              </button>
+              <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="#" id="load-home">Resumen</a>
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="#" id="load-users">Usuarios</a>
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="#" id="load-factions">Facciones</a>
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="#" id="load-world">Mundo e influencia</a>
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="#" id="load-rooms">Salas</a>
+                  </li>
+                  <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" id="navbarServer" role="button" data-toggle="dropdown"
+                      aria-haspopup="true" aria-expanded="false">
+                      Sistema
+                    </a>
+                    <div class="dropdown-menu" aria-labelledby="navbarServer">
+                      <a class="dropdown-item" href="#" id="load-configuration">Configuración</a>
+                      <a class="dropdown-item" href="#" id="load-notifications">Notificaciones</a>
+                      <a class="dropdown-item" href="#" id="load-payments">Cashflow</a>
+                      <a class="dropdown-item" href="#" id="load-mercadopagoPayments">Pagos MP</a>
+                      <a class="dropdown-item" href="#" id="load-mercadopagoSubscriptions">Suscripciones MP</a>
+                    </div>
+                  </li>
+
+                </ul>
+              </div>
+            </nav>
+
+
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section full-height">
+    <div class="absolute-center">
+      <div class="section mt-5">
+        <div class="containerMain admin-shell" style="width:100%">
+
+          <div class="admin-head">
+            <div>
+              <span class="admin-eyebrow">La Grieta · administración</span>
+              <h1 id="admin-page-title">Panel</h1>
+              <p id="admin-page-subtitle">Elegí una sección para empezar.</p>
+            </div>
+            <div class="admin-head-actions">
+              <a class="btn btn-sm btn-outline-secondary" href="/index.html">Ver sitio</a>
+            </div>
+          </div>
+
+          <div id="content" class="admin-content"></div>
+
+          <div style="clear: both;"></div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="clear: both;"></div>
+
+  <footer class="footer">
+    <div class="containerFooter"
+      style="display: flex; justify-content: space-between; align-items: center; text-align: center;font-size: 11px; font-weight: bold;">
+
+      <div class="footer_menu_item" style="padding: 0px 10px;">
+      </div>
+
+      <div class="text-muted" style="flex-grow: 1; display: flex; justify-content: center;">
+      </div>
+
+      <div class="footer_menu_item" style="padding: 0px 10px;">
+      </div>
+
+    </div>
+  </footer>
+
+  <script type="text/javascript" src="https://code.jquery.com/jquery-3.7.0.js"></script>
+  <script type="text/javascript" src="../js/bootstrap.min.js"></script>
+  <script type="text/javascript" src="../js/Sortable.min.js"></script>
+  <script type="text/javascript" src="../js/jquery-sortable.js"></script>
+  <script type="text/javascript" src="../js/gauge.min.js"></script>
+
+  <script type="text/javascript" src="https://cdn.datatables.net/1.13.5/js/jquery.dataTables.min.js"></script>
+  <script type="text/javascript" src="https://cdn.datatables.net/1.13.5/js/dataTables.jqueryui.min.js"></script>
+  <script type="text/javascript"
+    src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
+  <script type="text/javascript"
+    src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.jqueryui.min.js"></script>
+
+  <script src="js/admin2.js?v=9"></script>
+
+</body>
+
+</html>

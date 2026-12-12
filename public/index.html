@@ -1,0 +1,523 @@
+<!DOCTYPE HTML>
+
+<html>
+
+<head>
+	<title>Jugando en LaGrieta</title>
+	<link rel="canonical" href="https://jugandoenlagrieta.web.app/">
+	<meta charset="utf-8" />
+	<meta name="description" content="Juegos Independientes para Windows, Mac, Linux y Online." />
+	<meta name="keywords"
+		content="Juegos, Independientes, Windows, Mac, Linux, WebGL, Online, Argentina, Bienvenidos a la Matanza, BAM, Lujania, Mas alla del Ojo, Pandora Studios, Cincope.com, Juegos online Argentina, Desarrollo, Unity, Blender, Unreal, GTA Argentina, Juegos SandBox Argentinos." />
+	<meta name="author" content="Jugando en LaGrieta.com.ar" />
+
+	<!-- Open Graph data -->
+	<meta property="fb:app_id" content="826728454494729" />
+	<meta property="og:type" content="website" />
+	<meta property="og:title" content="Jugando en LaGrieta.com.ar" />
+	<meta property="og:url" content="https://jugandoenlagrieta.web.app/" />
+	<meta property="og:description" content="Juegos Independientes para Windows, Mac, Linux y Online." />
+	<meta property="og:image" content="./images/lagrieta_logoapp.png" />
+	<meta property="og:image:alt" content="./images/lagrieta_logoapp.png" />
+
+	<link rel="apple-touch-icon" sizes="57x57" href="./images/icons/apple-icon-57x57.png">
+	<link rel="apple-touch-icon" sizes="60x60" href="./images/icons/apple-icon-60x60.png">
+	<link rel="apple-touch-icon" sizes="72x72" href="./images/icons/apple-icon-72x72.png">
+	<link rel="apple-touch-icon" sizes="76x76" href="./images/icons/apple-icon-76x76.png">
+	<link rel="apple-touch-icon" sizes="114x114" href="./images/icons/apple-icon-114x114.png">
+	<link rel="apple-touch-icon" sizes="120x120" href="./images/icons/apple-icon-120x120.png">
+	<link rel="apple-touch-icon" sizes="144x144" href="./images/icons/apple-icon-144x144.png">
+	<link rel="apple-touch-icon" sizes="152x152" href="./images/icons/apple-icon-152x152.png">
+	<link rel="apple-touch-icon" sizes="180x180" href="./images/icons/apple-icon-180x180.png">
+	<link rel="icon" type="image/png" sizes="192x192" href="./images/icons/android-icon-192x192.png">
+	<link rel="icon" type="image/png" sizes="32x32" href="./images/icons/favicon-32x32.png">
+	<link rel="icon" type="image/png" sizes="96x96" href="./images/icons/favicon-96x96.png">
+	<link rel="icon" type="image/png" sizes="16x16" href="./images/icons/favicon-16x16.png">
+	<link rel="manifest" href="./manifest.json">
+	<meta name="msapplication-TileColor" content="#ae0e22">
+	<meta name="msapplication-TileImage" content="./images/icons/ms-icon-144x144.png">
+	<meta name="theme-color" content="#ffffff">
+
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+
+	<!-- DESACTIVAR CACHÉ 
+	<meta http-equiv="Expires" content="0">
+	<meta http-equiv="Last-Modified" content="0">
+	<meta http-equiv="Cache-Control" content="no-cache, mustrevalidate">
+	<meta http-equiv="Pragma" content="no-cache">
+	 DESACTIVAR CACHÉ -->
+
+
+	<link rel="stylesheet" href="css/bootstrap.min.css">
+	<link rel="stylesheet" href="css/bootstrap-slider.min.css">
+
+	<script src="https://kit.fontawesome.com/85d7ef1992.js" crossorigin="anonymous"></script>
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+
+	<link rel="stylesheet" href="css/app.css?v=8" />
+
+	<script src="https://sdk.mercadopago.com/js/v2"></script>
+
+</head>
+
+<body class="mainFrame hero-anime">
+
+	<div id="header" style="display: inline;" class="navigation-wrap bg-light start-header start-style">
+		<div class="container">
+			<div class="row">
+				<div class="col-12">
+					<nav class="navbar navbar-expand-md navbar-light">
+
+						<a class="navbar-brand" href="https://jugandoenlagrieta.web.app/"><img
+								src="./images/logo_head.png" alt="Jugando @ LaGrieta"></a>
+
+						<button class="navbar-toggler" type="button" data-toggle="collapse"
+							data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
+							aria-expanded="false" aria-label="Toggle navigation">
+							<span class="navbar-toggler-icon"></span>
+						</button>
+
+						<div class="collapse navbar-collapse" id="navbarSupportedContent">
+							<ul class="navbar-nav ml-auto py-4 py-md-0">
+
+								<li id="bt_home" class="nav-item pl-4 pl-md-0 ml-0 ml-md-4">
+									<a class="load-home nav-link" href="#">INICIO</a>
+								</li>
+
+								<li id="bt_history" class="nav-item pl-4 pl-md-0 ml-0 ml-md-4">
+									<a class="load-timeline nav-link" href="#">HISTORIA</a>
+								</li>
+
+								<li id="bt_map" class="nav-item pl-4 pl-md-0 ml-0 ml-md-4">
+									<a class="load-map nav-link" href="#">MAPA</a>
+								</li>
+
+								<!-- Entrada única: sin sesión lleva al ingreso, con sesión abre el FPS. -->
+								<li id="bt_play" class="nav-item pl-4 pl-md-0 ml-0 ml-md-4">
+									<a id="nav-play" class="open-game nav-link" href="#">JUGAR</a>
+								</li>
+
+								<li id="bt_user" class="nav-item pl-4 pl-md-0 ml-0 ml-md-4" style="display: none;">
+									<a class="nav-link dropdown-toggle account-chip" data-toggle="dropdown" href="#"
+										role="button" aria-haspopup="true" aria-expanded="false">
+										<span id="nav-faction-badge" class="faction-badge nav-faction-badge"
+											style="display: none;"></span>
+										<span id="account-details">UserName</span>
+									</a>
+									<div class="dropdown-menu">
+										<a id="bt_profile" class="dropdown-item">
+											<div>MI PERFIL</div>
+										</a>
+										<a id="bt_admin" class="dropdown-item" href="/_admin/admin.html"
+											style="display: none;">ADMIN</a>
+										<a id="sign-out" class="dropdown-item">
+											<div>SALIR</div>
+										</a>
+									</div>
+								</li>
+							</ul>
+						</div>
+
+					</nav>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="section full-height">
+		<div class="absolute-center">
+			<div class="section mt-5">
+				<div class="container">
+					<div class="row">
+						<div class="col-12">
+
+
+							<div style="clear: both;"></div>
+
+							<div id="alertMessage" style="width: 100%; display:none; text-align: center;">
+								<div class="alert alert-warning alert-dismissible fade show" role="alert">
+									<button type="button" class="close" data-dismiss="alert" aria-label="Close">
+										<span aria-hidden="true">&times;</span>
+									</button>
+									<div id="alertContent" style="width: 100%; text-align: center;">
+										<img src='images/logo_head.png' class='card-img-top'
+											style='margin: 0px auto;max-width: 277px;' alt='...'>
+									</div>
+								</div>
+							</div>
+
+							<section id="login" style="display:none; text-align: center;">
+								<div id="login-card" class="card"
+									style="margin: 0px auto; padding: 0px; width: 100%; max-width: 375px; border: none;background-color: transparent; float: none;">
+									<img id="home_logo" class="bt_signin card-img-top" src="images/logo_rec.png"
+										alt="logo" style="max-width: 200px;margin: 0px auto;" />
+									<article class="card-login">
+										<div id="login-title" class="bt_signin card-title"
+											style="text-align: center;margin: 0px 0px; color: #ffffff;">ACCESO
+											RESTRINGIDO</div>
+										<div id="login-tagline" class="login-tagline">
+											Entrá a La Grieta.<br>
+											Elegí bando. Empujá el futuro.
+										</div>
+										<div id="firebaseui-auth-container" style="display:block;"></div>
+									</article>
+								</div> <!-- card.// -->
+							</section>
+
+							<div id="profile" style="display:none; text-align: center; margin: 10px auto;"></div>
+
+							<div id="loader" style="width: 100%; display:none; text-align: center; color: azure;">
+								CARGANDO...</div>
+
+							<div id="content" style="display:none;"></div>
+
+							<div id="recaptcha-container"></div>
+
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div style="clear: both;"></div>
+		<footer class="footer">
+			<div class="footer_container"
+				style="display: flex; justify-content: space-between; align-items: center; text-align: center;font-size: 11px; font-weight: bold;">
+
+				<div class="footer_menu_item" style="padding: 0px;">
+					<button id="walletButton" class="btn btn-light" style="display: none;">
+						<a href="#" data-toggle="modal" data-target="#walletPopup">
+							<img src="images/wallet-app-icon.png" alt="Perfil Jugador"
+								style="height: 30px;opacity: 77;" />
+							<span id="current_credit_amount" class="badge badge-success"
+								style="font-size: 14px;">-</span>
+						</a>
+					</button>
+				</div>
+
+				<div class="text-muted" style="flex-grow: 1; display: flex; justify-content: center;">
+
+					<button id="appButton" type="button" class="ad2hs-prompt btn btn-warning btn-sm"
+						style="display: none; margin: 0px 5px;">
+						<img src="images/mobile-app-icon.png" alt="Instalar App"
+							style="height: 25px; vertical-align: middle;" />
+						<span class="badge badge-light" style="font-size: 11px;">
+							INSTALAR APP
+						</span>
+						<i class="fa fa-question-circle" aria-hidden="true" data-toggle="tooltip" data-placement="top"
+							title="Instala la App para controlar tu cuenta."></i>
+					</button>
+
+					<button id="tokenButton" type="button" data-toggle="modal" data-target="#ModalToken"
+						class="load-maintoken btn btn-warning btn-sm" style="display: inline; margin: 0px 5px;">
+						<img src="images/download-app-icon.png" alt="Codigo"
+							style="height: 25px; vertical-align: middle;" />
+						<span class="badge badge-light" style="font-size: 11px;">
+							Codigo P.U.T.O.
+						</span>
+						<i class="fa fa-question-circle" aria-hidden="true" data-toggle="tooltip" data-placement="top"
+							title="Codigo Personal Unico Temporal Obligatorio."></i>
+					</button>
+
+				</div>
+
+				<div class="footer_menu_item" style="padding: 0px 10px;">
+					<div id="chatButton" style="display: none;">
+						<a href="#" data-toggle="modal" data-target="#chatPopup">
+							<img src="images/chat-app-icon.png" alt="Chat LaGrieta" style="height: 30px;opacity: 77;" />
+						</a>
+					</div>
+				</div>
+
+			</div>
+		</footer>
+
+		<!-- FPS a pantalla completa: oculta el sitio hasta salir desde el menú del juego -->
+		<div id="game-shell" class="game-shell" hidden aria-hidden="true">
+			<iframe id="game-shell-frame" title="FPS: Conurbano Cósmico"
+				allow="fullscreen; autoplay; gamepad"></iframe>
+		</div>
+
+		<!-- Gate de bando: obligatorio hasta elegir facción -->
+		<div id="faction-gate" class="faction-gate" style="display: none;" role="dialog" aria-modal="true"
+			aria-labelledby="faction-gate-title">
+			<div class="faction-gate-panel">
+				<div class="faction-gate-eyebrow">LA GRIETA TE ESPERA</div>
+				<h2 id="faction-gate-title" class="faction-gate-title">¿De qué lado de la grieta estás?</h2>
+				<p class="faction-gate-copy">Elegís una sola vez. Después, cualquier traición pasa por revisión.</p>
+
+				<div id="faction-gate-options" class="faction-gate-options"></div>
+
+				<div id="faction-gate-confirm" class="faction-gate-confirm" style="display: none;">
+					<p class="faction-gate-confirm-copy">
+						Vas a elegir <strong id="faction-gate-confirm-name"></strong>.
+						Esta elección queda registrada. Cambiar después requiere revisión.
+					</p>
+					<div class="faction-gate-actions">
+						<button type="button" class="btn btn-outline-light" id="faction-gate-back">Volver</button>
+						<button type="button" class="btn btn-light" id="faction-gate-accept">Confirmar bando</button>
+					</div>
+				</div>
+
+				<div id="faction-gate-error" class="faction-gate-error" style="display: none;"></div>
+				<div class="faction-gate-foot">Tu bando define tu lugar en el lore y a dónde empuja la grieta.</div>
+			</div>
+		</div>
+
+		<div id="faction-toast" class="faction-toast" style="display: none;"></div>
+
+
+		<!-- Modal -->
+		<div class="modal fade" id="ModalGame" tabindex="-1" role="dialog" aria-labelledby="ModalGame"
+			aria-hidden="true">
+			<div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+				<div class="modal-content">
+					<!-- Content will be appended here dynamically -->
+				</div>
+			</div>
+		</div>
+
+		<!-- Tokens Modal -->
+		<div class="modal fade" id="ModalToken" tabindex="-1" role="dialog" aria-labelledby="ModalToken"
+			aria-hidden="true">
+			<div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+				<div class="modal-content">
+					<!-- User ID Token -->
+					<div class="card" style="margin: 0px;">
+						<div class="card-header" style="width: 100%; font-size: 1.2rem; text-align: center;">
+							Codigo Personal Unico Temporal Obligatorio
+						</div>
+						<div class="card-body" style="text-align: center;z-index: 1;">
+							<button id="generateTokenButton" class="btn btn-primary">
+								GENERAR CODIGO
+							</button>
+							<span class="badge badge-secondary" id="tokenBadge"
+								style="font-size: 3rem; display: none;">???</span>
+						</div>
+
+						<div class="card-body" style="text-align: center;z-index: 0;">
+							<!-- Add this input field for cooldownTime -->
+							<div id="countdown_set">
+								<label for="cooldownInput">Duracion de codigo en segundos:</label>
+								<input type="number" id="cooldownInput" value="30">
+							</div>
+
+							<div id="countdown">
+								<div class="values"></div>
+								<div id="fillBar"
+									style="position: absolute; top: 0; left: 0; height: 100%; background-color: rgba(32, 72, 141, 0.3); ">
+								</div>
+							</div>
+							<div id="tokenList">
+								<ul style="font-size: 8px; margin: 0px; padding: 0px;"></ul>
+							</div>
+						</div>
+
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Chat Modal -->
+		<div class="modal fade" id="chatPopup" tabindex="-1" role="dialog" aria-labelledby="chatPopupLabel"
+			aria-hidden="true">
+			<div class="modal-dialog" role="document">
+				<div class="modal-content">
+					<div class="modal-header">
+						<h5 class="modal-title" id="chatPopupLabel"><img src="images/chat-app-icon.png"
+								alt="Chat LaGrieta" style="height: 30px;vertical-align: middle; margin-right: 10px;" />
+							ChusmetoMatik 3000</h5>
+						<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+							<span aria-hidden="true">&times;</span>
+						</button>
+					</div>
+					<div class="modal-body">
+						<div class="chat-window" id="chat-window">
+							<!-- Messages will be appended here dynamically -->
+						</div>
+					</div>
+					<div class="modal-footer">
+						<form id="message-form" class="form-inline">
+							<input type="text" class="form-control" id="messageInput"
+								placeholder="Ingrese chusmerio aqui" maxlength="255">
+							<button id="sendButton" type="submit" class="btn btn-primary mb-2">Enviar (<span
+									id="charCount">255</span> max)</button>
+						</form>
+					</div>
+				</div>
+			</div>
+		</div>
+
+
+		<!-- Wallet Modal -->
+		<div class="modal fade" id="walletPopup" tabindex="-1" role="dialog" aria-labelledby="walletPopupLabel"
+			aria-hidden="true">
+			<div class="modal-dialog" role="document">
+				<div class="modal-content">
+					<div class="modal-header">
+						<h5 class="modal-title" id="walletPopupLabel">
+							<img src="images/wallet-app-icon.png" alt="LaGrieta"
+								style="height: 30px; vertical-align: middle; margin-right: 10px;" /> Tu billetera -
+							Creditos
+						</h5>
+						<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+							<span aria-hidden="true">&times;</span>
+						</button>
+					</div>
+					<div class="modal-body">
+						<!-- Current Credit -->
+						<div class="card text-white bg-dark mb-3" style="width: 100%;">
+							<div class="card-body">
+								<div style="text-align: center; width: 100%;"><span id="credits_current_total"
+										style=" font-size: 24px;">0</span><img src="images/ArgenCoin_xxxsml.png"
+										alt="ArgenCoin" style="height: 50px;width: 50px; vertical-align: middle;"></div>
+								<div style="width: 100%; margin-top: 10px; text-align: center;">
+									<div style="width: 100%; margin: 0px; padding: 0px; font-size: 12px;"> Seleccione
+										los creditos que desea adquirir:</div>
+									<button id="btn100" class="btn btn-dark credload-button"
+										style="padding: 3px 5px;">100 <img src="images/ArgenCoin_xxxsml.png"
+											alt="ArgenCoin" style="height: 30px;width: 30px;"> </button>
+									<button id="btn500" class="btn btn-dark credload-button"
+										style="padding: 3px 5px;">500 <img src="images/ArgenCoin_xxxsml.png"
+											alt="ArgenCoin" style="height: 30px;width: 30px;"></button>
+									<button id="btn1000" class="btn btn-dark credload-button"
+										style="padding: 3px 5px;">1000 <img src="images/ArgenCoin_xxxsml.png"
+											alt="ArgenCoin" style="height: 30px;width: 30px;"></button>
+									<button id="btn5000" class="btn btn-dark credload-button"
+										style="padding: 3px 5px;">5000 <img src="images/ArgenCoin_xxxsml.png"
+											alt="ArgenCoin" style="height: 30px;width: 30px;"></button>
+								</div>
+								<div id="walletBrick_container" style="margin: 0px; margin: 0px;"></div>
+							</div>
+						</div>
+
+
+						<!-- Transactions -->
+						<div id="wallet_transactions" class="card text-white bg-secondary"
+							style="width: 100%; margin: 0px; padding: 0px;">
+							<div class="card-header" style="text-align: center;padding: 0px;">
+
+								Transacciones
+								<div id="wallet_transactions-actions" style="float: right;">
+									<button id="wallet_transactions-button" type="button" class="btn btn-dark btn-sm"><i
+											class="fas fa-list-ul"></i></button>
+								</div>
+							</div>
+							<div id="wallet_transactions_list" class="card-body" style="display: none;">
+								<ul id="transactions"></ul>
+							</div>
+						</div>
+						<!-- Subscripciones -->
+						<div id="wallet_subscriptions" class="card text-white bg-secondary"
+							style="width: 100%; margin: 0px; padding: 0px;">
+							<div class="card-header" style="text-align: center;padding: 0px;">
+
+								Subscripciones
+								<div id="wallet_subscriptionss-actions" style="float: right;">
+									<button id="wallet_subscriptions-button" type="button"
+										class="btn btn-dark btn-sm"><i class="fas fa-list-ul"></i></button>
+								</div>
+							</div>
+							<div id="wallet_subscriptions_list" class="card-body" style="display: none;">
+								<ul id="subscriptions"></ul>
+							</div>
+						</div>
+
+					</div>
+				</div>
+			</div>
+		</div>
+
+	</div>
+
+	<!-- Scripts -->
+
+	<!-- PWA STUFF -->
+
+	<script type="text/javascript">
+		if ('serviceWorker' in navigator) {
+			navigator.serviceWorker.register('sw.js');
+		}
+	</script>
+
+	<script type="text/javascript">
+		var deferredPrompt;
+
+		window.addEventListener('beforeinstallprompt', function (e) {
+			// Prevent Chrome 67 and earlier from automatically showing the prompt
+			e.preventDefault();
+			// Stash the event so it can be triggered later.
+			deferredPrompt = e;
+			showAddToHomeScreen();
+		});
+
+		function showAddToHomeScreen() {
+			var a2hsBtn = document.querySelector(".ad2hs-prompt");
+			if (!a2hsBtn || a2hsBtn.dataset.wired) return;
+			a2hsBtn.dataset.wired = "1";
+			a2hsBtn.style.display = "inline";
+			a2hsBtn.addEventListener("click", addToHomeScreen);
+		}
+		function addToHomeScreen() {
+			var a2hsBtn = document.querySelector(".ad2hs-prompt");  // hide our user interface that shows our A2HS button
+			a2hsBtn.style.display = 'none';  // Show the prompt
+			deferredPrompt.prompt();  // Wait for the user to respond to the prompt
+			deferredPrompt.userChoice
+				.then(function (choiceResult) {
+					if (choiceResult.outcome === 'accepted') {
+						console.log('User accepted the A2HS prompt');
+					} else {
+						console.log('User dismissed the A2HS prompt');
+					}
+					deferredPrompt = null;
+				});
+		}
+	</script>
+
+	<!-- PWA STUFF -->
+
+	<!-- Firebase App (the core Firebase SDK) is always required and must be listed first -->
+	<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js"></script>
+	<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-auth.js"></script>
+	<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-database.js"></script>
+	<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
+	<script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-functions.js"></script>
+
+	<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+	<link type="text/css" rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/4.2.0/firebase-ui-auth.css" />
+	<script src="https://www.gstatic.com/firebasejs/ui/4.8.0/firebase-ui-auth__es.js"></script>
+
+
+
+	<script type="text/javascript" src="js/firebaseRefs.js"></script>
+	<script type="text/javascript" src="js/influenceClient.js?v=2"></script>
+
+	<script type="text/javascript" src="js/jquery-3.4.1.min.js"></script>
+
+	<script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.0/dist/umd/popper.min.js"
+		integrity="sha384-Q6E9RHvbIyZFJoft+2mJbHaEWldlvI9IOYy5n3zV9zzTtmI3UksdQRVvoxMfooAo"
+		crossorigin="anonymous"></script>
+
+	<script type="text/javascript" src="js/bootstrap.min.js"></script>
+
+	<!-- jsDelivr :: Sortable :: Latest (https://www.jsdelivr.com/package/npm/sortablejs) -->
+	<script type="text/javascript" src="js/Sortable.min.js"></script>
+	<script type="text/javascript" src="js/jquery-sortable.js"></script>
+	<script type="text/javascript" src="js/gauge.min.js"></script>
+	<script type="text/javascript" src="js/easytimer.min.js"></script>
+
+	<!-- LaGrieta Scripts -->
+
+	<script src="js/factions.js?v=1"></script>
+	<script src="js/gameCatalog.js?v=9"></script>
+	<script src="js/gameRegistry.js?v=1"></script>
+
+	<script type="module" src="js/app.js?v=22"></script>
+	<script type="module" src="js/authService.js"></script>
+
+	<!-- Scripts -->
+
+
+</body>
+
+</html>
