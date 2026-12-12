@@ -68,15 +68,22 @@ window.addEventListener('message', function (event) {
 
 /* MENU FUNCTIONS */
 function loadLogin() {
+	/* Salir del layout fixed del home; si no, #content tapa el login. */
+	try { document.body.classList.remove('lagrieta-home'); } catch (e) {}
 	document.getElementById('login').style.display = 'block';
 	document.getElementById('content').style.display = 'none';
+	document.getElementById('profile').style.display = 'none';
+	document.getElementById('loader').style.display = 'none';
 	document.getElementById('firebaseui-auth-container').style.display = 'none';
 	animateCSS('#home_logo', 'flipOutX').then((message) => {
 		document.getElementById('home_logo').style.width = '40%';
 		document.getElementById('firebaseui-auth-container').style.display = 'block';
 		$('#login-title').html('SELECCIONE ACCESO');
 		animateCSS('#firebaseui-auth-container', 'flipInX');
-	})
+	}).catch(function () {
+		document.getElementById('firebaseui-auth-container').style.display = 'block';
+		$('#login-title').html('SELECCIONE ACCESO');
+	});
 }
 
 /* Solo limpia restos del splash DESPUÉS de que el usuario entró.
@@ -126,16 +133,9 @@ function mountHome(output) {
 }
 
 function loadHome() {
-	/* NO tocar el splash acá. */
+	/* NO tocar el splash acá. Siempre vuelve al home (desde login, mapa, historia, etc.). */
 	if (document.getElementById('home-root')) {
-		var loginEl = document.getElementById('login');
-		var loginOpen = !!(loginEl && loginEl.style.display === 'block');
-		if (loginOpen) {
-			document.getElementById('content').style.display = 'none';
-			document.getElementById('profile').style.display = 'none';
-		} else {
-			mountHome();
-		}
+		mountHome();
 		return;
 	}
 	if (window.__homeLoading) return;
@@ -557,7 +557,7 @@ $(document).ready(function () {
 	});
 
 
-	$('.open-game').on('click', function (e) {
+	$(document).on('click', '.open-game', function (e) {
 		e.preventDefault();
 		openGame();
 	});
@@ -712,9 +712,17 @@ var initApp = function () {
 
 			document.querySelector('#content').style.display = 'block';
 			document.getElementById('chatButton').style.display = 'block';
-			document.getElementById('tokenButton').style.display = 'block';
 			document.getElementById('walletButton').style.display = 'block';
 			document.getElementById('login').style.display = 'none';
+			/* P.U.T.O. sólo para admin */
+			document.getElementById('tokenButton').style.display = 'none';
+			isAdmin().then(function (admin) {
+				var tokenBtn = document.getElementById('tokenButton');
+				if (tokenBtn) tokenBtn.style.display = admin ? 'inline' : 'none';
+			}).catch(function () {
+				var tokenBtn = document.getElementById('tokenButton');
+				if (tokenBtn) tokenBtn.style.display = 'none';
+			});
 
 			loadWallet();
 
@@ -737,8 +745,7 @@ var initApp = function () {
 			document.querySelector('#content').style.display = 'block';
 			document.querySelector('#profile').style.display = 'none';
 			document.getElementById('chatButton').style.display = 'none';
-			/* P.U.T.O. sigue visible sin sesión (default del HTML). */
-			document.getElementById('tokenButton').style.display = 'inline';
+			document.getElementById('tokenButton').style.display = 'none';
 			document.getElementById('walletButton').style.display = 'none';
 			renderNavBadge({ alignment: null });
 			closeFactionGate();
