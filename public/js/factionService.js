@@ -158,14 +158,29 @@ function callable(name) {
     return firebase.functions().httpsCallable(name);
 }
 
+function applyOptimisticAlignment(uid, key) {
+    if (!uid || !key) return;
+    cachedState = Object.assign({}, cachedState, {
+        uid: uid,
+        loaded: true,
+        alignment: key,
+        locked: true,
+        chosenAt: cachedState.chosenAt || Date.now()
+    });
+}
+
 export function chooseFaction(faction) {
     const key = normalizeFaction(faction);
     if (!key) return Promise.reject(new Error('Bando inválido.'));
     return callable('chooseFaction')({ faction: key })
         .then(function (result) {
             const user = firebase.auth().currentUser;
-            return loadFactionState(user ? user.uid : null, true)
-                .then(function () {
+            const uid = user ? user.uid : null;
+            /* Optimista: el home no debe quedar en ELEGIR BANDO si el CF ya OK. */
+            applyOptimisticAlignment(uid, key);
+            return loadFactionState(uid, true)
+                .then(function (state) {
+                    if (!state.alignment) applyOptimisticAlignment(uid, key);
                     return result.data;
                 });
         });
@@ -242,13 +257,18 @@ function acceptPending() {
     }
     gateError('');
 
-    chooseFaction(pendingChoice)
+    const chosen = pendingChoice;
+    chooseFaction(chosen)
         .then(function () {
+            applyOptimisticAlignment(
+                (firebase.auth().currentUser && firebase.auth().currentUser.uid) || cachedState.uid,
+                chosen
+            );
             closeFactionGate();
             showFactionToast('Bando elegido: ' + faction.label + '. Ya empujás la grieta.');
             refreshFactionUI();
             document.dispatchEvent(new CustomEvent('lagrieta:faction-changed', {
-                detail: { alignment: pendingChoice, source: 'gate' }
+                detail: { alignment: chosen, source: 'gate' }
             }));
         })
         .catch(function (error) {
@@ -298,7 +318,14 @@ function wireGate() {
     }
 
     const back = document.getElementById('faction-gate-back');
-    if (back) back.addEventListener('click', function () { selectPending(null); });
+    if (back) back.addEventListener('click', function () {
+        /* Si ya hay bando (reentrada / estado optimista), Volver cierra el gate. */
+        if (cachedState && cachedState.alignment) {
+            closeFactionGate();
+            return;
+        }
+        selectPending(null);
+    });
 
     const accept = document.getElementById('faction-gate-accept');
     if (accept) accept.addEventListener('click', acceptPending);
@@ -325,6 +352,12 @@ function wireGate() {
 }
 
 export function openFactionGate() {
+    /* No reabrir si ya hay bando cargado. */
+    if (cachedState && cachedState.alignment) {
+        closeFactionGate();
+        renderNavBadge(cachedState);
+        return;
+    }
     const gate = wireGate();
     if (!gate) return;
     gate.style.display = 'flex';
@@ -649,7 +682,8 @@ export function renderProfileFaction(containerId, userData) {
 /* API global para scripts clásicos (profile.js, admin, etc.)          */
 /* ------------------------------------------------------------------ */
 
-window.LaGrietaFactions = {
+// Conservar helpers de factions.js (capitales, regiones, colores).
+window.LaGrietaFactions = Object.assign({}, FACTION_REGISTRY || {}, {
     FACTIONS: FACTIONS,
     FACTION_KEYS: FACTION_KEYS,
     FACTION_CHANGE_COOLDOWN_DAYS: FACTION_CHANGE_COOLDOWN_DAYS,
@@ -673,4 +707,4 @@ window.LaGrietaFactions = {
     refreshFactionUI: refreshFactionUI,
     showFactionToast: showFactionToast,
     renderProfileFaction: renderProfileFaction
-};
+});

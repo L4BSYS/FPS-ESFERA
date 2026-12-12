@@ -164,16 +164,38 @@ function loadHome() {
 }
 
 function loadTimeline() {
-	// Optionally, you can show the loader here
+	/* Misma salida del home fixed que la pestaña HISTORIA del nav. */
+	try { document.body.classList.remove('lagrieta-home'); } catch (e) {}
+	try { document.getElementById('login').style.display = 'none'; } catch (e) {}
+	try { document.getElementById('profile').style.display = 'none'; } catch (e) {}
+	var content = document.getElementById('content');
+	if (content) {
+		content.style.display = 'block';
+		content.style.visibility = 'visible';
+		content.style.opacity = '1';
+		content.classList.remove('animate__animated', 'animate__fadeInDown', 'animate__fadeOut');
+	}
 	document.getElementById('loader').style.display = 'block';
+	window.scrollTo(0, 0);
 
 	$.ajax({
 		url: 'historia.html?v=5',
 		type: 'get',
+		dataType: 'html',
 		success: function (output) {
-			animateCSS('#content', 'fadeInDown');
 			document.getElementById('loader').style.display = 'none';
-			$('#content').html(output);
+			if (content) {
+				content.style.display = 'block';
+				content.style.opacity = '1';
+				content.innerHTML = output;
+			}
+		},
+		error: function (xhr, status, err) {
+			console.error('No se pudo cargar historia.html:', status, err);
+			document.getElementById('loader').style.display = 'none';
+			if (content) {
+				content.innerHTML = '<p style="color:#fff;padding:24px;text-align:center">No se pudo cargar Historia.</p>';
+			}
 		}
 	});
 }
@@ -215,6 +237,10 @@ function loadMap() {
 	});
 }
 
+// JUGAR (home / nav): spawnea en la capital de tu facción en mode=defend.
+// Peronia→Lujania, Chetoslovaquia→Cheto Hills, Franja→Villa Esperanza.
+// Sin login o sin bando: gate login → facción → capital.
+// openFps() sigue siendo el FPS “pelado” (demos / otros caminos).
 function openGame() {
 	var user = null;
 	try {
@@ -226,22 +252,34 @@ function openGame() {
 		loadLogin();
 		return;
 	}
+	var launchAtCapital = function (alignment) {
+		var factions = window.LaGrietaFactions;
+		var params = factions && factions.playParamsForCapital
+			? factions.playParamsForCapital(alignment)
+			: null;
+		if (!params) {
+			console.warn('Sin capital para facción:', alignment);
+			openFps();
+			return;
+		}
+		playGame('fps', params);
+	};
 	var state = getFactionState();
 	if (state && state.alignment) {
-		openFps();
+		launchAtCapital(state.alignment);
 		return;
 	}
 	// Primer clic antes de que termine la lectura del bando: esperamos y,
-	// si ya eligió, entramos al FPS. Si no, ensureFactionGate abre el gate.
+	// si ya eligió, entramos a la capital. Si no, ensureFactionGate abre el gate.
 	ensureFactionGate(user.uid).then(function (fresh) {
-		if (fresh && fresh.alignment) openFps();
+		if (fresh && fresh.alignment) launchAtCapital(fresh.alignment);
 	}).catch(function (error) {
 		console.warn('No se pudo abrir el gate de bando:', error);
 	});
 }
 
 function openFps() {
-	openShell('games/FPS/index.html?v=15', 'FPS: Conurbano Cósmico');
+	openShell('games/FPS/index.html?v=16', 'FPS: Conurbano Cósmico');
 }
 
 // Abre cualquier juego del catálogo en el shell del sitio.
@@ -539,21 +577,7 @@ $(document).ready(function () {
 
 	$(document).on('click', '.load-timeline', function (e) {
 		e.preventDefault();
-		loadContentUI();
-		$.ajax({
-			url: 'historia.html?v=5',
-			type: 'get',
-			dataType: 'html',
-			success: function (output) {
-				document.getElementById('loader').style.display = 'none';
-				var content = document.getElementById('content');
-				if (content) {
-					content.style.display = 'block';
-					content.style.opacity = '1';
-					content.innerHTML = output;
-				}
-			}
-		});
+		loadTimeline();
 	});
 
 

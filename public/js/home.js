@@ -177,19 +177,34 @@
             });
         }
         var api = factionsApi();
-        var statePromise = api ?
+        /* Cache local primero (post-gate optimista) para no mostrar ELEGIR BANDO de más. */
+        var cached = api && typeof api.getFactionState === 'function' ?
+            api.getFactionState() : null;
+        var cachedAlignment = cached && cached.uid === user.uid ?
+            keyOfAlignment(cached.alignment) : null;
+
+        var statePromise = api && typeof api.loadFactionState === 'function' ?
             api.loadFactionState(user.uid, true) :
-            Promise.resolve({ alignment: null });
+            Promise.resolve(cached || { alignment: null });
 
         return statePromise.then(function (state) {
+            var alignment = keyOfAlignment(state && state.alignment) || cachedAlignment;
             return {
                 signedIn: true,
                 uid: user.uid,
-                alignment: keyOfAlignment(state && state.alignment),
+                alignment: alignment,
                 state: state
             };
         }).catch(function (error) {
             console.warn('No se pudo leer el bando:', error);
+            if (cachedAlignment) {
+                return {
+                    signedIn: true,
+                    uid: user.uid,
+                    alignment: cachedAlignment,
+                    state: cached
+                };
+            }
             return {
                 signedIn: true,
                 uid: user.uid,
@@ -223,6 +238,14 @@
 
     function openGate() {
         var api = factionsApi();
+        var user = currentUser();
+        /* Releer estado: si ya hay bando, refrescar CTA a JUGAR (no reabrir gate). */
+        if (api && user && typeof api.ensureFactionGate === 'function') {
+            api.ensureFactionGate(user.uid).then(function (state) {
+                if (state && state.alignment) refresh();
+            });
+            return;
+        }
         if (api && typeof api.openFactionGate === 'function') {
             api.openFactionGate();
         }
@@ -396,8 +419,19 @@
     function bindGlobal() {
         if (global.__homeFactionBound) return;
         global.__homeFactionBound = true;
-        document.addEventListener('lagrieta:faction-changed', function () {
-            if (document.getElementById('home-root')) refresh();
+        document.addEventListener('lagrieta:faction-changed', function (ev) {
+            if (!document.getElementById('home-root')) return;
+            var detailAlign = ev && ev.detail && ev.detail.alignment;
+            if (detailAlign) {
+                /* Pintar JUGAR al toque; refresh completa con Firestore. */
+                renderCta({
+                    signedIn: true,
+                    uid: currentUser() && currentUser().uid,
+                    alignment: keyOfAlignment(detailAlign),
+                    state: { alignment: detailAlign }
+                });
+            }
+            refresh();
         });
         document.addEventListener('lagrieta:auth-changed', function () {
             if (document.getElementById('home-root')) refresh();

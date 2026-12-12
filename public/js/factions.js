@@ -63,6 +63,34 @@
         3: 'Chetoslovaquia'
     };
 
+    // Capital de cada facción en el mapa grande.
+    // quadrant/tile salen de la misma geometría que mapa/index.html
+    // (band + CANONICAL_PLACES). Si se mueven los lugares, recalcular.
+    // JUGAR del home spawnea acá en mode=defend.
+    var FACTION_CAPITALS = {
+        peronia: {
+            place: 'lujania',
+            name: 'Lujania',
+            quadrant: 'qc6r12',
+            tile: 9,
+            region: 1
+        },
+        chetoslovakia: {
+            place: 'chetohills',
+            name: 'Cheto Hills',
+            quadrant: 'qc14r11',
+            tile: 4,
+            region: 3
+        },
+        franjaDegrassa: {
+            place: 'esperanza',
+            name: 'Villa Esperanza',
+            quadrant: 'qc5r27',
+            tile: 8,
+            region: 2
+        }
+    };
+
     function byKey(key) {
         if (!key) return null;
         return FACTIONS[key] || null;
@@ -96,16 +124,51 @@
         return REGION_LABELS[Number(reg)] || REGION_LABELS[0];
     }
 
+    // Capital canónica de una facción (place + cuadrante + tile).
+    function capitalFor(key) {
+        var normalized = normalize(key);
+        if (!normalized) return null;
+        var capital = FACTION_CAPITALS[normalized];
+        if (!capital) return null;
+        return {
+            faction: normalized,
+            place: capital.place,
+            name: capital.name,
+            quadrant: capital.quadrant,
+            tile: capital.tile,
+            region: capital.region
+        };
+    }
+
+    // Params de lanzamiento del FPS en la capital (defend).
+    function playParamsForCapital(key) {
+        var capital = capitalFor(key);
+        if (!capital) return null;
+        return {
+            place: capital.place,
+            quadrant: capital.quadrant,
+            tile: String(capital.tile),
+            region: String(capital.region),
+            owner: capital.faction,
+            tileOwner: capital.faction,
+            mode: 'defend',
+            from: 'home-play'
+        };
+    }
+
     global.LaGrietaFactions = {
         VERSION: VERSION,
         FACTIONS: FACTIONS,
         FACTION_KEYS: FACTION_KEYS,
         REGION_FACTION: REGION_FACTION,
         REGION_LABELS: REGION_LABELS,
+        FACTION_CAPITALS: FACTION_CAPITALS,
         byKey: byKey,
         normalize: normalize,
         forRegion: forRegion,
         color: color,
-        labelForRegion: labelForRegion
+        labelForRegion: labelForRegion,
+        capitalFor: capitalFor,
+        playParamsForCapital: playParamsForCapital
     };
 })(window);
