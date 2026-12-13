@@ -8,7 +8,7 @@
       pauseDiv.className = 'rg-panel rg-shell rg-pause';
       pauseDiv.style.display = 'none';
 
-      // ---- Barra lateral ----
+      // ---- Rail ESC: chrome Menú principal · 4 pestañas · Volver sitio ----
       const rail = document.createElement('aside');
       rail.className = 'rg-rail';
       const brand = document.createElement('div');
@@ -16,19 +16,35 @@
       brand.textContent = 'LA GRIETA';
       rail.appendChild(brand);
       const sub = document.createElement('div');
-      sub.className = 'rg-rail-sub';
-      sub.textContent = 'PAUSA';
+      sub.className = 'rg-rail-sub rg-rail-bando';
+      try {
+        sub.textContent = 'BANDO: ' + (typeof applyMenuBando === 'function' ? applyMenuBando() : 'PARTIDA');
+      } catch (e) {
+        sub.textContent = 'PARTIDA';
+      }
       rail.appendChild(sub);
+
+      const menuBtn = document.createElement('button');
+      menuBtn.type = 'button';
+      menuBtn.className = 'rg-rail-btn rg-rail-primary rg-rail-switch';
+      menuBtn.innerHTML = '<span class="rg-rail-ico">🏠</span><span>Menú principal</span>';
+      menuBtn.title = 'Volver al menú madre (modos, social, intro)';
+      menuBtn.addEventListener('click', () => {
+        if (pauseMenu) pauseMenu.style.display = 'none';
+        isGamePaused = true;
+        try { document.exitPointerLock(); } catch (e) {}
+        if (typeof showMainMenu === 'function') showMainMenu('jugar');
+      });
+      rail.appendChild(menuBtn);
 
       const nav = document.createElement('nav');
       nav.className = 'rg-rail-nav';
       pauseUI.tabs = {};
       const pauseTabs = [
-        ['play', '🗺', 'Mundo'],
+        ['player', '❤', 'Jugador'],
         ['craft', '🧪', 'Tecnología'],
-        ['build', '🧱', 'Crear'],
-        ['account', '👥', 'Cuenta'],
-        ['settings', '⚙️', 'Ajustes']
+        ['argenlandia', '🗺', 'Argenlandia'],
+        ['settings', '⚙️', 'Opciones']
       ];
       pauseTabs.forEach(([key, icon, label]) => {
         const b = document.createElement('button');
@@ -43,32 +59,12 @@
 
       const railFoot = document.createElement('div');
       railFoot.className = 'rg-rail-foot';
-      const resumeBtn = document.createElement('button');
-      resumeBtn.type = 'button';
-      resumeBtn.className = 'rg-rail-btn rg-rail-primary';
-      resumeBtn.innerHTML = '<span class="rg-rail-ico">▶</span><span>Seguir (ESC)</span>';
-      resumeBtn.addEventListener('click', togglePause);
-      railFoot.appendChild(resumeBtn);
-      const menuBtn = document.createElement('button');
-      menuBtn.type = 'button';
-      menuBtn.className = 'rg-rail-btn';
-      menuBtn.innerHTML = '<span class="rg-rail-ico">🏠</span><span>Menú principal</span>';
-      menuBtn.addEventListener('click', () => {
-        if (pauseMenu) pauseMenu.style.display = 'none';
-        isGamePaused = true;
-        try { document.exitPointerLock(); } catch (e) {}
-        if (typeof showMainMenu === 'function') showMainMenu('home');
-      });
-      railFoot.appendChild(menuBtn);
       const exitBtn = document.createElement('button');
       exitBtn.type = 'button';
       exitBtn.className = 'rg-rail-btn rg-rail-exit';
-      exitBtn.innerHTML = '<span class="rg-rail-ico">🚪</span><span>Salir al sitio</span>';
-      exitBtn.title = 'Cerrar el juego y volver a la página de La Grieta.';
-      exitBtn.addEventListener('click', () => {
-        if (pauseMenu) pauseMenu.style.display = 'none';
-        if (typeof fpsExitToSite === 'function') fpsExitToSite();
-      });
+      exitBtn.innerHTML = '<span class="rg-rail-ico">🚪</span><span>Volver a La Grieta</span>';
+      exitBtn.title = 'Cerrar el FPS y volver al sitio.';
+      exitBtn.addEventListener('click', () => showPauseTab('exit'));
       railFoot.appendChild(exitBtn);
       rail.appendChild(railFoot);
       pauseDiv.appendChild(rail);
@@ -80,12 +76,49 @@
       head.className = 'rg-shell-head';
       const title = document.createElement('h2');
       title.className = 'rg-title';
-      title.textContent = 'MUNDO';
+      title.textContent = 'JUGADOR';
       head.appendChild(title);
       pauseUI.title = title;
+      const system = document.createElement('div');
+      system.className = 'rg-system';
+      system.setAttribute('role', 'toolbar');
+      system.setAttribute('aria-label', 'Accesos rápidos de partida');
+      pauseUI.systemBtns = {};
+      const menuSys = document.createElement('button');
+      menuSys.type = 'button';
+      menuSys.className = 'rg-system-btn';
+      menuSys.title = 'Menú principal';
+      menuSys.setAttribute('aria-label', 'Menú principal');
+      menuSys.textContent = '🏠';
+      menuSys.addEventListener('click', () => {
+        if (pauseMenu) pauseMenu.style.display = 'none';
+        isGamePaused = true;
+        try { document.exitPointerLock(); } catch (e) {}
+        if (typeof showMainMenu === 'function') showMainMenu('jugar');
+      });
+      system.appendChild(menuSys);
+      pauseUI.systemBtns.menu = menuSys;
+      [
+        ['player', '❤', 'Jugador'],
+        ['craft', '🧪', 'Tecnología'],
+        ['argenlandia', '🗺', 'Argenlandia'],
+        ['settings', '⚙️', 'Opciones']
+      ].forEach(([key, icon, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rg-system-btn';
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.textContent = icon;
+        b.addEventListener('click', () => showPauseTab(key));
+        system.appendChild(b);
+        pauseUI.systemBtns[key] = b;
+      });
+      head.appendChild(system);
       const statsDiv = document.createElement('div');
       statsDiv.id = 'pauseStats';
       statsDiv.className = 'rg-hint';
+      statsDiv.style.display = 'none';
       head.appendChild(statsDiv);
       pauseUI.stats = statsDiv;
       main.appendChild(head);
@@ -95,7 +128,112 @@
       main.appendChild(body);
       pauseDiv.appendChild(main);
 
-      // --- Account section ---
+      // --- Jugador (estado + Continuar + mochila) ---
+      const playerDiv = document.createElement('div');
+      playerDiv.className = 'rg-section rg-player-panel';
+      playerDiv.id = 'pausePlayerPanel';
+      const playerHero = document.createElement('div');
+      playerHero.className = 'rg-play-intro';
+      const playerKicker = document.createElement('div');
+      playerKicker.className = 'rg-home-kicker';
+      playerKicker.textContent = 'Tu estado en esta sesión';
+      playerHero.appendChild(playerKicker);
+      const playerBadge = document.createElement('div');
+      playerBadge.id = 'pausePlayerBadge';
+      playerBadge.className = 'rg-quadrant-badge-slot';
+      playerHero.appendChild(playerBadge);
+      const playerStats = document.createElement('div');
+      playerStats.id = 'pausePlayerStats';
+      playerStats.className = 'rg-home-desc';
+      playerStats.textContent = 'HP —';
+      playerHero.appendChild(playerStats);
+      pauseUI.playerStats = playerStats;
+      const playerActions = document.createElement('div');
+      playerActions.className = 'rg-menubtns';
+      playerActions.style.justifyContent = 'flex-start';
+      playerActions.style.marginTop = '12px';
+      const invBtn = document.createElement('button');
+      invBtn.type = 'button';
+      invBtn.className = 'rg-btn';
+      invBtn.textContent = 'Mochila (Q)';
+      invBtn.addEventListener('click', () => {
+        try { togglePause(); } catch (e) {}
+        try { if (typeof toggleInventory === 'function') toggleInventory(); } catch (e) {}
+      });
+      playerActions.appendChild(invBtn);
+      playerHero.appendChild(playerActions);
+      const playerFoot = document.createElement('div');
+      playerFoot.className = 'rg-play-intro-foot';
+      const continueBtn = document.createElement('button');
+      continueBtn.type = 'button';
+      continueBtn.className = 'rg-btn rg-btn-primary rg-play-cta';
+      continueBtn.textContent = 'CONTINUAR';
+      continueBtn.addEventListener('click', togglePause);
+      playerFoot.appendChild(continueBtn);
+      playerHero.appendChild(playerFoot);
+      playerDiv.appendChild(playerHero);
+      body.appendChild(playerDiv);
+
+      // --- Argenlandia (sesión real + mocks país) ---
+      const argenDiv = document.createElement('div');
+      argenDiv.className = 'rg-section';
+      argenDiv.id = 'pauseArgenPanel';
+      const argenTitle = document.createElement('h4');
+      argenTitle.className = 'rg-h';
+      argenTitle.textContent = 'Argenlandia';
+      argenDiv.appendChild(argenTitle);
+      const argenCard = document.createElement('div');
+      argenCard.id = 'pauseArgenCard';
+      argenCard.className = 'rg-argen-card';
+      argenCard.innerHTML = '<div class="rg-home-card"><h3>Sesión</h3><p>Sin datos de territorio en esta partida.</p></div>';
+      argenDiv.appendChild(argenCard);
+      pauseUI.argenCard = argenCard;
+      const argenList = document.createElement('div');
+      argenList.className = 'rg-mode-list';
+      argenList.style.marginTop = '12px';
+      [
+        ['Mapa', 'Tablero del país — próximamente in-FPS.'],
+        ['Lore', 'Historia de lugares y facciones — próximamente.'],
+        ['Perfil', 'Tu huella en La Grieta — próximamente.']
+      ].forEach(([label, blurb]) => {
+        const row = document.createElement('div');
+        row.className = 'rg-mode-row is-locked';
+        row.innerHTML = '<span class="rg-mode-row-ico">·</span><span class="rg-mode-row-text"><strong>' +
+          label + '</strong><span>' + blurb + '</span></span>';
+        argenList.appendChild(row);
+      });
+      argenDiv.appendChild(argenList);
+      body.appendChild(argenDiv);
+
+      // --- Confirmación Volver a La Grieta ---
+      const exitDiv = document.createElement('div');
+      exitDiv.className = 'rg-section';
+      exitDiv.id = 'pauseExitPanel';
+      const exitWrap = document.createElement('div');
+      exitWrap.className = 'rg-play-intro';
+      exitWrap.innerHTML = '<div class="rg-home-title">¿Volver a La Grieta?</div>' +
+        '<div class="rg-home-desc">Se cierra el FPS y volvés al sitio. Tu progreso local se guarda antes de salir.</div>';
+      const exitFoot = document.createElement('div');
+      exitFoot.className = 'rg-play-intro-foot rg-exit-actions';
+      const stayBtn = document.createElement('button');
+      stayBtn.type = 'button';
+      stayBtn.className = 'rg-btn';
+      stayBtn.textContent = 'Quedarme';
+      stayBtn.addEventListener('click', () => showPauseTab('player'));
+      const confirmExitBtn = document.createElement('button');
+      confirmExitBtn.type = 'button';
+      confirmExitBtn.className = 'rg-btn rg-btn-primary';
+      confirmExitBtn.textContent = 'Confirmar salida';
+      confirmExitBtn.addEventListener('click', () => {
+        if (typeof fpsExitToSite === 'function') fpsExitToSite();
+      });
+      exitFoot.appendChild(stayBtn);
+      exitFoot.appendChild(confirmExitBtn);
+      exitWrap.appendChild(exitFoot);
+      exitDiv.appendChild(exitWrap);
+      body.appendChild(exitDiv);
+
+      // --- Account section (vive en Opciones) ---
       const authDiv = document.createElement('div');
       authDiv.className = 'rg-section';
       const authTitle = document.createElement('h4');
@@ -502,19 +640,107 @@
       status.className = 'rg-status';
       status.id = 'pauseStatus';
       body.appendChild(status);
+      // Herramientas de construcción: secundarias en Jugador (sin bloque Mundos).
+      const toolsHead = document.createElement('h4');
+      toolsHead.className = 'rg-h';
+      toolsHead.textContent = 'Herramientas';
+      toolsHead.style.marginTop = '18px';
+      playerDiv.appendChild(toolsHead);
+      playerDiv.appendChild(creatorDiv);
+      // levelsDiv (Mis mundos / playground links) queda fuera del display Jugador.
+      try { levelsDiv.style.display = 'none'; } catch (e) {}
+
+      const settingsHost = document.createElement('div');
+      settingsHost.id = 'pauseSettingsHost';
+      settingsHost.className = 'rg-settings-host';
+      // Reordenar: meter opciones en un host único (compartible con el madre).
+      settingsHost.appendChild(audioDiv);
+      settingsHost.appendChild(keysDiv);
+      settingsHost.appendChild(controlsDiv);
+      settingsHost.appendChild(authDiv);
+      settingsHost.appendChild(onlineDiv);
+      body.appendChild(settingsHost);
+      pauseUI.settingsHost = settingsHost;
+
       pauseUI.panels = {
-        play: [levelsDiv],
+        player: [playerDiv],
         craft: [craftDiv],
-        build: [creatorDiv],
-        account: [authDiv, onlineDiv],
-        settings: [audioDiv, keysDiv, controlsDiv]
+        argenlandia: [argenDiv],
+        settings: [settingsHost],
+        exit: [exitDiv]
       };
-      showPauseTab('play');
+      try { sceneDiv.style.display = 'none'; } catch (e) {}
+      showPauseTab('player');
       document.body.appendChild(pauseDiv);
       try { renderKeyRows(); } catch (e) {}
       wirePauseAuth();
       return pauseDiv;
   }
+
+  function refreshPausePlayerPanel() {
+      if (!pauseUI.playerStats) return;
+      let hp = '—';
+      let max = '';
+      try {
+        if (typeof player !== 'undefined' && player) {
+          hp = String(Math.max(0, Math.round(player.health)));
+          max = player.maxHealth ? (' / ' + Math.round(player.maxHealth)) : '';
+        }
+      } catch (e) {}
+      let extra = '';
+      try {
+        if (typeof npcs !== 'undefined' && npcs) {
+          const alive = npcs.filter((n) => n && n.health > 0).length;
+          extra = ' · Amenazas: ' + alive;
+        }
+      } catch (e) {}
+      pauseUI.playerStats.textContent = 'HP ' + hp + max + extra + ' · ESC retoma el mundo';
+      try {
+        if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode &&
+            typeof window.renderInfo === 'function') {
+          /* 34-host actualiza el badge */
+        }
+      } catch (e) {}
+  }
+
+  function refreshPauseArgenPanel() {
+      // 34-host.renderInfo pinta pauseArgenCard con la card gorda + salir.
+      // Fallback si no hay cuadrante:
+      if (!pauseUI.argenCard) return;
+      if (window.__lagrietaQuadrantMode) return;
+      pauseUI.argenCard.innerHTML =
+        '<div class="rg-home-card"><h3>Sesión local</h3>' +
+        '<p>Sin cuadrante de mapa. Mapa, lore y perfil llegan acá cuando el país se absorba al FPS.</p></div>';
+  }
+
+  // Opciones compartidas: el madre monta el mismo host del ESC (sin duplicar UI).
+  window.mountSharedOptionsInto = function (container) {
+    if (!container) return false;
+    container.innerHTML = '';
+    if (!pauseUI || !pauseUI.settingsHost) {
+      try { if (typeof createPauseMenu === 'function' && !pauseMenu) pauseMenu = createPauseMenu(); } catch (e) {}
+    }
+    if (!pauseUI || !pauseUI.settingsHost) {
+      container.innerHTML = '<div class="rg-hint">Opciones no disponibles aún.</div>';
+      return false;
+    }
+    container.appendChild(pauseUI.settingsHost);
+    pauseUI.settingsHost.style.display = 'block';
+    try { renderKeyRows(); } catch (e) {}
+    try { if (typeof applyPauseUnlocks === 'function') applyPauseUnlocks(); } catch (e) {}
+    return true;
+  };
+
+  window.returnSharedOptionsToPause = function () {
+    if (!pauseUI || !pauseUI.settingsHost) return;
+    try {
+      const body = pauseMenu && pauseMenu.querySelector('.rg-shell-body');
+      if (body) body.appendChild(pauseUI.settingsHost);
+      // Visible solo cuando la pestaña Opciones del ESC está activa.
+      const show = pauseUI.activeTab === 'settings';
+      pauseUI.settingsHost.style.display = show ? 'block' : 'none';
+    } catch (e) {}
+  };
   window.addEventListener('mouseup', (e) => {
       if (e.button === 2 && typeof paletteHold !== 'undefined' && paletteHold) {
           paletteHold = false;
@@ -558,11 +784,20 @@
           try { if (typeof fpsInfluenceReport === 'function') fpsInfluenceReport(true); } catch (e) {}
           pauseMenu.style.display = 'flex';
           try { if (window.__updatePointerHint) window.__updatePointerHint(); } catch (e) {}
+          try { if (typeof returnSharedOptionsToPause === 'function') returnSharedOptionsToPause(); } catch (e) {}
           try { if (typeof applyPauseUnlocks === 'function') applyPauseUnlocks(); } catch (e) {}
           refreshPauseStats();
+          try { refreshPausePlayerPanel(); } catch (e) {}
+          try { refreshPauseArgenPanel(); } catch (e) {}
+          try {
+            if (typeof window.__lagrietaRenderQuadrantInfo === 'function') {
+              window.__lagrietaRenderQuadrantInfo();
+            }
+          } catch (e) {}
           try { refreshCraftUI(); } catch (e) {}
-          // Si estás creando un mundo, abrir directo "Jugar" (tiene el botón Guardar)
-          try { if (typeof LEVEL !== 'undefined' && LEVEL.working && typeof showPauseTab === 'function') showPauseTab('play'); } catch (e) {}
+          try {
+            if (typeof showPauseTab === 'function') showPauseTab('player');
+          } catch (e) {}
           try {
             if (window.firebase && firebase.auth && firebase.apps.length && firebase.auth().currentUser) {
                 updatePauseAuthUI(firebase.auth().currentUser);

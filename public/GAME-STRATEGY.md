@@ -9,35 +9,37 @@
 ## 1. Brecha en una imagen
 
 ```text
-HOY                                         INTENT (actualizado)
+HOY (post puente web)                       INTENT
 ────                                        ────────────────────
-Sitio = lobby; FPS = iframe / “Jugar”   →   FPS = cara main y portal
-Mapa/lore/perfil viven en la web        →   Accesibles desde el FPS
-“Salir al sitio” = centro de gravedad   →   País = overlays del mismo cliente
-Sitio + FPS = dos productos             →   Un país-virtual en primera persona
-Nav / menús = ensalada                  →   Pocas puertas; PC + touch al mismo nivel
-JUGAR ≈ abrir FPS campaña               →   Demo nombrada ≠ meta mapa
-Mapa→cuadrante cableado, poco feel      →   Núcleo: facción + territorio
+Splash + home AAA corto                 →   (puente OK) → FPS = hogar
+JUGAR = capital de facción (defend)     →   mismo verbo; luego desde FPS
+Mapa/lore/perfil aún en la web          →   Accesibles desde el FPS
+Nav “LA GRIETA” + P.U.T.O. admin        →   País = overlays del mismo cliente
+Menú interno FPS = ensalada (pendiente) →   Pocas puertas; talleres atrás
+Demo / “modo La Grieta” sin enganche    →   Demo nombrada ≠ meta mapa
+Mapa→cuadrante cableado                 →   Núcleo: facción + territorio + feel
 ```
 
-**Diagnóstico:** el loop territorial **ya existe** en backend/cableado. El salto de intención ahora es de **forma del producto**: el hub web deja de ser el hogar; el **FPS es el hogar**. Falta decidir *cómo* absorber el país (vías §5) y ejecutar por oleadas.
+**Diagnóstico:** el loop territorial **ya existe** en backend/cableado. La vía 3 está adoptada. **Oleada 0 (capa web)** adelgazó el hub y ató JUGAR al meta (capital). Falta: etiquetas demo/territorio y menú FPS (resto Oleada 0), luego absorción mapa in-FPS (Oleada 1).
 
 ---
 
 ## 2. Tabla de contraste (hoy → queremos)
 
-| Tema | Hoy (status) | Queremos (intent) | Brecha |
-|------|--------------|-------------------|--------|
-| **Entrada** | `index.html` hub → CTA abre FPS | Abrir ≈ ya estás en el FPS | Alta (producto + boot) |
-| **Hogar del jugador** | Sitio (nav, footer, mapa iframe) | Cliente FPS + overlays de país | Alta |
+| Tema | Hoy (post puente web) | Queremos (intent) | Brecha |
+|------|----------------------|-------------------|--------|
+| **Entrada** | Splash → home AAA → JUGAR capital | Abrir ≈ ya estás en el FPS | Media (boot fino hecho; redirect/FPS-hogar pendiente) |
+| **Hogar del jugador** | Home web corto (LA GRIETA) | Cliente FPS + overlays de país | Alta |
+| **JUGAR** | Facción → capital / `mode=defend` | Mismo verbo; también desde mapa in-FPS | Baja en web; media in-FPS |
 | **Mapa / lore / perfil / comunidad** | Páginas/iframes del sitio | Accesibles **desde** el FPS | Alta (UI país-en-juego) |
-| **Juego madre** | Difuso (hub + modos FPS) | Push facciones + mapa + skin Rust | Media (foco + auditoría) |
-| **Demo** | Campaña sin etiqueta clara | Modo prueba nombrado, separado del meta | Baja–media |
+| **Juego madre** | Cableado; feel aún flojo | Push facciones + mapa + skin Rust | Media (auditoría) |
+| **Demo** | Campaña sin etiqueta; no es destino de JUGAR | Modo prueba nombrado, separado del meta | Media |
 | **Menú FPS** | Rail ensalada (lab, mundos, crear…) | Minimal; talleres atrás | Alta |
-| **“Salir al sitio”** | Destino natural | Deja de ser el hub; volver a mapa/país in-FPS | Media |
-| **Mobile / PC** | Overlay de controles; menús PC-first | PC y touch al mismo nivel (D5) | Media |
+| **“Salir al sitio”** | Aún existe en FPS | Volver a mapa/país in-FPS o cerrar | Media |
+| **Mobile / PC** | Home pensado ambos; FPS menús PC-first | PC y touch al mismo nivel (D5) | Media |
 | **Avatar / foro fuerte** | Débil / futuro | Desde el FPS, después del núcleo | Baja ahora |
 | **Coop** | Sistema grande | Mantener; no lidera el rebrand | — |
+| **Dev / betatest local** | `?devAuth=1` (fake auth localhost) | Solo herramienta local; no producto | — |
 
 ---
 
@@ -148,84 +150,100 @@ Notas del cierre: D5 y D6 **difieren** de la propuesta inicial (antes: touch-fir
 
 ## 7. Oleadas (reordenadas al intent FPS-cara)
 
-### Oleada 0 — Relato + puerta · **cambios concretos**
+### Oleada 0 — Relato + puerta
 
-Objetivo: el jugador siente que el **hogar es el FPS**, con **dos caminos nombrados** (D1/D4), menú sin ensalada (D2), y salidas alineadas a D8. **Sin** overlay de mapa nativo aún (eso es Oleada 1). PC y touch al mismo nivel en cualquier UI tocada (D5).
+Objetivo original: el jugador siente que el **hogar es el FPS**, con **dos caminos nombrados** (D1/D4), menú sin ensalada (D2), y salidas alineadas a D8. **Sin** overlay de mapa nativo aún (Oleada 1). PC y touch al mismo nivel (D5).
 
-#### 0.A — Boot / entrada (D0)
+**Approach real aplicado primero:** en vez de empezar por el menú interno del FPS, se **simplificó la capa web** (boot fino vía 3) para que JUGAR ya empuje el juego madre (facción → capital). El resto de Oleada 0 (chips, menú FPS, salidas) sigue pendiente.
+
+#### 0.W — Capa web fina · **HECHO** (approach conceptual)
+
+| # | Cambio | Estado | Dónde / notas |
+|---|--------|--------|----------------|
+| 0.W.1 | Splash de entrada (logo clickeable; chrome oculto hasta entrar) | **Hecho** | `index.html`, `css/app.css` |
+| 0.W.2 | Home AAA: menú corto + tease mapa / influencia; viewport filled | **Hecho** | `home.html`, `css/home.css`, `js/home.js` |
+| 0.W.3 | Nav **Inicio → LA GRIETA**; P.U.T.O. solo admin | **Hecho** | `index.html`, `js/app.js` |
+| 0.W.4 | Gate login → facción antes de jugar | **Hecho** | `factionService.js`, home CTA |
+| 0.W.5 | **JUGAR = capital de facción** (`mode=defend`) | **Hecho** | `factions.js` `FACTION_CAPITALS` · `app.js` `openGame` → `playGame('fps', …)` |
+| 0.W.6 | Mapa: capitales Lujania / Cheto Hills / Villa Esperanza | **Hecho** | Mapeo estable; cuadrantes `qc6r12` / `qc14r11` / `qc5r27` |
+| 0.W.7 | Entrada por celda del mapa (botón cuadrante) intacta | **Hecho** (sin cambio de regla) | `mapa/index.html` `enterQuadrant` |
+| 0.W.8 | Demo / menú FPS **no** es destino de JUGAR del home | **Acordado** | Enganche “modo La Grieta” = pasada posterior |
+| 0.W.9 | Dev auth local `?devAuth=1` (solo localhost) | **Hecho** (herramienta) | `js/devAuth.js` — no es producto |
+
+Regla de producto cerrada en código:
+
+> **facción + JUGAR (home/nav) → spawn en capital · defend.**  
+> Peronia→Lujania · Chetoslovaquia→Cheto Hills · Franja→Villa Esperanza.
+
+#### 0.A — Boot / entrada hacia FPS-hogar (D0) · **parcial**
+
+| # | Cambio | Estado | Notas |
+|---|--------|--------|-------|
+| 0.A.1 | Copy nav “Entrar a La Grieta” | **Superseded** | Nav sigue diciendo **JUGAR** pero lanza capital (0.W.5), no FPS pelado. |
+| 0.A.2 | CTA home = JUGAR → país | **Hecho** vía 0.W | Capital defend, no campaña. |
+| 0.A.3 | Redirect raíz → FPS | **Pendiente** (Fase B) | Fase A = CTA fuerte + splash + home fino. |
+| 0.A.4 | Shell fullscreen / foco iframe | **Hecho** | `openShell` / `playGame`. |
+
+#### 0.B — Etiquetas demo vs territorio (D1 / D4) · **pendiente**
 
 | # | Cambio | Dónde | Notas |
 |---|--------|-------|-------|
-| 0.A.1 | Nav logueado: copy **Entrar a La Grieta** (o “Abrir La Grieta”) en lugar de solo **JUGAR** | `js/app.js` → `setNavPlayLabel` | Sigue llamando `openFps()` / `openGame()`. |
-| 0.A.2 | CTA home: mismo lenguaje + nota “Entrá al país (FPS); el mapa y la demo viven adentro” | `js/home.js` → `renderCta` (~270–279) | Hoy dice “Entrás directo al FPS… volvés desde el menú”. |
-| 0.A.3 | Redirect opcional raíz → FPS | `index.html` o `app.js` boot | **Fase A (esta oleada):** deep link / CTA fuertes. **Fase B (luego):** `location` → `games/FPS/` o shell auto-open. No romper auth/gate de bando. |
-| 0.A.4 | Abrir FPS a pantalla completa shell como hoy | `app.js` → `openFps` / `openShell` | Sin cambio de arquitectura; solo asegurar foco al iframe. |
+| 0.B.1 | Helper `fpsSessionMode()` → `'demo' \| 'territory' \| 'other'` | `19-levels.js` / `34-host.js` | `territory` si `?quadrant=`; `demo` si campaña sin cuadrante. |
+| 0.B.2 | Chip/banner **siempre visible** en partida | HUD / `retro.css` | Territorio ya parcialmente en `34-host`; unificar. |
+| 0.B.3 | Mismo chip en menú principal y pausa | `19-levels.js`, `09-menu.js` | |
+| 0.B.4 | Unificar copy con UI de cuadrante | `34-host.js` | |
 
-#### 0.B — Etiquetas demo vs territorio (D1 / D4)
-
-| # | Cambio | Dónde | Notas |
-|---|--------|-------|-------|
-| 0.B.1 | Helper `fpsSessionMode()` → `'demo' \| 'territory' \| 'other'` | p.ej. nuevo helper en `19-levels.js` o `34-host.js` | `territory` si `__lagrietaQuadrantMode` / `?quadrant=`; `demo` si campaña/tutorial sin cuadrante; `other` lab/playground/online. |
-| 0.B.2 | Chip/banner **siempre visible** en partida | HUD (`index.html` / `15-ui.js` / CSS `retro.css`) | Demo: `Modo prueba · La Grieta`. Territorio: `Territorio · [facción/lugar] · Atacar/Defender` (reusar datos de `34-host`). |
-| 0.B.3 | Mismo chip en menú principal y pausa (header) | `19-levels.js` `mainMenuHeader` / `renderHome`; `09-menu.js` head | Refuerza D4 fuera del mundo 3D. |
-| 0.B.4 | `34-host` ya tiene UI de cuadrante | `34-host.js` | Unificar copy con el chip global; no dos lenguajes distintos. |
-
-#### 0.C — Home del menú FPS (D1 / D2)
+#### 0.C — Home del menú FPS (D1 / D2) · **pendiente**
 
 Archivo principal: `games/FPS/js/19-levels.js` → `renderHome` + `renderMainMenu`.
 
-| # | Cambio | Hoy | Queda |
-|---|--------|-----|-------|
-| 0.C.1 | CTA primario | `Jugar solo` → campaña | **Continuar modo prueba** / **Probar La Grieta** → `soloStartLevelId()` / `mundo-1` |
-| 0.C.2 | Tutorial | Botón al mismo nivel | Secundario bajo el CTA demo (“Primera vez: Tutorial”) o dentro de Taller |
-| 0.C.3 | Playground | En home si unlock | **Solo en Taller / Más** |
-| 0.C.4 | Combat Lab | Siempre en home | **Solo en Taller / Más** |
-| 0.C.5 | Segundo CTA primario | — | **Mapa / Territorio** → por ahora: abrir flujo mapa existente (p.ej. `parent` → mapa, o `../../mapa/`, o mensaje “próximo: mapa in-game”). *Placeholder aceptable en 0; nativo = Oleada 1.* |
-| 0.C.6 | Kicker / desc | “FPS de supervivencia…” genérico | Copy país: demo vs empujar facción en el mapa |
-| 0.C.7 | `modeNote` | Menciona Combat Lab | Menciona solo demo + mapa; talleres atrás |
+| # | Cambio | Queda |
+|---|--------|-------|
+| 0.C.1 | CTA primario | **Continuar modo prueba** / **Probar La Grieta** |
+| 0.C.2 | Tutorial | Secundario / Taller |
+| 0.C.3–4 | Playground / Combat Lab | **Solo Taller / Más** |
+| 0.C.5 | Segundo CTA | **Mapa / Territorio** (placeholder OK; nativo = Oleada 1) |
+| 0.C.6–7 | Copy / `modeNote` | Solo demo + mapa; talleres atrás |
 
-#### 0.D — Rail del menú principal (D2 / D7)
-
-`19-levels.js` → rail `['home','mine','online','community','create']`.
+#### 0.D — Rail del menú principal (D2 / D7) · **pendiente**
 
 | # | Cambio | Notas |
 |---|--------|-------|
-| 0.D.1 | Rail primario: **Jugar** (home) · **Mapa** (nueva vista o acción 0.C.5) · **Con amigos** (online, D7: visible pero no slogan) | Orden sugerido: Jugar → Mapa → Con amigos |
-| 0.D.2 | **Mis mundos / Comunidad / Crear mundo** → bajo **Taller** (un solo botón rail que abre subvistas) | No desaparecen; no están en 1ª mirada |
-| 0.D.3 | Unlock por minutos: no **revelar botones en home**; como máximo desbloquean ítems dentro de Taller | Ajuste de copy en `29-progress` labels si hace falta |
+| 0.D.1 | Rail: **Jugar** · **Mapa** · **Con amigos** | Coop visible, no slogan (D7) |
+| 0.D.2 | Mis mundos / Comunidad / Crear → **Taller** | |
+| 0.D.3 | Unlocks no revelan botones en home | |
 
-#### 0.E — Pausa (D2 / D8)
+#### 0.E / 0.F — Pausa y salidas (D8) · **pendiente**
 
-`games/FPS/js/09-menu.js` + `index.html` (botón salir si aplica).
-
-| # | Cambio | Hoy | Queda |
-|---|--------|-----|-------|
-| 0.E.1 | Rail foot exit | **Salir al sitio** | Si territorio: **Volver al mapa** (placeholder → mapa web o overlay futuro). Si demo/other: **Cerrar** / **Salir** (cierra shell o confirma). |
-| 0.E.2 | No eliminar `fpsExitToSite` aún | Sigue existiendo | Renombrar copy; opcional segundo ítem “Sitio web” dentro de Taller/Ajustes (secundario, D8) |
-| 0.E.3 | Tabs densos | Mundo / Tech / Crear / Cuenta / Ajustes | **No rediseñar tabs enteros en Oleada 0**; solo foot + chip de modo. Tabs = Oleada 4. |
-
-#### 0.F — Salidas y `fpsExitToSite` (D8)
-
-| # | Cambio | Dónde |
+| # | Cambio | Queda |
 |---|--------|-------|
-| 0.F.1 | Función `fpsExitToCountry()` | Si `territory` → intentar mapa (`parent` postMessage / `../../mapa/` / futuro overlay). Si no → cerrar shell (`closeFps`) sin vender “volver al sitio”. |
-| 0.F.2 | Standalone (sin parent) | Hoy va a `../../index.html` — cambiar default a quedarse / menú país / mapa según modo, no hub como victoria UX |
-| 0.F.3 | Game over / caído | Revisar botones que digan “Salir al sitio” (`index.html` ~83, UI muerte) → mismo lenguaje 0.E.1 |
+| 0.E.1 | Foot exit | Territorio → **Volver al mapa**; demo → **Cerrar** |
+| 0.E.2 | `fpsExitToSite` | Copy secundario / Taller; no centro |
+| 0.F.* | `fpsExitToCountry()` + game over | Mismo lenguaje |
 
-#### 0.G — Fuera de alcance Oleada 0 (no hacer ahora)
+#### 0.G — Fuera de alcance Oleada 0
 
 - Overlay mapa nativo (Oleada 1)
 - Auditoría jugable profunda (Oleada 2 / D3)
 - Absorber lore/perfil/comunidad (Oleada 3)
-- Avatar / Mecenas / CheMario (D6 aparcado)
-- Rewrite CSS total / unificar marca hub↔FPS (Oleada 4)
-- Redirect hard obligatorio del dominio (solo Fase B de 0.A.3)
+- Avatar / Mecenas / CheMario (D6)
+- Rewrite CSS total (Oleada 4)
+- Redirect hard del dominio (0.A.3 Fase B)
+- Enganche formal del “modo La Grieta” del menú FPS al loop (post 0.C)
 
 #### Criterio de done Oleada 0
 
-- [ ] Entrar desde el hub se siente “entro a La Grieta (FPS)”, no “abro un minijuego”.
+**Capa web (0.W) — cumplido**
+
+- [x] Splash + home corto; no ensalada de puertas.
+- [x] JUGAR (home/nav) = capital de facción en defend.
+- [x] Sin login/facción no se entra al FPS.
+- [x] Nav LA GRIETA; P.U.T.O. admin-only.
+
+**Capa FPS (0.B–0.F) — pendiente**
+
 - [ ] En partida/menú/pausa veo si estoy en **Modo prueba** o **Territorio**.
-- [ ] Home del menú: **demo + mapa** al frente; lab/playground/creator **solo en Taller**.
+- [ ] Home del menú FPS: **demo + mapa** al frente; lab/playground/creator **solo en Taller**.
 - [ ] No hay CTA primario “Salir al sitio”; hay **Volver al mapa** / **Cerrar**.
 - [ ] PC y touch: botones nuevos usables con dedo (targets decentes), sin rediseñar todo.
 
@@ -259,12 +277,13 @@ Redirect total; comunidad/avatar; creator como taller.
 
 | Acción | Piezas |
 |--------|--------|
-| **Promover** | FPS como shell; mapa-en-FPS; cuadrantes; facciones; demo nombrada; feedback territorial |
-| **Reencuadrar** | Campaña = demo; clients del sitio = backend del país-en-juego |
+| **Promover** | FPS como shell; JUGAR→capital; mapa-en-FPS; cuadrantes; facciones; demo nombrada; feedback territorial |
+| **Reencuadrar** | Campaña = demo (no destino de JUGAR home); clients del sitio = backend del país-en-juego; home web = lobby fino |
 | **Aparcar** | Lab, playground, creator, comunidad-web, trial, CheMario en el frente |
-| **Retirar (gradual)** | Nav hub, footer como hogar, “Salir al sitio” como centro |
+| **Retirar (gradual)** | Hub gordo, footer como hogar, “Salir al sitio” como centro |
 | **No construir aún** | Avatar completo, foro fuerte, rewrite total vía 2 sin mapa nativo |
 | **Auditar** | Loop mapa↔FPS (Oleada 2) |
+| **Herramienta local** | `devAuth` — betatest sin Firebase; no ship a prod |
 
 ---
 
@@ -282,23 +301,28 @@ Redirect total; comunidad/avatar; creator como taller.
 
 ## 10. Criterios “estamos más cerca”
 
-- [ ] Abrir La Grieta ≈ estoy en el FPS (D0) — *falta ejecutar Oleada 0*.
-- [ ] Puedo abrir **mapa** (y entrar a territorio) **sin** el hub web (Oleada 1).
-- [ ] Sé si estoy en **demo** o en **territorio** (D1/D4 · Oleada 0).
-- [ ] Lab/creator no están en la primera pantalla (D2 · Oleada 0).
-- [ ] Tras capturar, veo consecuencia en el mapa **in-FPS** (D3 · Oleadas 1–2).
 - [x] Vía 3 + D0–D8 cerradas por cuestionario.
-- [ ] El pitch del intent §10 lo entiende alguien fuera del repo.
+- [x] Capa web fina: splash + home corto + JUGAR→capital (Oleada 0.W).
+- [ ] Abrir La Grieta ≈ estoy en el FPS (D0 completo / redirect o shell-first).
+- [ ] Sé si estoy en **demo** o en **territorio** (D1/D4 · 0.B).
+- [ ] Lab/creator no están en la primera pantalla del menú FPS (D2 · 0.C/0.D).
+- [ ] Puedo abrir **mapa** (y entrar a territorio) **sin** el hub web (Oleada 1).
+- [ ] Tras capturar, veo consecuencia en el mapa **in-FPS** (D3 · Oleadas 1–2).
+- [ ] El pitch del intent §11 lo entiende alguien fuera del repo.
 
 ---
 
 ## 11. Próximo paso operativo sugerido
 
 1. ~~D0–D8~~ **Hecho** (vía 3 + cuestionario).
-2. ~~Bajar Oleada 0 a cambios concretos~~ **Hecho** (sección 7 · Oleada 0).
-3. **Oleada 0 · paso 1 (en curso / hecho):** splash de entrada al sitio — fondo negro + `logo_headcolor.png` clickeable; header/footer ocultos hasta el click → sitio actual. (Implementado en `index.html` / `css/app.css` / `js/app.js`.)
-4. Seguir Oleada 0 según diga el equipo (p.ej. 0.B chip, 0.C menú FPS…), no en paralelo automático.
-5. **Oleada 1** — mapa in-FPS (reemplaza el placeholder de 0.C.5).
+2. ~~Oleada 0.W (capa web fina)~~ **Hecho** — splash, home AAA, LA GRIETA, JUGAR→capital, gate, devAuth.
+3. ~~Docs INTENT + STRATEGY~~ alineados al approach real (este update).
+4. **Siguiente (elige el equipo, un paso):**  
+   - enganchar **modo La Grieta / demo** al loop, **o**  
+   - **0.B** chips demo/territorio, **o**  
+   - **0.C/0.D** menú FPS sin ensalada, **o**  
+   - betatest FPS en capital con `?devAuth=1`.
+5. **Oleada 1** — mapa in-FPS (reemplaza placeholder 0.C.5).
 6. **Oleada 2** — auditoría D3. D6 aparcado este ciclo.
 
 ---
@@ -308,7 +332,7 @@ Redirect total; comunidad/avatar; creator como taller.
 | Doc | Rol |
 |------|-----|
 | [`GAME-STATUS.md`](./GAME-STATUS.md) | As-is |
-| [`GAME-INTENT.md`](./GAME-INTENT.md) | To-be (FPS cara main) |
+| [`GAME-INTENT.md`](./GAME-INTENT.md) | To-be (norte FPS + puente web fina) |
 | **Este archivo** | Contraste · vías 1/2/3 · oleadas |
 
-*D0–D8 cerradas (cuestionario). Actualizar al terminar cada oleada o si se reabre una decisión.*
+*D0–D8 cerradas (cuestionario). Oleada 0.W hecha. Actualizar al terminar cada oleada o si se reabre una decisión.*

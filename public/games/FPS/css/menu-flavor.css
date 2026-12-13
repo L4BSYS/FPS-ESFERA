@@ -1,0 +1,490 @@
+/* menu-flavor.css — porte de la-grieta-menu-flavor-v2.html
+   «Terminal de supervivencia oxidada» + tema por BANDO (data-bando en body).
+   Capa encima de retro.css: solo menús (.rg-shell*). El HUD del juego sigue en retro. */
+
+:root {
+  --rg-ok: #8be04e;
+  --rg-danger: #d2501f;
+  --rg-ui: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --rg-mono: 'JetBrains Mono', Consolas, monospace;
+  --rg-cut: 10px;
+  --rg-text: #dcdfd3;
+}
+
+/* BANDOS: el acento tine panel/línea/dim */
+body,
+body[data-bando="neutro"] {
+  --rg-accent: #7dd34a;
+  --rg-accent-text: #9be86a;
+  --rg-on-accent: #0b1405;
+  --rg-rgb: 125, 211, 74;
+}
+body[data-bando="peronia"] {
+  --rg-accent: #c53a27;
+  --rg-accent-text: #ff8a72;
+  --rg-on-accent: #fff;
+  --rg-rgb: 197, 58, 39;
+}
+body[data-bando="chetoslovaquia"] {
+  --rg-accent: #3b6fe0;
+  --rg-accent-text: #86adff;
+  --rg-on-accent: #fff;
+  --rg-rgb: 59, 111, 224;
+}
+body[data-bando="franja"] {
+  --rg-accent: #d3a928;
+  --rg-accent-text: #ecc84e;
+  --rg-on-accent: #14100a;
+  --rg-rgb: 211, 169, 40;
+}
+
+body {
+  --rg-flavor-bg: color-mix(in srgb, var(--rg-accent) 4%, #090a08);
+  --rg-flavor-panel: color-mix(in srgb, var(--rg-accent) 6%, #0e100c);
+  --rg-flavor-panel2: color-mix(in srgb, var(--rg-accent) 10%, #13160f);
+  --rg-flavor-line: color-mix(in srgb, var(--rg-accent) 24%, #22251d);
+  --rg-flavor-dim: color-mix(in srgb, var(--rg-accent) 14%, #8a8d84);
+  /* Bridge a tokens viejos usados por el shell */
+  --rg-green: var(--rg-accent);
+  --rg-green-dim: var(--rg-accent-text);
+  --rg-ink: var(--rg-text);
+  --rg-dim: var(--rg-flavor-dim);
+  --rg-line: var(--rg-flavor-line);
+  --rg-panel: var(--rg-flavor-panel);
+}
+
+/* ========== SHELL ========== */
+.rg-shell.rg-menu-shell,
+.rg-pause.rg-shell {
+  font-family: var(--rg-ui);
+  color: var(--rg-text);
+  background: color-mix(in srgb, var(--rg-flavor-bg) 94%, transparent);
+  border: 1px solid var(--rg-flavor-line);
+  box-shadow: 0 0 0 1px #000, 0 20px 60px rgba(0, 0, 0, 0.7);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+  overflow: hidden;
+}
+
+.rg-pause.rg-shell {
+  box-shadow:
+    0 0 0 100vmax rgba(0, 0, 0, 0.72),
+    0 0 0 1px #000,
+    0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+/* ========== RAIL ========== */
+.rg-shell .rg-rail {
+  background: var(--rg-flavor-panel);
+  border-right: 1px solid var(--rg-flavor-line);
+  gap: 6px;
+  padding: 14px;
+}
+
+.rg-shell .rg-rail-brand {
+  font-family: var(--rg-ui);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.2em;
+  color: var(--rg-accent-text);
+  text-shadow: none;
+  padding: 4px 6px 8px;
+  border-bottom: 1px dashed var(--rg-flavor-line);
+  margin-bottom: 4px;
+}
+
+.rg-shell .rg-rail-sub,
+.rg-shell .rg-rail-bando {
+  font-family: var(--rg-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  color: var(--rg-flavor-dim);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.rg-shell .rg-rail-btn {
+  font-family: var(--rg-ui);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  min-height: 48px;
+  padding: 0 12px;
+  color: var(--rg-flavor-dim);
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  gap: 12px;
+}
+
+.rg-shell .rg-rail-btn:hover {
+  color: var(--rg-text);
+  background: var(--rg-flavor-panel2);
+  border-left-color: transparent;
+}
+
+.rg-shell .rg-rail-btn.on {
+  color: #fff;
+  background: linear-gradient(90deg, rgba(var(--rg-rgb), 0.16), transparent);
+  border-color: transparent;
+  border-left-color: var(--rg-accent);
+  box-shadow: none;
+}
+
+.rg-shell .rg-rail-btn.rg-rail-primary,
+.rg-shell .rg-rail-switch {
+  border: 1px solid var(--rg-accent);
+  color: var(--rg-accent-text);
+  justify-content: center;
+  margin-bottom: 8px;
+  background: rgba(var(--rg-rgb), 0.08);
+  border-left-width: 1px;
+}
+
+.rg-shell .rg-rail-btn.rg-rail-primary:hover,
+.rg-shell .rg-rail-switch:hover {
+  background: var(--rg-accent);
+  color: var(--rg-on-accent);
+}
+
+.rg-shell .rg-rail-btn.rg-rail-exit {
+  border: 1px solid var(--rg-flavor-line);
+  color: var(--rg-flavor-dim);
+  border-left-width: 1px;
+}
+
+.rg-shell .rg-rail-btn.rg-rail-exit:hover,
+.rg-shell .rg-rail-btn.rg-rail-exit.on {
+  border-color: var(--rg-danger);
+  background: rgba(210, 80, 31, 0.12);
+  color: #ffb59a;
+  box-shadow: none;
+}
+
+.rg-shell .rg-rail-ico {
+  width: 22px;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.rg-shell .rg-rail-user {
+  font-family: var(--rg-mono);
+  font-size: 0.7rem;
+  color: var(--rg-flavor-dim);
+}
+
+/* ========== HEAD + SISTEMA ========== */
+.rg-shell .rg-shell-head {
+  background: var(--rg-flavor-panel2);
+  border-bottom: 1px solid var(--rg-flavor-line);
+  padding: 12px 22px;
+}
+
+.rg-shell .rg-shell-head .rg-title {
+  font-family: var(--rg-ui);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--rg-text);
+}
+
+.rg-shell .rg-shell-head .rg-title::before {
+  content: '// ';
+  color: var(--rg-accent-text);
+}
+
+.rg-shell .rg-system {
+  gap: 4px;
+}
+
+.rg-shell .rg-system-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border: 1px solid var(--rg-flavor-line);
+  background: var(--rg-flavor-panel);
+  color: var(--rg-flavor-dim);
+  border-radius: 0;
+  font-size: 1.1rem;
+}
+
+.rg-shell .rg-system-btn:hover {
+  color: var(--rg-text);
+  border-color: var(--rg-flavor-dim);
+}
+
+.rg-shell .rg-system-btn.on {
+  color: var(--rg-accent-text);
+  border-color: var(--rg-accent);
+  background: var(--rg-flavor-panel);
+}
+
+/* ========== DISPLAY ========== */
+.rg-shell .rg-shell-body {
+  padding: clamp(16px, 3vw, 32px);
+  background: transparent;
+  font-family: var(--rg-ui);
+}
+
+.rg-shell .rg-home-kicker {
+  font-family: var(--rg-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--rg-accent-text);
+}
+
+.rg-shell .rg-home-title {
+  font-family: var(--rg-ui);
+  font-size: clamp(1.5rem, 3.4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: 18ch;
+  text-transform: uppercase;
+  color: var(--rg-text);
+  letter-spacing: 0.02em;
+}
+.rg-shell .rg-home-slogan {
+  max-width: 22ch;
+  line-height: 1.25;
+}
+
+.rg-shell .rg-home-desc {
+  max-width: 52ch;
+  line-height: 1.55;
+  color: var(--rg-flavor-dim);
+  font-size: 1rem;
+}
+
+/* CTA primario */
+.rg-shell .rg-play-cta,
+.rg-shell .rg-btn.rg-play-cta,
+.rg-shell .rg-btn.rg-btn-primary.rg-play-cta {
+  align-self: center;
+  min-width: 200px;
+  min-height: 64px;
+  padding: 0 3rem !important;
+  font-family: var(--rg-ui) !important;
+  font-weight: 700 !important;
+  font-size: 1.5rem !important;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  background: var(--rg-accent) !important;
+  color: var(--rg-on-accent) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  box-shadow: none;
+}
+
+.rg-shell .rg-play-cta:hover,
+.rg-shell .rg-btn.rg-play-cta:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+
+.rg-shell .rg-play-cta-pulse {
+  animation: rgFlavorPulse 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 0 rgba(var(--rg-rgb), 0.6);
+}
+
+@keyframes rgFlavorPulse {
+  50% { filter: drop-shadow(0 0 14px rgba(var(--rg-rgb), 0.75)); }
+}
+
+.rg-shell .rg-play-intro-foot-center {
+  justify-content: center;
+}
+
+.rg-shell .rg-exit-actions .rg-btn {
+  font-family: var(--rg-ui);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  min-height: 48px;
+  padding: 0 1.6rem;
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+.rg-shell .rg-exit-actions .rg-btn-primary {
+  background: repeating-linear-gradient(135deg, #2a0f08 0 10px, #3a160b 10px 20px);
+  color: #ffb59a;
+  outline: 2px solid var(--rg-danger);
+  border: 0;
+  clip-path: none;
+}
+
+/* Listas Modos / Social */
+.rg-shell .rg-mode-list {
+  gap: 6px;
+}
+
+.rg-shell .rg-mode-row {
+  min-height: 64px;
+  padding: 8px 16px;
+  background: var(--rg-flavor-panel);
+  border: 1px solid var(--rg-flavor-line);
+  border-left: 3px solid var(--rg-flavor-line);
+  border-radius: 0;
+  color: var(--rg-text);
+  gap: 16px;
+  font-family: var(--rg-ui);
+}
+
+.rg-shell .rg-mode-row:hover:not(:disabled) {
+  border-color: var(--rg-accent);
+  background: var(--rg-flavor-panel2);
+  transform: translateX(4px);
+}
+
+.rg-shell .rg-mode-row-ico {
+  font-size: 1.5rem;
+  width: 36px;
+  color: var(--rg-accent-text);
+}
+
+.rg-shell .rg-mode-row-text strong {
+  font-family: var(--rg-ui);
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.rg-shell .rg-mode-row-text span {
+  font-size: 0.82rem;
+  color: var(--rg-flavor-dim);
+}
+
+/* Badge territorio (Jugador) */
+.rg-shell .rg-quadrant-badge,
+.rg-shell .rg-quadrant-badge-slot .rg-quadrant-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--rg-accent);
+  border-radius: 0;
+  color: var(--rg-accent-text);
+  font-family: var(--rg-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: transparent;
+  max-width: 100%;
+}
+
+.rg-shell .rg-quadrant-badge .rg-quadrant-dot,
+.rg-shell .rg-quadrant-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--rg-accent);
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.rg-shell .rg-quadrant-badge-text {
+  font-family: var(--rg-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+}
+
+.rg-shell .rg-quadrant-badge-meta {
+  color: var(--rg-flavor-dim);
+  font-size: 0.72rem;
+}
+
+/* Card Argenlandia / cuadrante */
+.rg-shell .rg-quadrant,
+.rg-shell .rg-quadrant-section {
+  border: 1px solid var(--rg-accent);
+  background: linear-gradient(135deg, rgba(var(--rg-rgb), 0.1), var(--rg-flavor-panel) 60%);
+  border-radius: 0;
+  padding: 20px;
+  font-family: var(--rg-ui);
+}
+
+.rg-shell .rg-quadrant-section .rg-h {
+  font-family: var(--rg-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--rg-accent-text);
+}
+
+.rg-shell .rg-quadrant-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  min-height: 48px;
+  padding: 0 1.6rem;
+  font-family: var(--rg-ui);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  background: repeating-linear-gradient(135deg, #2a0f08 0 10px, #3a160b 10px 20px);
+  color: #ffb59a;
+  border: 2px solid var(--rg-danger);
+  cursor: pointer;
+}
+
+.rg-shell .rg-quadrant-exit:hover {
+  filter: brightness(1.1);
+}
+
+/* Opciones / boxes */
+.rg-shell .rg-settings-host .rg-section,
+.rg-shell .rg-settings-mount .rg-section {
+  padding: 16px;
+  background: var(--rg-flavor-panel);
+  border: 1px solid var(--rg-flavor-line);
+  margin-bottom: 10px;
+  border-radius: 0;
+}
+
+.rg-shell .rg-settings-host .rg-h,
+.rg-shell .rg-settings-mount .rg-h {
+  font-family: var(--rg-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--rg-accent-text);
+}
+
+.rg-shell .rg-btn {
+  font-family: var(--rg-ui);
+  border-radius: 0;
+}
+
+.rg-shell .rg-hint {
+  font-family: var(--rg-mono);
+  color: var(--rg-flavor-dim);
+}
+
+.rg-shell .rg-player-panel .rg-play-intro,
+.rg-shell .rg-play-intro {
+  gap: 1rem;
+}
+
+.rg-shell .rg-home-card {
+  background: var(--rg-flavor-panel);
+  border: 1px solid var(--rg-flavor-line);
+  border-radius: 0;
+}
+
+.rg-shell .rg-mode-row.is-locked {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rg-shell .rg-play-cta-pulse {
+    animation: none !important;
+  }
+}

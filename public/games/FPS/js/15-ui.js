@@ -717,10 +717,22 @@ function renderKeyRows() {
 }
 function showPauseTab(name) {
   if (typeof pauseUI === 'undefined' || !pauseUI.panels) return;
+  // Alias viejos → familias ESC v2
+  if (name === 'play' || name === 'build') name = 'player';
+  if (name === 'account') name = 'settings';
+  try {
+    if (typeof returnSharedOptionsToPause === 'function') returnSharedOptionsToPause();
+  } catch (e) {}
   pauseUI.activeTab = name;
   if (pauseUI.title) {
-    const titles = { play: 'MUNDO', craft: 'ÁRBOL DE TECNOLOGÍA', build: 'CREAR', account: 'ONLINE / CUENTA', settings: 'AJUSTES' };
-    pauseUI.title.textContent = titles[name] || 'PAUSA';
+    const titles = {
+      player: 'JUGADOR',
+      craft: 'TECNOLOGÍA',
+      argenlandia: 'ARGENLANDIA',
+      settings: 'OPCIONES',
+      exit: 'VOLVER A LA GRIETA'
+    };
+    pauseUI.title.textContent = titles[name] || 'PARTIDA';
   }
   applyPausePanels();
   applyPauseUnlocks();
@@ -728,32 +740,36 @@ function showPauseTab(name) {
       try { renderTechTree(); } catch (e) { console.warn('tech tree', e); }
       try { renderMaterialChips(document.getElementById('techFoot')); } catch (e) {}
   }
-  if (name === 'build') refreshCreatorHint();
-  if (name === 'play' && typeof renderLevelsPanel === 'function') { try { renderLevelsPanel(); } catch (e) {} }
-  if (name === 'account' && typeof refreshOnlineTab === 'function') { try { refreshOnlineTab(); } catch (e) {} }
+  if (name === 'player') {
+      try { refreshCreatorHint(); } catch (e) {}
+      try { if (typeof renderLevelsPanel === 'function') renderLevelsPanel(); } catch (e) {}
+      try { if (typeof refreshPausePlayerPanel === 'function') refreshPausePlayerPanel(); } catch (e) {}
+  }
+  if (name === 'argenlandia') {
+      try { if (typeof refreshPauseArgenPanel === 'function') refreshPauseArgenPanel(); } catch (e) {}
+  }
+  if (name === 'settings' && typeof refreshOnlineTab === 'function') {
+      try { refreshOnlineTab(); } catch (e) {}
+  }
   if (pauseUI.tabs) for (const k in pauseUI.tabs) {
     if (pauseUI.tabs[k]) pauseUI.tabs[k].classList.toggle('on', k === name);
   }
+  if (pauseUI.systemBtns) for (const k in pauseUI.systemBtns) {
+    if (pauseUI.systemBtns[k]) pauseUI.systemBtns[k].classList.toggle('on', k === name);
+  }
 }
-// Muestra u oculta las pestañas avanzadas según el tiempo jugado.
-// Se llama al abrir la pausa y cuando llega la progresión desde Firestore.
+// Unlocks: build/online ya no son pestañas propias; se filtran en el menú madre.
 function applyPauseUnlocks() {
   if (typeof pauseUI === 'undefined' || !pauseUI) return;
-  const canBuild = (typeof fpsProgressUnlocked !== 'function') || fpsProgressUnlocked('build');
   const canOnline = (typeof fpsProgressUnlocked !== 'function') || fpsProgressUnlocked('online');
-  if (pauseUI.tabs && pauseUI.tabs.build) {
-    pauseUI.tabs.build.style.display = canBuild ? '' : 'none';
-  }
-  if (pauseUI.tabs && pauseUI.tabs.account) {
-    const spans = pauseUI.tabs.account.querySelectorAll('span');
-    if (spans && spans[1]) spans[1].textContent = canOnline ? 'Online' : 'Cuenta';
-  }
   if (pauseUI.onlineDiv) {
-    const showOnline = canOnline && pauseUI.activeTab === 'account';
+    const showOnline = canOnline && pauseUI.activeTab === 'settings';
     pauseUI.onlineDiv.style.display = showOnline ? 'block' : 'none';
   }
-  if (pauseUI.lockedHint) pauseUI.lockedHint.style.display = canOnline ? 'none' : 'block';
-  if (!canBuild && pauseUI.activeTab === 'build') showPauseTab('play');
+  if (pauseUI.lockedHint) {
+    pauseUI.lockedHint.style.display =
+      (!canOnline && pauseUI.activeTab === 'settings') ? 'block' : 'none';
+  }
 }
 document.addEventListener('lagrieta:fps-progress', function () {
   try { applyPauseUnlocks(); } catch (e) {}

@@ -67,6 +67,33 @@
     defendReported: false
   };
 
+  // Título temprano para el intro JUGAR del menú madre (Fase C).
+  function publishQuadrantInfo() {
+    var placeId = params.get('place') || null;
+    var placeName = null;
+    try { placeName = placeNameOf(placeId); } catch (e) { placeName = null; }
+    if (!placeName && placeId) placeName = placeId;
+    var modeLabel = state.mode === 'defend' ? 'Defensa' :
+      (state.mode === 'attack' ? 'Ataque' : '');
+    var titleCore = placeName || state.quadrantId || 'Territorio';
+    window.__lagrietaQuadrantInfo = {
+      title: titleCore + (modeLabel ? (' · ' + modeLabel) : ''),
+      placeId: placeId,
+      placeName: placeName,
+      quadrantId: state.quadrantId,
+      tile: state.tile,
+      mode: state.mode,
+      owner: state.owner,
+      tileOwner: state.tileOwner
+    };
+    try {
+      var bandFaction = state.playerFaction || state.tileOwner || state.owner ||
+        params.get('owner') || params.get('tileOwner');
+      if (typeof window.applyMenuBando === 'function') window.applyMenuBando(bandFaction);
+    } catch (e) {}
+  }
+  publishQuadrantInfo();
+
   function factionLabel(key) {
     return FACTION_LABELS[key] || 'Sin control';
   }
@@ -195,9 +222,10 @@
     var sectorLabel = sectorLabelText();
     var tileLabel = state.tileOwner ? factionLabel(state.tileOwner) : 'neutral';
     var garrison = !state.tileOwner && defender ? ' · guarnición ' + factionLabel(defender) : '';
+    // Card gorda para Argenlandia (con salir). No va al menú madre.
     return '' +
       '<div class="rg-section rg-quadrant-section">' +
-        '<h4 class="rg-h">Cuadrante</h4>' +
+        '<h4 class="rg-h">Sector / cuadrante</h4>' +
         '<div class="rg-quadrant" style="--qc:' + color + '">' +
         '<div class="rg-quadrant-top">' +
           '<span class="rg-quadrant-dot"></span>' +
@@ -215,45 +243,43 @@
           '<span>' + (state.owner ? '' : (sectorLabel === 'Sector mixto' ? 'Sin mayoría' : 'Neutral')) + '</span>' +
         '</div>' +
         '<button type="button" class="rg-quadrant-exit" data-quadrant-exit>' +
-          '<span class="rg-rail-ico">🚪</span><span>Salir a La Grieta</span>' +
+          '<span class="rg-rail-ico">🚪</span><span>Volver a La Grieta</span>' +
         '</button>' +
         '</div>' +
       '</div>';
   }
 
-  function ensurePauseSlot() {
-    var panel = document.getElementById('levelsPanel');
-    if (!panel) return null;
-    var slot = document.getElementById('pauseQuadrantInfo');
-    if (!slot) {
-      slot = document.createElement('div');
-      slot.id = 'pauseQuadrantInfo';
-      slot.className = 'rg-quadrant-slot';
-      panel.parentNode.parentNode.insertBefore(slot, panel.parentNode);
-    }
-    return slot;
-  }
-
-  function ensureMenuSlot() {
-    var body = document.getElementById('mainMenuBody');
-    if (!body) return null;
-    var slot = document.getElementById('menuQuadrantInfo');
-    if (!slot) {
-      slot = document.createElement('div');
-      slot.id = 'menuQuadrantInfo';
-      slot.className = 'rg-quadrant-slot';
-      body.insertBefore(slot, body.firstChild);
-    }
-    return slot;
+  function badgeHtml() {
+    var defender = defenderFaction();
+    var color = factionColor(defender);
+    var placeName = placeNameOf(params.get('place') || placeForQuadrant(state.quadrantId));
+    var label = (placeName || state.quadrantId || 'Territorio') + ' · ' + modeLabel();
+    // Badge compacto para Jugador: sin botones.
+    return '' +
+      '<div class="rg-quadrant-badge" style="--qc:' + color + '">' +
+        '<span class="rg-quadrant-dot"></span>' +
+        '<span class="rg-quadrant-badge-text">' + label + '</span>' +
+        '<span class="rg-quadrant-badge-meta">tile ' + state.tile + '</span>' +
+      '</div>';
   }
 
   function renderInfo() {
-    var html = infoHtml();
-    [ensurePauseSlot(), ensureMenuSlot()].forEach(function (slot) {
-      if (!slot) return;
-      slot.innerHTML = html;
-    });
+    try { publishQuadrantInfo(); } catch (e) {}
+    // Nunca inyectar cuadrante en el display del menú madre.
+    var legacyMenu = document.getElementById('menuQuadrantInfo');
+    if (legacyMenu && legacyMenu.parentNode) {
+      try { legacyMenu.parentNode.removeChild(legacyMenu); } catch (e) {}
+    }
+    var legacyPause = document.getElementById('pauseQuadrantInfo');
+    if (legacyPause) legacyPause.innerHTML = '';
+
+    var badge = document.getElementById('pausePlayerBadge');
+    if (badge) badge.innerHTML = badgeHtml();
+
+    var argen = document.getElementById('pauseArgenCard');
+    if (argen) argen.innerHTML = infoHtml();
   }
+  window.__lagrietaRenderQuadrantInfo = renderInfo;
 
   // Un solo listener delegado para el botón de salida de la tarjeta.
   function hookExitButton() {
@@ -684,6 +710,13 @@
     } catch (e) {
       console.warn('No se pudo reconstruir el cuadrante con puertas:', e);
     }
+    // Si el intro madre sigue abierto, refrescar título/sesión tras el rebuild.
+    try {
+      if (typeof LEVEL !== 'undefined' && LEVEL.awaitingDeploy &&
+          typeof showMainMenu === 'function') {
+        showMainMenu('jugar');
+      }
+    } catch (e) {}
     setTimeout(placeQuadrantTotems, 900);
   }
 

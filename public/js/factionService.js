@@ -104,6 +104,25 @@ export function getFactionState() {
     return cachedState;
 }
 
+export function applyDevFactionState(uid, alignment) {
+    const key = normalizeFaction(alignment);
+    cachedState = {
+        uid: uid || null,
+        loaded: true,
+        alignment: key,
+        locked: !!key,
+        chosenAt: Date.now(),
+        request: null,
+        resolvedAt: null
+    };
+    statePromise = null;
+    renderNavBadge(cachedState);
+    document.dispatchEvent(new CustomEvent('lagrieta:faction-changed', {
+        detail: { alignment: key, uid: uid || null, dev: true }
+    }));
+    return cachedState;
+}
+
 export function loadFactionState(uid, force) {
     if (!uid) {
         cachedState = {
@@ -115,6 +134,17 @@ export function loadFactionState(uid, force) {
             request: null,
             resolvedAt: null
         };
+        return Promise.resolve(cachedState);
+    }
+    // Modo tester local: no pega a Firestore.
+    var dev = typeof window !== 'undefined' && window.LaGrietaDevAuth;
+    if (dev && typeof dev.isActive === 'function' && dev.isActive()) {
+        var align = (typeof dev.getAlignment === 'function' && dev.getAlignment()) ||
+            cachedState.alignment;
+        if (cachedState.uid === uid && cachedState.loaded && cachedState.alignment === align) {
+            return Promise.resolve(cachedState);
+        }
+        applyDevFactionState(uid, align);
         return Promise.resolve(cachedState);
     }
     if (!force && cachedState.uid === uid && cachedState.loaded) {
@@ -696,6 +726,7 @@ window.LaGrietaFactions = Object.assign({}, FACTION_REGISTRY || {}, {
     toMillis: toMillis,
     getFactionState: getFactionState,
     loadFactionState: loadFactionState,
+    applyDevFactionState: applyDevFactionState,
     factionCooldown: factionCooldown,
     chooseFaction: chooseFaction,
     requestFactionChange: requestFactionChange,

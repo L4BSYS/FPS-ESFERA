@@ -17,9 +17,10 @@ var LEVEL = {
   loading: false,        // true mientras loadLevel reconstruye la escena
   transientWorld: false, // mundo de sala coop: nunca se guarda en el snapshot local
   menuOpen: false,
-  menuView: 'home',
+  menuView: 'jugar',
   menuBusy: false,
-  tutorialDone: false
+  tutorialDone: false,
+  awaitingDeploy: false   // Fase C: mundo cargado, menú madre al frente
 };
 
 
@@ -615,13 +616,25 @@ function loadLevel(id, opts) {
     try { localStorage.setItem('lagrieta_last_level', def.id); } catch (e) {}
     updateLevelHUD(def);
 
-    isGamePaused = false;
-    hideMainMenu();
-    try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e) {}
-    try { if (typeof refreshBuildBarVisibility === 'function') refreshBuildBarVisibility(); } catch (e) {}
-    try { updateResourceHUD(); } catch (e) {}
-    try { lockPointer(); } catch (e) {}
-    try { lvToast('📍 ' + def.name); } catch (e) {}
+    // holdAtMenu / awaitingDeploy: mundo listo, menú madre al frente (Fase C).
+    var hold = !!(opts.holdAtMenu || LEVEL.awaitingDeploy);
+    if (hold) {
+      LEVEL.awaitingDeploy = true;
+      isGamePaused = true;
+      try { document.exitPointerLock(); } catch (e) {}
+      try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e) {}
+      try { if (typeof refreshBuildBarVisibility === 'function') refreshBuildBarVisibility(); } catch (e) {}
+      try { updateResourceHUD(); } catch (e) {}
+    } else {
+      LEVEL.awaitingDeploy = false;
+      isGamePaused = false;
+      hideMainMenu();
+      try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e) {}
+      try { if (typeof refreshBuildBarVisibility === 'function') refreshBuildBarVisibility(); } catch (e) {}
+      try { updateResourceHUD(); } catch (e) {}
+      try { lockPointer(); } catch (e) {}
+      try { lvToast('📍 ' + def.name); } catch (e) {}
+    }
 
     if (isLab && typeof onCombatLabLoaded === 'function') {
       try { onCombatLabLoaded(def); } catch (e) { console.error('combat lab load', e); }
@@ -636,6 +649,13 @@ function loadLevel(id, opts) {
 
 // Inicia la PARTIDA en un mundo: desactiva modo creador y estado de edición.
 function playLevel(id, opts) {
+  opts = opts || {};
+  if (opts.holdAtMenu === false) {
+    LEVEL.awaitingDeploy = false;
+  } else if (LEVEL.awaitingDeploy && opts.holdAtMenu == null) {
+    // Rebuilds (34-host) mientras el intro está abierto: no pointer-lock.
+    opts.holdAtMenu = true;
+  }
   try { if (typeof creatorMode !== 'undefined' && creatorMode && typeof setCreatorMode === 'function') setCreatorMode(false); } catch (e) {}
   LEVEL.working = null;
   loadLevel(id, opts);
@@ -928,9 +948,98 @@ function mainMenuEl() {
   }
   return m;
 }
+// Tema visual del menú por bando (menu-flavor.css → body[data-bando]).
+function applyMenuBando(factionKey) {
+  var map = {
+    peronia: 'peronia',
+    chetoslovakia: 'chetoslovaquia',
+    franjaDegrassa: 'franja'
+  };
+  var key = 'neutro';
+  try {
+    if (factionKey && map[factionKey]) key = map[factionKey];
+    else {
+      var p = new URLSearchParams(window.location.search);
+      var owner = p.get('owner') || p.get('tileOwner') || '';
+      if (map[owner]) key = map[owner];
+    }
+  } catch (e) {}
+  try { document.body.setAttribute('data-bando', key); } catch (e) {}
+  var labels = {
+    neutro: 'SIN BANDO',
+    peronia: 'PERONIA',
+    chetoslovaquia: 'CHETOSLOVAQUIA',
+    franja: 'FRANJA DEGRASSA'
+  };
+  return labels[key] || 'SIN BANDO';
+}
+window.applyMenuBando = applyMenuBando;
+
+// ---- Menú madre v2 (plan UX): JUGAR · TUTORIAL · MODOS · SOCIAL · OPCIONES ----
+function normalizeMotherView(view) {
+  var v = view || 'jugar';
+  if (v === 'home' || v === 'start') return 'jugar';
+  return v;
+}
+function motherFamilyOf(view) {
+  var v = normalizeMotherView(view);
+  if (v === 'jugar' || v === 'tutorial' || v === 'modos' || v === 'social' ||
+      v === 'opciones' || v === 'exit-confirm') return v;
+  if (v === 'mine' || v === 'online' || v === 'community' || v === 'create' || v === 'editorial') {
+    return 'social';
+  }
+  return 'jugar';
+}
+function motherSessionTitle() {
+  try {
+    var p = new URLSearchParams(window.location.search);
+    var place = p.get('place');
+    var mode = p.get('mode') || '';
+    var names = {
+      lujania: 'Lujania',
+      chetohills: 'Cheto Hills',
+      esperanza: 'Villa Esperanza'
+    };
+    if (place && names[place]) {
+      var modeLabel = mode === 'attack' ? 'Ataque' : (mode === 'defend' ? 'Defensa' : '');
+      return names[place] + (modeLabel ? (' · ' + modeLabel) : '');
+    }
+    if (window.__lagrietaQuadrantMode) return 'Territorio · Cuadrante';
+    if (window.__lagrietaQuadrantInfo && window.__lagrietaQuadrantInfo.title) {
+      return String(window.__lagrietaQuadrantInfo.title);
+    }
+  } catch (e) {}
+  return 'La Grieta';
+}
+function motherDeploy() {
+  // CTA JUGAR: desplegar sesión ya cargada (o playLevel si aún no hay mundo).
+  if (LEVEL.awaitingDeploy && LEVEL.current && !LEVEL.loading) {
+    LEVEL.awaitingDeploy = false;
+    try { hideMainMenu(); } catch (e) {}
+    try { isGamePaused = false; } catch (e) {}
+    try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e) {}
+    try { if (typeof lockPointer === 'function') lockPointer(); } catch (e) {}
+    try {
+      var def = resolveLevelDef(LEVEL.current);
+      lvToast('📍 ' + ((def && def.name) || motherSessionTitle()));
+    } catch (e) {}
+    return;
+  }
+  LEVEL.awaitingDeploy = false;
+  try { hideMainMenu(); } catch (e) {}
+  try { isGamePaused = false; } catch (e) {}
+  if (LEVEL.current && !LEVEL.loading) {
+    try { if (typeof lockPointer === 'function') lockPointer(); } catch (e) {}
+    return;
+  }
+  try { playLevel(soloStartLevelId()); } catch (e) {
+    console.error('motherDeploy', e);
+  }
+}
 function showMainMenu(view) {
+  try { applyMenuBando(); } catch (e) {}
   LEVEL.menuOpen = true;
-  LEVEL.menuView = view || 'home';
+  LEVEL.menuView = normalizeMotherView(view || 'jugar');
   isGamePaused = true;
   try { document.exitPointerLock(); } catch (e) {}
   try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e) {}
@@ -946,43 +1055,47 @@ function hideMainMenu() {
   try { if (window.__updatePointerHint) window.__updatePointerHint(); } catch (e) {}
 }
 function renderMainMenu() {
+  // Sacar opciones compartidas del DOM del madre ANTES de wipe (si no, se pierden).
+  try {
+    if (typeof returnSharedOptionsToPause === 'function') returnSharedOptionsToPause();
+  } catch (e) {}
   const m = mainMenuEl();
   m.innerHTML = '';
   const shell = document.createElement('div');
   shell.className = 'rg-panel rg-shell rg-menu-shell';
 
-  // ---- Barra lateral de opciones ----
+  const family = motherFamilyOf(LEVEL.menuView);
+
+  // ---- Rail: 5 familias + pie Volver a La Grieta ----
   const rail = document.createElement('aside');
   rail.className = 'rg-rail';
   const brand = document.createElement('div');
   brand.className = 'rg-rail-brand';
   brand.textContent = 'LA GRIETA';
   rail.appendChild(brand);
+  const bandoLabel = applyMenuBando();
   const sub = document.createElement('div');
-  sub.className = 'rg-rail-sub';
-  sub.textContent = 'FPS · SUPERVIVENCIA';
+  sub.className = 'rg-rail-sub rg-rail-bando';
+  sub.textContent = 'BANDO: ' + bandoLabel;
   rail.appendChild(sub);
 
   const nav = document.createElement('nav');
   nav.className = 'rg-rail-nav';
   [
-    ['home', '▶', 'Jugar', null],
-    ['mine', '🗺', 'Mis mundos', 'mine'],
-    ['online', '👥', 'Con amigos', 'online'],
-    ['community', '🌐', 'Comunidad', 'community'],
-    ['create', '➕', 'Crear mundo', 'create']
+    ['jugar', '▶', 'Jugar'],
+    ['tutorial', '🎓', 'Tutorial'],
+    ['modos', '⚔', 'Modos'],
+    ['social', '👥', 'Social'],
+    ['opciones', '⚙️', 'Opciones']
   ].forEach(function (item) {
-    const view = item[0], icon = item[1], label = item[2], feature = item[3];
-    // Progresión: lo avanzado aparece recién con minutos jugados.
-    if (feature && !fpsFeatureUnlocked(feature)) return;
+    const view = item[0], icon = item[1], label = item[2];
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'rg-rail-btn' + (LEVEL.menuView === view || (view === 'home' && LEVEL.menuView === 'start') || (view === 'mine' && LEVEL.menuView === 'editorial') ? ' on' : '');
+    b.className = 'rg-rail-btn' + (family === view ? ' on' : '');
     b.innerHTML = '<span class="rg-rail-ico">' + icon + '</span><span>' + label + '</span>';
     b.addEventListener('click', function () {
       LEVEL.menuView = view;
       renderMainMenu();
-      if (view === 'mine' || view === 'community') refreshMenuLevels();
     });
     nav.appendChild(b);
   });
@@ -995,29 +1108,23 @@ function renderMainMenu() {
   who.className = 'rg-rail-user';
   who.textContent = u ? ('👤 ' + (u.displayName || u.email || u.uid)) : 'Modo invitado';
   foot.appendChild(who);
-  const authBtn = document.createElement('button');
-  authBtn.type = 'button';
-  authBtn.className = 'rg-rail-btn' + (u ? '' : ' rg-rail-primary');
-  authBtn.innerHTML = '<span class="rg-rail-ico">' + (u ? '⎋' : '🔑') + '</span><span>' + (u ? 'Cerrar sesión' : 'Ingresar') + '</span>';
-  authBtn.addEventListener('click', function () { if (u) lvLogout(); else lvLogin(); });
-  foot.appendChild(authBtn);
   const exitBtn = document.createElement('button');
   exitBtn.type = 'button';
-  exitBtn.className = 'rg-rail-btn rg-rail-exit';
-  exitBtn.innerHTML = '<span class="rg-rail-ico">🚪</span><span>Salir al sitio</span>';
-  exitBtn.title = 'Cerrar el juego y volver a la página de La Grieta.';
+  exitBtn.className = 'rg-rail-btn rg-rail-exit' + (LEVEL.menuView === 'exit-confirm' ? ' on' : '');
+  exitBtn.innerHTML = '<span class="rg-rail-ico">🚪</span><span>Volver a La Grieta</span>';
+  exitBtn.title = 'Cerrar el FPS y volver al sitio.';
   exitBtn.addEventListener('click', function () {
-    try { if (typeof hideMainMenu === 'function') hideMainMenu(); } catch (e) {}
-    if (typeof fpsExitToSite === 'function') fpsExitToSite();
+    LEVEL.menuView = 'exit-confirm';
+    renderMainMenu();
   });
   foot.appendChild(exitBtn);
   rail.appendChild(foot);
   shell.appendChild(rail);
 
-  // ---- Contenido ----
+  // ---- Contenido + SISTEMA ----
   const main = document.createElement('main');
   main.className = 'rg-shell-main';
-  main.appendChild(mainMenuHeader());
+  main.appendChild(mainMenuHeader(family));
   const body = document.createElement('div');
   body.id = 'mainMenuBody';
   body.className = 'rg-shell-body';
@@ -1025,109 +1132,255 @@ function renderMainMenu() {
   shell.appendChild(main);
   m.appendChild(shell);
 
-  if (LEVEL.menuView === 'mine') renderMine(body);
-  else if (LEVEL.menuView === 'online') renderOnlineMenu(body);
-  else if (LEVEL.menuView === 'community') renderCommunity(body);
-  else if (LEVEL.menuView === 'create') renderCreateForm(body);
-  else if (LEVEL.menuView === 'editorial') renderEditorView(body);
-  else renderHome(body);
+  const view = normalizeMotherView(LEVEL.menuView);
+  if (view === 'exit-confirm') renderExitConfirm(body);
+  else if (view === 'tutorial') renderTutorialFamily(body);
+  else if (view === 'modos') renderModosFamily(body);
+  else if (view === 'social') renderSocialFamily(body);
+  else if (view === 'opciones') renderMotherOptions(body);
+  else if (view === 'mine') renderMine(body);
+  else if (view === 'online') renderOnlineMenu(body);
+  else if (view === 'community') renderCommunity(body);
+  else if (view === 'create') renderCreateForm(body);
+  else if (view === 'editorial') renderEditorView(body);
+  else renderPlayIntro(body);
 }
-function mainMenuHeader() {
+function mainMenuHeader(family) {
   const head = document.createElement('div');
   head.className = 'rg-shell-head';
   const title = document.createElement('h2');
   title.className = 'rg-title';
-  const labels = { home: 'Jugar', start: 'Jugar', mine: 'Mis mundos', online: 'Jugar con amigos', community: 'Comunidad', create: 'Crear mundo', editorial: 'Editar mundo' };
-  title.textContent = labels[LEVEL.menuView] || 'LA GRIETA';
+  const labels = {
+    jugar: 'Jugar',
+    tutorial: 'Tutorial',
+    modos: 'Modos',
+    social: 'Social',
+    opciones: 'Opciones',
+    'exit-confirm': 'Volver a La Grieta',
+    mine: 'Mis mundos',
+    online: 'Con amigos',
+    community: 'Comunidad',
+    create: 'Crear mundo',
+    editorial: 'Editar mundo'
+  };
+  const view = normalizeMotherView(LEVEL.menuView);
+  title.textContent = labels[view] || 'LA GRIETA';
   head.appendChild(title);
-  const who = document.createElement('div');
-  who.className = 'rg-hint';
-  const u = currentUser();
-  who.textContent = u ? ('Sesión: ' + (u.displayName || u.email || u.uid)) : 'Modo invitado · podés jugar el tutorial';
-  head.appendChild(who);
+
+  const system = document.createElement('div');
+  system.className = 'rg-system';
+  system.setAttribute('role', 'toolbar');
+  system.setAttribute('aria-label', 'Accesos rápidos');
+  const fam = family || motherFamilyOf(LEVEL.menuView);
+  [
+    ['jugar', '▶', 'Jugar'],
+    ['tutorial', '🎓', 'Tutorial'],
+    ['modos', '⚔', 'Modos'],
+    ['social', '👥', 'Social'],
+    ['opciones', '⚙️', 'Opciones']
+  ].forEach(function (item) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rg-system-btn' + (fam === item[0] ? ' on' : '');
+    b.title = item[2];
+    b.setAttribute('aria-label', item[2]);
+    b.textContent = item[1];
+    b.addEventListener('click', function () {
+      LEVEL.menuView = item[0];
+      renderMainMenu();
+    });
+    system.appendChild(b);
+  });
+  head.appendChild(system);
   return head;
 }
-function renderHome(body) {
-  const hero = document.createElement('div');
-  hero.className = 'rg-home-hero';
+function renderPlayIntro(body) {
+  const wrap = document.createElement('div');
+  wrap.className = 'rg-play-intro';
   const kicker = document.createElement('div');
   kicker.className = 'rg-home-kicker';
-  kicker.textContent = 'La Grieta · FPS de supervivencia';
-  hero.appendChild(kicker);
-  const title = document.createElement('div');
-  title.className = 'rg-home-title';
-  title.textContent = 'SOBREVIVÍ. CONSTRUÍ. DEFENDÉ.';
-  hero.appendChild(title);
+  // Sin datos de cuadrante en el madre (van a ESC → Jugador / Argenlandia).
+  kicker.textContent = 'La Grieta';
+  wrap.appendChild(kicker);
+  const slogan = document.createElement('div');
+  slogan.className = 'rg-home-title rg-home-slogan';
+  slogan.innerHTML = 'Explora &amp; Craftea.<br>Construye &amp; Combate.<br>Comercia &amp; Conquista!';
+  wrap.appendChild(slogan);
   const desc = document.createElement('div');
   desc.className = 'rg-home-desc';
-  desc.textContent = 'Explorá mundos abiertos, juntá recursos, crafteá herramientas y levantá tu base antes de que caiga la noche.';
-  hero.appendChild(desc);
-
-  // Centro: 4 entradas icon-first. Amigos / Mis mundos viven en el rail izquierdo.
-  const actions = document.createElement('div');
-  actions.className = 'rg-home-actions';
-  actions.appendChild(lvModeBtn('▶', 'Jugar solo', 'rg-mode-primary', function () { playLevel(soloStartLevelId()); }));
-  actions.appendChild(lvModeBtn('🎓', 'Tutorial', '', function () { playLevel('tutorial'); }));
-  if (fpsFeatureUnlocked('playground')) {
-    actions.appendChild(lvModeBtn('🧪', 'Playground', '', function () { playLevel('playground'); }));
+  desc.textContent = 'Esta es tu sesión. Defendé el ancla de tu capital. ESC abre el menú de partida.';
+  wrap.appendChild(desc);
+  const foot = document.createElement('div');
+  foot.className = 'rg-play-intro-foot rg-play-intro-foot-center';
+  const cta = document.createElement('button');
+  cta.type = 'button';
+  cta.className = 'rg-btn rg-btn-primary rg-play-cta rg-play-cta-pulse';
+  cta.textContent = 'JUGAR';
+  cta.addEventListener('click', function () { motherDeploy(); });
+  foot.appendChild(cta);
+  wrap.appendChild(foot);
+  body.appendChild(wrap);
+}
+function renderTutorialFamily(body) {
+  const wrap = document.createElement('div');
+  wrap.className = 'rg-play-intro';
+  const kicker = document.createElement('div');
+  kicker.className = 'rg-home-kicker';
+  kicker.textContent = 'Tutorial';
+  wrap.appendChild(kicker);
+  const title = document.createElement('div');
+  title.className = 'rg-home-title';
+  title.textContent = tutorialDone() ? 'Ya completaste el tutorial' : 'Aprendé lo básico';
+  wrap.appendChild(title);
+  const desc = document.createElement('div');
+  desc.className = 'rg-home-desc';
+  desc.textContent = tutorialDone()
+    ? 'Los modos de práctica y la campaña están en MODOS.'
+    : 'Juntá recursos, crafteá y levantá tu primera base. Después volvés al menú.';
+  wrap.appendChild(desc);
+  const foot = document.createElement('div');
+  foot.className = 'rg-play-intro-foot rg-play-intro-foot-center';
+  if (tutorialDone()) {
+    const cta = document.createElement('button');
+    cta.type = 'button';
+    cta.className = 'rg-btn rg-btn-primary rg-play-cta rg-play-cta-pulse';
+    cta.textContent = 'MODOS';
+    cta.addEventListener('click', function () {
+      LEVEL.menuView = 'modos';
+      renderMainMenu();
+    });
+    foot.appendChild(cta);
+  } else {
+    const cta = document.createElement('button');
+    cta.type = 'button';
+    cta.className = 'rg-btn rg-btn-primary rg-play-cta rg-play-cta-pulse';
+    cta.textContent = 'EMPEZAR';
+    cta.addEventListener('click', function () {
+      LEVEL.awaitingDeploy = false;
+      playLevel('tutorial', { holdAtMenu: false });
+    });
+    foot.appendChild(cta);
   }
-  actions.appendChild(lvModeBtn('⚔', 'Combat Lab', '', function () { playLevel('combat_lab'); }));
-  hero.appendChild(actions);
-
-  const modeNote = document.createElement('div');
-  modeNote.className = 'rg-hint';
-  modeNote.style.marginTop = '12px';
-  const nextUnlock = (typeof fpsProgressNextUnlock === 'function') ? fpsProgressNextUnlock() : null;
-  modeNote.innerHTML =
-    '<b>Jugar solo</b> retoma la campaña en este navegador. ' +
-    '<b>Tutorial / Combat Lab</b> son modos de práctica. ' +
-    (nextUnlock
-      ? ('<br>Próximo desbloqueo: <b>' + lvEsc(nextUnlock.label) + '</b> a los ' +
-         nextUnlock.minutes + ' min jugados.')
-      : '<br>Tenés todo el menú desbloqueado.');
-  hero.appendChild(modeNote);
-  body.appendChild(hero);
-
-  const grid = document.createElement('div');
-  grid.className = 'rg-home-grid';
-
-  const last = getLastLevelId();
-  const lastDef = last ? resolveLevelDef(last) : null;
-  if (lastDef) {
-    const card = document.createElement('div');
-    card.className = 'rg-home-card';
-    card.innerHTML = '<h3>Último mundo</h3><p>' + lvEsc(lastDef.name) + '</p>';
-    grid.appendChild(card);
-  }
-  if (LEVEL.working) {
-    const w = LEVEL.working;
-    const card = document.createElement('div');
-    card.className = 'rg-home-card';
-    card.innerHTML = '<h3>En edición</h3><p>' + lvEsc(w.name || 'Sin nombre') + '</p>';
-    const row = document.createElement('div');
-    row.className = 'rg-menubtns';
-    row.style.justifyContent = 'flex-start';
-    row.appendChild(lvBtn('💾 Guardar', 'rg-btn-small rg-btn-primary', function () { saveWorkingFromPause(false); }));
-    row.appendChild(lvBtn('✎ Editar', 'rg-btn-small', function () { LEVEL.menuView = 'editorial'; renderMainMenu(); }));
-    card.appendChild(row);
-    grid.appendChild(card);
-  }
+  wrap.appendChild(foot);
+  body.appendChild(wrap);
+}
+function renderModeListItem(parent, icon, label, blurb, onClick, locked) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'rg-mode-row' + (locked ? ' is-locked' : '');
+  row.disabled = !!locked;
+  const ico = document.createElement('span');
+  ico.className = 'rg-mode-row-ico';
+  ico.textContent = icon;
+  row.appendChild(ico);
+  const text = document.createElement('span');
+  text.className = 'rg-mode-row-text';
+  const name = document.createElement('strong');
+  name.textContent = label;
+  text.appendChild(name);
+  const hint = document.createElement('span');
+  hint.textContent = locked ? ('Bloqueado · ' + blurb) : blurb;
+  text.appendChild(hint);
+  row.appendChild(text);
+  if (!locked && typeof onClick === 'function') row.addEventListener('click', onClick);
+  parent.appendChild(row);
+}
+function renderModosFamily(body) {
+  const list = document.createElement('div');
+  list.className = 'rg-mode-list';
+  renderModeListItem(list, '▶', 'Modo La Grieta', 'Campaña / jugar solo · demo de supervivencia.', function () {
+    LEVEL.awaitingDeploy = false;
+    playLevel(soloStartLevelId(), { holdAtMenu: false });
+  });
+  renderModeListItem(list, '🎓', 'Tutorial', 'Repetir el aprendizaje básico.', function () {
+    LEVEL.awaitingDeploy = false;
+    playLevel('tutorial', { holdAtMenu: false });
+  });
+  renderModeListItem(list, '⚔', 'Combat Lab', 'Práctica de combate sin meta de mapa.', function () {
+    LEVEL.awaitingDeploy = false;
+    playLevel('combat_lab', { holdAtMenu: false });
+  });
+  renderModeListItem(
+    list, '🧪', 'Playground', 'Mundo libre de prueba.',
+    function () {
+      LEVEL.awaitingDeploy = false;
+      playLevel('playground', { holdAtMenu: false });
+    },
+    !fpsFeatureUnlocked('playground')
+  );
+  renderModeListItem(
+    list, '➕', 'Crear mundo', 'Abrí el editor (mismo destino que en Social).',
+    function () { LEVEL.menuView = 'create'; renderMainMenu(); },
+    !fpsFeatureUnlocked('create')
+  );
+  body.appendChild(list);
+}
+function renderSocialFamily(body) {
+  const list = document.createElement('div');
+  list.className = 'rg-mode-list';
+  renderModeListItem(
+    list, '👥', 'Con amigos', 'Salas coop · crear o unirse por código.',
+    function () { LEVEL.menuView = 'online'; renderMainMenu(); },
+    !fpsFeatureUnlocked('online')
+  );
+  renderModeListItem(
+    list, '🗺', 'Mis mundos', 'Mundos guardados y en edición.',
+    function () { LEVEL.menuView = 'mine'; renderMainMenu(); refreshMenuLevels(); },
+    !fpsFeatureUnlocked('mine')
+  );
+  renderModeListItem(
+    list, '🌐', 'Comunidad', 'Mundos publicados por otros.',
+    function () { LEVEL.menuView = 'community'; renderMainMenu(); refreshMenuLevels(); },
+    !fpsFeatureUnlocked('community')
+  );
+  renderModeListItem(
+    list, '➕', 'Crear mundo', 'Mismo editor que en Modos.',
+    function () { LEVEL.menuView = 'create'; renderMainMenu(); },
+    !fpsFeatureUnlocked('create')
+  );
+  body.appendChild(list);
+}
+function renderExitConfirm(body) {
+  const wrap = document.createElement('div');
+  wrap.className = 'rg-play-intro';
+  const title = document.createElement('div');
+  title.className = 'rg-home-title';
+  title.textContent = '¿Volver a La Grieta?';
+  wrap.appendChild(title);
+  const desc = document.createElement('div');
+  desc.className = 'rg-home-desc';
+  desc.textContent = 'Se cierra el FPS y volvés al sitio. Tu progreso local se guarda antes de salir.';
+  wrap.appendChild(desc);
+  const foot = document.createElement('div');
+  foot.className = 'rg-play-intro-foot rg-exit-actions';
+  foot.appendChild(lvBtn('Quedarme', '', function () {
+    LEVEL.menuView = 'jugar';
+    renderMainMenu();
+  }));
+  foot.appendChild(lvBtn('Confirmar salida', 'rg-btn-primary', function () {
+    if (typeof fpsExitToSite === 'function') fpsExitToSite();
+  }));
+  wrap.appendChild(foot);
+  body.appendChild(wrap);
+}
+function renderMotherOptions(body) {
+  // Mismo panel que ESC → Opciones (un solo DOM reubicado).
+  const mount = document.createElement('div');
+  mount.id = 'motherOptionsMount';
+  mount.className = 'rg-settings-mount';
+  body.appendChild(mount);
   try {
-    if (typeof fpsProgressRenderCard === 'function') grid.appendChild(fpsProgressRenderCard());
-  } catch (e) { console.warn('progress card', e); }
-  const help = document.createElement('div');
-  help.className = 'rg-home-card';
-  help.innerHTML = '<h3>Tecnología</h3><p>Martillo → mesa → pico → pistola. El árbol de tecnología del menú de pausa muestra el camino completo.</p>';
-  grid.appendChild(help);
-  body.appendChild(grid);
-
-  if (!tutorialDone()) {
-    const note = document.createElement('div');
-    note.className = 'rg-hint';
-    note.style.marginTop = '12px';
-    note.textContent = 'Tip: el tutorial te enseña a juntar recursos, craftear y levantar tu primera base.';
-    body.appendChild(note);
+    if (!pauseMenu && typeof createPauseMenu === 'function') pauseMenu = createPauseMenu();
+  } catch (e) {}
+  if (typeof mountSharedOptionsInto === 'function') {
+    mountSharedOptionsInto(mount);
+  } else {
+    mount.innerHTML = '<div class="rg-hint">No se pudo cargar Opciones.</div>';
   }
+}
+/** @deprecated Home ensalada — reemplazado por renderPlayIntro / familias. */
+function renderHome(body) {
+  renderPlayIntro(body);
 }
 // Entrada única al multijugador: crear sala, unirse por código o gestionar
 // la sala activa. Vive en el menú principal (no en el menú de pausa) para que
@@ -1798,13 +2051,17 @@ function soloStartLevelId() {
   return 'mundo-1';
 }
 
-// Arranque directo del FPS: el jugador entra al mundo, no al menú.
+// Arranque: carga el mundo y deja el menú madre (JUGAR) al frente.
+// El CTA JUGAR (motherDeploy) recién hace pointer-lock / despausa.
 function fpsAutoStartSolo() {
   try {
-    playLevel(soloStartLevelId());
+    LEVEL.awaitingDeploy = true;
+    loadLevel(soloStartLevelId(), { holdAtMenu: true });
+    showMainMenu('jugar');
   } catch (e) {
-    console.error('No se pudo iniciar Jugar solo:', e);
-    try { showMainMenu('start'); } catch (e2) {}
+    console.error('No se pudo preparar el menú madre:', e);
+    LEVEL.awaitingDeploy = false;
+    try { showMainMenu('jugar'); } catch (e2) {}
   }
 }
 

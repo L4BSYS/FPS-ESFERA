@@ -4,7 +4,8 @@ import {
 	ensureFactionGate,
 	closeFactionGate,
 	renderNavBadge,
-	getFactionState
+	getFactionState,
+	applyDevFactionState
 } from './factionService.js';
 
 // El gate avisa cuando el bando cambia; el header se actualiza sin releer.
@@ -22,6 +23,11 @@ function isAdmin() {
 		var user = null;
 		try { user = firebase.auth().currentUser; } catch (e) { user = null; }
 		if (!user) { resolve(false); return; }
+		// Tester local: nunca admin real.
+		if (user.uid && String(user.uid).indexOf('dev-local-') === 0) {
+			resolve(false);
+			return;
+		}
 		var db = null;
 		try { db = firebase.firestore(); } catch (e) { resolve(false); return; }
 		db.collection('users').doc(user.uid).get()
@@ -31,6 +37,55 @@ function isAdmin() {
 			.catch(function () { resolve(false); });
 	});
 	return adminPromise;
+}
+
+function isDevAuthActive() {
+	var dev = window.LaGrietaDevAuth;
+	return !!(dev && typeof dev.isActive === 'function' && dev.isActive());
+}
+
+function resolveAuthUser() {
+	if (isDevAuthActive()) {
+		var devUser = window.LaGrietaDevAuth.getUser();
+		if (devUser) return devUser;
+	}
+	try {
+		return firebase.auth().currentUser;
+	} catch (e) {
+		return null;
+	}
+}
+
+// Sesión fake: UI logueada + bando + home, sin Firebase Auth.
+function applyDevSignedIn() {
+	var dev = window.LaGrietaDevAuth;
+	if (!dev || !dev.isActive()) return false;
+	var user = dev.getUser();
+	var alignment = dev.getAlignment() || 'franjaDegrassa';
+	if (!user) return false;
+	adminPromise = null;
+	currentUserId = user.uid;
+	applyDevFactionState(user.uid, alignment);
+	closeFactionGate();
+	renderNavBadge(getFactionState());
+	try {
+		document.getElementById('account-details').textContent =
+			user.displayName || 'Tester Local';
+	} catch (e) {}
+	setNavPlayLabel(true);
+	try { document.querySelector('#bt_user').style.display = 'block'; } catch (e) {}
+	try { document.querySelector('#header').style.display = 'block'; } catch (e) {}
+	try { document.querySelector('#content').style.display = 'block'; } catch (e) {}
+	try { document.getElementById('login').style.display = 'none'; } catch (e) {}
+	try { document.getElementById('chatButton').style.display = 'none'; } catch (e) {}
+	try { document.getElementById('walletButton').style.display = 'none'; } catch (e) {}
+	try { document.getElementById('tokenButton').style.display = 'none'; } catch (e) {}
+	if (typeof dev.showBanner === 'function') dev.showBanner();
+	loadHome();
+	document.dispatchEvent(new CustomEvent('lagrieta:auth-changed', {
+		detail: { signedIn: true, uid: user.uid, dev: true }
+	}));
+	return true;
 }
 
 // Puente para scripts clásicos (home.html, juegos embebidos).
@@ -242,12 +297,7 @@ function loadMap() {
 // Sin login o sin bando: gate login → facción → capital.
 // openFps() sigue siendo el FPS “pelado” (demos / otros caminos).
 function openGame() {
-	var user = null;
-	try {
-		user = firebase.auth().currentUser;
-	} catch (e) {
-		user = null;
-	}
+	var user = resolveAuthUser();
 	if (!user) {
 		loadLogin();
 		return;
@@ -328,8 +378,7 @@ function gameTitle(id) {
 var pendingPlay = null;
 function playGame(id, params) {
 	if (!id) return false;
-	var user = null;
-	try { user = firebase.auth().currentUser; } catch (e) { user = null; }
+	var user = resolveAuthUser();
 	if (!user) {
 		pendingPlay = { id: id, params: params || {} };
 		loadLogin();
@@ -601,11 +650,11 @@ $(document).ready(function () {
 	// within a window load,dom ready or something like that place your:
 	checkCookie();
 
-	// Initialize FirebaseUI
-	initFirebaseUI();
-
-	// Check authentication status
-	checkAuthStatus();
+	// En modo tester no montamos FirebaseUI (no hace falta).
+	if (!isDevAuthActive()) {
+		initFirebaseUI();
+		checkAuthStatus();
+	}
 
 });
 
@@ -614,6 +663,11 @@ var currentUserId = null;  // Define a variable to hold the current user's uid
 var initApp = function () {
 	firebase.auth().onAuthStateChanged(function (user) {
 		adminPromise = null;
+		// Modo tester manda sobre cualquier sesión real en localhost.
+		if (isDevAuthActive()) {
+			applyDevSignedIn();
+			return;
+		}
 		if (user) {
 
 			// User is signed in.
@@ -760,6 +814,12 @@ var initApp = function () {
 			}));
 
 		} else {
+			// Firebase dice "sin sesión". Si el modo tester está activo, no
+			// pisamos la UI fake con el estado deslogueado.
+			if (isDevAuthActive()) {
+				applyDevSignedIn();
+				return;
+			}
 			currentUserId = null;
 			document.getElementById('account-details').textContent = "Jugador";
 			setNavPlayLabel(false);
@@ -779,22 +839,31 @@ var initApp = function () {
 			document.dispatchEvent(new CustomEvent('lagrieta:auth-changed', {
 				detail: { signedIn: false }
 			}));
-			// User is signed out.
-			//Start with log in, who are you? what do you want? why are you here?
-			//loadLogin();
-
 		}
 	}, function (error) {
 		console.log(error);
 	});
 	//reloadHeader();
-	loadHome();
+	if (!isDevAuthActive()) loadHome();
 };
 
 window.addEventListener('DOMContentLoaded', function () {
+	// Modo tester: ?devAuth=1 en localhost (queda en sessionStorage).
+	try {
+		var dev = window.LaGrietaDevAuth;
+		if (dev && typeof dev.bootstrapFromUrl === 'function') {
+			if (dev.bootstrapFromUrl()) {
+				dev.patchFirebaseCurrentUser();
+			}
+		}
+	} catch (e) {
+		console.warn('devAuth bootstrap:', e);
+	}
+
 	// ...determine the list of related URLs for the current page...
 	addToCache(['./tos.html', './pp.html']);
 	initApp();
+	if (isDevAuthActive()) applyDevSignedIn();
 
 	$(function () {
 		var header = $(".start-style");
