@@ -315,7 +315,14 @@
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current !== 'mundo-1' &&
           typeof playLevel === 'function') {
-        playLevel('mundo-1');
+        playLevel('mundo-1', {
+          preserveInventory: true,
+          restoreInventory: true,
+          quadrantId: state.quadrantId,
+          skipRestore: true,
+          transientWorld: true,
+          holdAtMenu: !window.__lagrietaQuadrantArrive
+        });
       }
     } catch (e) {
       console.warn('No se pudo cargar el nivel base del cuadrante:', e);
@@ -705,8 +712,18 @@
     try {
       // El estado del cuadrante vive en Firestore, no en el snapshot local:
       // sin esto, al cruzar una puerta se restaurarían tótems y zonas del
-      // cuadrante anterior dentro del nuevo.
-      playLevel('mundo-1', { preserveInventory: true, skipRestore: true, transientWorld: true });
+      // cuadrante anterior dentro del nuevo. La base del jugador sí se
+      // restaura desde el snapshot propio de ESTE cuadrante.
+      // Si venimos por una puerta, desplegamos directo: sin menú madre.
+      var arrivingViaDoor = !!window.__lagrietaQuadrantArrive;
+      playLevel('mundo-1', {
+        preserveInventory: true,
+        restoreInventory: true,
+        quadrantId: state.quadrantId,
+        skipRestore: true,
+        transientWorld: true,
+        holdAtMenu: !arrivingViaDoor
+      });
     } catch (e) {
       console.warn('No se pudo reconstruir el cuadrante con puertas:', e);
     }
@@ -840,6 +857,16 @@
     setInterval(function () {
       if (refreshPlayerFaction()) renderInfo();
     }, 2500);
+    // Autoguardado del cuadrante: si la pestaña muere sin beforeunload,
+    // la base construida no se pierde. El inventario ya se guarda en cada cambio.
+    setInterval(function () {
+      try {
+        if (typeof saveQuadrantSnapshot === 'function' &&
+            typeof LEVEL !== 'undefined' && LEVEL && LEVEL.quadrantId) {
+          saveQuadrantSnapshot(LEVEL.quadrantId);
+        }
+      } catch (e) {}
+    }, 15000);
   }
 
   function boot() {

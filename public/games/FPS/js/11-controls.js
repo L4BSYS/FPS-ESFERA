@@ -29,6 +29,11 @@
           updatePointerHint();
           if (document.pointerLockElement === canvas) {
                console.log("Pointer Locked");
+              // El primer mousemove tras capturar el puntero puede traer un
+              // delta enorme; se ignora un instante para no girar de golpe.
+              try {
+                  if (player) player._lookGuardUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 220;
+              } catch (e) {}
               document.addEventListener('mousemove', onMouseMove, false);
               // Optional: Hide cursor explicitly
               // canvas.style.cursor = 'none';

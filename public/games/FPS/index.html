@@ -226,6 +226,7 @@
       var fpsBootParams = new URLSearchParams(window.location.search);
       if (fpsBootParams.get('quadrant')) {
         window.__lagrietaQuadrantMode = true;
+        window.__lagrietaQuadrantId = fpsBootParams.get('quadrant');
         window.__lagrietaQuadrantArrive = (fpsBootParams.get('arrive') || '').toLowerCase();
       }
     } catch (e) {}
@@ -245,22 +246,22 @@
   <script src="js/31-combat-vfx.js?v=1"></script>
   <script src="js/bodyRig.js?v=18"></script>
   <script src="js/meleeCombat.js?v=9"></script>
-  <script src="js/04-character.js?v=49"></script>
+  <script src="js/04-character.js?v=50"></script>
   <script src="js/npcPresence.js?v=33"></script>
-  <script src="js/05-inventory.js?v=11"></script>
+  <script src="js/05-inventory.js?v=14"></script>
   <script src="js/06-entities.js?v=26"></script>
   <script src="js/07-spawns.js?v=22"></script>
   <script src="js/08-build.js?v=23"></script>
   <script src="js/09-menu.js?v=9"></script>
   <script src="js/10-init.js?v=7"></script>
-  <script src="js/11-controls.js?v=7"></script>
+  <script src="js/11-controls.js?v=8"></script>
   <script src="js/12-loop.js?v=26"></script>
   <script src="js/13-audio.js?v=12"></script>
   <script src="js/14-serialize.js?v=6"></script>
   <script src="js/15-ui.js?v=9"></script>
   <script src="js/17-net.js?v=6"></script>
   <script src="js/18-trial.js?v=6"></script>
-  <script src="js/19-levels.js?v=24"></script>
+  <script src="js/19-levels.js?v=28"></script>
   <script src="js/20-neuralnet.js?v=6"></script>
   <script src="js/21-ambience.js?v=6"></script>
   <script src="js/22-neural-fauna.js?v=6"></script>
@@ -277,7 +278,7 @@
   <script src="js/30-influence.js?v=7"></script>
   <script src="js/16-boot.js?v=6"></script>
   <script src="../../js/territoryClient.js?v=3"></script>
-  <script src="js/34-host.js?v=19"></script>
+  <script src="js/34-host.js?v=21"></script>
 </body>
 </html>
 

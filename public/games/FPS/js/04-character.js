@@ -1859,12 +1859,27 @@
           const holsterOn = this.config.holsterGun !== false && hip && pistolItem && pistolItem.model &&
               !(wantWrist && equipped === pistolItem);
 
+          // Un modelo de una partida/perfil anterior ya no pertenece a la
+          // mochila actual: si lo devolviéramos a la cámara quedaría visible
+          // como copia estática de la herramienta. Se descarta.
+          const stillOwned = (m) => {
+              const inv = this.inventory;
+              if (!inv || !m) return false;
+              if (inv.equippedItem && inv.equippedItem.model === m) return true;
+              return (inv.items || []).some(function (it) { return it && it.model === m; });
+          };
+
           // Clear wrist mounts that shouldn't be there
           this._bodyMountedModels.forEach((m) => {
               if (!m) return;
               const isHolstered = m.userData && m.userData._bodyHolstered;
               if (isHolstered) return;
               if (!wantWrist || m !== equipped.model) {
+                  if (!stillOwned(m)) {
+                      try { if (m.parent) m.parent.remove(m); } catch (e) {}
+                      this._bodyMountedModels.delete(m);
+                      return;
+                  }
                   // If it's the pistol and we want holster, move to hip instead of camera
                   if (holsterOn && pistolItem && m === pistolItem.model) {
                       this.mountPistolHolster(pistolItem.model, hip);
@@ -2449,8 +2464,20 @@
       handleMouseMove(event, sensitivity = this.config.sensitivity) {
           if (isGamePaused) return;
 
-          const movementX = event.movementX || 0;
-          const movementY = event.movementY || 0;
+          const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+          // Al capturar el mouse el primer evento puede traer un salto enorme
+          // (delta acumulado por el sistema). Ignorarlo evita el giro brusco
+          // que desorienta justo al entrar a un cuadrante.
+          if (this._lookGuardUntil && now < this._lookGuardUntil) return;
+
+          let movementX = event.movementX || 0;
+          let movementY = event.movementY || 0;
+
+          // Un evento suelto no puede girar media vuelta: se recorta el pico
+          // sin afectar el movimiento normal del mouse.
+          const clampPx = (this.config && this.config.lookClampPx != null) ? this.config.lookClampPx : 180;
+          movementX = Math.max(-clampPx, Math.min(clampPx, movementX));
+          movementY = Math.max(-clampPx, Math.min(clampPx, movementY));
 
           // Rotate the character container (Y-axis, horizontal look)
           this.container.rotation.y -= movementX * sensitivity;

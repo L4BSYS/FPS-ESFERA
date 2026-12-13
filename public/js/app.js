@@ -329,7 +329,7 @@ function openGame() {
 }
 
 function openFps() {
-	openShell('games/FPS/index.html?v=16', 'FPS: Conurbano Cósmico');
+	openShell('games/FPS/index.html?v=19', 'FPS: Conurbano Cósmico');
 }
 
 // Abre cualquier juego del catálogo en el shell del sitio.

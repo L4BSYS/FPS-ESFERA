@@ -13,6 +13,7 @@ var LEVEL = {
   sharedLevels: [],
   current: null,
   working: null,         // nivel que se está editando
+  quadrantId: null,      // cuadrante activo (sólo en modo atlas)
   transitioning: false,
   loading: false,        // true mientras loadLevel reconstruye la escena
   transientWorld: false, // mundo de sala coop: nunca se guarda en el snapshot local
@@ -424,6 +425,11 @@ function placePlayerAt(sp) {
   const z = (sp && typeof sp.z === 'number') ? sp.z : 0;
   player.container.position.set(x, y, z);
   player.container.rotation.y = (sp && typeof sp.rot === 'number') ? sp.rot : Math.PI;
+  // Evita que un delta de mouse acumulado durante la recarga aplique un giro
+  // justo al aparecer en la puerta y desoriente al jugador.
+  try {
+    player._lookGuardUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 350;
+  } catch (e) {}
   player.velocity.set(0, 0, 0);
   player.updateColliderPosition();
   player.updateColliderBox();
@@ -539,13 +545,95 @@ function restoreLevelSnapshot(id) {
     return false;
   }
 }
+// ------------------------------------------------------------
+//  Snapshots por cuadrante del atlas (4x4 tiles por sector)
+//  Guardan sólo lo que el jugador construyó o dejó en ese sector:
+//  bloques, mesas, contenedores, escaleras, puertas, estáticos,
+//  objetos en el piso y el estado de los nodos de recursos.
+//  Zonas, tótems, spawns y anclas NO se guardan: el territorio lo
+//  manda Firestore y lo reconstruye 34-host.js en cada entrada.
+// ------------------------------------------------------------
+function quadrantSnapshotKey(id) {
+  return 'lagrieta_quadrant_snapshot_' + id;
+}
+function quadrantSnapshotData() {
+  const snap = snapshotScene();
+  return {
+    blocks: snap.blocks || [],
+    items: snap.items || [],
+    nodes: snap.nodes || [],
+    benches: snap.benches || [],
+    containers: snap.containers || [],
+    stairs: snap.stairs || [],
+    doors: snap.doors || [],
+    statics: snap.statics || []
+  };
+}
+function quadrantSnapshotHasContent(data) {
+  if (!data) return false;
+  if ((data.blocks && data.blocks.length) ||
+      (data.benches && data.benches.length) ||
+      (data.containers && data.containers.length) ||
+      (data.stairs && data.stairs.length) ||
+      (data.doors && data.doors.length) ||
+      (data.statics && data.statics.length)) return true;
+  // Los recursos sueltos que genera el mundo llevan `a`; no cuentan como
+  // construcción del jugador y no justifican guardar el sector.
+  return (data.items || []).some(function (it) { return it && !it.a; });
+}
+function saveQuadrantSnapshot(id) {
+  if (!id || typeof snapshotScene !== 'function') return false;
+  if (typeof LEVEL !== 'undefined' && LEVEL) {
+    if (LEVEL.quadrantId && LEVEL.quadrantId !== id) return false;
+    if (LEVEL.loading) return false;
+  }
+  try {
+    const data = quadrantSnapshotData();
+    const key = quadrantSnapshotKey(id);
+    // Un cuadrante de paso no necesita snapshot: sólo guardamos sectores
+    // donde el jugador construyó o dejó algo. Así no llenamos localStorage
+    // con 903 mundos vacíos.
+    if (!quadrantSnapshotHasContent(data)) {
+      localStorage.removeItem(key);
+      return true;
+    }
+    localStorage.setItem(key, JSON.stringify({ v: 1, ts: Date.now(), data: data }));
+    return true;
+  } catch (e) {
+    console.warn('No pude guardar el snapshot del cuadrante', id, e);
+    return false;
+  }
+}
+function restoreQuadrantSnapshot(id) {
+  if (!id || typeof applySceneData !== 'function') return false;
+  let raw = null;
+  try { raw = localStorage.getItem(quadrantSnapshotKey(id)); } catch (e) { return false; }
+  if (!raw) return false;
+  try {
+    const saved = JSON.parse(raw);
+    if (!saved || saved.v !== 1 || !saved.data) return false;
+    applySceneData(saved.data);
+    return true;
+  } catch (e) {
+    console.warn('No pude restaurar el snapshot del cuadrante', id, e);
+    return false;
+  }
+}
 function _installLevelSnapshotHooks() {
   if (typeof window === 'undefined' || window.__lagrietaLevelSnapshotHooked) return;
   window.__lagrietaLevelSnapshotHooked = true;
-  window.addEventListener('beforeunload', function () {
+  function persistActiveWorld() {
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current) saveLevelSnapshot(LEVEL.current);
     } catch (e) {}
+    try {
+      if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.quadrantId) saveQuadrantSnapshot(LEVEL.quadrantId);
+    } catch (e) {}
+  }
+  window.addEventListener('beforeunload', persistActiveWorld);
+  window.addEventListener('pagehide', persistActiveWorld);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') persistActiveWorld();
   });
 }
 
@@ -553,6 +641,22 @@ function loadLevel(id, opts) {
   opts = opts || {};
   const def = resolveLevelDef(id);
   if (!def) { try { lvToast('No encontré el mundo: ' + id); } catch (e) {} return; }
+  // En modo atlas, cualquier recarga de mundo-1 (menú madre, sync de
+  // territorio, puerta) conserva el cuadrante activo aunque el caller no
+  // lo pase explícitamente.
+  const quadrantMode = typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true;
+  let quadrantId = opts.quadrantId || null;
+  if (!quadrantId && quadrantMode && def.id === 'mundo-1') {
+    quadrantId = LEVEL.quadrantId ||
+      (typeof window !== 'undefined' ? (window.__lagrietaQuadrantId || null) : null);
+    if (!quadrantId) {
+      try { quadrantId = new URLSearchParams(window.location.search).get('quadrant'); } catch (e) {}
+    }
+  }
+  // Antes de reconstruir, guardamos lo construido en el cuadrante que dejamos.
+  if (LEVEL.quadrantId) {
+    try { saveQuadrantSnapshot(LEVEL.quadrantId); } catch (e) {}
+  }
   LEVEL.transitioning = false;
   LEVEL.loading = true;
   // Semilla determinista para salas coop: todos los clientes generan el mismo mundo.
@@ -571,6 +675,7 @@ function loadLevel(id, opts) {
     // Guardamos cómo quedó el mundo anterior (base, cofres, recursos) sólo si era local.
     if (LEVEL.current && !LEVEL.transientWorld) saveLevelSnapshot(LEVEL.current);
     LEVEL.transientWorld = !!opts.transientWorld;
+    LEVEL.quadrantId = quadrantId;
     try { if (typeof resetDirector === 'function') resetDirector(); } catch (e) {}
     teardownLevel();
     buildRoom(def);
@@ -583,6 +688,11 @@ function loadLevel(id, opts) {
     // En una sala coop el mundo lo manda el host: opts.skipRestore evita mezclar la base local.
     if (!opts.skipRestore) {
       try { restoreLevelSnapshot(def.id); } catch (e) { console.warn('restore snapshot', e); }
+    }
+    // Cada cuadrante restaura sólo su propia base. El inventario es global
+    // y viaja con el jugador; la base no se mezcla entre sectores.
+    if (quadrantId) {
+      try { restoreQuadrantSnapshot(quadrantId); } catch (e) { console.warn('restore quadrant snapshot', e); }
     }
     // Old snapshots predate the faction territories: restore any missing band.
     // En modo cuadrante no: el dueño real lo coloca 34-host.js.
@@ -607,6 +717,14 @@ function loadLevel(id, opts) {
     // Al recargar la página después del tutorial, recuperamos la mochila guardada.
     // Lab never restores the persistent profile (fixed loadout).
     if (!carryInventory && !isLab && def.kind !== 'tutorial' && typeof player !== 'undefined' && player &&
+        player.inventory && typeof player.inventory.restoreProfile === 'function') {
+      try { player.inventory.restoreProfile(); } catch (e) {}
+    }
+    // En modo cuadrante el nivel se reconstruye después del auto-start:
+    // la mochila en memoria puede venir vacía (página nueva), así que la
+    // restauramos explícitamente desde el perfil persistente.
+    if (opts.restoreInventory && !isLab && def.kind !== 'tutorial' &&
+        typeof player !== 'undefined' && player &&
         player.inventory && typeof player.inventory.restoreProfile === 'function') {
       try { player.inventory.restoreProfile(); } catch (e) {}
     }
@@ -748,6 +866,13 @@ function goThroughDoor(door) {
       if (spec.owner) url.searchParams.set('owner', spec.owner);
       if (spec.region) url.searchParams.set('region', spec.region);
       if (spec.place) url.searchParams.set('place', spec.place);
+      // Persistimos mochila y base antes de recargar la página: al volver
+      // a este sector, todo sigue donde lo dejaste.
+      try {
+        if (typeof player !== 'undefined' && player && player.inventory &&
+            typeof player.inventory.saveProfile === 'function') player.inventory.saveProfile();
+      } catch (e) {}
+      try { if (LEVEL.quadrantId) saveQuadrantSnapshot(LEVEL.quadrantId); } catch (e) {}
       window.__fpsLeaving = true;
       window.location.href = url.toString();
       return;
@@ -2055,9 +2180,13 @@ function soloStartLevelId() {
 // El CTA JUGAR (motherDeploy) recién hace pointer-lock / despausa.
 function fpsAutoStartSolo() {
   try {
+    // Al cruzar una puerta de cuadrante se recarga la página: no mostramos
+    // el menú madre, seguimos directo en el sector nuevo.
+    const arrivingViaDoor = !!(typeof window !== 'undefined' &&
+      window.__lagrietaQuadrantMode === true && window.__lagrietaQuadrantArrive);
     LEVEL.awaitingDeploy = true;
     loadLevel(soloStartLevelId(), { holdAtMenu: true });
-    showMainMenu('jugar');
+    if (!arrivingViaDoor) showMainMenu('jugar');
   } catch (e) {
     console.error('No se pudo preparar el menú madre:', e);
     LEVEL.awaitingDeploy = false;
