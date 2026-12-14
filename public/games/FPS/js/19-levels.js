@@ -1136,6 +1136,32 @@ function motherDeploy() {
     } catch (e) {}
     return;
   }
+  // Cuadrante/capital: el mundo lo arma 34-host. No caer a campaña (soloStart).
+  if (fpsHasQuadrantParam() || (typeof window !== 'undefined' && window.__lagrietaQuadrantMode)) {
+    try { window.__lagrietaQuadrantMode = true; } catch (e0) {}
+    if (LEVEL.current && !LEVEL.loading) {
+      LEVEL.awaitingDeploy = false;
+      try { hideMainMenu(); } catch (e1) {}
+      try { isGamePaused = false; } catch (e2) {}
+      try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e3) {}
+      try { if (typeof lockPointer === 'function') lockPointer(); } catch (e4) {}
+      return;
+    }
+    // Host todavía no cargó: mantener menú; reintentar deploy en breve.
+    LEVEL.awaitingDeploy = true;
+    try { showMainMenu('jugar'); } catch (e5) {}
+    try {
+      setTimeout(function () {
+        try {
+          if (LEVEL.awaitingDeploy && LEVEL.current && !LEVEL.loading &&
+              typeof motherDeploy === 'function') {
+            motherDeploy();
+          }
+        } catch (e6) {}
+      }, 400);
+    } catch (e7) {}
+    return;
+  }
   LEVEL.awaitingDeploy = false;
   try { hideMainMenu(); } catch (e) {}
   try { isGamePaused = false; } catch (e) {}
@@ -2180,13 +2206,26 @@ function fpsShouldResumeInWorld() {
 // Arranque: carga el mundo y deja el menú madre (JUGAR) al frente.
 // El CTA JUGAR (motherDeploy) recién hace pointer-lock / despausa.
 // Excepción: cruce de puerta / resume → entrar directo al mundo.
+function fpsHasQuadrantParam() {
+  try {
+    return !!(new URLSearchParams(window.location.search).get('quadrant'));
+  } catch (e) {
+    return false;
+  }
+}
+
 function fpsAutoStartSolo() {
   try {
     // Modo cuadrante: 34-host muta doors/spawn y hace UN solo loadLevel.
     // Si acá también cargamos, el mundo se rebuildéa dos veces al entrar.
+    // Releer URL por si el flag inline falló (nunca asumir campaña con ?quadrant=).
     var quadrantBoot = false;
     try {
-      quadrantBoot = !!(typeof window !== 'undefined' && window.__lagrietaQuadrantMode);
+      quadrantBoot = !!(typeof window !== 'undefined' && window.__lagrietaQuadrantMode) ||
+        fpsHasQuadrantParam();
+      if (quadrantBoot && typeof window !== 'undefined') {
+        window.__lagrietaQuadrantMode = true;
+      }
     } catch (e) { quadrantBoot = false; }
     if (quadrantBoot) {
       if (fpsShouldResumeInWorld()) {

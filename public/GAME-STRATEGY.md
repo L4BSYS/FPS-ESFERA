@@ -154,7 +154,8 @@ Notas del cierre: D5 y D6 **difieren** de la propuesta inicial (antes: touch-fir
 
 Objetivo original: el jugador siente que el **hogar es el FPS**, con **dos caminos nombrados** (D1/D4), menú sin ensalada (D2), y salidas alineadas a D8. **Sin** overlay de mapa nativo aún (Oleada 1). PC y touch al mismo nivel (D5).
 
-**Approach real aplicado primero:** en vez de empezar por el menú interno del FPS, se **simplificó la capa web** (boot fino vía 3) para que JUGAR ya empuje el juego madre (facción → capital). El resto de Oleada 0 (chips, menú FPS, salidas) sigue pendiente.
+**Approach real aplicado primero:** se **simplificó la capa web** (0.W) y después el **menú madre/ESC del FPS** (familias JUGAR · Tutorial · MODOS · SOCIAL · Opciones; ESC Jugador · Tecnología · Argenlandia · Opciones).  
+**Estado 2026-12-14:** 0.C/0.D **hechos en código** (el texto viejo “ensalada pendiente” estaba desactualizado). 0.E/0.F **aparcados** (salidas: innecesario ahora). Queda **0.B** (chips demo vs territorio). Crear/tools de construcción libre en ESC = **solo admin**.
 
 #### 0.W — Capa web fina · **HECHO** (approach conceptual)
 
@@ -193,33 +194,29 @@ Regla de producto cerrada en código:
 | 0.B.3 | Mismo chip en menú principal y pausa | `19-levels.js`, `09-menu.js` | |
 | 0.B.4 | Unificar copy con UI de cuadrante | `34-host.js` | |
 
-#### 0.C — Home del menú FPS (D1 / D2) · **pendiente**
+#### 0.C — Home / familias del menú FPS (D1 / D2) · **HECHO** (as-built)
 
-Archivo principal: `games/FPS/js/19-levels.js` → `renderHome` + `renderMainMenu`.
+Menú madre v2 en `19-levels.js`: **JUGAR · Tutorial · MODOS · SOCIAL · Opciones** (+ Volver a La Grieta).
 
-| # | Cambio | Queda |
-|---|--------|-------|
-| 0.C.1 | CTA primario | **Continuar modo prueba** / **Probar La Grieta** |
-| 0.C.2 | Tutorial | Secundario / Taller |
-| 0.C.3–4 | Playground / Combat Lab | **Solo Taller / Más** |
-| 0.C.5 | Segundo CTA | **Mapa / Territorio** (placeholder OK; nativo = Oleada 1) |
-| 0.C.6–7 | Copy / `modeNote` | Solo demo + mapa; talleres atrás |
+| # | Cambio | Estado |
+|---|--------|--------|
+| 0.C.1 | CTA **JUGAR** = deploy de la sesión (capital / mundo ya cargado) | **Hecho** |
+| 0.C.2 | Tutorial = familia propia (no ensalada en JUGAR) | **Hecho** |
+| 0.C.3–4 | Combat Lab / Playground / Crear mundo bajo **MODOS** (y Crear también en SOCIAL) | **Hecho** |
+| 0.C.5 | Mapa in-FPS | **Hecho** vía Oleada país (M / ESC Argenlandia); no era placeholder eterno |
+| 0.C.6 | Demo sin `?quadrant=` = **MODOS → Modo La Grieta** (no es el JUGAR del sitio) | **Hecho** / documentado |
 
-#### 0.D — Rail del menú principal (D2 / D7) · **pendiente**
+#### 0.D — Rail ESC + madre (D2) · **HECHO** (as-built)
 
-| # | Cambio | Notas |
-|---|--------|-------|
-| 0.D.1 | Rail: **Jugar** · **Mapa** · **Con amigos** | Coop visible, no slogan (D7) |
-| 0.D.2 | Mis mundos / Comunidad / Crear → **Taller** | |
-| 0.D.3 | Unlocks no revelan botones en home | |
+| # | Cambio | Estado |
+|---|--------|--------|
+| 0.D.1 | ESC: Jugador · Tecnología · Argenlandia · Opciones (+ Menú principal / Volver a La Grieta) | **Hecho** |
+| 0.D.2 | Talleres / labs no están en la primera cara de JUGAR | **Hecho** |
+| 0.D.3 | **Construir libre / herramientas** en ESC → Jugador | **Solo admin** (2026-12-14) |
 
-#### 0.E / 0.F — Pausa y salidas (D8) · **pendiente**
+#### 0.E / 0.F — Pausa y salidas (D8) · **APARCADO**
 
-| # | Cambio | Queda |
-|---|--------|-------|
-| 0.E.1 | Foot exit | Territorio → **Volver al mapa**; demo → **Cerrar** |
-| 0.E.2 | `fpsExitToSite` | Copy secundario / Taller; no centro |
-| 0.F.* | `fpsExitToCountry()` + game over | Mismo lenguaje |
+Decisión de producto (2026-12-14): **innecesario ahora**. Seguir con “Volver a La Grieta” confirmado. No priorizar rename Volver al mapa / Cerrar hasta reabrir D8.
 
 #### 0.G — Fuera de alcance Oleada 0
 
@@ -240,12 +237,13 @@ Archivo principal: `games/FPS/js/19-levels.js` → `renderHome` + `renderMainMen
 - [x] Sin login/facción no se entra al FPS.
 - [x] Nav LA GRIETA; P.U.T.O. admin-only.
 
-**Capa FPS (0.B–0.F) — pendiente**
+**Capa FPS (0.B–0.F)**
 
-- [ ] En partida/menú/pausa veo si estoy en **Modo prueba** o **Territorio**.
-- [ ] Home del menú FPS: **demo + mapa** al frente; lab/playground/creator **solo en Taller**.
-- [ ] No hay CTA primario “Salir al sitio”; hay **Volver al mapa** / **Cerrar**.
-- [ ] PC y touch: botones nuevos usables con dedo (targets decentes), sin rediseñar todo.
+- [ ] **0.B** En partida/menú/pausa veo si estoy en **Modo prueba** o **Territorio**.
+- [x] **0.C/0.D** Menú madre/ESC sin ensalada (labs bajo MODOS; JUGAR = deploy).
+- [x] **0.D.3** Herramientas construir libre ESC = admin-only.
+- [~] **0.E/0.F** Salidas — **aparcado** (Volver a La Grieta alcanza por ahora).
+- [x] PC y touch: shell actual usable; refinamiento D5 continuo.
 
 ### Oleada 1 — Spike o primer overlay de mapa en el FPS
 
@@ -304,26 +302,22 @@ Redirect total; comunidad/avatar; creator como taller.
 - [x] Vía 3 + D0–D8 cerradas por cuestionario.
 - [x] Capa web fina: splash + home corto + JUGAR→capital (Oleada 0.W).
 - [ ] Abrir La Grieta ≈ estoy en el FPS (D0 completo / redirect o shell-first).
-- [ ] Sé si estoy en **demo** o en **territorio** (D1/D4 · 0.B).
-- [ ] Lab/creator no están en la primera pantalla del menú FPS (D2 · 0.C/0.D).
-- [ ] Puedo abrir **mapa** (y entrar a territorio) **sin** el hub web (Oleada 1).
-- [ ] Tras capturar, veo consecuencia en el mapa **in-FPS** (D3 · Oleadas 1–2).
-- [ ] El pitch del intent §11 lo entiende alguien fuera del repo.
+- [ ] Sé si estoy en **demo** o en **territorio** (D1/D4 · **0.B** — único pendiente gordo de Oleada 0 FPS).
+- [x] Lab/creator no están en la primera pantalla del menú FPS (D2 · 0.C/0.D).
+- [x] Puedo abrir **mapa** in-FPS (M / Argenlandia) sin el hub web (base Oleada país).
+- [ ] Tras capturar, veo consecuencia en el mapa **in-FPS** (D3 · tiles visibles / reclamo · INTENT §5.3).
+- [ ] El pitch del intent §11 / §5.3–5.4 lo entiende alguien fuera del repo.
 
 ---
 
 ## 11. Próximo paso operativo sugerido
 
 1. ~~D0–D8~~ **Hecho** (vía 3 + cuestionario).
-2. ~~Oleada 0.W (capa web fina)~~ **Hecho** — splash, home AAA, LA GRIETA, JUGAR→capital, gate, devAuth.
-3. ~~Docs INTENT + STRATEGY~~ alineados al approach real (este update).
-4. **Siguiente (elige el equipo, un paso):**  
-   - enganchar **modo La Grieta / demo** al loop, **o**  
-   - **0.B** chips demo/territorio, **o**  
-   - **0.C/0.D** menú FPS sin ensalada, **o**  
-   - betatest FPS en capital con `?devAuth=1`.
-5. **Oleada 1** — mapa in-FPS (reemplaza placeholder 0.C.5).
-6. **Oleada 2** — auditoría D3. D6 aparcado este ciclo.
+2. ~~Oleada 0.W~~ **Hecho**.
+3. ~~0.C/0.D menú FPS~~ **Hecho** (as-built 2026-12-14).
+4. ~~0.E/0.F salidas~~ **Aparcado**.
+5. **Siguiente:** **0.B** chips demo/territorio, **o** mock tiles en piso / reclamo (INTENT §5.3), **o** capital hub flavor (INTENT §5.4).
+6. **Oleada 2+** — auditoría D3 territorial. D6 aparcado este ciclo.
 
 ---
 
@@ -335,4 +329,4 @@ Redirect total; comunidad/avatar; creator como taller.
 | [`GAME-INTENT.md`](./GAME-INTENT.md) | To-be (norte FPS + puente web fina) |
 | **Este archivo** | Contraste · vías 1/2/3 · oleadas |
 
-*D0–D8 cerradas (cuestionario). Oleada 0.W hecha. Actualizar al terminar cada oleada o si se reabre una decisión.*
+*D0–D8 cerradas. Oleada 0.W + menú 0.C/0.D hechos. 0.E/0.F aparcado. 0.B pendiente. Actualizar al terminar cada oleada o si se reabre una decisión.*

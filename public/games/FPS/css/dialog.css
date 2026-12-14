@@ -1,0 +1,235 @@
+/* dialog.css — C · Diálogo (shell único Lectura/Hablar/Terminal/Trámite; totemModal retirado) */
+
+#dialogRoot {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: none;
+  pointer-events: none;
+  font-family: 'VT323', monospace;
+  color: var(--rg-ink, #eaffea);
+}
+
+/* Encima del overlay Lore big (z-index 2400) cuando returnTo=loreBig */
+#dialogRoot.dlg-over-lore {
+  z-index: 2600;
+}
+
+#dialogRoot.is-open {
+  display: block;
+  pointer-events: auto;
+}
+
+#dialogRoot .dlg-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* —— Lectura: modal centrado —— */
+#dialogRoot[data-mask="lectura"] .dlg-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(480px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 20px;
+  background: var(--rg-panel, #0d1a0d);
+  border: 3px solid var(--rg-green-dim, #2a5a2a);
+  border-radius: 6px;
+  box-shadow: 0 0 24px rgba(51, 255, 102, 0.15), inset 0 0 40px rgba(0, 0, 0, 0.6);
+}
+
+/* —— Hablar: franja abajo (NPC) —— */
+#dialogRoot[data-mask="hablar"] .dlg-backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+#dialogRoot[data-mask="hablar"] .dlg-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  transform: translateX(-50%);
+  width: min(720px, 94vw);
+  max-height: 42vh;
+  overflow-y: auto;
+  padding: 16px 18px 14px;
+  background: rgba(8, 18, 12, 0.94);
+  border: 2px solid var(--rg-green-dim, #2a5a2a);
+  border-radius: 8px 8px 4px 4px;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* —— Terminal: chrome dispositivo —— */
+#dialogRoot[data-mask="terminal"] .dlg-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, 94vw);
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: #061018;
+  border: 2px solid #2a6a8a;
+  border-radius: 4px;
+  box-shadow: 0 0 20px rgba(40, 160, 220, 0.2), inset 0 0 30px rgba(0, 40, 60, 0.5);
+  font-family: 'JetBrains Mono', 'VT323', monospace;
+  color: #b8f0ff;
+}
+#dialogRoot[data-mask="terminal"] .dlg-title {
+  color: #7ad4ff;
+  letter-spacing: 0.12em;
+}
+#dialogRoot[data-mask="terminal"] .dlg-opt {
+  border-color: #2a6a8a;
+  background: rgba(20, 60, 80, 0.35);
+}
+#dialogRoot[data-mask="terminal"] .dlg-opt:hover {
+  border-color: #7ad4ff;
+  background: rgba(40, 120, 160, 0.25);
+}
+
+/* —— Trámite: formal / ventanilla —— */
+#dialogRoot[data-mask="tramite"] .dlg-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(520px, 94vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 22px 22px 16px;
+  background: #12140e;
+  border: 3px solid #8a7a3a;
+  border-radius: 2px;
+  box-shadow: 0 0 18px rgba(180, 150, 60, 0.18);
+}
+#dialogRoot[data-mask="tramite"] .dlg-title {
+  color: #e8d48a;
+  font-size: 13px;
+}
+#dialogRoot[data-mask="tramite"] .dlg-opt {
+  border-color: #8a7a3a;
+}
+#dialogRoot[data-mask="tramite"] .dlg-opt:hover {
+  border-color: #e8d48a;
+}
+
+.dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.dlg-title {
+  flex: 1;
+  margin: 0;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: var(--rg-green, #33ff66);
+}
+.dlg-mask-tag {
+  font-size: 12px;
+  opacity: 0.55;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dlg-body {
+  font-size: 22px;
+  line-height: 1.55;
+  margin-bottom: 14px;
+  white-space: pre-wrap;
+}
+.dlg-body .dlg-line + .dlg-line {
+  margin-top: 0.35em;
+}
+
+/* Trámite: campos rellenables */
+.dlg-field {
+  display: block;
+  margin-top: 12px;
+}
+.dlg-field-label {
+  display: block;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin-bottom: 6px;
+}
+.dlg-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 20px;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.45);
+  border: 2px solid var(--rg-green-dim, #2a5a2a);
+  border-radius: 6px;
+  outline: none;
+}
+.dlg-input:focus {
+  border-color: var(--rg-green, #33ff66);
+  box-shadow: 0 0 0 1px rgba(51, 255, 102, 0.25);
+}
+#dialogRoot[data-mask="tramite"] .dlg-input {
+  border-color: #8a7a3a;
+}
+#dialogRoot[data-mask="tramite"] .dlg-input:focus {
+  border-color: #e8d48a;
+  box-shadow: 0 0 0 1px rgba(232, 212, 138, 0.25);
+}
+.dlg-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dlg-opt {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 20px;
+  color: inherit;
+  cursor: pointer;
+  border: 2px solid var(--rg-green-dim, #2a5a2a);
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+  transition: border-color 0.12s, background 0.12s, transform 0.12s;
+}
+.dlg-opt:hover,
+.dlg-opt:focus {
+  outline: none;
+  border-color: var(--rg-green, #33ff66);
+  background: rgba(51, 255, 102, 0.08);
+  transform: translateY(-1px);
+}
+.dlg-opt:active {
+  transform: translateY(0);
+}
+.dlg-foot {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dlg-hint {
+  margin-top: 8px;
+  font-size: 14px;
+  opacity: 0.55;
+}
+
+@media (max-width: 640px) {
+  #dialogRoot[data-mask="hablar"] .dlg-panel {
+    bottom: 8%;
+    max-height: 48vh;
+  }
+  .dlg-body { font-size: 18px; }
+  .dlg-opt { font-size: 17px; padding: 12px; }
+}

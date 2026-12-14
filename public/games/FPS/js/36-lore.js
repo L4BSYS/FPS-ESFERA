@@ -128,87 +128,62 @@
 
   function openText(title, lines, opts) {
     opts = opts || {};
-    var modal = document.getElementById('totemModal');
-    if (!modal) return;
+    // PR1: ficha Lore → LaGrietaDialog Lectura (ya no escribe #totemModal).
+    if (typeof LaGrietaDialog === 'undefined' || !LaGrietaDialog.openLectura) {
+      try { console.warn('[lore] LaGrietaDialog.openLectura missing'); } catch (e) {}
+      return;
+    }
     modalFromPause = !!opts.fromPause;
     modalFromLoreBig = !!opts.fromLoreBig || (!!bigOpen && !opts.fromPause);
-    // Cerrar otros usos del mismo modal sin disparar endModalPause a medias.
-    try {
-      if (typeof cartelOpen !== 'undefined' && cartelOpen) {
-        cartelOpen = false;
-        currentCartel = null;
-      }
-    } catch (e) {}
-    try {
-      if (typeof totemOpen !== 'undefined' && totemOpen) {
-        totemOpen = false;
-        currentTotem = null;
-      }
-    } catch (e) {}
-    if (modalFromLoreBig) {
-      // El overlay Lore ya pausó; el texto va encima (z-index).
-      isGamePaused = true;
-    } else if (modalFromPause) {
-      try {
-        if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
-      } catch (e) {}
-      isGamePaused = true;
-    } else if (typeof beginModalPause === 'function') {
-      beginModalPause();
-    } else {
-      isGamePaused = true;
-      try { document.exitPointerLock(); } catch (e) {}
-    }
+
+    var returnTo = null;
+    if (modalFromLoreBig) returnTo = 'loreBig';
+    else if (modalFromPause) returnTo = 'pauseArgenlandia';
+
     loreModalOpen = true;
-    try { modal.style.zIndex = '2600'; } catch (e) {}
-    var t = modal.querySelector('.rg-title');
-    if (t) t.textContent = title || '📜 Lore';
-    var body = document.getElementById('totemBody');
-    if (body) {
-      body.innerHTML = (lines || []).map(function (l) {
-        return '<div>' + esc(l) + '</div>';
-      }).join('');
-    }
-    modal.style.display = 'flex';
     try { global.openModal = 'lore'; } catch (e) {}
+
+    LaGrietaDialog.openLectura({
+      title: title || '📜 Lore',
+      lines: lines || [],
+      force: true,
+      ownedByLore: true,
+      returnTo: returnTo,
+      onClose: function () {
+        loreModalOpen = false;
+        modalFromLoreBig = false;
+        modalFromPause = false;
+        try {
+          if (global.openModal === 'lore') global.openModal = null;
+        } catch (e2) {}
+      }
+    });
   }
 
   function closeText() {
-    if (!loreModalOpen) return;
-    var modal = document.getElementById('totemModal');
-    if (modal) {
-      modal.style.display = 'none';
-      try { modal.style.zIndex = ''; } catch (e) {}
-    }
-    loreModalOpen = false;
-    try {
-      if (global.openModal === 'lore') global.openModal = null;
-    } catch (e) {}
-    var t = modal && modal.querySelector('.rg-title');
-    if (t) t.textContent = '🗿 Tótem de info';
-    if (modalFromLoreBig) {
-      modalFromLoreBig = false;
-      modalFromPause = false;
-      // Volver al overlay Lore (sigue abierto debajo).
-      isGamePaused = true;
-      return;
-    }
-    if (modalFromPause) {
-      modalFromPause = false;
+    if (!loreModalOpen) {
+      // Dialog pudo quedar abierto como Lectura de lore sin flag (edge).
       try {
-        if (typeof pauseMenu !== 'undefined' && pauseMenu) {
-          pauseMenu.style.display = 'flex';
-          isGamePaused = true;
+        if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen() &&
+            LaGrietaDialog.isOwnedByLore && LaGrietaDialog.isOwnedByLore()) {
+          LaGrietaDialog.close();
         }
-        if (typeof showPauseTab === 'function') showPauseTab('argenlandia');
       } catch (e) {}
       return;
     }
-    if (typeof endModalPause === 'function') endModalPause();
-    else {
-      isGamePaused = false;
-      try { if (typeof lockPointer === 'function') lockPointer(); } catch (e) {}
-    }
+    // Delegar cierre + returnTo al Dialog (no tocar #totemModal).
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) {
+        LaGrietaDialog.close();
+        return;
+      }
+    } catch (e) {}
+    loreModalOpen = false;
+    modalFromLoreBig = false;
+    modalFromPause = false;
+    try {
+      if (global.openModal === 'lore') global.openModal = null;
+    } catch (e2) {}
   }
 
   function openEntry(id, opts) {

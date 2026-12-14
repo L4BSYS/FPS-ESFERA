@@ -1170,6 +1170,9 @@
     try {
       if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.close) LaGrietaWallet.close();
     } catch (e) {}
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.close) LaGrietaDialog.close();
+    } catch (e) {}
   }
 
   function persistTravelBag() {
@@ -1279,6 +1282,9 @@
     } catch (e) {
       try { if (typeof clearCarteles === 'function') clearCarteles(); } catch (e2) {}
     }
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.clearProps) LaGrietaDialog.clearProps();
+    } catch (e) {}
     state.anchor = null;
     state.anchors = [];
     state.presenceSig = '';
@@ -1558,6 +1564,27 @@
         } catch (e) {}
       }
     });
+
+    // §5.4 Capital hub: mismos slots + copy por facción (solo si es capital).
+    // Fuera de capital: sin mocks sueltos (el hub reemplaza la demo).
+    try {
+      if (capitalWelcome && typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.placeCapitalHub) {
+        var hubFaction = null;
+        try {
+          if (LaGrietaDialog.capitalFactionFor) {
+            hubFaction = LaGrietaDialog.capitalFactionFor(state.quadrantId, placeId);
+          }
+        } catch (e0) { hubFaction = null; }
+        LaGrietaDialog.placeCapitalHub({
+          faction: hubFaction,
+          quadrantId: state.quadrantId,
+          placeId: placeId,
+          x: cx,
+          z: cz
+        });
+      }
+    } catch (e) {}
+
     totemsPlaced = true;
     renderInfo();
   }

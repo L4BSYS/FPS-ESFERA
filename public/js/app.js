@@ -308,9 +308,21 @@ function openGame() {
 			? factions.playParamsForCapital(alignment)
 			: null;
 		if (!params) {
-			console.warn('Sin capital para facción:', alignment);
-			openFps();
+			console.warn('Sin capital para facción:', alignment, '— no abrir FPS pelado (eso es campaña).');
+			try {
+				if (typeof showMessage === 'function') {
+					showMessage('No hay capital para el bando. Revisá facción / ?devAuth=1.');
+				}
+			} catch (e) {}
 			return;
+		}
+		// Betatest local: el iframe del FPS no hereda el patch del sitio;
+		// reenviar devAuth/devFaction para wallet + bootstrap in-FPS.
+		if (isDevAuthActive()) {
+			params = Object.assign({}, params, {
+				devAuth: '1',
+				devFaction: alignment || (window.LaGrietaDevAuth && window.LaGrietaDevAuth.getAlignment && window.LaGrietaDevAuth.getAlignment()) || 'franjaDegrassa'
+			});
 		}
 		playGame('fps', params);
 	};

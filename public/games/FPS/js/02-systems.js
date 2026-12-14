@@ -218,6 +218,9 @@ function endModalPause() {
     return;
   }
   try {
+    if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) return;
+  } catch (e) {}
+  try {
     if (typeof LEVEL !== 'undefined' && LEVEL.menuOpen) {
       isGamePaused = true;
       return;
@@ -238,54 +241,52 @@ function shouldSuppressUnlockPause() {
     if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isOpen && LaGrietaWallet.isOpen()) return true;
   } catch (e) {}
   try {
-    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet')) return true;
+    if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) return true;
+  } catch (e) {}
+  try {
+    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet' || openModal === 'dialog')) return true;
   } catch (e) {}
   return false;
 }
 
 var currentCartel = null;
 var cartelOpen = false;
+// Lectura de cartel → LaGrietaDialog (ya no usa #totemModal).
 function toggleCartel(open, ref) {
-  const modal = document.getElementById('totemModal');
-  if (!modal) return;
   if (open) {
     currentCartel = ref || currentCartel;
-    if (!currentCartel) return;
-    try {
-      if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) {
-        LaGrietaLore.closeText();
+    if (!currentCartel) return false;
+    if (typeof LaGrietaDialog === 'undefined' || !LaGrietaDialog.openFromCartel) return false;
+    var ok = LaGrietaDialog.openFromCartel(currentCartel, {
+      onClose: function () {
+        cartelOpen = false;
+        currentCartel = null;
+        try {
+          if (typeof openModal !== 'undefined' && openModal === 'cartel') openModal = null;
+        } catch (e) {}
       }
-    } catch (e) {}
-    if (typeof invOpen !== 'undefined' && invOpen) toggleInventory();
-    if (typeof benchOpen !== 'undefined' && benchOpen) toggleBench(false);
-    beginModalPause();
-    const title = modal.querySelector('.rg-title');
-    if (title) title.textContent = '📋 Cartel';
-    const body = document.getElementById('totemBody');
-    const block = (currentCartel.detail && currentCartel.detail.length)
-      ? currentCartel.detail
-      : (currentCartel.lines || []);
-    if (body) {
-      body.innerHTML = block.map(function (l) { return '<div>' + escHtml(l) + '</div>'; }).join('');
+    });
+    // openFromCartel puede toggle-cerrar el mismo cartel (ok=true pero ya cerrado).
+    if (ok && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) {
+      cartelOpen = true;
+      try { openModal = 'cartel'; } catch (e2) {}
+      return true;
     }
-    modal.style.display = 'flex';
-    cartelOpen = true;
-    openModal = 'cartel';
-    // B · Lore: leer cartel con loreId desbloquea re-lectura en ESC → Lore.
-    try {
-      if (currentCartel.loreId && typeof LaGrietaLore !== 'undefined' && LaGrietaLore.notifyCartelOpened) {
-        LaGrietaLore.notifyCartelOpened(currentCartel);
-      }
-    } catch (e) {}
-  } else {
-    modal.style.display = 'none';
     cartelOpen = false;
-    currentCartel = null;
-    if (typeof openModal !== 'undefined' && openModal === 'cartel') openModal = null;
-    const title = modal.querySelector('.rg-title');
-    if (title) title.textContent = '🗿 Tótem de info';
-    endModalPause();
+    return !!ok;
   }
+  cartelOpen = false;
+  currentCartel = null;
+  try {
+    if (typeof openModal !== 'undefined' && openModal === 'cartel') openModal = null;
+  } catch (e3) {}
+  try {
+    if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen() &&
+        LaGrietaDialog.getCurrentCartelRef && LaGrietaDialog.getCurrentCartelRef()) {
+      LaGrietaDialog.close();
+    }
+  } catch (e4) {}
+  return true;
 }
 
 function tryOpenCartel() {
@@ -301,9 +302,7 @@ function tryOpenCartel() {
       p = p.parent;
     }
     if (ref) {
-      if (cartelOpen && currentCartel === ref) toggleCartel(false);
-      else toggleCartel(true, ref);
-      return true;
+      return !!toggleCartel(true, ref);
     }
   }
   return false;
@@ -478,48 +477,45 @@ function ensureTotemWaveSpawns(tb) {
   return true;
 }
 
-function fillTotemModalBody(tb) {
-  const body = document.getElementById('totemBody');
-  if (!body || !tb) return;
-  // Modal solo para lore / puzzle. zone_switch no abre modal: E = toggle.
-  const lines = (tb.detail && tb.detail.length) ? tb.detail : (tb.lines || []);
-  body.innerHTML = lines.map(function (l) { return '<div>' + escHtml(l) + '</div>'; }).join('');
-}
-
 var currentTotem = null;
 var totemOpen = false;
+// Lectura de tótem → LaGrietaDialog (ya no usa #totemModal).
 function toggleTotem(open, tb) {
-  const modal = document.getElementById('totemModal');
-  if (!modal) return;
   if (open) {
-      currentTotem = tb || currentTotem;
-      if (!currentTotem) return;
-      try {
-        if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) {
-          LaGrietaLore.closeText();
-        }
-      } catch (e) {}
+    currentTotem = tb || currentTotem;
+    if (!currentTotem) return;
+    if (typeof LaGrietaDialog === 'undefined' || !LaGrietaDialog.openFromTotem) return;
+    try {
       if (typeof cartelOpen !== 'undefined' && cartelOpen) toggleCartel(false);
-      if (typeof invOpen !== 'undefined' && invOpen) toggleInventory();
-      if (typeof benchOpen !== 'undefined' && benchOpen) toggleBench(false);
-      beginModalPause();
-      const title = modal.querySelector('.rg-title');
-      if (title) {
-        if (currentTotem.role === 'key') title.textContent = '🗿 Tótem puzzle';
-        else if (currentTotem.role === 'faction_anchor') title.textContent = '🏴 Ancla de facción';
-        else title.textContent = '🗿 Tótem';
+    } catch (e) {}
+    var ok = LaGrietaDialog.openFromTotem(currentTotem, {
+      onClose: function () {
+        totemOpen = false;
+        currentTotem = null;
+        try {
+          if (typeof openModal !== 'undefined' && openModal === 'totem') openModal = null;
+        } catch (e2) {}
       }
-      fillTotemModalBody(currentTotem);
-      modal.style.display = 'flex';
+    });
+    if (ok && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) {
       totemOpen = true;
-      openModal = 'totem';
-  } else {
-      modal.style.display = 'none';
+      try { openModal = 'totem'; } catch (e3) {}
+    } else {
       totemOpen = false;
-      currentTotem = null;
-      if (typeof openModal !== 'undefined' && openModal === 'totem') openModal = null;
-      endModalPause();
+    }
+    return;
   }
+  totemOpen = false;
+  currentTotem = null;
+  try {
+    if (typeof openModal !== 'undefined' && openModal === 'totem') openModal = null;
+  } catch (e4) {}
+  try {
+    if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen() &&
+        LaGrietaDialog.getCurrentTotemRef && LaGrietaDialog.getCurrentTotemRef()) {
+      LaGrietaDialog.close();
+    }
+  } catch (e5) {}
 }
 function tryOpenTotem() {
   if (typeof player === 'undefined' || !player || !totems.length) return false;
@@ -562,8 +558,8 @@ function tryOpenTotem() {
               try { tb.onActivate(tb); } catch (e) {}
               return true;
           }
-          if (totemOpen && currentTotem === tb) toggleTotem(false);
-          else toggleTotem(true, tb);
+          // Solo-lectura → Dialog Lectura (PR2).
+          toggleTotem(!(totemOpen && currentTotem === tb), tb);
           return true;
       }
   }
@@ -1210,6 +1206,9 @@ function clearStructures() {
   [...totems].forEach(t => { try { scene.remove(t.mesh); const i = collidableObjects.indexOf(t.mesh); if (i > -1) collidableObjects.splice(i, 1); } catch (e) {} });
   totems.length = 0;
   try { clearCarteles(); } catch (e) {}
+  try {
+    if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.clearProps) LaGrietaDialog.clearProps();
+  } catch (e) {}
 }
 function clearWorld() {
   try {

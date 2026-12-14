@@ -918,8 +918,14 @@ function toggleContainer(open, ref) {
     containerSelected = null;
     if (typeof invOpen !== 'undefined' && invOpen) toggleInventory();
     if (typeof benchOpen !== 'undefined' && benchOpen) toggleBench(false);
-    if (typeof totemOpen !== 'undefined' && totemOpen) toggleTotem(false);
-    if (typeof cartelOpen !== 'undefined' && cartelOpen) toggleCartel(false);
+    if (typeof totemOpen !== 'undefined' && totemOpen && typeof toggleTotem === 'function') toggleTotem(false);
+    if (typeof cartelOpen !== 'undefined' && cartelOpen && typeof toggleCartel === 'function') toggleCartel(false);
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen() &&
+          !(LaGrietaDialog.isOwnedByLore && LaGrietaDialog.isOwnedByLore())) {
+        LaGrietaDialog.close();
+      }
+    } catch (eDlg) {}
     if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
     isGamePaused = true;
     try { document.exitPointerLock(); } catch (e) {}

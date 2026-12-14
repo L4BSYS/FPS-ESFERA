@@ -2614,6 +2614,15 @@
               }
           }
 
+          if (promptElement && typeof dialogLookPrompt === 'function') {
+              const dp = dialogLookPrompt();
+              if (dp) {
+                  promptElement.textContent = dp;
+                  promptElement.style.opacity = '1';
+                  return;
+              }
+          }
+
           if (promptElement && typeof cartelLookPrompt === 'function') {
               const cp = cartelLookPrompt();
               if (cp) {

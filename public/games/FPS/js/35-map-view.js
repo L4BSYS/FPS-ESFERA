@@ -611,6 +611,9 @@
       if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isOpen && LaGrietaWallet.isOpen()) return true;
     } catch (e) {}
     try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) return true;
+    } catch (e) {}
+    try {
       if (typeof invOpen !== 'undefined' && invOpen) return true;
     } catch (e) {}
     try {

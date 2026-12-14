@@ -4,7 +4,8 @@
 >
 > **Qué no es:** no define feel, fantasy ni roadmap. Eso irá en un documento aparte de **intención / target experience**. Después se contrastan ambos para decidir cómo acercarnos.
 >
-> **Fecha de lectura del código:** 2026-12-12 · Ámbito: sitio + FPS + intro + admin + mapa.
+> **Fecha de lectura del código:** 2026-12-14 · Ámbito: sitio + FPS + intro + admin + mapa.
+> **Última pasada as-is:** shell vía 3 (mapa/lore/billetera in-FPS) + soft travel de cuadrantes + anclas por presencia de tiles.
 
 ---
 
@@ -51,7 +52,7 @@ Shell: `index.html` + `js/app.js` (`window.LaGrietaApp`).
 | **INICIO** | Home: hero, CTA ingresar/jugar, barras de influencia, mapa embebido, chips a lugares |
 | **HISTORIA** | Wiki de lore (`historia.html`) + mapa embebido |
 | **MAPA** | Atlas a pantalla / iframe (`mapa/?embed=1`) |
-| **JUGAR / INGRESAR** | Sin sesión → login. Con sesión y bando → **abre el FPS**. Sin bando → gate de facción |
+| **JUGAR / INGRESAR** | Sin sesión → login. Con sesión y bando → **abre el FPS en la capital del bando** (`playParamsForCapital`: `quadrant` + `tile` + `owner` + `mode=defend`). Sin bando → gate de facción |
 | **MI PERFIL** | Datos, bando, créditos; link ADMIN si aplica |
 | **FPS embebido** | Overlay `#game-shell` fullscreen; el sitio se oculta hasta “Salir a La Grieta” |
 
@@ -118,6 +119,8 @@ Metadata de lugares (`worldMap.js`) a veces marca `game: 'intro'` (p.ej. Capitol
 
 **Acciones:** pan/zoom, ficha de lugar o sector, “Entrar a este cuadrante/tile”, modal de orígenes, focus por query (`?focus=place:esperanza`), embed (`?embed=1`), admin readout (`?admin=1`).
 
+**Entrar desde el atlas del sitio:** el CTA de entrada a cuadrante está **bloqueado para jugadores** (copy admin / futuro P.U.T.O.); con `?admin=1` sí teleporta. El camino canónico de jugador es **JUGAR → capital**. In-FPS el mismo atlas vive en overlay **M** (iframe `mapa/?embed=1&fps=1`) con pin de sesión y teleport admin.
+
 Lugares canónicos (ej.): Capitolio, Lujania, Villa Esperanza, Conurbano Profundo, Cheto Hills, Feria de Pandora, Plaza del Jubilado; varios locked (Monte Libertador, Guarida de El Gato, etc.).
 
 ## A7. Intro — CheMario (`games/intro/`)
@@ -158,22 +161,35 @@ Tagline del menú: **SOBREVIVÍ. CONSTRUÍ. DEFENDÉ.**
 
 ### Arranque real (importante)
 
-Al cargar, `fpsAutoStartSolo()` entra **directo a campaña** (último `lagrieta_last_level` de kind `campaign`, o `mundo-1`). **No** abre un “home cinema” al primer paint. El menú principal se abre a demanda (pausa → Menú principal).
+**Sin `?quadrant=`:** `fpsAutoStartSolo()` entra a campaña (último `lagrieta_last_level` kind `campaign`, o `mundo-1`). Menú principal a demanda (pausa → Menú principal).
 
-Con `?quadrant=…` se activa modo cuadrante **antes** del boot (evita sembrar las tres bases de campaña).
+**Con `?quadrant=` (JUGAR capital / mapa admin / soft travel):** modo cuadrante (`__lagrietaQuadrantMode`). El auto-start **no** construye el mundo; `34-host` muta doors/spawn y hace **un** `loadLevel`. Resume (`resume=1` / `from=door|home-play`) evita reabrir el menú madre.
+
+Local: `?devAuth=1` (+ opcional `devFaction=…`) para auth de desarrollo.
 
 ### Menú principal (`#mainMenu`)
 
 Rail: **Jugar · Mis mundos · Con amigos · Comunidad · Crear mundo** (últimas según minutos jugados).  
-Home: Jugar solo · Tutorial · Playground · Combat Lab · cards de progreso.
+Home: Jugar solo · Tutorial · Playground · Combat Lab · cards de progreso.  
+En modo cuadrante el rail **Argenlandia** suma accesos a **Mapa · Lore · Perfil/Billetera** (vía 3).
 
 ### Pausa (ESC)
 
-Tabs: Mundo · Tecnología · Crear · Cuenta/Online · Ajustes · Seguir · Menú principal · Salir al sitio.
+Tabs: Mundo · Tecnología · Crear · Cuenta/Online · Ajustes · Seguir · Menú principal · Salir al sitio.  
+**Jugador:** Mochila + **Billetera**. Overlays de mapa/lore/billetera pausan el mundo (`beginModalPause`).
 
-### Overlays fijos
+### Overlays fijos / shell vía 3
 
 HUD (vida, objetivo, base, arma, slots) · barra de build · game over / caído · mochila (Q) · mesa (E) · contenedor · tótem/cartel · hint de pointer lock · controles mobile.
+
+| Overlay | Tecla / entrada | Qué hay hoy |
+|---------|-----------------|-------------|
+| **Mapa país** | **M** (iframe atlas); **N** mini 3×3 costa | Pin GPS de sesión; admin teleport; mini se esconde con ESC/overlays |
+| **Lore** | menú Argenlandia / Perfil | Overlay big; ficha vía Dialog Lectura (`returnTo` loreBig/pause); capital = cartel bienvenida; flags al leer |
+| **Tótem (mundo)** | **E** | Dispatcher: zone_switch / ancla / onActivate sin Lectura; role lore → `openFromTotem` |
+| **Billetera** | **B** + ESC→Jugador | 2×2 DNI / PASAPORTE / CRÉDITO / MAPA(prop); DNI carnet 1 vía sitio→FPS |
+| **Diálogo (C)** | **E** / clic | `#dialogRoot` único shell Lectura/Hablar/Terminal/Trámite; carteles + tótem lore + ficha Lore → Lectura; `totemModal` **retirado** |
+| **Capital hub (§5.4)** | auto en capital | 3 slots; ventanilla Trámite v1 = input + confirmar + Ver DNI + archivo si flag; NPC Hablar; puesto Terminal |
 
 ## B3. Modos de juego (uno por uno)
 
@@ -217,11 +233,37 @@ Runtime de speedrun “llave → puerta” con best en localStorage. La sección
 - Niveles coop: `playground`, `mundo-1`, `mundo-2`, `mundo-3`.
 - Muerte = “caído” (revive con E o auto ~20 s). Portales entre mundos **off** en coop. Creator off.
 
-### Cuadrante (`34-host.js` + levels `cuadrante-*`)
+### Cuadrante (`34-host.js` + `mundo-1` mutado)
 
-- Entrada principal: URL del mapa (`?quadrant=&tile=&owner=&mode=attack|defend…`).
-- Un ancla de la facción dueña; ataque = destruir ancla (captura); defensa = proteger.
-- Mundo efímero (no pisa snapshot de campaña).
+**Modelo espacial (as-is):**
+
+| Concepto | Qué es in-FPS |
+|----------|----------------|
+| **Habitación** | **1 cuadrante/sector** entero (`qcXrY`) |
+| **Tile** | Una de **16 celdas** (4×4) **dentro** de esa habitación (dato + anclas); no es otra escena |
+| **Puertas N/S/E/O** | Soft travel al **cuadrante vecino** (misma sesión JS) |
+
+**Entrada:**
+
+- Canónica jugador: **JUGAR** → capital (`owner`/`tileOwner`/`tile`/`mode=defend` en URL).
+- Admin / deep link: `?quadrant=&tile=&owner=&tileOwner=&mode=attack|defend…`.
+- Cruce de puerta: **`__lagrietaTravelQuadrant`** — fade + un `loadLevel`, `history.replaceState`, sin full reload; HP/inv se mantienen; barrido silencioso de NPCs/anclas/balas; `travelGen` descarta callbacks viejos.
+
+**Anclas faccionales (espejo del mapa):**
+
+- Fuente: `control.tiles` del sector (cache `LaGrietaWorldMap` / Firestore / fallback sembrado).
+- **1 ancla por facción** con ≥1 tile; neutrales no generan ancla.
+- Posición = **centroide** de los tiles de esa facción en el piso (`tileSpot`).
+- Mono-facción → 1 ancla (16 tiles iguales ≈ centro del cuarto). Mixto → 2–3 anclas.
+- Hidratación: boot y soft travel siembran control+tiles si falta cache; puertas llevan `owner`/`tileOwner`/`region` del vecino; región se actualiza al viajar.
+- Ataque = destruir ancla enemiga → `reportTerritoryEvent` (tile de esa ancla); defensa = proteger.
+- Mundo **efímero** (`transientWorld`; no pisa snapshot de campaña).
+
+**Props de sector (no son anclas de control):**
+
+- Capital: cartel de bienvenida/lore en zona central `(0,-5)`.
+- No-capital: tótem/cartel de sector en la misma zona.
+- Carteles de puerta en los bordes (destino vecino).
 
 ### Creator / Mis mundos / Comunidad
 
@@ -241,12 +283,12 @@ Runtime de speedrun “llave → puerta” con best en localStorage. La sección
 | Build | Martillo; solo dentro del claim de la mesa (~14); mesa muerta → decaimiento ~30 s |
 | Base | Mesa = claim + craft avanzado + upgrades (cofre/dispenser) |
 | Contenedores | Cofre; dispenser “Tomar” munición |
-| Carteles / tótems | E lee; tótem prende/apaga zona / oleadas |
+| Carteles / tótems | E lee; tótem de oleadas prende/apaga zona; en cuadrante, carteles de lore/sector aparte de anclas |
 | Zonas | damage / heal / spawn / faction |
-| Facciones in-world | Tres anclas (mismas bandas del sitio); E “unirse” (texto); romper ancla apaga territorio |
+| Facciones in-world | **Campaña/playground:** hasta 3 anclas fijas (rojo/azul/amarillo). **Modo cuadrante:** N anclas = facciones con tiles en el sector (centroide); romper ancla enemiga reporta captura de tile |
 | Hive | NPCs del ancla: patrulla / trabajo / caza |
-| Oleadas | Tras limpiar spawns del tótem → countdown ~5 s |
-| Portales | Puertas en muros de celda; llave si locked |
+| Oleadas | Tras limpiar spawns del tótem → countdown ~5 s (campaña/playground) |
+| Portales | Campaña: puertas entre mundos. Cuadrante: puertas a sectores vecinos (soft travel) |
 | Influencia sesión | Tiempo, builds, kills, oleadas → reporte al sitio |
 | Mobile | Joystick + botones |
 
@@ -287,19 +329,21 @@ Límites de cantidad y rate limits en cliente host. La autoridad real también d
 
 Cosas donde el código, el README y la UI **no cuentan la misma historia**. Útiles para la pasada de intención.
 
-1. **Boot vs “home cinema”:** el changelog habla de home cinematográfico Continuar/Tutorial; el FPS **auto-inicia campaña**. No hay clases `.rg-cinema*` vigentes en el CSS del FPS.
+1. **Boot vs “home cinema”:** el changelog habla de home cinematográfico Continuar/Tutorial; el FPS **auto-inicia campaña** (sin cuadrante). No hay clases `.rg-cinema*` vigentes en el CSS del FPS.
 2. **Craft A+B / bandeja** del README vs **grid de botones de receta** actual (archivos craft/tray citados ya no están en el árbol FPS).
-3. **JUGAR del sitio = solo FPS**; CheMario está live en catálogo pero fuera del CTA principal.
+3. **JUGAR del sitio = solo FPS (capital)**; CheMario está live en catálogo pero fuera del CTA principal. Entrar a un tile arbitrario desde el mapa del **sitio** está bloqueado para no-admin.
 4. **`juegos.html` / `mecenas.html`** sin entrada de menú; mercado con “Comprar” sin checkout.
 5. **`place.game` del mapa** (p.ej. intro en Capitolio) no se usa al entrar — siempre FPS.
 6. **Trial** vivo en runtime, muerto en UI; influencia aún lo menciona.
 7. **Campañas sin win condition** narrativa; “nivel completado” del README no tiene overlay equivalente al reward del tutorial.
 8. **Dos caminos de guardado:** “Mis escenas” (pausa) vs “Mis mundos” (LEVEL con puertas).
-9. **Ancla facción:** copy anticipa “T3 modal de alianza” no cerrado.
-10. **Oleadas (tótems)** y **territorios/hive** coexisten como dos sensaciones de amenaza.
+9. **Ancla facción (campaña):** copy anticipa “T3 modal de alianza” no cerrado.
+10. **Oleadas (tótems)** y **territorios/hive** coexisten como dos sensaciones de amenaza (sobre todo fuera de modo cuadrante).
 11. **Versiones `?v=`** desalineadas (catálogo vs `openFps`); SW cache-first antiguo.
 12. **Admin escribe privilegios desde el browser** (`isAdmin`, catálogo); la defensa real debería estar en rules/functions fuera de este árbol.
 13. **`esfera-static/`** (hermano del monorepo): patio FPS modular con `window.Game` — no es el producto desplegado en `public/`, pero muestra una partición más clara.
+14. **Mapa vs habitación:** el atlas pinta 16 tiles; in-FPS solo hay **N anclas** (una por facción presente), no 16 tótems. Sin `control.tiles` reales (Firestore vacío) el cliente **siembra** 16 tiles del dueño provisional (URL/atlas/región) → se ve mono-ancla aunque el mapa “grande” aún no tenga grilla persistida.
+15. **Billetera / Lore / Mapa in-FPS** son bases vía 3; **Diálogo C** ya tiene motor paralelo (`38-dialog.js`, mocks Lectura+Hablar). Aún pendiente: fusionar/recortar vs `totemModal`, 2-ways wallet, prop mapa, brújula, Biblia, P.U.T.O.
 
 ---
 
@@ -322,23 +366,38 @@ Callables vistas desde cliente: `reportGameScore`, `chooseFaction`, `requestFact
 
 `LaGrietaFactions`, `LaGrietaGameCatalog`, `LaGrietaGameRegistry`, `LaGrietaInfluence`, `LaGrietaTerritory`, `LaGrietaWorldMap`, `LaGrietaHome`.
 
+In-FPS (vía 3): `LaGrietaMapView`, `LaGrietaLore`, `LaGrietaWallet`, `LaGrietaDialog`, `__lagrietaTravelQuadrant`, `__lagrietaQuadrantInfo`.
+
 ### FPS — orden de scripts (no reordenar a ciegas)
 
-Three + Firebase → factions/worldMap/influence/auth → `01`…`08` core → menú/init/controls/loop/UI/net → `19-levels` → zones/territory/hive/tutorial/tech/**online**/playground/lab/progress/influence → `16-boot` → territoryClient → **`34-host`**.
+Three + Firebase → factions/worldMap/influence/auth → `01`…`08` core → menú → **`35-map-view` / `36-lore` / `37-wallet` / `38-dialog`** → init/controls/loop/UI/net → `19-levels` → zones/territory/hive/tutorial/tech/**online**/playground/lab/progress/influence → `16-boot` → territoryClient → **`34-host`**.
 
-Scripts clásicos = **globals compartidos**; el orden en `games/FPS/index.html` es contrato duro.
+Scripts clásicos = **globals compartidos**; el orden en `games/FPS/index.html` es contrato duro. En modo cuadrante, `19-levels` deferre el primer load a `34-host`.
 
 ### Relación sitio ↔ FPS (metajuego)
 
 ```text
 Sitio (bando + influencia + mapa)
-        │ play / quadrant URL
+        │ JUGAR → capital URL  /  admin mapa → quadrant URL
         ▼
-FPS (sesión, progreso minutos, captura de ancla, scores)
+FPS cuadrante (sesión, soft travel puerta↔puerta, N anclas por tiles,
+   mapa M / lore / billetera B, captura de ancla, scores)
         │ reportGameScore / reportTerritoryEvent / postMessage
         ▼
 Sitio (barras, tiles, refresh mapa)
 ```
+
+---
+
+## Contraste rápido (doc 2026-12-12 → código 2026-12-14)
+
+| Antes en este STATUS | Ahora en código (verificado) |
+|----------------------|------------------------------|
+| Cuadrante = “un ancla del dueño” + URL mapa | Habitación = sector; **N anclas** = facciones con tiles; centroide; soft travel |
+| Entrada mapa como camino principal | **JUGAR → capital**; mapa sitio entrar = admin |
+| Sin mapa/lore/billetera in-FPS | **M / Lore / B** bases vía 3 |
+| Cruce de cuadrante implícito vía reload | **`__lagrietaTravelQuadrant`** sin full reload |
+| Scripts hasta `34-host` | + `35` mapa, `36` lore, `37` wallet, `38` diálogo (paralelo a totem) |
 
 ---
 
@@ -349,4 +408,4 @@ Sitio (barras, tiles, refresh mapa)
 
 ---
 
-*Generado desde lectura del código en `public/`. Si el comportamiento desplegado (rules/functions) difiere, actualizar este doc tras verificar el backend.*
+*Actualizado 2026-12-14 desde lectura de `public/` + smoke local capital/puertas (`?devAuth=1`). Si rules/functions en deploy difieren, revalidar el backend.*

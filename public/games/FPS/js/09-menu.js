@@ -2,6 +2,73 @@
 // --- Pause Menu ---
   let pauseMenu;
   const pauseUI = {};
+  // Construir libre / herramientas ESC: solo admin (Firestore users.isAdmin).
+  // ?devAuth=1 (uid dev-local-*) nunca cuenta como admin.
+  let fpsToolsAdmin = false;
+  let fpsToolsAdminResolved = false;
+
+  function fpsIsToolsAdmin() {
+    return !!fpsToolsAdmin;
+  }
+
+  function applyCreatorToolsVisibility() {
+    const show = fpsIsToolsAdmin();
+    try {
+      if (pauseUI.toolsHead) pauseUI.toolsHead.style.display = show ? '' : 'none';
+      if (pauseUI.creatorTools) pauseUI.creatorTools.style.display = show ? '' : 'none';
+    } catch (e) {}
+    if (!show) {
+      try {
+        if (typeof creatorMode !== 'undefined' && creatorMode && typeof setCreatorMode === 'function') {
+          setCreatorMode(false);
+        }
+      } catch (e2) {}
+      try {
+        if (typeof player !== 'undefined' && player) player.creatorFly = false;
+      } catch (e3) {}
+    }
+  }
+
+  function resolveFpsToolsAdmin(force) {
+    if (!force && fpsToolsAdminResolved) {
+      applyCreatorToolsVisibility();
+      return;
+    }
+    fpsToolsAdminResolved = false;
+    try {
+      let user = null;
+      try { user = firebase.auth().currentUser; } catch (e) { user = null; }
+      if (!user || !user.uid) {
+        fpsToolsAdmin = false;
+        fpsToolsAdminResolved = true;
+        applyCreatorToolsVisibility();
+        return;
+      }
+      if (String(user.uid).indexOf('dev-local-') === 0) {
+        fpsToolsAdmin = false;
+        fpsToolsAdminResolved = true;
+        applyCreatorToolsVisibility();
+        return;
+      }
+      firebase.firestore().collection('users').doc(user.uid).get()
+        .then(function (doc) {
+          fpsToolsAdmin = !!(doc.exists && doc.data().isAdmin === true);
+          fpsToolsAdminResolved = true;
+          try { window.__lagrietaFpsToolsAdmin = fpsToolsAdmin; } catch (e) {}
+          applyCreatorToolsVisibility();
+        })
+        .catch(function () {
+          fpsToolsAdmin = false;
+          fpsToolsAdminResolved = true;
+          applyCreatorToolsVisibility();
+        });
+    } catch (e) {
+      fpsToolsAdmin = false;
+      fpsToolsAdminResolved = true;
+      applyCreatorToolsVisibility();
+    }
+  }
+
   function createPauseMenu() {
       const pauseDiv = document.createElement('div');
       pauseDiv.id = 'pauseMenu';
@@ -644,15 +711,20 @@
       status.className = 'rg-status';
       status.id = 'pauseStatus';
       body.appendChild(status);
-      // Herramientas de construcción: secundarias en Jugador (sin bloque Mundos).
+      // Herramientas de construcción libre: solo admin (ocultas hasta resolve).
       const toolsHead = document.createElement('h4');
       toolsHead.className = 'rg-h';
-      toolsHead.textContent = 'Herramientas';
+      toolsHead.textContent = 'Herramientas (admin)';
       toolsHead.style.marginTop = '18px';
+      toolsHead.style.display = 'none';
+      creatorDiv.style.display = 'none';
       playerDiv.appendChild(toolsHead);
       playerDiv.appendChild(creatorDiv);
+      pauseUI.toolsHead = toolsHead;
+      pauseUI.creatorTools = creatorDiv;
       // levelsDiv (Mis mundos / playground links) queda fuera del display Jugador.
       try { levelsDiv.style.display = 'none'; } catch (e) {}
+      try { resolveFpsToolsAdmin(); } catch (e) {}
 
       const settingsHost = document.createElement('div');
       settingsHost.id = 'pauseSettingsHost';
@@ -705,6 +777,7 @@
           /* 34-host actualiza el badge */
         }
       } catch (e) {}
+      try { resolveFpsToolsAdmin(); } catch (e) {}
   }
 
   function mountPauseArgenMap() {

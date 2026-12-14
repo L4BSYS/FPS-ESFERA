@@ -166,6 +166,15 @@ function closeTopModal() {
     LaGrietaWallet.close();
     return true;
   }
+  // C · Diálogo (paralelo a totem/cartel)
+  if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) {
+    LaGrietaDialog.close();
+    return true;
+  }
+  if (openModal === 'dialog' && typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.close) {
+    LaGrietaDialog.close();
+    return true;
+  }
   if (openModal === 'inv') { toggleInventory(); return true; }
   if (openModal === 'wallet' && typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.close) {
     LaGrietaWallet.close();
@@ -956,6 +965,10 @@ function updatePauseAuthUI(user) {
   if (pauseUI.sceneHint) pauseUI.sceneHint.style.display = locked ? 'block' : 'none';
   applyPausePanels();
   if (name) refreshSceneList();
+  // Re-chequear admin para herramientas ESC al cambiar sesión.
+  try {
+    if (typeof resolveFpsToolsAdmin === 'function') resolveFpsToolsAdmin(true);
+  } catch (e) {}
 }
 // --- Scene persistence (one Firestore write per explicit save only) ---
 var lastSaveTs = 0;

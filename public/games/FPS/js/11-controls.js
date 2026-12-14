@@ -115,6 +115,11 @@
               return;
           }
           if (typeof cartelOpen !== 'undefined' && cartelOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleCartel(false); return; }
+          if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen() &&
+              (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) {
+              LaGrietaDialog.close();
+              return;
+          }
           if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen() &&
               (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) {
               LaGrietaLore.closeText();
@@ -143,6 +148,7 @@
               if (player) {
                   if (typeof tryOpenWorkbench === 'function' && tryOpenWorkbench()) return;
                   if (typeof tryOpenWorldContainer === 'function' && tryOpenWorldContainer()) return;
+                  if (typeof tryOpenDialog === 'function' && tryOpenDialog()) return;
                   if (typeof tryOpenCartel === 'function' && tryOpenCartel()) return;
                   if (typeof tryOpenTotem === 'function' && tryOpenTotem()) return;
                   if (typeof onlineTryRevive === 'function' && onlineTryRevive()) return;
@@ -488,6 +494,7 @@
       try {
           if (typeof tryOpenWorkbench === 'function' && tryOpenWorkbench()) return;
           if (typeof tryOpenWorldContainer === 'function' && tryOpenWorldContainer()) return;
+          if (typeof tryOpenDialog === 'function' && tryOpenDialog()) return;
           if (typeof tryOpenCartel === 'function' && tryOpenCartel()) return;
           if (typeof tryOpenTotem === 'function' && tryOpenTotem()) return;
       } catch (e) {}
