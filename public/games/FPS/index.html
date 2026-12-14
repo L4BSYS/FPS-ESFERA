@@ -8,6 +8,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/retro.css?v=14">
     <link rel="stylesheet" href="css/menu-flavor.css?v=2">
+    <link rel="stylesheet" href="css/map-view.css?v=4">
+    <link rel="stylesheet" href="css/wallet.css?v=2">
   <title>FPS La Grieta — Jugando en La Grieta</title>
 </head>
 <body>
@@ -120,12 +122,69 @@
     </div>
   </div>
 
+  <div id="walletModal" class="rg-overlay">
+    <div class="rg-panel rg-modalbox rg-wallet-panel">
+      <div class="rg-wallet-head">
+        <button type="button" class="rg-btn rg-btn-small" id="walletBackBtn" style="display:none">← Atrás</button>
+        <h2 class="rg-title" id="walletTitle">💼 Billetera</h2>
+        <button type="button" class="rg-btn rg-btn-small" id="walletCloseBtn">Cerrar (B / ESC)</button>
+      </div>
+
+      <div id="walletHome" class="rg-wallet-home is-on">
+        <div class="rg-wallet-grid">
+          <button type="button" class="rg-wallet-cell" data-wallet-cell="dni">
+            <span class="wc-ico">🪪</span>
+            <span class="wc-title">DNI</span>
+            <span class="wc-sub">Datos del sitio · solo lectura</span>
+          </button>
+          <button type="button" class="rg-wallet-cell is-locked" data-wallet-cell="pasaporte">
+            <span class="wc-ico">🛂</span>
+            <span class="wc-title">Pasaporte</span>
+            <span class="wc-sub">Próximamente</span>
+          </button>
+          <button type="button" class="rg-wallet-cell is-locked" data-wallet-cell="credito">
+            <span class="wc-ico">🏦</span>
+            <span class="wc-title">Crédito</span>
+            <span class="wc-sub">Próximamente · requiere DNI</span>
+          </button>
+          <button type="button" class="rg-wallet-cell is-locked" data-wallet-cell="mapa">
+            <span class="wc-ico">🗺️</span>
+            <span class="wc-title">Mapa</span>
+            <span class="wc-sub">Papel / prop · no es tecla M</span>
+          </button>
+        </div>
+        <div class="rg-wallet-tip">Papeles del país · 1 vía sitio → FPS · B cierra</div>
+      </div>
+
+      <div id="walletDni" class="rg-wallet-dni">
+        <div class="rg-dni-card">
+          <div class="rg-dni-photo" id="dniPhoto"><div class="ph">Sin foto<br>carnet</div></div>
+          <div class="rg-dni-body">
+            <div class="rg-dni-brand">República de Argenlandia · Documento nacional</div>
+            <div class="rg-dni-name" id="dniName">—</div>
+            <span class="rg-dni-faction" id="dniFaction" style="display:none"></span>
+            <div class="rg-dni-row"><span class="k">Apodo</span><span class="v" id="dniNick">—</span></div>
+            <div class="rg-dni-row"><span class="k">N° doc</span><span class="v" id="dniNumber">—</span></div>
+            <div class="rg-dni-row"><span class="k">Nacimiento</span><span class="v" id="dniBirth">—</span></div>
+            <div class="rg-dni-row"><span class="k">Lugar</span><span class="v" id="dniPlace">—</span></div>
+            <div class="rg-dni-row"><span class="k">Email</span><span class="v" id="dniEmail">—</span></div>
+            <div class="rg-dni-row"><span class="k">UID</span><span class="v" id="dniUid">—</span></div>
+            <div class="rg-dni-actions">
+              <button type="button" class="rg-btn rg-btn-small" id="dniRefreshBtn">Actualizar desde sitio</button>
+            </div>
+          </div>
+        </div>
+        <div class="rg-wallet-tip" id="dniSource">Datos del sitio · solo lectura (1 vía)</div>
+      </div>
+    </div>
+  </div>
+
   <div id="totemModal" class="rg-overlay">
     <div class="rg-panel rg-modalbox narrow">
       <h2 class="rg-title">🗿 Tótem de info</h2>
       <div id="totemBody" style="font-size:22px; line-height:1.6;"></div>
       <div style="margin-top:12px;">
-        <button onclick="(typeof cartelOpen!=='undefined'&&cartelOpen)?toggleCartel(false):toggleTotem(false)" class="rg-btn rg-btn-small">Cerrar (E/ESC)</button>
+        <button onclick="(function(){try{if(typeof LaGrietaLore!=='undefined'&&LaGrietaLore.isModalOpen&&LaGrietaLore.isModalOpen()){LaGrietaLore.closeText();return;}if(typeof cartelOpen!=='undefined'&&cartelOpen){toggleCartel(false);return;}if(typeof toggleTotem==='function')toggleTotem(false);}catch(e){}})()" class="rg-btn rg-btn-small">Cerrar (E/ESC)</button>
       </div>
     </div>
   </div>
@@ -226,13 +285,12 @@
       var fpsBootParams = new URLSearchParams(window.location.search);
       if (fpsBootParams.get('quadrant')) {
         window.__lagrietaQuadrantMode = true;
-        window.__lagrietaQuadrantId = fpsBootParams.get('quadrant');
         window.__lagrietaQuadrantArrive = (fpsBootParams.get('arrive') || '').toLowerCase();
       }
     } catch (e) {}
   </script>
   <script src="../../js/factions.js?v=1"></script>
-  <script src="../../js/worldMap.js?v=4"></script>
+  <script src="../../js/worldMap.js?v=5"></script>
   <script src="../../js/influenceClient.js?v=6"></script>
   <script src="https://www.gstatic.com/firebasejs/ui/4.8.0/firebase-ui-auth__es.js"></script>
   <script type="module" src="../../js/authService.js"></script>
@@ -241,24 +299,27 @@
   <!-- Your main game logic -->
   <!-- LaGrieta FPS: logic split by system. Classic scripts share globals: LOAD ORDER MATTERS. -->
   <script src="js/01-config.js?v=6"></script>
-  <script src="js/02-systems.js?v=22"></script>
+  <script src="js/02-systems.js?v=25"></script>
   <script src="js/03-worlddata.js?v=8"></script>
   <script src="js/31-combat-vfx.js?v=1"></script>
   <script src="js/bodyRig.js?v=18"></script>
   <script src="js/meleeCombat.js?v=9"></script>
-  <script src="js/04-character.js?v=50"></script>
+  <script src="js/04-character.js?v=49"></script>
   <script src="js/npcPresence.js?v=33"></script>
-  <script src="js/05-inventory.js?v=14"></script>
+  <script src="js/05-inventory.js?v=11"></script>
   <script src="js/06-entities.js?v=26"></script>
   <script src="js/07-spawns.js?v=22"></script>
   <script src="js/08-build.js?v=23"></script>
-  <script src="js/09-menu.js?v=9"></script>
+  <script src="js/09-menu.js?v=14"></script>
+  <script src="js/35-map-view.js?v=10"></script>
+  <script src="js/36-lore.js?v=4"></script>
+  <script src="js/37-wallet.js?v=2"></script>
   <script src="js/10-init.js?v=7"></script>
-  <script src="js/11-controls.js?v=8"></script>
-  <script src="js/12-loop.js?v=26"></script>
+  <script src="js/11-controls.js?v=12"></script>
+  <script src="js/12-loop.js?v=27"></script>
   <script src="js/13-audio.js?v=12"></script>
   <script src="js/14-serialize.js?v=6"></script>
-  <script src="js/15-ui.js?v=9"></script>
+  <script src="js/15-ui.js?v=14"></script>
   <script src="js/17-net.js?v=6"></script>
   <script src="js/18-trial.js?v=6"></script>
   <script src="js/19-levels.js?v=28"></script>
@@ -278,7 +339,7 @@
   <script src="js/30-influence.js?v=7"></script>
   <script src="js/16-boot.js?v=6"></script>
   <script src="../../js/territoryClient.js?v=3"></script>
-  <script src="js/34-host.js?v=21"></script>
+  <script src="js/34-host.js?v=27"></script>
 </body>
 </html>
 

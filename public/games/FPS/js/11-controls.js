@@ -29,11 +29,6 @@
           updatePointerHint();
           if (document.pointerLockElement === canvas) {
                console.log("Pointer Locked");
-              // El primer mousemove tras capturar el puntero puede traer un
-              // delta enorme; se ignora un instante para no girar de golpe.
-              try {
-                  if (player) player._lookGuardUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 220;
-              } catch (e) {}
               document.addEventListener('mousemove', onMouseMove, false);
               // Optional: Hide cursor explicitly
               // canvas.style.cursor = 'none';
@@ -52,6 +47,17 @@
                   player.input = { forward: 0, backward: 0, left: 0, right: 0 }; // Reset input intention
                   player.velocity.x = 0; player.velocity.z = 0; // Stop horizontal movement immediately
               }
+              // Modal cartel/tótem/lore suelta el lock a propósito: no abrir ESC.
+              if (typeof shouldSuppressUnlockPause === 'function' && shouldSuppressUnlockPause()) {
+                  return;
+              }
+              // Navegación a otro cuadrante / salir al sitio.
+              try { if (window.__fpsLeaving) return; } catch (err) {}
+              if (typeof cartelOpen !== 'undefined' && cartelOpen) return;
+              if (typeof totemOpen !== 'undefined' && totemOpen) return;
+              try {
+                  if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) return;
+              } catch (err) {}
               if (!isGamePaused && !(typeof paletteOpen !== 'undefined' && paletteOpen)) { // If lock is lost unexpectedly, pause the game
                   togglePause();
               }
@@ -66,17 +72,54 @@
               if (typeof paletteOpen !== 'undefined' && paletteOpen && !isGamePaused) { togglePalette(false); return; }
               if (typeof pendingPlacement !== 'undefined' && pendingPlacement && !isGamePaused) { cancelPlacement(true); return; }
               if (typeof netChatOpen !== 'undefined' && netChatOpen) { toggleNetChat(false); return; }
+              if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) {
+                  LaGrietaLore.closeText();
+                  return;
+              }
+              if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isBigOpen && LaGrietaLore.isBigOpen()) {
+                  LaGrietaLore.closeBig();
+                  return;
+              }
+              if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.isBigOpen && LaGrietaMapView.isBigOpen()) {
+                  LaGrietaMapView.closeBig();
+                  return;
+              }
               if (typeof closeTopModal === 'function' && closeTopModal()) return;
               togglePause(); return;
           }
+          // Mapa grande (M) y mini-mapa (N) — también con pausa / menú
+          if (!isTypingTarget(e)) {
+              var mapKey = (e.key || '').toLowerCase();
+              if (mapKey === 'm' && typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) {
+                  e.preventDefault();
+                  LaGrietaMapView.toggleBig();
+                  return;
+              }
+              if (mapKey === 'n' && typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleMini) {
+                  e.preventDefault();
+                  LaGrietaMapView.toggleMini();
+                  return;
+              }
+          }
           // Cerrar paneles abiertos aunque el juego esté en pausa (Q/E)
           if (typeof invOpen !== 'undefined' && invOpen && (e.key || '').toLowerCase() === KeyMap.inventory && !isTypingTarget(e)) { toggleInventory(); return; }
+          if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isOpen && LaGrietaWallet.isOpen() &&
+              (e.key || '').toLowerCase() === (KeyMap.wallet || 'b') && !isTypingTarget(e)) {
+              if (LaGrietaWallet.isDniOpen && LaGrietaWallet.isDniOpen()) LaGrietaWallet.closeDni();
+              else LaGrietaWallet.close();
+              return;
+          }
           if (typeof totemOpen !== 'undefined' && totemOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleTotem(false); return; }
           if (typeof joinFactionOpen !== 'undefined' && joinFactionOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) {
               if (typeof closeJoinFactionModal === 'function') closeJoinFactionModal();
               return;
           }
           if (typeof cartelOpen !== 'undefined' && cartelOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleCartel(false); return; }
+          if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen() &&
+              (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) {
+              LaGrietaLore.closeText();
+              return;
+          }
           if (typeof benchOpen !== 'undefined' && benchOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleBench(false); return; }
           if (typeof containerOpen !== 'undefined' && containerOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleContainer(false); return; }
           if (isGamePaused) return; // Ignore game keys if paused
@@ -110,6 +153,10 @@
               if (isTypingTarget(e)) return;
               toggleInventory();
           }
+          else if (key === (KeyMap.wallet || 'b')) { // Billetera (E · Perfil)
+              if (isTypingTarget(e)) return;
+              if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.toggle) LaGrietaWallet.toggle();
+          }
           else if (key === (KeyMap.reload || 'r')) { // Recargar cargador desde reserva
               if (isTypingTarget(e)) return;
               try {
@@ -125,10 +172,7 @@
               if (isTypingTarget(e)) return;
               if (typeof setCreatorMode === 'function') setCreatorMode(!(typeof creatorMode !== 'undefined' && creatorMode));
           }
-          else if (key === KeyMap.palette) { // Creator palette bar (no pause needed)
-              if (isTypingTarget(e)) return;
-              if (typeof creatorMode !== 'undefined' && creatorMode) togglePalette();
-          }
+          // Barra creador: sin tecla (menú ESC o clic derecho en modo creador).
 
           // Construction: Block Type Switching
           if (player?.currentTool === TOOLS.HAMMER) {

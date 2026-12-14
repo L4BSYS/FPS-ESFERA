@@ -21,15 +21,7 @@ const INV_BAG_TIERS = [
 ];
 const INV_MAX_BAG_SLOTS = INV_BAG_TIERS[INV_BAG_TIERS.length - 1].slots;
 // Perfil persistente de la mochila: se guarda recién después del tutorial.
-// En el atlas (modo cuadrante) no hay tutorial: la mochila viaja siempre.
 const INV_PROFILE_KEY = 'lagrieta_inventory_profile_v1';
-function inventoryProfilePersistenceAllowed() {
-    if (typeof tutorialDone === 'function' && tutorialDone()) return true;
-    if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true) return true;
-    // Si ya existe un perfil (por ejemplo, creado jugando el atlas),
-    // la mochila sigue viajando aunque el tutorial no se haya hecho.
-    try { return !!localStorage.getItem(INV_PROFILE_KEY); } catch (e) { return false; }
-}
 
 class Inventory {
     constructor(player, maxSlots = INV_MAX_BAG_SLOTS) {
@@ -51,18 +43,13 @@ class Inventory {
     _installPersistenceHooks() {
         if (typeof window === 'undefined' || window.__lagrietaInvPersistHooked) return;
         window.__lagrietaInvPersistHooked = true;
-        function persistInventory() {
+        window.addEventListener('beforeunload', function () {
             try {
                 if (typeof player !== 'undefined' && player && player.inventory &&
                     typeof player.inventory.saveProfile === 'function') {
                     player.inventory.saveProfile();
                 }
             } catch (e) {}
-        }
-        window.addEventListener('beforeunload', persistInventory);
-        window.addEventListener('pagehide', persistInventory);
-        document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'hidden') persistInventory();
         });
     }
 
@@ -108,33 +95,10 @@ class Inventory {
         };
     }
 
-    // Al rehidratar un perfil se crean modelos nuevos para cada ítem. Si los
-    // viejos quedan colgados de la cámara o de la mano aparece una copia
-    // estática de la herramienta que no sigue el cambio de ítem.
-    _releaseItemModels() {
-        const player = this.player;
-        const seen = new Set();
-        const drop = (item) => {
-            if (!item || !item.model || seen.has(item.model)) return;
-            const model = item.model;
-            seen.add(model);
-            item.model = null;
-            try {
-                if (player && player._bodyMountedModels) player._bodyMountedModels.delete(model);
-            } catch (e) {}
-            try { if (model.parent) model.parent.remove(model); } catch (e) {}
-        };
-        (this.slots || []).forEach(drop);
-        (this.quickSlots || []).forEach(drop);
-        drop(this.equippedItem);
-        this.equippedItem = null;
-    }
-
     applyProfile(data) {
         if (!data || data.v !== 1) return false;
         this._suspendPersist = true;
         try {
-            this._releaseItemModels();
             this.bagTier = Math.max(0, Math.min(INV_BAG_TIERS.length - 1, data.bagTier | 0));
             this.slots = new Array(INV_MAX_BAG_SLOTS).fill(null);
             this.quickSlots = new Array(INV_BELT_SLOTS).fill(null);
@@ -171,7 +135,6 @@ class Inventory {
             this._suspendPersist = false;
         }
         this._changed();
-        try { if (typeof detachOrphanToolModels === 'function') detachOrphanToolModels(); } catch (e) {}
         try { if (typeof updateActionButton === 'function') updateActionButton(); } catch (e) {}
         try { if (this.player && typeof this.player.updateToolModelVisibility === 'function') this.player.updateToolModelVisibility(); } catch (e) {}
         try { if (this.player && typeof this.player.updateToolHUD === 'function') this.player.updateToolHUD(); } catch (e) {}
@@ -181,7 +144,7 @@ class Inventory {
     saveProfile() {
         if (this._suspendPersist) return false;
         if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.loading) return false;
-        if (!inventoryProfilePersistenceAllowed()) return false;
+        if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
         if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'tutorial') return false;
         // Combat Lab: fixed loadout — never write the persistent backpack profile.
         if (typeof isCombatLabActive === 'function' && isCombatLabActive()) return false;
@@ -196,7 +159,7 @@ class Inventory {
     }
 
     restoreProfile() {
-        if (!inventoryProfilePersistenceAllowed()) return false;
+        if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
         let raw = null;
         try { raw = localStorage.getItem(INV_PROFILE_KEY); } catch (e) { return false; }
         if (!raw) return false;

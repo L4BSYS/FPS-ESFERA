@@ -135,6 +135,13 @@
   function animate() {      requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.05); // Clamp delta time to prevent large jumps
 
+      // Mini-mapa: ocultar con ESC / menú madre / overlays (preferencia N se conserva).
+      try {
+        if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.syncMiniChrome) {
+          LaGrietaMapView.syncMiniChrome();
+        }
+      } catch (e) {}
+
       // --- Updates only when NOT paused ---
       if (!isGamePaused) {
           shootCooldown = Math.max(0, shootCooldown - delta);

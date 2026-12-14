@@ -65,6 +65,10 @@ header>*{pointer-events:auto}
 :root[data-preview="1"] #hud,
 :root[data-preview="1"] #hover,
 :root[data-preview="1"] header{display:none!important}
+/* FPS shell: mismo look embed, sin cabecera del sitio */
+:root[data-fps="1"]{--sea:#0d1822;--panel:#1a2833;--text:#e8eef3;--muted:#9fb1bf;--line:#e8eef3;--accent:#7dd34a}
+:root[data-fps="1"] #fps-you{display:block;margin-top:6px;padding:5px 8px;border:1px solid var(--accent);border-radius:8px;color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.08em}
+#fps-you{display:none}
 </style>
 </head>
 <body>
@@ -80,6 +84,7 @@ header>*{pointer-events:auto}
   <div><i style="background:var(--r3)"></i>Chetoslovaquia</div>
   <div id="rd">—</div>
   <div id="admin-badge">Modo admin · coordenadas visibles</div>
+  <div id="fps-you">Usted está aquí</div>
 </div>
 <div id="ctl">
   <button class="btn" id="zi" aria-label="Acercar">+</button>
@@ -90,36 +95,40 @@ header>*{pointer-events:auto}
 <div id="modal"><div id="card"></div></div>
 
 <script src="../js/factions.js?v=1"></script>
-<script src="../js/gameCatalog.js?v=12"></script>
-<script src="../js/worldMap.js?v=4"></script>
+<script src="../js/gameCatalog.js?v=9"></script>
+<script src="../js/worldMap.js?v=5"></script>
 <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-functions.js"></script>
 <script src="../js/territoryClient.js?v=3"></script>
 <script>
 const $=id=>document.getElementById(id);
-const EMBED=new URLSearchParams(location.search).has('embed');
-const PREVIEW=new URLSearchParams(location.search).has('preview');
-const ADMIN=new URLSearchParams(location.search).get('admin')==='1';
-if(EMBED){document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
+const _params=new URLSearchParams(location.search);
+const EMBED=_params.has('embed');
+const PREVIEW=_params.has('preview');
+const FPS=_params.has('fps');
+const ADMIN=_params.get('admin')==='1';
+let sessionQ=(_params.get('quadrant')||'').trim()||null;
+let sessionTile=_params.get('tile')!=null&&_params.get('tile')!==''?Number(_params.get('tile')):null;
+if(EMBED||FPS){document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
 if(PREVIEW){document.documentElement.dataset.preview='1';document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
+if(FPS)document.documentElement.dataset.fps='1';
 if(ADMIN)document.documentElement.dataset.admin='1';
-/* ===== 1) Silueta base (lon,lat) y grilla ===== */
-const MAIN=[[-67.2,-22.8],[-65.5,-22.1],[-64.6,-22.2],[-63.9,-22.0],[-62.8,-22.3],[-62.0,-22.5],[-60.0,-24.0],[-58.2,-25.3],[-57.6,-25.5],[-57.6,-27.3],[-55.9,-27.4],[-55.0,-26.0],[-54.6,-25.6],[-53.7,-26.3],[-54.5,-27.3],[-55.7,-28.2],[-56.8,-29.5],[-57.6,-30.2],[-58.2,-32.0],[-58.4,-33.0],[-58.4,-33.9],[-58.2,-34.3],[-57.5,-35.2],[-57.2,-36.2],[-56.7,-36.9],[-57.5,-38.0],[-58.8,-38.5],[-60.5,-38.9],[-62.2,-38.8],[-62.1,-39.3],[-62.2,-40.6],[-63.8,-41.0],[-65.1,-41.1],[-65.0,-42.0],[-63.6,-42.5],[-64.9,-42.8],[-65.0,-43.3],[-64.3,-44.3],[-65.7,-44.8],[-67.5,-45.9],[-67.5,-46.4],[-65.9,-47.75],[-67.7,-49.3],[-68.4,-50.0],[-68.4,-51.6],[-68.3,-52.4],[-69.0,-52.2],[-70.0,-52.0],[-72.3,-51.5],[-72.0,-50.0],[-73.5,-49.5],[-72.6,-47.5],[-72.0,-46.0],[-71.7,-44.5],[-71.9,-43.0],[-71.7,-41.8],[-71.5,-40.5],[-71.2,-39.0],[-70.4,-38.0],[-70.4,-36.5],[-70.0,-35.2],[-70.4,-33.9],[-70.0,-32.5],[-69.9,-30.5],[-69.0,-29.0],[-68.3,-27.0],[-68.5,-25.5],[-68.3,-24.0]];
-const TDF=[[-68.6,-52.65],[-67.8,-53.8],[-66.4,-54.4],[-65.3,-54.7],[-66.5,-55.05],[-68.6,-54.9]];
+function updateFpsYouLabel(){
+  const el=$('fps-you');
+  if(!el)return;
+  if(!FPS){el.style.display='none';return}
+  el.style.display='block';
+  el.textContent=sessionQ?('Usted está aquí · '+sessionQ+(sessionTile!=null?' · tile '+sessionTile:'')):'Sin pin de sesión';
+}
+updateFpsYouLabel();
+/* ===== 1) Silueta / grilla (terreno compartido en worldMap.js) ===== */
 const WM=window.LaGrietaWorldMap;
 const {CELL,LON0,LAT0,DLON,COLS,ROWS}=WM;
 const rowOf=WM.rowOf, colOf=WM.colOf;
-const pip=(x,y,P)=>{let i=false;for(let a=0,b=P.length-1;a<P.length;b=a++){const[xi,yi]=P[a],[xj,yj]=P[b];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)i=!i}return i};
-
-/* Matriz fina: 0 mar, 1 Peronia (izq), 2 Franja Degrassa (centro), 3 Chetoslovaquia (der) */
-const MN=new Int16Array(ROWS).fill(-1),MX=new Int16Array(ROWS).fill(-1),B1=new Float32Array(ROWS),B2=new Float32Array(ROWS);
-const LAND=new Uint8Array(COLS*ROWS),REG=new Uint8Array(COLS*ROWS);
-for(let r=0;r<ROWS;r++){for(let c=0;c<COLS;c++){const lon=LON0+(c+.5)*DLON,lat=LAT0-(r+.5)*CELL;
-  if(pip(lon,lat,MAIN)||pip(lon,lat,TDF)){LAND[r*COLS+c]=1;if(MN[r]<0)MN[r]=c;MX[r]=c}}
-  if(MN[r]>=0){const w=MX[r]-MN[r]+1;B1[r]=MN[r]+w*.37+Math.sin(r*.11)*1.8+Math.sin(r*.37+1)*.8;B2[r]=MN[r]+w*.63+Math.sin(r*.09+2)*1.8+Math.sin(r*.31)*.8;
-    for(let c=MN[r];c<=MX[r];c++)if(LAND[r*COLS+c])REG[r*COLS+c]=c<B1[r]?1:c<B2[r]?2:3}}
-const band=(g,r)=>[[0,MN[r],B1[r],B2[r]][g],[0,B1[r],B2[r],MX[r]+1][g]];
+const TERRAIN=WM.getTerrain();
+const LAND=TERRAIN.LAND,REG=TERRAIN.REG,MN=TERRAIN.MN,MX=TERRAIN.MX,B1=TERRAIN.B1,B2=TERRAIN.B2;
+const band=TERRAIN.band;
 
 /* ===== 2) LOD: pirámide de bloques 1x1, 2x2, 4x4, 8x8 ===== */
 const LV={};
@@ -221,6 +230,30 @@ function draw(){
     if(hits(r)&&p!==hov)continue;
     used.push(r);
     cx.lineWidth=3.5;cx.strokeStyle=C.sea;cx.strokeText(t,x,ly);cx.fillStyle=C.text;cx.fillText(t,x,ly)}
+  // Pin de sesión (FPS / deep-link quadrant)
+  if(sessionQ){
+    const pq=WM.parseQuadrantId(sessionQ);
+    if(pq){
+      const qs=WM.QUADRANT_SIZE,c0=pq.qc*qs,r0=pq.qr*qs;
+      const x=sx(c0),y=sy(r0),w=Math.min(qs,COLS-c0)*k,h=Math.min(qs,ROWS-r0)*k;
+      cx.save();
+      cx.strokeStyle='#f0a31c';cx.lineWidth=Math.max(2,k*0.35);cx.globalAlpha=0.95;
+      cx.strokeRect(x+1,y+1,Math.max(0,w-2),Math.max(0,h-2));
+      cx.fillStyle='rgba(240,163,28,.18)';cx.fillRect(x,y,w,h);
+      // Pin GPS “estás acá” (gota), no flecha de rumbo.
+      const px=x+w/2,py=y+h/2,s=Math.max(7,Math.min(16,w*0.18));
+      const headY=-s*1.2,headR=s*0.72;
+      cx.translate(px,py);
+      cx.beginPath();cx.moveTo(0,0);
+      cx.bezierCurveTo(s*0.55,-s*0.35,headR,headY+headR*0.55,headR,headY);
+      cx.arc(0,headY,headR,0,Math.PI,true);
+      cx.bezierCurveTo(-headR,headY+headR*0.55,-s*0.55,-s*0.35,0,0);cx.closePath();
+      cx.fillStyle='#f0a31c';cx.strokeStyle='#0b0e08';cx.lineWidth=Math.max(1.5,s*0.12);cx.fill();cx.stroke();
+      cx.beginPath();cx.arc(0,headY,headR*0.38,0,Math.PI*2);cx.fillStyle='#fff';cx.fill();
+      cx.strokeStyle='#0b0e08';cx.lineWidth=1;cx.stroke();
+      cx.restore();
+    }
+  }
 }
 function loop(){if(dirty){draw();dirty=false}requestAnimationFrame(loop)}
 
@@ -261,7 +294,16 @@ if(window.ResizeObserver){try{new ResizeObserver(function(){resize()}).observe(c
 const modal=$("modal"),card=$("card");
 function closeModal(){modal.classList.remove("open")}
 modal.addEventListener("pointerdown",e=>{if(e.target===modal)closeModal()});
-addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
+addEventListener("keydown",e=>{
+  if(e.key==="Escape"){
+    if(modal.classList.contains("open")){closeModal();return}
+    if(FPS){try{parent.postMessage({type:"lagrieta:map-close"},"*")}catch(err){} e.preventDefault();return}
+  }
+  if(FPS&&(e.key==="m"||e.key==="M")&&!modal.classList.contains("open")){
+    try{parent.postMessage({type:"lagrieta:map-close"},"*")}catch(err){}
+    e.preventDefault();
+  }
+});
 function unlock(id){const p=byId(id);if(p&&p.locked){p.locked=false;dirty=true;return true}return false}
 function goTo(id){const p=byId(id);if(!p)return;userMoved=true;view.k=Math.min(kFit*16,Math.max(view.k,kFit*p.z*1.4));view.x=W/2-(p.col+.5)*view.k;view.y=H/2-(p.row+.5)*view.k;clampV();dirty=true;readout()}
 function goToQuadrant(id){
@@ -336,7 +378,7 @@ function openPlace(p){
   :`<div class="row"><h2>${p.icon} ${p.name}</h2><button class="cta ghost" id="x">Cerrar</button></div>
     <p class="coord">${coord}</p><p class="desc">${p.desc}</p>
     ${controlHtml}
-    ${p.quadrant?`<button class="cta" id="qenter">▶ Entrar a este cuadrante</button>`:""}`;
+    ${p.quadrant?(FPS&&!ADMIN?`<p class="desc">Vista in-FPS · solo lectura (sin teleport).</p>`:`<button class="cta" id="qenter">${ADMIN?"▶ Entrar a este cuadrante":"▶ Entrar a este cuadrante (bloqueado)"}</button>`):""}`;
   $("x").onclick=closeModal;
   const qe=$("qenter");
   if(qe)qe.onclick=()=>enterQuadrant(p.col,p.row,p.id);
@@ -344,7 +386,18 @@ function openPlace(p){
 
 // Entrar a un sector: un clic, un mundo. El tile clickeado define dónde
 // aparece el ancla y qué control está en juego.
+// BLOQUEO (contrato A · Mapa): jugadores normales = solo lectura en el sitio.
+// Teleport a cuadrante = solo ADMIN. Desde FPS+admin: postMessage al shell
+// (no navegar al hub).
 function enterQuadrant(col,row,placeId){
+  if(!ADMIN){
+    if(FPS){
+      notice("Estás viendo el mapa desde el FPS. Cambiar de cuadrante es solo para admin.\n\nCerrá con M / ESC y seguí la sesión actual.");
+    }else{
+      notice("Entrar a este cuadrante está bloqueado en el mapa del sitio.\n\nPodés mirar lugares, control y lore. El salto al FPS desde acá queda para administración (o, más adelante, pase / P.U.T.O.).\n\nPara jugar: usá JUGAR en La Grieta — te lleva a la capital de tu bando.");
+    }
+    return false;
+  }
   const q=WM.quadrantForCell(col,row);if(!q)return false;
   const meta=QUADS.byId[q.id]||{region:0,landRatio:0};
   if(meta.landRatio<.05){notice("Ese cuadrante es mar abierto. Tocá un cuadrante con tierra para entrar.");return false}
@@ -361,7 +414,7 @@ function enterQuadrant(col,row,placeId){
     });
     if(ids.length)qplaces.push(m.id+":"+ids[0]);
   });
-  launchInSite("fps",null,{
+  const payload={
     quadrant:q.id,
     owner:control.faction||control.dominant||undefined,
     tileOwner:tileEntry&&tileEntry.f?tileEntry.f:undefined,
@@ -369,7 +422,17 @@ function enterQuadrant(col,row,placeId){
     place:placeId||undefined,
     tile:tile!=null?tile:undefined,
     qplaces:qplaces.length?qplaces.join(","):undefined
-  });
+  };
+  if(FPS){
+    try{
+      parent.postMessage({type:"lagrieta:map-enter",params:payload},"*");
+      return true;
+    }catch(err){
+      notice("No se pudo pedir el teleport al FPS.");
+      return false;
+    }
+  }
+  launchInSite("fps",null,payload);
   return true;
 }
 function notice(text){
@@ -435,7 +498,9 @@ function openQuadrant(col,row){
     ${tileLine}
     ${places.length?`<p class="desc"><b>Lugares:</b> ${places.join(' · ')}</p>`:''}
     ${neighborHtml?`<p class="desc"><b>Sectores conectados:</b><br>${neighborHtml}</p>`:''}
-    ${(meta.landRatio||0)>=.05?`<button class="cta" id="qenter">▶ Entrar al tile ${tileIndex!=null?tileIndex:0} (FPS)</button>`:`<p class="desc">Mar abierto: no se puede entrar.</p>`}`;
+    ${FPS&&!ADMIN
+      ?`<p class="desc">Vista in-FPS · solo lectura (sin teleport).</p>`
+      :((meta.landRatio||0)>=.05?`<button class="cta" id="qenter">${ADMIN?`▶ Entrar al tile ${tileIndex!=null?tileIndex:0} (FPS)`:`▶ Entrar al tile ${tileIndex!=null?tileIndex:0} (bloqueado)`}</button>`:`<p class="desc">Mar abierto: no se puede entrar.</p>`)}`;
   $("x").onclick=closeModal;
   const qe=$("qenter");
   if(qe)qe.onclick=()=>enterQuadrant(col,row,placeObjs[0]&&placeObjs[0].id);
@@ -460,17 +525,28 @@ $("lore").onclick=()=>{card.innerHTML=`<div class="row"><h2>📜 Orígenes de La
 /* ===== 7) Enlaces directos ===== */
 function applyDeepLink(){
   const params=new URLSearchParams(location.search);
+  const qParam=(params.get("quadrant")||"").trim();
+  if(qParam&&WM.parseQuadrantId(qParam)){
+    sessionQ=qParam;
+    if(params.get("tile")!=null&&params.get("tile")!=="")sessionTile=Number(params.get("tile"));
+    updateFpsYouLabel();
+    if(!goToQuadrant(qParam))return false;
+    // En FPS sólo centrar + pin; en sitio abierto se puede abrir ficha vía focus.
+    return true;
+  }
   const focus=(params.get("focus")||"").trim();
   if(!focus)return false;
   if(focus.indexOf("quadrant:")===0){
     const id=focus.slice(9),parsed=WM.parseQuadrantId(id);
     if(!parsed||!goToQuadrant(id))return false;
+    sessionQ=id;updateFpsYouLabel();
+    if(FPS)return true;
     const q=WM.quadrantForCell(parsed.qc*WM.QUADRANT_SIZE,parsed.qr*WM.QUADRANT_SIZE);
     setTimeout(()=>{if(q)openQuadrant(q.c0,q.r0)},60);
     return true}
   const id=focus.indexOf("place:")===0?focus.slice(6):focus;
   const p=byId(id);if(!p)return false;
-  goTo(id);setTimeout(()=>openPlace(p),60);return true
+  goTo(id);if(FPS)return true;setTimeout(()=>openPlace(p),60);return true
 }
 
 /* ===== 8) Estado territorial persistente ===== */
@@ -485,7 +561,16 @@ function hydrateControls(){
 }
 addEventListener("message",e=>{
   const data=e.data||{};
-  if(data.type==="lagrieta:refresh-controls")hydrateControls()
+  if(data.type==="lagrieta:refresh-controls")hydrateControls();
+  if(data.type==="lagrieta:map-session"){
+    if(data.quadrantId!=null)sessionQ=data.quadrantId||null;
+    if(data.tile!==undefined)sessionTile=data.tile;
+    updateFpsYouLabel();
+    // Recentrar sólo si el padre lo pide explícito (abrir mapa / pin nuevo).
+    // Si no, un refresh periódico mataba el zoom/pan del jugador.
+    if(data.recenter===true&&sessionQ)goToQuadrant(sessionQ);
+    dirty=true;
+  }
 });
 
 /* API pública para el resto del juego */

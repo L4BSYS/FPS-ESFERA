@@ -144,13 +144,43 @@ var invOpen = false;
 var benchOpen = false;
 var openModal = null;
 function closeTopModal() {
+  // Lore: primero ficha (texto), después overlay archivo (como mapa).
+  if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) {
+    LaGrietaLore.closeText();
+    return true;
+  }
+  if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isBigOpen && LaGrietaLore.isBigOpen()) {
+    LaGrietaLore.closeBig();
+    return true;
+  }
+  if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.isBigOpen && LaGrietaMapView.isBigOpen()) {
+    LaGrietaMapView.closeBig();
+    return true;
+  }
+  // Billetera: DNI → home → cerrar
+  if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isDniOpen && LaGrietaWallet.isDniOpen()) {
+    LaGrietaWallet.closeDni();
+    return true;
+  }
+  if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isOpen && LaGrietaWallet.isOpen()) {
+    LaGrietaWallet.close();
+    return true;
+  }
   if (openModal === 'inv') { toggleInventory(); return true; }
+  if (openModal === 'wallet' && typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.close) {
+    LaGrietaWallet.close();
+    return true;
+  }
   if (openModal === 'totem') { toggleTotem(false); return true; }
   if (openModal === 'joinFaction' && typeof closeJoinFactionModal === 'function') {
     closeJoinFactionModal();
     return true;
   }
   if (openModal === 'cartel' && typeof toggleCartel === 'function') { toggleCartel(false); return true; }
+  if (openModal === 'lore' && typeof LaGrietaLore !== 'undefined' && LaGrietaLore.closeText) {
+    LaGrietaLore.closeText();
+    return true;
+  }
   if (openModal === 'bench' && typeof toggleBench === 'function') { toggleBench(false); return true; }
   if (openModal === 'container' && typeof toggleContainer === 'function') { toggleContainer(false); return true; }
   if (typeof LEVEL !== 'undefined' && LEVEL.menuOpen && typeof hideMainMenu === 'function') {
@@ -196,8 +226,8 @@ function toggleInventory() {
       modal.style.display = 'none';
       invOpen = false;
       openModal = null;
-      isGamePaused = false;
-      lockPointer();
+      if (typeof endModalPause === 'function') endModalPause();
+      else { isGamePaused = false; lockPointer(); }
   } else {
       if (typeof canOpenInventory === 'function' && !canOpenInventory()) {
           try {
@@ -209,10 +239,18 @@ function toggleInventory() {
           } catch (e) {}
           return;
       }
+      try {
+        if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isOpen && LaGrietaWallet.isOpen()) {
+          LaGrietaWallet.close();
+        }
+      } catch (e) {}
       if (benchOpen) toggleBench(false);
-      if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
-      isGamePaused = true;
-      try { document.exitPointerLock(); } catch (e) {}
+      if (typeof beginModalPause === 'function') beginModalPause();
+      else {
+        if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
+        isGamePaused = true;
+        try { document.exitPointerLock(); } catch (e) {}
+      }
       invSelected = null;
       refreshInvModal();
       modal.style.display = 'flex';
@@ -653,15 +691,22 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 // --- Teclas configurables (estilo RUST, humilde: solo acciones, WASD fijo) ---
-var KeyMap = { interact: 'e', inventory: 'q', palette: 'b', creator: 'g', reload: 'r' };
-const KEY_RESERVED = ['w', 'a', 's', 'd', ' ', 'shift', 'escape', 'tab', '1', '2', '3', '4', '5'];
+// B = Billetera (E · Perfil). Barra creador: sin tecla (menú ESC / clic derecho en creator).
+var KeyMap = { interact: 'e', inventory: 'q', wallet: 'b', creator: 'g', reload: 'r' };
+const KEY_RESERVED = ['w', 'a', 's', 'd', ' ', 'shift', 'escape', 'tab', '1', '2', '3', '4', '5', 'm', 'n'];
 try {
   const saved = JSON.parse(localStorage.getItem('lagrieta_keys') || 'null');
-  if (saved) for (const k of ['interact', 'inventory', 'palette', 'creator', 'reload']) {
+  if (saved) {
+    // Migración: si alguien tenía palette=b, no pisa wallet.
+    for (const k of ['interact', 'inventory', 'wallet', 'creator', 'reload']) {
       if (typeof saved[k] === 'string' && saved[k].length === 1) {
           const v = saved[k].toLowerCase();
           if (!KEY_RESERVED.includes(v)) KeyMap[k] = v;
       }
+    }
+    if (!saved.wallet && saved.palette && saved.palette !== 'b') {
+      /* palette ya no se bindea */
+    }
   }
 } catch (e) {}
 function isTypingTarget(e) {
@@ -671,7 +716,7 @@ function renderKeyRows() {
   const box = document.getElementById('keyRows');
   if (!box) return;
   box.innerHTML = '';
-  [['interact', 'Usar / interactuar'], ['inventory', 'Mochila'], ['reload', 'Recargar arma'], ['palette', 'Barra creador'], ['creator', 'Modo creador']].forEach(([k, label]) => {
+  [['interact', 'Usar / interactuar'], ['inventory', 'Mochila'], ['wallet', 'Billetera'], ['reload', 'Recargar arma'], ['creator', 'Modo creador']].forEach(([k, label]) => {
       const row = document.createElement('div');
       row.className = 'rg-keys-row';
       const lab = document.createElement('span');
@@ -746,6 +791,7 @@ function showPauseTab(name) {
       try { if (typeof refreshPausePlayerPanel === 'function') refreshPausePlayerPanel(); } catch (e) {}
   }
   if (name === 'argenlandia') {
+      try { if (typeof mountPauseArgenMap === 'function') mountPauseArgenMap(); } catch (e) {}
       try { if (typeof refreshPauseArgenPanel === 'function') refreshPauseArgenPanel(); } catch (e) {}
   }
   if (name === 'settings' && typeof refreshOnlineTab === 'function') {

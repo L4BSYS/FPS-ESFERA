@@ -161,6 +161,18 @@
         try { if (typeof toggleInventory === 'function') toggleInventory(); } catch (e) {}
       });
       playerActions.appendChild(invBtn);
+      const walletBtn = document.createElement('button');
+      walletBtn.type = 'button';
+      walletBtn.className = 'rg-btn';
+      walletBtn.id = 'pauseWalletBtn';
+      walletBtn.textContent = 'Billetera (B)';
+      walletBtn.addEventListener('click', () => {
+        try { togglePause(); } catch (e) {}
+        try {
+          if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.open) LaGrietaWallet.open();
+        } catch (e) {}
+      });
+      playerActions.appendChild(walletBtn);
       playerHero.appendChild(playerActions);
       const playerFoot = document.createElement('div');
       playerFoot.className = 'rg-play-intro-foot';
@@ -188,21 +200,13 @@
       argenCard.innerHTML = '<div class="rg-home-card"><h3>Sesión</h3><p>Sin datos de territorio en esta partida.</p></div>';
       argenDiv.appendChild(argenCard);
       pauseUI.argenCard = argenCard;
-      const argenList = document.createElement('div');
-      argenList.className = 'rg-mode-list';
-      argenList.style.marginTop = '12px';
-      [
-        ['Mapa', 'Tablero del país — próximamente in-FPS.'],
-        ['Lore', 'Historia de lugares y facciones — próximamente.'],
-        ['Perfil', 'Tu huella en La Grieta — próximamente.']
-      ].forEach(([label, blurb]) => {
-        const row = document.createElement('div');
-        row.className = 'rg-mode-row is-locked';
-        row.innerHTML = '<span class="rg-mode-row-ico">·</span><span class="rg-mode-row-text"><strong>' +
-          label + '</strong><span>' + blurb + '</span></span>';
-        argenList.appendChild(row);
-      });
-      argenDiv.appendChild(argenList);
+      const argenMapSlot = document.createElement('div');
+      argenMapSlot.id = 'pauseArgenMapSlot';
+      argenMapSlot.className = 'lg-map-panel-preview';
+      argenDiv.appendChild(argenMapSlot);
+      pauseUI.argenMapSlot = argenMapSlot;
+      try { mountPauseArgenMap(); } catch (e) {}
+      // Mapa · Lore · Perfil viven como botones clave en pauseArgenMapSlot (36-lore).
       body.appendChild(argenDiv);
 
       // --- Confirmación Volver a La Grieta ---
@@ -374,7 +378,7 @@
       const paletteHint = document.createElement('div');
       paletteHint.className = 'rg-hint';
       paletteHint.id = 'creatorKeysHint';
-      paletteHint.innerHTML = '1) Apretá <b>B</b> o <b>mantené clic derecho</b> para la barra (el juego sigue).<br>' +
+      paletteHint.innerHTML = '1) <b>Mantené clic derecho</b> para la barra de bloques (el juego sigue).<br>' +
           '2) Pasá el mouse para elegir qué poner (bloques, objetos, nodos, mesa, escalera, puerta, plataforma, cubo, muro, spawn).<br>' +
           '3) Soltá para volver y hacé <b>clic para ponerlo</b> (bloques: con el martillo). Para sacar, elegí ❌ y hacé clic.<br>' +
           'Volá con Espacio/Shift. En creador los enemigos no atacan. Todo lo que pongas se guarda en Mundo.';
@@ -628,7 +632,7 @@
       controlsDiv.appendChild(sensRow);
       const keysList = document.createElement('div');
       keysList.innerHTML = 'WASD moverse &middot; Mouse mirar &middot; Clic disparar / poner<br>' +
-        'Q mochila &middot; E usar &middot; B barra creador &middot; Rueda atajos &middot; T chat<br>' +
+        'Q mochila &middot; B billetera &middot; E usar &middot; Rueda atajos &middot; T chat<br>' +
         'Clic derecho destruir (martillo) &middot; E agarrar / usar<br>' +
         'Z/X/C tipo de bloque (martillo) &middot; soltar objetos desde la mochila<br>' +
         'Shift correr &middot; Espacio saltar &middot; ESC pausa/seguir' +
@@ -703,9 +707,39 @@
       } catch (e) {}
   }
 
+  function mountPauseArgenMap() {
+      var slot = pauseUI.argenMapSlot || document.getElementById('pauseArgenMapSlot');
+      if (!slot) return false;
+      pauseUI.argenMapSlot = slot;
+      // B · Lore: fila Mapa + Lore (mismo peso).
+      if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.mountActions) {
+        LaGrietaLore.mountActions(slot);
+        return true;
+      }
+      if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.mountInto) {
+        LaGrietaMapView.mountInto(slot);
+        return true;
+      }
+      slot.innerHTML =
+        '<button type="button" class="rg-btn rg-btn-primary" id="pauseMapRetry">Ver mapa (M)</button>' +
+        '<div class="rg-hint" style="margin-top:8px">Si el botón no abre, usá la tecla <b>M</b>.</div>';
+      var btn = document.getElementById('pauseMapRetry');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) {
+            mountPauseArgenMap();
+            LaGrietaMapView.toggleBig();
+          }
+        });
+      }
+      return false;
+  }
+  window.mountPauseArgenMap = mountPauseArgenMap;
+
   function refreshPauseArgenPanel() {
       // 34-host.renderInfo pinta pauseArgenCard con la card gorda + salir.
       // Fallback si no hay cuadrante:
+      try { mountPauseArgenMap(); } catch (e) {}
       if (!pauseUI.argenCard) return;
       if (window.__lagrietaQuadrantMode) return;
       pauseUI.argenCard.innerHTML =

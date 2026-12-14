@@ -505,7 +505,77 @@
     }
 
     // ------------------------------------------------------------
-    //  6) API pública
+    //  6) Terreno (silueta → LAND / REG) — compartido sitio + FPS mini
+    // ------------------------------------------------------------
+
+    // Polígonos históricos del mapa (lon, lat). Misma fuente que mapa/index.
+    var SILHOUETTE_MAIN = [[-67.2,-22.8],[-65.5,-22.1],[-64.6,-22.2],[-63.9,-22.0],[-62.8,-22.3],[-62.0,-22.5],[-60.0,-24.0],[-58.2,-25.3],[-57.6,-25.5],[-57.6,-27.3],[-55.9,-27.4],[-55.0,-26.0],[-54.6,-25.6],[-53.7,-26.3],[-54.5,-27.3],[-55.7,-28.2],[-56.8,-29.5],[-57.6,-30.2],[-58.2,-32.0],[-58.4,-33.0],[-58.4,-33.9],[-58.2,-34.3],[-57.5,-35.2],[-57.2,-36.2],[-56.7,-36.9],[-57.5,-38.0],[-58.8,-38.5],[-60.5,-38.9],[-62.2,-38.8],[-62.1,-39.3],[-62.2,-40.6],[-63.8,-41.0],[-65.1,-41.1],[-65.0,-42.0],[-63.6,-42.5],[-64.9,-42.8],[-65.0,-43.3],[-64.3,-44.3],[-65.7,-44.8],[-67.5,-45.9],[-67.5,-46.4],[-65.9,-47.75],[-67.7,-49.3],[-68.4,-50.0],[-68.4,-51.6],[-68.3,-52.4],[-69.0,-52.2],[-70.0,-52.0],[-72.3,-51.5],[-72.0,-50.0],[-73.5,-49.5],[-72.6,-47.5],[-72.0,-46.0],[-71.7,-44.5],[-71.9,-43.0],[-71.7,-41.8],[-71.5,-40.5],[-71.2,-39.0],[-70.4,-38.0],[-70.4,-36.5],[-70.0,-35.2],[-70.4,-33.9],[-70.0,-32.5],[-69.9,-30.5],[-69.0,-29.0],[-68.3,-27.0],[-68.5,-25.5],[-68.3,-24.0]];
+    var SILHOUETTE_TDF = [[-68.6,-52.65],[-67.8,-53.8],[-66.4,-54.4],[-65.3,-54.7],[-66.5,-55.05],[-68.6,-54.9]];
+
+    var terrainCache = null;
+
+    function pointInPoly(x, y, poly) {
+        var inside = false;
+        for (var a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+            var xi = poly[a][0], yi = poly[a][1], xj = poly[b][0], yj = poly[b][1];
+            if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+    }
+
+    function getTerrain() {
+        if (terrainCache) return terrainCache;
+        var MN = new Int16Array(ROWS);
+        var MX = new Int16Array(ROWS);
+        var B1 = new Float32Array(ROWS);
+        var B2 = new Float32Array(ROWS);
+        var LAND = new Uint8Array(COLS * ROWS);
+        var REG = new Uint8Array(COLS * ROWS);
+        var r, c;
+        for (r = 0; r < ROWS; r++) { MN[r] = -1; MX[r] = -1; }
+        for (r = 0; r < ROWS; r++) {
+            for (c = 0; c < COLS; c++) {
+                var lon = LON0 + (c + 0.5) * DLON;
+                var lat = LAT0 - (r + 0.5) * CELL;
+                if (pointInPoly(lon, lat, SILHOUETTE_MAIN) || pointInPoly(lon, lat, SILHOUETTE_TDF)) {
+                    LAND[r * COLS + c] = 1;
+                    if (MN[r] < 0) MN[r] = c;
+                    MX[r] = c;
+                }
+            }
+            if (MN[r] >= 0) {
+                var w = MX[r] - MN[r] + 1;
+                B1[r] = MN[r] + w * 0.37 + Math.sin(r * 0.11) * 1.8 + Math.sin(r * 0.37 + 1) * 0.8;
+                B2[r] = MN[r] + w * 0.63 + Math.sin(r * 0.09 + 2) * 1.8 + Math.sin(r * 0.31) * 0.8;
+                for (c = MN[r]; c <= MX[r]; c++) {
+                    if (LAND[r * COLS + c]) {
+                        REG[r * COLS + c] = c < B1[r] ? 1 : (c < B2[r] ? 2 : 3);
+                    }
+                }
+            }
+        }
+        function band(g, row) {
+            return [
+                [0, MN[row], B1[row], B2[row]][g],
+                [0, B1[row], B2[row], MX[row] + 1][g]
+            ];
+        }
+        terrainCache = {
+            LAND: LAND,
+            REG: REG,
+            MN: MN,
+            MX: MX,
+            B1: B1,
+            B2: B2,
+            band: band,
+            COLS: COLS,
+            ROWS: ROWS
+        };
+        return terrainCache;
+    }
+
+    // ------------------------------------------------------------
+    //  7) API pública
     // ------------------------------------------------------------
 
     global.LaGrietaWorldMap = {
@@ -570,6 +640,9 @@
         setControls: setControls,
         controlFor: controlFor,
         listControls: listControls,
-        clearControls: clearControls
+        clearControls: clearControls,
+
+        // Terreno compartido (costa / regiones)
+        getTerrain: getTerrain
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -182,6 +182,67 @@ function cartelDetailLater(currentHint) {
   ];
 }
 
+// Al soltar el pointer lock para un modal (cartel/tótem/lore), el evento
+// pointerlockchange a veces dispara togglePause() y abre el menú ESC encima.
+// Este guard evita esa carrera.
+var suppressUnlockPause = false;
+var suppressUnlockPauseTimer = null;
+function beginModalPause() {
+  suppressUnlockPause = true;
+  if (suppressUnlockPauseTimer) {
+    try { clearTimeout(suppressUnlockPauseTimer); } catch (e) {}
+    suppressUnlockPauseTimer = null;
+  }
+  try {
+    if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
+  } catch (e) {}
+  isGamePaused = true;
+  try { document.exitPointerLock(); } catch (e) {}
+  // Mantener el guard un frame más por si el unlock llega async.
+  suppressUnlockPauseTimer = setTimeout(function () {
+    suppressUnlockPause = false;
+    suppressUnlockPauseTimer = null;
+  }, 120);
+}
+function endModalPause() {
+  try {
+    if (typeof pauseMenu !== 'undefined' && pauseMenu && pauseMenu.style.display === 'flex') {
+      // El menú ESC quedó abierto (carrera vieja o ESC): no robar el focus.
+      isGamePaused = true;
+      return;
+    }
+  } catch (e) {}
+  if ((typeof invOpen !== 'undefined' && invOpen) ||
+      (typeof benchOpen !== 'undefined' && benchOpen) ||
+      (typeof containerOpen !== 'undefined' && containerOpen)) {
+    return;
+  }
+  try {
+    if (typeof LEVEL !== 'undefined' && LEVEL.menuOpen) {
+      isGamePaused = true;
+      return;
+    }
+  } catch (e) {}
+  isGamePaused = false;
+  try { if (typeof lockPointer === 'function') lockPointer(); } catch (e) {}
+}
+function shouldSuppressUnlockPause() {
+  if (suppressUnlockPause) return true;
+  if (typeof cartelOpen !== 'undefined' && cartelOpen) return true;
+  if (typeof totemOpen !== 'undefined' && totemOpen) return true;
+  try {
+    if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) return true;
+    if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isBigOpen && LaGrietaLore.isBigOpen()) return true;
+  } catch (e) {}
+  try {
+    if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isOpen && LaGrietaWallet.isOpen()) return true;
+  } catch (e) {}
+  try {
+    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet')) return true;
+  } catch (e) {}
+  return false;
+}
+
 var currentCartel = null;
 var cartelOpen = false;
 function toggleCartel(open, ref) {
@@ -190,11 +251,14 @@ function toggleCartel(open, ref) {
   if (open) {
     currentCartel = ref || currentCartel;
     if (!currentCartel) return;
+    try {
+      if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) {
+        LaGrietaLore.closeText();
+      }
+    } catch (e) {}
     if (typeof invOpen !== 'undefined' && invOpen) toggleInventory();
     if (typeof benchOpen !== 'undefined' && benchOpen) toggleBench(false);
-    if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
-    isGamePaused = true;
-    try { document.exitPointerLock(); } catch (e) {}
+    beginModalPause();
     const title = modal.querySelector('.rg-title');
     if (title) title.textContent = '📋 Cartel';
     const body = document.getElementById('totemBody');
@@ -207,6 +271,12 @@ function toggleCartel(open, ref) {
     modal.style.display = 'flex';
     cartelOpen = true;
     openModal = 'cartel';
+    // B · Lore: leer cartel con loreId desbloquea re-lectura en ESC → Lore.
+    try {
+      if (currentCartel.loreId && typeof LaGrietaLore !== 'undefined' && LaGrietaLore.notifyCartelOpened) {
+        LaGrietaLore.notifyCartelOpened(currentCartel);
+      }
+    } catch (e) {}
   } else {
     modal.style.display = 'none';
     cartelOpen = false;
@@ -214,10 +284,7 @@ function toggleCartel(open, ref) {
     if (typeof openModal !== 'undefined' && openModal === 'cartel') openModal = null;
     const title = modal.querySelector('.rg-title');
     if (title) title.textContent = '🗿 Tótem de info';
-    if ((typeof invOpen === 'undefined' || !invOpen) && (typeof benchOpen === 'undefined' || !benchOpen)) {
-      isGamePaused = false;
-      lockPointer();
-    }
+    endModalPause();
   }
 }
 
@@ -427,12 +494,15 @@ function toggleTotem(open, tb) {
   if (open) {
       currentTotem = tb || currentTotem;
       if (!currentTotem) return;
+      try {
+        if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) {
+          LaGrietaLore.closeText();
+        }
+      } catch (e) {}
       if (typeof cartelOpen !== 'undefined' && cartelOpen) toggleCartel(false);
       if (typeof invOpen !== 'undefined' && invOpen) toggleInventory();
       if (typeof benchOpen !== 'undefined' && benchOpen) toggleBench(false);
-      if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
-      isGamePaused = true;
-      try { document.exitPointerLock(); } catch (e) {}
+      beginModalPause();
       const title = modal.querySelector('.rg-title');
       if (title) {
         if (currentTotem.role === 'key') title.textContent = '🗿 Tótem puzzle';
@@ -448,7 +518,7 @@ function toggleTotem(open, tb) {
       totemOpen = false;
       currentTotem = null;
       if (typeof openModal !== 'undefined' && openModal === 'totem') openModal = null;
-      if ((typeof invOpen === 'undefined' || !invOpen) && (typeof benchOpen === 'undefined' || !benchOpen)) { isGamePaused = false; lockPointer(); }
+      endModalPause();
   }
 }
 function tryOpenTotem() {

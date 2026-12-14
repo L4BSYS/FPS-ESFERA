@@ -13,7 +13,6 @@ var LEVEL = {
   sharedLevels: [],
   current: null,
   working: null,         // nivel que se está editando
-  quadrantId: null,      // cuadrante activo (sólo en modo atlas)
   transitioning: false,
   loading: false,        // true mientras loadLevel reconstruye la escena
   transientWorld: false, // mundo de sala coop: nunca se guarda en el snapshot local
@@ -377,7 +376,42 @@ function buildQuadrantLevel(def) {
 // ------------------------------------------------------------
 //  Limpieza / carga de niveles
 // ------------------------------------------------------------
-function teardownLevel() {
+function clearNpcsSilent() {
+  if (typeof npcs === 'undefined' || !npcs || !npcs.length) return;
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    const npc = npcs[i];
+    if (!npc) continue;
+    try {
+      if (typeof scene !== 'undefined' && scene) {
+        if (npc.container) scene.remove(npc.container);
+        if (npc.collider && npc.collider.parent) scene.remove(npc.collider);
+      }
+    } catch (e) {}
+    try {
+      if (npc.body && typeof npc.body.dispose === 'function') npc.body.dispose();
+    } catch (e) {}
+    try {
+      if (typeof unregisterNpcCollidables === 'function') unregisterNpcCollidables(npc);
+    } catch (e) {}
+    try { npc.health = 0; npc.state = 'dead'; } catch (e) {}
+  }
+  npcs.length = 0;
+}
+
+function clearActiveBullets() {
+  if (typeof bullets === 'undefined' || !bullets || !bullets.length) return;
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    try {
+      if (bullets[i] && typeof bullets[i].destroy === 'function') bullets[i].destroy();
+    } catch (e) {}
+  }
+  bullets.length = 0;
+}
+
+// opts.silentNpcs: sacar NPCs sin die()/loot (cruce de cuadrante / soft travel).
+function teardownLevel(opts) {
+  opts = opts || {};
+  const silentNpcs = opts.silentNpcs === true;
   try { if (typeof deactivateCombatLab === 'function') deactivateCombatLab(); } catch (e) {}
   try { if (typeof clearWorldContainers === 'function') clearWorldContainers(); } catch (e) {}
   try { if (typeof clearWorldZones === 'function') clearWorldZones(); } catch (e) {}
@@ -398,8 +432,17 @@ function teardownLevel() {
     placedStatics.length = 0;
   } catch (e) {}
   try {
-    npcs.slice().forEach(function (n) { try { n.die(); } catch (e) {} });
-    npcs.length = 0;
+    if (silentNpcs) clearNpcsSilent();
+    else {
+      npcs.slice().forEach(function (n) { try { n.die(); } catch (e) {} });
+      npcs.length = 0;
+    }
+  } catch (e) {
+    try { clearNpcsSilent(); } catch (e2) {}
+  }
+  try { clearActiveBullets(); } catch (e) {}
+  try {
+    if (typeof enemySpawns !== 'undefined' && enemySpawns) enemySpawns.length = 0;
   } catch (e) {}
   roomObjects.slice().forEach(function (o) {
     try { scene.remove(o); } catch (e) {}
@@ -420,20 +463,38 @@ function teardownLevel() {
 
 function placePlayerAt(sp) {
   if (typeof player === 'undefined' || !player) return;
-  const y = player.halfHeight + 2;
   const x = (sp && typeof sp.x === 'number') ? sp.x : 0;
   const z = (sp && typeof sp.z === 'number') ? sp.z : 0;
+  // Piso real del GroundTerrain (caja 0.25 centrada en y≈0 → top ~0.125).
+  // Antes era halfHeight+2: al cruzar cuadrante el jugador nacía en el aire y caía.
+  let groundTop = 0.125;
+  try {
+    if (roomGround && roomGround.collider) {
+      const box = new THREE.Box3().setFromObject(roomGround.collider);
+      if (box && isFinite(box.max.y)) groundTop = box.max.y;
+    }
+  } catch (e) {}
+  const hh = (typeof player.halfHeight === 'number' && player.halfHeight > 0)
+    ? player.halfHeight : 0.9;
+  const y = (sp && typeof sp.y === 'number')
+    ? sp.y
+    : (groundTop + hh + 0.05);
   player.container.position.set(x, y, z);
   player.container.rotation.y = (sp && typeof sp.rot === 'number') ? sp.rot : Math.PI;
-  // Evita que un delta de mouse acumulado durante la recarga aplique un giro
-  // justo al aparecer en la puerta y desoriente al jugador.
-  try {
-    player._lookGuardUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 350;
-  } catch (e) {}
-  player.velocity.set(0, 0, 0);
-  player.updateColliderPosition();
-  player.updateColliderBox();
+  try { player.velocity.set(0, 0, 0); } catch (e) {}
+  try { player.isOnGround = true; } catch (e) {}
+  try { player.updateColliderPosition(); } catch (e) {}
+  try { player.updateColliderBox(); } catch (e) {}
   try { playerSpawnPos = player.container.position.clone(); } catch (e) {}
+}
+
+function inventoryLooksEmpty(inv) {
+  if (!inv) return true;
+  try {
+    if ((inv.slots || []).some(Boolean)) return false;
+    if ((inv.quickSlots || []).some(Boolean)) return false;
+  } catch (e) { return true; }
+  return true;
 }
 
 function resetPlayerInventory() {
@@ -545,95 +606,13 @@ function restoreLevelSnapshot(id) {
     return false;
   }
 }
-// ------------------------------------------------------------
-//  Snapshots por cuadrante del atlas (4x4 tiles por sector)
-//  Guardan sólo lo que el jugador construyó o dejó en ese sector:
-//  bloques, mesas, contenedores, escaleras, puertas, estáticos,
-//  objetos en el piso y el estado de los nodos de recursos.
-//  Zonas, tótems, spawns y anclas NO se guardan: el territorio lo
-//  manda Firestore y lo reconstruye 34-host.js en cada entrada.
-// ------------------------------------------------------------
-function quadrantSnapshotKey(id) {
-  return 'lagrieta_quadrant_snapshot_' + id;
-}
-function quadrantSnapshotData() {
-  const snap = snapshotScene();
-  return {
-    blocks: snap.blocks || [],
-    items: snap.items || [],
-    nodes: snap.nodes || [],
-    benches: snap.benches || [],
-    containers: snap.containers || [],
-    stairs: snap.stairs || [],
-    doors: snap.doors || [],
-    statics: snap.statics || []
-  };
-}
-function quadrantSnapshotHasContent(data) {
-  if (!data) return false;
-  if ((data.blocks && data.blocks.length) ||
-      (data.benches && data.benches.length) ||
-      (data.containers && data.containers.length) ||
-      (data.stairs && data.stairs.length) ||
-      (data.doors && data.doors.length) ||
-      (data.statics && data.statics.length)) return true;
-  // Los recursos sueltos que genera el mundo llevan `a`; no cuentan como
-  // construcción del jugador y no justifican guardar el sector.
-  return (data.items || []).some(function (it) { return it && !it.a; });
-}
-function saveQuadrantSnapshot(id) {
-  if (!id || typeof snapshotScene !== 'function') return false;
-  if (typeof LEVEL !== 'undefined' && LEVEL) {
-    if (LEVEL.quadrantId && LEVEL.quadrantId !== id) return false;
-    if (LEVEL.loading) return false;
-  }
-  try {
-    const data = quadrantSnapshotData();
-    const key = quadrantSnapshotKey(id);
-    // Un cuadrante de paso no necesita snapshot: sólo guardamos sectores
-    // donde el jugador construyó o dejó algo. Así no llenamos localStorage
-    // con 903 mundos vacíos.
-    if (!quadrantSnapshotHasContent(data)) {
-      localStorage.removeItem(key);
-      return true;
-    }
-    localStorage.setItem(key, JSON.stringify({ v: 1, ts: Date.now(), data: data }));
-    return true;
-  } catch (e) {
-    console.warn('No pude guardar el snapshot del cuadrante', id, e);
-    return false;
-  }
-}
-function restoreQuadrantSnapshot(id) {
-  if (!id || typeof applySceneData !== 'function') return false;
-  let raw = null;
-  try { raw = localStorage.getItem(quadrantSnapshotKey(id)); } catch (e) { return false; }
-  if (!raw) return false;
-  try {
-    const saved = JSON.parse(raw);
-    if (!saved || saved.v !== 1 || !saved.data) return false;
-    applySceneData(saved.data);
-    return true;
-  } catch (e) {
-    console.warn('No pude restaurar el snapshot del cuadrante', id, e);
-    return false;
-  }
-}
 function _installLevelSnapshotHooks() {
   if (typeof window === 'undefined' || window.__lagrietaLevelSnapshotHooked) return;
   window.__lagrietaLevelSnapshotHooked = true;
-  function persistActiveWorld() {
+  window.addEventListener('beforeunload', function () {
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current) saveLevelSnapshot(LEVEL.current);
     } catch (e) {}
-    try {
-      if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.quadrantId) saveQuadrantSnapshot(LEVEL.quadrantId);
-    } catch (e) {}
-  }
-  window.addEventListener('beforeunload', persistActiveWorld);
-  window.addEventListener('pagehide', persistActiveWorld);
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') persistActiveWorld();
   });
 }
 
@@ -641,22 +620,6 @@ function loadLevel(id, opts) {
   opts = opts || {};
   const def = resolveLevelDef(id);
   if (!def) { try { lvToast('No encontré el mundo: ' + id); } catch (e) {} return; }
-  // En modo atlas, cualquier recarga de mundo-1 (menú madre, sync de
-  // territorio, puerta) conserva el cuadrante activo aunque el caller no
-  // lo pase explícitamente.
-  const quadrantMode = typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true;
-  let quadrantId = opts.quadrantId || null;
-  if (!quadrantId && quadrantMode && def.id === 'mundo-1') {
-    quadrantId = LEVEL.quadrantId ||
-      (typeof window !== 'undefined' ? (window.__lagrietaQuadrantId || null) : null);
-    if (!quadrantId) {
-      try { quadrantId = new URLSearchParams(window.location.search).get('quadrant'); } catch (e) {}
-    }
-  }
-  // Antes de reconstruir, guardamos lo construido en el cuadrante que dejamos.
-  if (LEVEL.quadrantId) {
-    try { saveQuadrantSnapshot(LEVEL.quadrantId); } catch (e) {}
-  }
   LEVEL.transitioning = false;
   LEVEL.loading = true;
   // Semilla determinista para salas coop: todos los clientes generan el mismo mundo.
@@ -675,9 +638,13 @@ function loadLevel(id, opts) {
     // Guardamos cómo quedó el mundo anterior (base, cofres, recursos) sólo si era local.
     if (LEVEL.current && !LEVEL.transientWorld) saveLevelSnapshot(LEVEL.current);
     LEVEL.transientWorld = !!opts.transientWorld;
-    LEVEL.quadrantId = quadrantId;
     try { if (typeof resetDirector === 'function') resetDirector(); } catch (e) {}
-    teardownLevel();
+    // soft travel / cruzar cuadrante: silentNpcs evita loot y contadores de kill
+    // mientras se barre la habitación anterior antes de construir la nueva.
+    teardownLevel({
+      silentNpcs: opts.silentTeardown === true || opts.silentNpcs === true ||
+        (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true)
+    });
     buildRoom(def);
     if (typeof def.build === 'function') {
       try { def.build(def); } catch (e) { console.error('build level ' + def.id, e); }
@@ -688,11 +655,6 @@ function loadLevel(id, opts) {
     // En una sala coop el mundo lo manda el host: opts.skipRestore evita mezclar la base local.
     if (!opts.skipRestore) {
       try { restoreLevelSnapshot(def.id); } catch (e) { console.warn('restore snapshot', e); }
-    }
-    // Cada cuadrante restaura sólo su propia base. El inventario es global
-    // y viaja con el jugador; la base no se mezcla entre sectores.
-    if (quadrantId) {
-      try { restoreQuadrantSnapshot(quadrantId); } catch (e) { console.warn('restore quadrant snapshot', e); }
     }
     // Old snapshots predate the faction territories: restore any missing band.
     // En modo cuadrante no: el dueño real lo coloca 34-host.js.
@@ -714,19 +676,20 @@ function loadLevel(id, opts) {
       if (!isLab && typeof deactivateCombatLab === 'function') deactivateCombatLab();
     } catch (e) {}
     if (!carryInventory && def.resetInventory !== false) resetPlayerInventory();
-    // Al recargar la página después del tutorial, recuperamos la mochila guardada.
+    // Mochila: en soft-travel (misma sesión) preserveInventory mantiene la instancia.
+    // Tras un hard reload con resume, la instancia nace vacía: hidratamos desde disco
+    // si la bolsa/cinturón no tienen nada (sin pisar un carry en memoria).
     // Lab never restores the persistent profile (fixed loadout).
-    if (!carryInventory && !isLab && def.kind !== 'tutorial' && typeof player !== 'undefined' && player &&
+    if (!isLab && def.kind !== 'tutorial' && typeof player !== 'undefined' && player &&
         player.inventory && typeof player.inventory.restoreProfile === 'function') {
-      try { player.inventory.restoreProfile(); } catch (e) {}
-    }
-    // En modo cuadrante el nivel se reconstruye después del auto-start:
-    // la mochila en memoria puede venir vacía (página nueva), así que la
-    // restauramos explícitamente desde el perfil persistente.
-    if (opts.restoreInventory && !isLab && def.kind !== 'tutorial' &&
-        typeof player !== 'undefined' && player &&
-        player.inventory && typeof player.inventory.restoreProfile === 'function') {
-      try { player.inventory.restoreProfile(); } catch (e) {}
+      try {
+        if (!carryInventory) {
+          player.inventory.restoreProfile();
+        } else if (typeof inventoryLooksEmpty === 'function' ? inventoryLooksEmpty(player.inventory)
+            : (!(player.inventory.slots || []).some(Boolean) && !(player.inventory.quickSlots || []).some(Boolean))) {
+          player.inventory.restoreProfile();
+        }
+      } catch (e) {}
     }
 
     LEVEL.current = def.id;
@@ -840,40 +803,44 @@ function goThroughDoor(door) {
   }
   const spec = door && door.userData && door.userData.target;
   if (!spec || !spec.to) return;
-  // Puerta entre cuadrantes: recarga el FPS apuntando al cuadrante vecino.
-  // El mapa y el FPS comparten el mismo id qcXrY, así el jugador siempre
-  // sabe a qué celda del atlas está entrando.
+  // Puerta entre cuadrantes: soft travel en la misma sesión (fade + loadLevel).
+  // Fallback a full reload sólo si el host de cuadrante no está montado.
   if (spec.quadrant) {
     try {
-      const url = new URL(window.location.href);
-      // El cuadrante destino manda: no arrastramos dueño, modo ni sesión
-      // del cuadrante anterior. qplaces sí queda (mapa de lugares).
-      ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile'].forEach(function (key) {
-        url.searchParams.delete(key);
-      });
-      // Salir por una puerta te deja en la puerta opuesta del destino.
       const exitSide = door.userData && door.userData.doorSide;
       const opposite = { north: 'south', south: 'north', east: 'west', west: 'east' }[exitSide];
-      url.searchParams.set('quadrant', spec.quadrant);
-      if (opposite) url.searchParams.set('arrive', opposite);
-      // El tile de entrada mantiene el eje de viaje: si cruzás al este,
-      // entrás por la columna oeste del sector vecino, a la misma altura.
-      // Se calcula con la posición real del jugador, no con el tile de entrada.
       const originTile = tileIndexAtPlayer(resolveLevelDef(LEVEL.current));
       const entryTile = tileAcrossSide(originTile, exitSide);
       const nextTile = entryTile != null ? entryTile : spec.tile;
+      const travelOpts = {
+        quadrantId: spec.quadrant,
+        arrive: opposite || null,
+        tile: nextTile != null ? nextTile : null,
+        place: spec.place || null,
+        owner: spec.owner || null,
+        region: spec.region || null
+      };
+      if (typeof window.__lagrietaTravelQuadrant === 'function') {
+        try { playSound('door_open'); } catch (e) {}
+        if (window.__lagrietaTravelQuadrant(travelOpts)) return;
+      }
+      // Fallback legacy: hard nav (mapa embed / host ausente).
+      const url = new URL(window.location.href);
+      ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile'].forEach(function (key) {
+        url.searchParams.delete(key);
+      });
+      url.searchParams.set('quadrant', spec.quadrant);
+      if (opposite) url.searchParams.set('arrive', opposite);
       if (nextTile != null) url.searchParams.set('tile', nextTile);
       if (spec.owner) url.searchParams.set('owner', spec.owner);
       if (spec.region) url.searchParams.set('region', spec.region);
       if (spec.place) url.searchParams.set('place', spec.place);
-      // Persistimos mochila y base antes de recargar la página: al volver
-      // a este sector, todo sigue donde lo dejaste.
-      try {
-        if (typeof player !== 'undefined' && player && player.inventory &&
-            typeof player.inventory.saveProfile === 'function') player.inventory.saveProfile();
-      } catch (e) {}
-      try { if (LEVEL.quadrantId) saveQuadrantSnapshot(LEVEL.quadrantId); } catch (e) {}
+      url.searchParams.set('resume', '1');
+      url.searchParams.set('from', 'door');
       window.__fpsLeaving = true;
+      try {
+        if (typeof suppressUnlockPause !== 'undefined') suppressUnlockPause = true;
+      } catch (e) {}
       window.location.href = url.toString();
       return;
     } catch (e) {
@@ -2176,17 +2143,64 @@ function soloStartLevelId() {
   return 'mundo-1';
 }
 
+// ¿Llegamos a mitad de sesión in-FPS? (puerta entre cuadrantes / resume)
+// En ese caso NO reabrir el menú madre: el jugador ya estaba jugando.
+function fpsShouldResumeInWorld() {
+  try {
+    var params = new URLSearchParams(window.location.search);
+    if (!params.get('quadrant')) return false;
+    var arrive = (params.get('arrive') || '').toLowerCase();
+    if (arrive === 'north' || arrive === 'south' || arrive === 'east' || arrive === 'west') return true;
+    if (params.get('resume') === '1') return true;
+    var from = (params.get('from') || '').toLowerCase();
+    if (from === 'door' || from === 'fps-map' || from === 'fps') return true;
+  } catch (e) {}
+  return false;
+}
+
 // Arranque: carga el mundo y deja el menú madre (JUGAR) al frente.
 // El CTA JUGAR (motherDeploy) recién hace pointer-lock / despausa.
+// Excepción: cruce de puerta / resume → entrar directo al mundo.
 function fpsAutoStartSolo() {
   try {
-    // Al cruzar una puerta de cuadrante se recarga la página: no mostramos
-    // el menú madre, seguimos directo en el sector nuevo.
-    const arrivingViaDoor = !!(typeof window !== 'undefined' &&
-      window.__lagrietaQuadrantMode === true && window.__lagrietaQuadrantArrive);
+    // Modo cuadrante: 34-host muta doors/spawn y hace UN solo loadLevel.
+    // Si acá también cargamos, el mundo se rebuildéa dos veces al entrar.
+    var quadrantBoot = false;
+    try {
+      quadrantBoot = !!(typeof window !== 'undefined' && window.__lagrietaQuadrantMode);
+    } catch (e) { quadrantBoot = false; }
+    if (quadrantBoot) {
+      if (fpsShouldResumeInWorld()) {
+        LEVEL.awaitingDeploy = false;
+        try { hideMainMenu(); } catch (e) {}
+        try {
+          if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
+        } catch (e) {}
+      } else {
+        LEVEL.awaitingDeploy = true;
+        showMainMenu('jugar');
+      }
+      // Señal para 34-host: el auto-start no construyó el mundo.
+      try { window.__lagrietaQuadrantAwaitHostLoad = true; } catch (e) {}
+      return;
+    }
+    if (fpsShouldResumeInWorld()) {
+      LEVEL.awaitingDeploy = false;
+      loadLevel(soloStartLevelId(), {
+        holdAtMenu: false,
+        preserveInventory: true,
+        skipRestore: true,
+        transientWorld: true
+      });
+      try { hideMainMenu(); } catch (e) {}
+      try {
+        if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
+      } catch (e) {}
+      return;
+    }
     LEVEL.awaitingDeploy = true;
     loadLevel(soloStartLevelId(), { holdAtMenu: true });
-    if (!arrivingViaDoor) showMainMenu('jugar');
+    showMainMenu('jugar');
   } catch (e) {
     console.error('No se pudo preparar el menú madre:', e);
     LEVEL.awaitingDeploy = false;

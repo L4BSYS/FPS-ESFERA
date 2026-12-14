@@ -29,9 +29,11 @@
   var region = params.get('region') || null;
   var requestedMode = params.get('mode') || '';
   var territory = window.LaGrietaTerritory || null;
-  var requestedTile = territory && territory.normalizeTile
-    ? territory.normalizeTile(params.get('tile')) : null;
-  var tile = requestedTile != null ? requestedTile : 0;
+  // Habitación = sector entero; el ancla vive en el centro del cuarto (0,0).
+  // El tile de sesión se fija a una celda central del 4×4 (índice 5 = fila1/col1).
+  // ?tile= de la URL se ignora a propósito (elección: centro visual + tile central).
+  var CENTER_TILE = 5;
+  var tile = CENTER_TILE;
 
   var FACTION_COLORS = {
     peronia: '#c23b22',
@@ -90,6 +92,16 @@
       var bandFaction = state.playerFaction || state.tileOwner || state.owner ||
         params.get('owner') || params.get('tileOwner');
       if (typeof window.applyMenuBando === 'function') window.applyMenuBando(bandFaction);
+    } catch (e) {}
+    try {
+      if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.setSession) {
+        LaGrietaMapView.setSession({
+          quadrantId: state.quadrantId,
+          tile: state.tile,
+          placeId: placeId,
+          mode: state.mode
+        });
+      }
     } catch (e) {}
   }
   publishQuadrantInfo();
@@ -315,14 +327,7 @@
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current !== 'mundo-1' &&
           typeof playLevel === 'function') {
-        playLevel('mundo-1', {
-          preserveInventory: true,
-          restoreInventory: true,
-          quadrantId: state.quadrantId,
-          skipRestore: true,
-          transientWorld: true,
-          holdAtMenu: !window.__lagrietaQuadrantArrive
-        });
+        playLevel('mundo-1');
       }
     } catch (e) {
       console.warn('No se pudo cargar el nivel base del cuadrante:', e);
@@ -367,8 +372,8 @@
     } catch (e) {}
   }
 
-  // El arena representa TODO el sector. La misma grilla 4x4 define en qué
-  // tile cae el ancla: el tile es la unidad real de control.
+  // Legacy: centro de una celda del 4×4 dentro del arena (ya no ubica el ancla;
+  // el ancla va al centro del cuarto). Se deja por si hace falta mapear UI/debug.
   function tileSpot(def, index) {
     var size = (def && def.size) || 160;
     var half = size / 2;
@@ -388,10 +393,10 @@
     if (typeof placeFactionTerritoryBundle !== 'function') return;
     purgeTerritoryActors();
 
-    var def = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs[LEVEL.current]) || { size: 160 };
     var faction = defenderFaction();
-    var spot = tileSpot(def, state.tile);
     var hp = anchorMaxHp();
+    // Centro del cuarto: misma lógica que el cartel/tótem de lore.
+    var spot = { x: 0, z: 0 };
 
     var bundle = null;
     try {
@@ -593,18 +598,24 @@
 
   function openSession() {
     if (!territory || !territory.startSession) return;
+    var qid = state.quadrantId;
+    var gen = travelGen;
     waitForAuth(function (user) {
       if (!user) return;
+      if (gen !== travelGen || state.quadrantId !== qid) return;
       territory.startSession({
         quadrantId: state.quadrantId,
-        tile: state.tile,
+        tile: CENTER_TILE,
         gameId: 'fps',
         mode: state.mode,
         owner: state.owner
       }).then(function (session) {
         if (!session) return;
+        // Soft travel más nuevo: descartar sesión vieja.
+        if (gen !== travelGen || state.quadrantId !== qid) return;
         state.sessionId = session.sessionId;
-        if (session.tile != null) state.tile = session.tile;
+        // Ancla centrada: el tile de juego es siempre la celda central.
+        state.tile = CENTER_TILE;
         if (session.tileOwner) state.tileOwner = session.tileOwner;
         if (session.control) {
           state.control = session.control;
@@ -632,6 +643,8 @@
   var worldMap = window.LaGrietaWorldMap || null;
   var doorsApplied = false;
   var totemsPlaced = false;
+  // Generación de soft travel: descarta callbacks Firestore/sesión de un viaje anterior.
+  var travelGen = 0;
   var DIR_LABEL = { north: 'Norte', south: 'Sur', west: 'Oeste', east: 'Este' };
 
   function neighborIds() {
@@ -678,17 +691,16 @@
     return { x: (half - inset), z: 0, rot: Math.PI / 2 };
   }
 
-  // Cada lado del nivel es una puerta al cuadrante vecino del atlas.
-  // El id qcXrY es el mismo que muestra el mapa, así el jugador no se pierde.
-  function applyQuadrantDoors() {
-    if (doorsApplied) return;
+  // Mutar nombre/spawn/doors del mundo-1 al cuadrante actual. No rebuild.
+  // arriveOverride: lado de entrada (south/north/…); si falta, lee URL o elige default.
+  function mutateQuadrantLayout(arriveOverride) {
     var nb = neighborIds();
-    if (!nb) return;
-    if (typeof LEVEL === 'undefined' || !LEVEL.defs || !LEVEL.defs['mundo-1']) return;
+    if (!nb) return false;
+    if (typeof LEVEL === 'undefined' || !LEVEL.defs || !LEVEL.defs['mundo-1']) return false;
     var base = LEVEL.defs['mundo-1'];
     var herePlace = placeNameOf(placeForQuadrant(state.quadrantId));
     base.name = 'Cuadrante ' + state.quadrantId + ' · tile ' + state.tile + (herePlace ? ' · ' + herePlace : '');
-    var arrive = (params.get('arrive') || '').toLowerCase();
+    var arrive = (arriveOverride || params.get('arrive') || '').toLowerCase();
     if (SIDE_ORDER.indexOf(arrive) === -1) {
       // Entrada desde el mapa (sin puerta de origen): usamos la puerta sur,
       // que es la lectura natural del atlas, y si no existe cualquier otra.
@@ -709,33 +721,314 @@
       }
     });
     doorsApplied = true;
+    return true;
+  }
+
+  // Boot inicial: mutar layout + un solo rebuild (16-boot ya cargó el mundo).
+  function applyQuadrantDoors() {
+    if (doorsApplied) return;
+    if (!mutateQuadrantLayout(params.get('arrive'))) return;
     try {
       // El estado del cuadrante vive en Firestore, no en el snapshot local:
       // sin esto, al cruzar una puerta se restaurarían tótems y zonas del
-      // cuadrante anterior dentro del nuevo. La base del jugador sí se
-      // restaura desde el snapshot propio de ESTE cuadrante.
-      // Si venimos por una puerta, desplegamos directo: sin menú madre.
-      var arrivingViaDoor = !!window.__lagrietaQuadrantArrive;
+      // cuadrante anterior dentro del nuevo.
+      var resumeWorld = false;
+      try {
+        resumeWorld = typeof fpsShouldResumeInWorld === 'function' && fpsShouldResumeInWorld();
+      } catch (e) { resumeWorld = false; }
       playLevel('mundo-1', {
         preserveInventory: true,
-        restoreInventory: true,
-        quadrantId: state.quadrantId,
         skipRestore: true,
         transientWorld: true,
-        holdAtMenu: !arrivingViaDoor
+        holdAtMenu: resumeWorld ? false : undefined
       });
     } catch (e) {
       console.warn('No se pudo reconstruir el cuadrante con puertas:', e);
     }
     // Si el intro madre sigue abierto, refrescar título/sesión tras el rebuild.
+    // No reabrir menú cuando venimos de puerta/resume (ya estábamos in-world).
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL.awaitingDeploy &&
-          typeof showMainMenu === 'function') {
+          typeof showMainMenu === 'function' &&
+          !(typeof fpsShouldResumeInWorld === 'function' && fpsShouldResumeInWorld())) {
         showMainMenu('jugar');
       }
     } catch (e) {}
-    setTimeout(placeQuadrantTotems, 900);
+    // Totems en el mismo tick post-rebuild (sin delay de 900ms).
+    try { placeQuadrantTotems(); } catch (e) {}
   }
+
+  function closeTravelOverlays() {
+    try {
+      if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.closeBig) LaGrietaMapView.closeBig();
+    } catch (e) {}
+    try {
+      if (typeof LaGrietaLore !== 'undefined') {
+        if (LaGrietaLore.closeText) LaGrietaLore.closeText();
+        if (LaGrietaLore.closeBig) LaGrietaLore.closeBig();
+      }
+    } catch (e) {}
+    try {
+      if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.close) LaGrietaWallet.close();
+    } catch (e) {}
+  }
+
+  function persistTravelBag() {
+    try {
+      if (typeof player !== 'undefined' && player && player.inventory &&
+          typeof player.inventory.saveProfile === 'function') {
+        player.inventory.saveProfile();
+      }
+    } catch (e) {}
+    try {
+      if (typeof player !== 'undefined' && player && typeof player.health === 'number') {
+        sessionStorage.setItem('lagrieta_travel_runtime_v1', JSON.stringify({
+          health: player.health,
+          ts: Date.now()
+        }));
+      }
+    } catch (e) {}
+  }
+
+  function applyTravelRuntime() {
+    try {
+      var raw = sessionStorage.getItem('lagrieta_travel_runtime_v1');
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (!data || typeof data.health !== 'number') return;
+      if (typeof player === 'undefined' || !player) return;
+      // Soft travel mantiene la instancia: sólo reaplicar si algo resetó HP.
+      if (typeof player.health === 'number' && Math.abs(player.health - data.health) > 0.5) {
+        player.health = Math.max(0, Math.min(100, data.health));
+        try { if (typeof player.updateHealthUI === 'function') player.updateHealthUI(); } catch (e2) {}
+      }
+    } catch (e) {}
+  }
+
+  function replaceTravelUrl(opts) {
+    try {
+      var url = new URL(window.location.href);
+      ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile', 'resume', 'from'].forEach(function (key) {
+        url.searchParams.delete(key);
+      });
+      url.searchParams.set('quadrant', opts.quadrantId);
+      if (opts.arrive) url.searchParams.set('arrive', opts.arrive);
+      if (opts.tile != null) url.searchParams.set('tile', String(opts.tile));
+      if (opts.place) url.searchParams.set('place', opts.place);
+      if (opts.owner) url.searchParams.set('owner', opts.owner);
+      if (opts.region) url.searchParams.set('region', opts.region);
+      url.searchParams.set('resume', '1');
+      url.searchParams.set('from', 'door');
+      history.replaceState(null, '', url.toString());
+      params = new URLSearchParams(window.location.search);
+    } catch (e) {
+      console.warn('No se pudo actualizar la URL del cuadrante:', e);
+    }
+  }
+
+  function resetSessionForTravel() {
+    state.sessionId = null;
+    state.captured = false;
+    state.sectorCaptured = false;
+    state.reported = false;
+    state.pendingCapture = false;
+    state.defendScheduled = false;
+    state.defendReported = false;
+    state.anchor = null;
+    state.control = null;
+  }
+
+  function loadTerritoryForCurrent(gen) {
+    if (!territory || !territory.load) return;
+    var qid = state.quadrantId;
+    var ownerHint = state.owner;
+    var myGen = (gen != null) ? gen : travelGen;
+    territory.load(qid, ownerHint).then(function (control) {
+      if (!control) return;
+      if (myGen !== travelGen) return;
+      if (state.quadrantId !== qid) return; // viaje más nuevo ganó
+      state.control = control;
+      state.tile = CENTER_TILE;
+      if (control.source === 'firestore') {
+        state.owner = control.faction || null;
+        state.tileOwner = tileOwnerFromControl(control, state.tile);
+        if (!control.tiles) state.tileOwner = control.faction || null;
+        var entry = tileEntryFromControl(control, state.tile);
+        state.tilePoints = entry && entry.p ? Number(entry.p) || 0 : 0;
+      } else if (control.faction) {
+        state.owner = control.faction;
+        state.tileOwner = control.faction;
+      }
+      refreshPlayerFaction();
+      var rebuilt = syncTerritoryToOwner();
+      if (!rebuilt) {
+        var hp = anchorMaxHp();
+        if (state.anchor && hp > 0) {
+          state.anchor.maxHp = hp;
+          state.anchor.hp = Math.min(state.anchor.hp, hp);
+        }
+        if (state.anchor) {
+          try { if (typeof tintFactionAnchor === 'function') tintFactionAnchor(state.anchor); } catch (e) {}
+        }
+      }
+      publishQuadrantInfo();
+      renderInfo();
+    }).catch(function () {});
+  }
+
+  // Barrido host antes del loadLevel: anclas/zonas/guards + carteles del sector anterior.
+  // loadLevel también hace teardown; esto evita que un frame de overlap deje actors viejos.
+  function purgeSceneForTravel() {
+    try { purgeTerritoryActors(); } catch (e) {}
+    try {
+      if (typeof clearStructures === 'function') clearStructures();
+    } catch (e) {
+      try { if (typeof clearCarteles === 'function') clearCarteles(); } catch (e2) {}
+    }
+    state.anchor = null;
+    totemsPlaced = false;
+  }
+
+  // Soft travel: misma sesión JS, fade + un loadLevel, sin location.href.
+  function travelToQuadrant(opts) {
+    if (!opts || !opts.quadrantId) return false;
+    if (typeof LEVEL === 'undefined' || !LEVEL) return false;
+    if (LEVEL.transitioning || LEVEL.loading) return false;
+    if (opts.quadrantId === state.quadrantId && !opts.force) {
+      return false;
+    }
+
+    var myGen = ++travelGen;
+    LEVEL.transitioning = true;
+    closeTravelOverlays();
+    persistTravelBag();
+
+    try {
+      if (typeof suppressUnlockPause !== 'undefined') suppressUnlockPause = true;
+    } catch (e) {}
+
+    state.quadrantId = opts.quadrantId;
+    state.tile = CENTER_TILE;
+    if (opts.owner) {
+      state.owner = territory ? territory.normalizeFaction(opts.owner) : opts.owner;
+      state.tileOwner = state.owner;
+    } else {
+      state.owner = null;
+      state.tileOwner = null;
+    }
+    state.tilePoints = 0;
+    resetSessionForTravel();
+
+    // Cache del mapa si ya tiene control hidratado.
+    try {
+      var cachedControl = window.LaGrietaWorldMap &&
+        typeof window.LaGrietaWorldMap.controlFor === 'function'
+        ? window.LaGrietaWorldMap.controlFor(state.quadrantId) : null;
+      if (cachedControl) {
+        state.control = cachedControl;
+        state.owner = cachedControl.faction || state.owner;
+        var cachedEntry = tileEntryFromControl(cachedControl, state.tile);
+        if (cachedEntry) {
+          state.tileOwner = cachedEntry.f || null;
+          state.tilePoints = cachedEntry.p || 0;
+        } else if (cachedControl.tiles) {
+          state.tileOwner = null;
+        }
+      }
+    } catch (e) {}
+
+    doorsApplied = false;
+    totemsPlaced = false;
+    replaceTravelUrl({
+      quadrantId: state.quadrantId,
+      arrive: opts.arrive || null,
+      tile: state.tile,
+      place: opts.place || null,
+      owner: opts.owner || null,
+      region: opts.region || null
+    });
+    refreshPlayerFaction();
+
+    if (!mutateQuadrantLayout(opts.arrive || null)) {
+      LEVEL.transitioning = false;
+      return false;
+    }
+
+    var spawn = null;
+    try {
+      spawn = LEVEL.defs['mundo-1'] && LEVEL.defs['mundo-1'].spawn;
+    } catch (e) { spawn = null; }
+
+    function afterLoad() {
+      if (myGen !== travelGen) return;
+      try { applyTravelRuntime(); } catch (e) {}
+      try { territorialize(); } catch (e) {}
+      try { placeQuadrantTotems(); } catch (e) {}
+      try { publishQuadrantInfo(); } catch (e) {}
+      try { renderInfo(); } catch (e) {}
+      try { openSession(); } catch (e) {}
+      try { loadTerritoryForCurrent(myGen); } catch (e) {}
+      // loadLevel apaga transitioning al entrar: lo re-armamos hasta que
+      // termine el fade-out para no re-entrar a otra puerta a mitad de viaje.
+      LEVEL.transitioning = true;
+      setTimeout(function () {
+        if (myGen !== travelGen) return;
+        try { LEVEL.transitioning = false; } catch (e) {}
+      }, 520);
+    }
+
+    function doLoad() {
+      if (myGen !== travelGen) return;
+      // 1) Barrer escena vieja (sin loot de muerte) antes de construir la nueva.
+      try { purgeSceneForTravel(); } catch (e) {}
+      try {
+        if (typeof teardownLevel === 'function') teardownLevel({ silentNpcs: true });
+      } catch (e) {}
+      try {
+        if (typeof loadLevel === 'function') {
+          loadLevel('mundo-1', {
+            spawn: spawn,
+            from: 'door',
+            preserveInventory: true,
+            skipRestore: true,
+            transientWorld: true,
+            holdAtMenu: false,
+            silentTeardown: true
+          });
+        } else if (typeof playLevel === 'function') {
+          playLevel('mundo-1', {
+            spawn: spawn,
+            from: 'door',
+            preserveInventory: true,
+            skipRestore: true,
+            transientWorld: true,
+            holdAtMenu: false,
+            silentTeardown: true
+          });
+        }
+      } catch (e) {
+        console.warn('Soft travel falló al cargar el cuadrante:', e);
+        LEVEL.transitioning = false;
+        return;
+      }
+      afterLoad();
+    }
+
+    try {
+      if (typeof fadeLevelTransition === 'function') {
+        fadeLevelTransition(doLoad);
+      } else {
+        doLoad();
+      }
+    } catch (e) {
+      console.warn('Soft travel falló:', e);
+      LEVEL.transitioning = false;
+      return false;
+    }
+    return true;
+  }
+
+  window.__lagrietaTravelQuadrant = travelToQuadrant;
 
   function doorCartelPos(side, half) {
     if (side === 'north') return { x: 3, z: -half + 3, rotY: 0 };
@@ -747,9 +1040,8 @@
   function placeQuadrantTotems() {
     if (totemsPlaced) return;
     if (typeof placeCartel !== 'function') return;
-    var def = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || { size: 160, spawn: { x: 0, z: 0 } };
+    var def = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || { size: 160 };
     var half = (def.size || 160) / 2;
-    var spawn = def.spawn || { x: 0, z: 0 };
     var nb = neighborIds() || {};
 
     // Tótem central: sector, tile actual y lugar canónico (si vino del mapa).
@@ -769,24 +1061,44 @@
       placeName ? 'Lugar canónico: ' + placeName + '.' : 'Sin lugar canónico asociado.',
       'Las puertas de los costados llevan a los sectores vecinos.'
     ];
-    // Cerca de donde llegás, pero siempre dentro de la celda y fuera del
-    // hueco de la puerta (para no bloquear el paso).
-    var cx = Math.max(-half + 8, Math.min(half - 8, (spawn.x || 0) + 4));
-    var cz = Math.max(-half + 8, Math.min(half - 8, (spawn.z || 0) + 4));
-    if (typeof placeTotem === 'function') {
-      placeTotem(centerLines, cx, cz, {
-        role: 'lore',
-        label: placeName || state.quadrantId,
-        detail: centerDetail
-      });
-    } else {
-      placeCartel(centerLines, {
-        x: cx,
-        z: cz,
-        rotY: 0,
-        style: 'poste',
-        detail: centerDetail
-      });
+    // Zona central del arena. El ancla de facción va en (0,0); el cartel/tótem
+    // de lore queda unos metros al norte para no empilarse encima del ancla.
+    // Los carteles de puerta siguen en los bordes (doorCartelPos).
+    var cx = 0;
+    var cz = -5;
+
+    // Capital: un solo cartel de bienvenida (lore + ficha de sector).
+    // No-capital: tótem/cartel de sector como antes.
+    var capitalWelcome = null;
+    try {
+      if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalWelcomeCartel) {
+        capitalWelcome = LaGrietaLore.placeCapitalWelcomeCartel({
+          quadrantId: state.quadrantId,
+          placeId: placeId,
+          x: cx,
+          z: cz,
+          rotY: 0,
+          extraDetail: centerDetail
+        });
+      }
+    } catch (e) { capitalWelcome = null; }
+
+    if (!capitalWelcome) {
+      if (typeof placeTotem === 'function') {
+        placeTotem(centerLines, cx, cz, {
+          role: 'lore',
+          label: placeName || state.quadrantId,
+          detail: centerDetail
+        });
+      } else {
+        placeCartel(centerLines, {
+          x: cx,
+          z: cz,
+          rotY: 0,
+          style: 'poste',
+          detail: centerDetail
+        });
+      }
     }
 
     // Un tótem por puerta, con el cuadrante y el bando del vecino.
@@ -857,16 +1169,6 @@
     setInterval(function () {
       if (refreshPlayerFaction()) renderInfo();
     }, 2500);
-    // Autoguardado del cuadrante: si la pestaña muere sin beforeunload,
-    // la base construida no se pierde. El inventario ya se guarda en cada cambio.
-    setInterval(function () {
-      try {
-        if (typeof saveQuadrantSnapshot === 'function' &&
-            typeof LEVEL !== 'undefined' && LEVEL && LEVEL.quadrantId) {
-          saveQuadrantSnapshot(LEVEL.quadrantId);
-        }
-      } catch (e) {}
-    }, 15000);
   }
 
   function boot() {

@@ -272,7 +272,7 @@ function loadMap() {
 	document.getElementById('loader').style.display = 'block';
 	window.scrollTo(0, 0);
 	isAdmin().then(function (admin) {
-		var src = 'mapa/?embed=1&v=6' + (admin ? '&admin=1' : '');
+		var src = 'mapa/?embed=1&v=7' + (admin ? '&admin=1' : '');
 		content.innerHTML =
 			'<section class="site-map" id="site-map">' +
 				'<div class="site-map-head">' +
@@ -329,7 +329,7 @@ function openGame() {
 }
 
 function openFps() {
-	openShell('games/FPS/index.html?v=19', 'FPS: Conurbano Cósmico');
+	openShell('games/FPS/index.html?v=16', 'FPS: Conurbano Cósmico');
 }
 
 // Abre cualquier juego del catálogo en el shell del sitio.
