@@ -189,6 +189,7 @@ function addPortalDoor(side, x, z, rotY, spec) {
     quadrant: spec.quadrant || null,
     tile: spec.tile != null ? spec.tile : null,
     owner: spec.owner || null,
+    tileOwner: spec.tileOwner || null,
     region: spec.region != null ? spec.region : null,
     place: spec.place || null
   };
@@ -812,12 +813,30 @@ function goThroughDoor(door) {
       const originTile = tileIndexAtPlayer(resolveLevelDef(LEVEL.current));
       const entryTile = tileAcrossSide(originTile, exitSide);
       const nextTile = entryTile != null ? entryTile : spec.tile;
+      // Dueño provisional del tile destino (sectores mixtos): cache del mapa.
+      let tileOwnerHint = spec.tileOwner || null;
+      let ownerHint = spec.owner || null;
+      try {
+        const wm = window.LaGrietaWorldMap;
+        const control = wm && typeof wm.controlFor === 'function'
+          ? wm.controlFor(spec.quadrant) : null;
+        if (control) {
+          if (!ownerHint && control.faction) ownerHint = control.faction;
+          if (nextTile != null && control.tiles && control.tiles[nextTile] &&
+              control.tiles[nextTile].f) {
+            tileOwnerHint = control.tiles[nextTile].f;
+          } else if (!tileOwnerHint && control.faction) {
+            tileOwnerHint = control.faction;
+          }
+        }
+      } catch (e) {}
       const travelOpts = {
         quadrantId: spec.quadrant,
         arrive: opposite || null,
         tile: nextTile != null ? nextTile : null,
         place: spec.place || null,
-        owner: spec.owner || null,
+        owner: ownerHint,
+        tileOwner: tileOwnerHint,
         region: spec.region || null
       };
       if (typeof window.__lagrietaTravelQuadrant === 'function') {

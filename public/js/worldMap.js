@@ -463,10 +463,16 @@
         var tiles = normalizeTiles(data.tiles);
         var macro = tiles ? macroFromTiles(tiles) : null;
         var key = normalizeFaction(data.faction) ||
-            (macro && (macro.faction || macro.dominant)) || null;
+            (macro && (macro.faction || macro.dominant)) ||
+            normalizeFaction(data.dominant) || null;
         if (!key) {
             delete controls[parsed.id];
             return null;
+        }
+        // Sin grilla: sembrar 16 tiles del dueño para que FPS/mapa espejen.
+        if (!tiles) {
+            tiles = seedTiles({ faction: key });
+            macro = macroFromTiles(tiles);
         }
         var control = {
             quadrantId: parsed.id,

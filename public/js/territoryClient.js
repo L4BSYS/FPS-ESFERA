@@ -137,20 +137,44 @@
         return {dominant: dominant, majority: majority, counts: counts};
     }
 
+    function seedTiles(faction) {
+        var key = normalizeFaction(faction);
+        if (!key) return null;
+        var tiles = new Array(TILES);
+        for (var i = 0; i < TILES; i++) tiles[i] = { f: key, p: 0 };
+        return tiles;
+    }
+
+    // Si hay dueño macro pero no grilla 4×4, materializa 16 tiles homogéneos.
+    // El FPS necesita tiles[] para espejar anclas; sin esto caía a un fallback
+    // opaco y el mapa in-FPS no veía control.
+    function ensureTiles(control) {
+        if (!control) return control;
+        if (control.tiles && control.tiles.length === TILES) return control;
+        var faction = normalizeFaction(control.faction) || normalizeFaction(control.dominant);
+        if (!faction) return control;
+        control.tiles = seedTiles(faction);
+        control.tileCounts = tileCounts(control.tiles);
+        if (!control.dominant) control.dominant = faction;
+        if (control.faction == null && !control.contested) control.faction = faction;
+        return control;
+    }
+
     function fallbackControl(quadrantId, fallbackFaction) {
         var faction = normalizeFaction(fallbackFaction);
-        return {
+        var tiles = faction ? seedTiles(faction) : null;
+        return ensureTiles({
             quadrantId: quadrantId,
             faction: faction,
             dominant: faction,
             points: 0,
             contested: false,
-            tiles: null,
-            tileCounts: null,
+            tiles: tiles,
+            tileCounts: tiles ? tileCounts(tiles) : null,
             seasonId: null,
             defense: { anchorHp: 240, npcTier: 1 },
             source: 'fallback'
-        };
+        });
     }
 
     function controlFromDoc(quadrantId, data, fallbackFaction) {
@@ -166,18 +190,19 @@
         var faction = tiles ? summary.majority : normalizeFaction(control.faction);
         if (!faction && !tiles) faction = normalizeFaction(fallbackFaction);
         var points = Number(control.points);
-        return {
+        return ensureTiles({
             quadrantId: quadrantId,
             faction: faction || null,
             dominant: normalizeFaction(control.dominant) || summary.dominant || faction || null,
             points: isFinite(points) ? Math.max(0, Math.round(points)) : 0,
-            contested: control.contested === true,
+            contested: control.contested === true ||
+                (summary.counts && Object.keys(summary.counts).length > 1),
             tiles: tiles,
             tileCounts: summary.counts,
             seasonId: control.seasonId || null,
             defense: data.defense || { anchorHp: 240, npcTier: 1 },
             source: 'firestore'
-        };
+        });
     }
 
     // Lee el estado de un cuadrante. Siempre resuelve: si no hay Firebase o
