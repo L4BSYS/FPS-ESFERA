@@ -8,31 +8,40 @@
 // Cada nodo apunta a una receta de CRAFT_RECIPES o a una mejora de la mesa.
 // `parents` define los pasos previos que hay que completar.
 const TECH_NODES = [
-    { id: 'hammer',       recipe: 'hammer',    tier: 0, parents: [],                      icon: '🔨', title: 'Martillo',           desc: 'Con las manos juntás madera y piedra. El martillo abre la construcción y la mesa.' },
-    { id: 'torch',        recipe: 'torch',     tier: 0, parents: [],                      icon: '🔥', title: 'Antorcha',           desc: 'Luz portátil para explorar de noche.' },
+    { id: 'hammer',       recipe: 'hammer',    tier: 0, parents: [], title: 'Martillo',           desc: 'Con las manos juntás madera y piedra. El martillo abre la construcción y la mesa.' },
+    { id: 'torch',        recipe: 'torch',     tier: 0, parents: [], title: 'Antorcha',           desc: 'Luz portátil para explorar de noche.' },
 
-    { id: 'axe',          recipe: 'axe',       tier: 1, parents: ['hammer'],              icon: '🪓', title: 'Hacha',              desc: 'Corta árboles mucho más rápido.' },
-    { id: 'bench',        recipe: 'bench',     tier: 1, parents: ['hammer'],              icon: '🛠️', title: 'Mesa de trabajo',    desc: 'Reclama un área de base y desbloquea el crafteo avanzado.' },
+    { id: 'axe',          recipe: 'axe',       tier: 1, parents: ['hammer'], title: 'Hacha',              desc: 'Corta árboles mucho más rápido.' },
+    { id: 'bench',        recipe: 'bench',     tier: 1, parents: ['hammer'], title: 'Mesa de trabajo',    desc: 'Reclama un área de base y desbloquea el crafteo avanzado.' },
 
-    { id: 'pickaxe',      recipe: 'pickaxe',   tier: 2, parents: ['axe'],                 icon: '⛏️', title: 'Pico',               desc: 'Mina piedra y metal.' },
-    { id: 'backpack1',    recipe: 'backpack1', tier: 2, parents: ['hammer'],              icon: '🎒', title: 'Mochila de lona',    desc: '+6 espacios reales para recursos, munición y herramientas.' },
-    { id: 'dressing',     recipe: 'dressing',  tier: 2, parents: ['bench'],               icon: '🩹', title: 'Venda',              desc: 'Cura 30 de vida. Se fabrica en la mesa.' },
-    { id: 'bench_chest',  kind: 'benchUpgrade', upgrade: 'chest', tier: 2, parents: ['bench'], icon: '🏗️', title: 'Cofre de mesa', desc: 'Mejora de la mesa: almacén propio de 12 espacios para alimentar al dispenser.' },
+    { id: 'pickaxe',      recipe: 'pickaxe',   tier: 2, parents: ['axe'], title: 'Pico',               desc: 'Mina piedra y metal.' },
+    { id: 'backpack1',    recipe: 'backpack1', tier: 2, parents: ['hammer'], title: 'Mochila de lona',    desc: '+6 espacios reales para recursos, munición y herramientas.' },
+    { id: 'dressing',     recipe: 'dressing',  tier: 2, parents: ['bench'], title: 'Venda',              desc: 'Cura 30 de vida. Se fabrica en la mesa.' },
+    { id: 'bench_chest',  kind: 'benchUpgrade', upgrade: 'chest', tier: 2, parents: ['bench'], title: 'Cofre de mesa', desc: 'Mejora de la mesa: almacén propio de 12 espacios para alimentar al dispenser.' },
 
-    { id: 'pistol',       recipe: 'pistol',    tier: 3, parents: ['pickaxe'],             icon: '🔫', title: 'Pistola',            desc: 'Arma de fuego con cargador de 12.' },
-    { id: 'ammo',         recipe: 'ammo',      tier: 3, parents: ['pistol'],              icon: '📦', title: 'Balas x12',          desc: 'Munición de reserva. Ahora ocupa espacio en la mochila.' },
-    { id: 'backpack2',    recipe: 'backpack2', tier: 3, parents: ['backpack1', 'bench'],  icon: '🎒', title: 'Mochila reforzada', desc: '+6 espacios más. Se hace en la mesa.' },
-    { id: 'chest',        recipe: 'chest',     tier: 3, parents: ['bench_chest', 'pickaxe'], icon: '🧰', title: 'Cofre', desc: '12 espacios. Se fabrica después de instalar el cofre de mesa y se coloca dentro del área de la mesa.' },
+    { id: 'pistol',       recipe: 'pistol',    tier: 3, parents: ['pickaxe'], title: 'Pistola',            desc: 'Arma de fuego con cargador de 12.' },
+    { id: 'ammo',         recipe: 'ammo',      tier: 3, parents: ['pistol'], title: 'Balas x12',          desc: 'Munición de reserva. Ahora ocupa espacio en la mochila.' },
+    { id: 'backpack2',    recipe: 'backpack2', tier: 3, parents: ['backpack1', 'bench'], title: 'Mochila reforzada', desc: '+6 espacios más. Se hace en la mesa.' },
+    { id: 'chest',        recipe: 'chest',     tier: 3, parents: ['bench_chest', 'pickaxe'], title: 'Cofre', desc: '12 espacios. Se fabrica después de instalar el cofre de mesa y se coloca dentro del área de la mesa.' },
 
-    { id: 'backpack3',    recipe: 'backpack3', tier: 4, parents: ['backpack2', 'pistol'], icon: '🎒', title: 'Mochila de explorador', desc: '+6 espacios más. Máxima capacidad.' },
-    { id: 'bench_dispenser', kind: 'benchUpgrade', upgrade: 'dispenser', tier: 4, parents: ['bench_chest', 'pistol'], icon: '📦', title: 'Dispenser de mesa', desc: 'Mejora de la mesa: produce balas consumiendo metal y madera del almacén o de los cofres asociados.' },
-    { id: 'dispenser',    recipe: 'dispenser', tier: 4, parents: ['bench_dispenser'],     icon: '🏭', title: 'Dispenser colocable', desc: 'Se fabrica en la mesa y se coloca en tu base. También consume recursos de la base.' }
+    { id: 'backpack3',    recipe: 'backpack3', tier: 4, parents: ['backpack2', 'pistol'], title: 'Mochila de explorador', desc: '+6 espacios más. Máxima capacidad.' },
+    { id: 'bench_dispenser', kind: 'benchUpgrade', upgrade: 'dispenser', tier: 4, parents: ['bench_chest', 'pistol'], title: 'Dispenser de mesa', desc: 'Mejora de la mesa: produce balas consumiendo metal y madera del almacén o de los cofres asociados.' },
+    { id: 'dispenser',    recipe: 'dispenser', tier: 4, parents: ['bench_dispenser'], title: 'Dispenser colocable', desc: 'Se fabrica en la mesa y se coloca en tu base. También consume recursos de la base.' }
 ];
 
 const TECH_COLUMNS = ['Básicos', 'Herramientas', 'Base', 'Equipo', 'Expedición'];
 
 function techNodeById(id) {
     return TECH_NODES.find(n => n.id === id) || null;
+}
+
+/** Glifo desde IDENTITY (única fuente). */
+function techNodeIcon(node) {
+    if (!node) return '❔';
+    return identityGlyph(node.id, null) ||
+        identityGlyph(node.recipe, null) ||
+        (node.kind === 'benchUpgrade' && node.upgrade ? identityGlyph('bench_' + node.upgrade, null) : null) ||
+        '❔';
 }
 
 function techNodeOwned(node) {
@@ -108,7 +117,7 @@ function renderTechTree() {
             btn.className = 'tech-node';
             btn.dataset.tech = node.id;
             btn.innerHTML =
-                '<span class="tech-ico">' + node.icon + '</span>' +
+                '<span class="tech-ico">' + techNodeIcon(node) + '</span>' +
                 '<span class="tech-body">' +
                     '<span class="tech-name">' + node.title + '</span>' +
                     '<span class="tech-sub"></span>' +
@@ -140,15 +149,18 @@ function refreshTechTreeState() {
         let mark = '•';
         if (node.kind === 'benchUpgrade') {
             sub = st.owned ? 'Instalado en la mesa' : 'Se instala desde la mesa';
-            mark = st.owned ? '✓' : (st.ready ? '🏗️' : '🔒');
+            mark = st.owned ? '✓' : (st.ready
+                ? identityGlyph('bench_chest', '🏗️')
+                : '🔒');
         } else {
             const r = recipeById(node.recipe);
             if (r) {
+                var benchIco = identityGlyph('workbench', '🛠');
                 sub = Object.keys(r.cost).map(k => resIcon(k) + r.cost[k]).join(' ') +
-                    (r.station === 'bench' ? ' · 🛠 mesa' : ' · ✋ mano');
+                    (r.station === 'bench' ? (' · ' + benchIco + ' mesa') : ' · ✋ mano');
                 if (st.owned && !r.repeatable) { sub = 'Completado'; mark = '✓'; }
                 else if (!st.ready) mark = '🔒';
-                else if (r.station === 'bench') mark = '🛠';
+                else if (r.station === 'bench') mark = benchIco;
                 else mark = st.affordable ? '▶' : '·';
             }
         }
@@ -362,8 +374,8 @@ function benchWithdrawResource(wb, key, amount) {
 
 function buildBenchChestModel() {
     const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.85 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xc4a574, metalness: 0.35, roughness: 0.45 });
+    const wood = materialFromToken('wood-prop');
+    const trim = materialFromToken('skin', { metalness: 0.35, roughness: 0.45 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.32, 0.4), wood);
     body.position.y = 0.16;
     body.castShadow = true;
@@ -380,8 +392,8 @@ function buildBenchChestModel() {
 
 function buildBenchDispenserModel() {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3a4a55, metalness: 0.4, roughness: 0.5 });
-    const accent = new THREE.MeshStandardMaterial({ color: 0x4caf50, emissive: 0x1b5e20, emissiveIntensity: 0.8, roughness: 0.4 });
+    const bodyMat = materialFromToken('metal-prop', { metalness: 0.4, roughness: 0.5 });
+    const accent = materialFromToken('ok-green-world');
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.34), bodyMat);
     box.position.y = 0.25;
     box.castShadow = true;
@@ -702,7 +714,7 @@ function renderBenchStorage(wb) {
     if (hint) {
         const totals = benchStorageTotals(wb);
         const linked = linkedChestsFor(wb);
-        hint.textContent = 'Base: 🪵 ' + (totals.wood || 0) + ' · 🪨 ' + (totals.stone || 0) + ' · ⚙️ ' + (totals.metal || 0) +
+        hint.textContent = 'Base: ' + identityResLine(totals) +
             (linked.length ? (' · ' + linked.length + ' cofre(s) asociado(s)') : '');
     }
 }
@@ -713,7 +725,9 @@ function renderBenchUpgrades(wb) {
     const upg = wb.upgrades || (wb.upgrades = { chest: false, dispenser: false });
     let up = '<div class="bench-upg-row">';
     if (!upg.chest) {
-        up += '<button class="rg-btn rg-btn-small rg-btn-primary" data-bact="chest">🧰 Instalar cofre de mesa</button>' +
+        up += '<button class="rg-btn rg-btn-small rg-btn-primary" data-bact="chest">' +
+            identityGlyph('bench_chest', '🏗️') +
+            ' Instalar cofre de mesa</button>' +
             '<span class="bench-cost">' + resIcon('wood') + BENCH_UPGRADE_COSTS.chest.wood + ' ' +
             resIcon('stone') + BENCH_UPGRADE_COSTS.chest.stone + ' ' +
             resIcon('metal') + BENCH_UPGRADE_COSTS.chest.metal + '</span>';
@@ -723,7 +737,9 @@ function renderBenchUpgrades(wb) {
     up += '</div><div class="bench-upg-row">';
     if (!upg.dispenser) {
         up += '<button class="rg-btn rg-btn-small ' + (upg.chest ? 'rg-btn-primary' : '') + '" data-bact="dispenser"' +
-            (upg.chest ? '' : ' disabled') + '>📦 Instalar dispenser</button>' +
+            (upg.chest ? '' : ' disabled') + '>' +
+            identityGlyph('bench_dispenser', '🏭') +
+            ' Instalar dispenser</button>' +
             '<span class="bench-cost">' + resIcon('metal') + BENCH_UPGRADE_COSTS.dispenser.metal + ' ' +
             resIcon('stone') + BENCH_UPGRADE_COSTS.dispenser.stone + ' ' +
             resIcon('wood') + BENCH_UPGRADE_COSTS.dispenser.wood + '</span>';

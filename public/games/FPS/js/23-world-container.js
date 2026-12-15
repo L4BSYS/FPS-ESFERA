@@ -6,23 +6,16 @@ var containerOpen = false;
 function buildWorldContainerMesh(mode) {
   const g = new THREE.Group();
   const isDisp = mode === 'dispenser';
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: isDisp ? 0x3a4a55 : 0x5c4030,
-    roughness: 0.85,
-    metalness: isDisp ? 0.35 : 0.08
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: isDisp ? 0x7a8a99 : 0x3d2a1a,
-    roughness: 0.7,
-    metalness: isDisp ? 0.5 : 0.05
-  });
-  const accent = new THREE.MeshStandardMaterial({
-    color: isDisp ? 0x4caf50 : 0xc4a574,
-    emissive: isDisp ? 0x1b5e20 : 0x5c4030,
-    emissiveIntensity: 0.35,
-    roughness: 0.5,
-    metalness: 0.2
-  });
+  // Placeables vía factory (oleada 2): wood-prop / metal-prop / ok-green-world | skin.
+  const bodyMat = isDisp
+    ? materialFromToken('metal-prop', { roughness: 0.85, metalness: 0.35 })
+    : materialFromToken('wood-prop', { roughness: 0.85, metalness: 0.08 });
+  const trimMat = isDisp
+    ? materialFromToken('metal-prop', { roughness: 0.7, metalness: 0.5 })
+    : materialFromToken('wood-prop', { roughness: 0.7, metalness: 0.05 });
+  const accent = isDisp
+    ? materialFromToken('ok-green-world')
+    : materialFromToken('skin', { roughness: 0.5, metalness: 0.2 });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 0.75), bodyMat);
   body.position.y = 0.45;
@@ -270,7 +263,11 @@ function refreshContainerModal() {
   const body = document.getElementById('containerBody');
   const title = document.getElementById('containerTitle');
   if (!ref || !body) return;
-  if (title) title.textContent = (ref.mode === 'dispenser' ? '📦 ' : '🧰 ') + (ref.label || 'Contenedor');
+  if (title) {
+    var tIco = identityGlyph(ref.mode === 'dispenser' ? 'dispenser' : 'chest',
+      ref.mode === 'dispenser' ? '🏭' : '🧰');
+    title.textContent = tIco + ' ' + (ref.label || 'Contenedor');
+  }
   if (containerSelected && !containerSelectedItem(ref)) containerSelected = null;
 
   const inv = getPlayerInv();
@@ -290,7 +287,7 @@ function refreshContainerModal() {
     const wait = Math.max(0, (ref.lastTakeAt + ref.cooldown) - now);
     const h = document.createElement('div');
     h.className = 'inv-detail-title';
-    h.textContent = '📦 ' + (s.name || 'Balas');
+    h.textContent = identityGlyph('pistolAmmo', '📦') + ' ' + (s.name || 'Balas');
     box.appendChild(h);
     const d = document.createElement('div');
     d.className = 'inv-detail-desc';
@@ -313,7 +310,7 @@ function refreshContainerModal() {
       const link = document.createElement('div');
       link.className = 'rg-hint';
       link.style.margin = '8px 0 4px';
-      link.textContent = 'Mesa asociada · almacén: 🪵 ' + (totals.wood || 0) + ' · 🪨 ' + (totals.stone || 0) + ' · ⚙️ ' + (totals.metal || 0);
+      link.textContent = 'Mesa asociada · almacén: ' + identityResLine(totals);
       box.appendChild(link);
       const prodBtn = document.createElement('button');
       prodBtn.className = 'rg-btn rg-btn-small rg-btn-primary';

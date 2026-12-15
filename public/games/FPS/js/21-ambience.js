@@ -123,7 +123,9 @@ function initAmbience() {
   scene.add(AMB.stars);
 
   // --- Sun / moon disc ---
-  const sunMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
+  // Oleada 5: sol → paper-white Basic
+  const sunMat = basicMaterialFromToken('paper-white', { opacity: 0.95, transparent: true, depthWrite: false }).clone();
+  sunMat.fog = false;
   AMB.sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), sunMat);
   AMB.sunMesh.name = 'AmbienceSun';
   AMB.sunMesh.frustumCulled = false;

@@ -76,17 +76,15 @@ function placeCartel(lines, opts) {
   const detail = Array.isArray(opts.detail) ? opts.detail.slice(0, 14).map(function (l) { return String(l == null ? '' : l); }) : null;
 
   const g = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x5c3d1e, roughness: 0.88, metalness: 0.05 });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9, metalness: 0.02 });
+  // Oleada 5: wood-prop marco/poste
+  const frameMat = materialFromToken('wood-prop', { roughness: 0.88, metalness: 0.05 });
+  const poleMat = materialFromToken('wood-prop', { roughness: 0.9, metalness: 0.02 });
 
   const tex = makeCartelTexture(lines);
-  const faceMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.75,
-    metalness: 0.0,
-    emissive: 0x1a1510,
-    emissiveIntensity: 0.25
-  });
+  const faceMat = materialCloneFromToken('paper-sign', { roughness: 0.75, metalness: 0 });
+  faceMat.map = tex;
+  faceMat.emissive.setHex(0x1a1510);
+  faceMat.emissiveIntensity = 0.25;
 
   // Poste detrás de la placa (local −Z): no atraviesa el texto.
   let plateY = 0;
@@ -346,10 +344,11 @@ function clearCarteles() {
 function placeTotem(lines, x, z, opts) {
   opts = opts || {};
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6f6f73, roughness: 0.95 });
-  const stoneDark = new THREE.MeshStandardMaterial({ color: 0x4a4a4e, roughness: 0.95 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.85 });
-  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x9a7b46, roughness: 0.9 });
+  // Oleada 5: tótem → res-stone / wood-prop / food / ok-green-world / gold-key
+  const stoneMat = materialFromToken('res-stone', { roughness: 0.95, metalness: 0 });
+  const stoneDark = materialFromToken('ammo-box', { roughness: 0.95, metalness: 0 });
+  const woodMat = materialFromToken('wood-prop', { roughness: 0.85 });
+  const ropeMat = materialFromToken('food', { roughness: 0.9, metalness: 0 });
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, 0.26, 12), stoneMat);
   base.position.y = 0.13;
@@ -361,16 +360,20 @@ function placeTotem(lines, x, z, opts) {
   rope1.rotation.x = Math.PI / 2; rope1.position.y = 1.05;
   const rope2 = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12), ropeMat);
   rope2.rotation.x = Math.PI / 2; rope2.position.y = 1.3;
-  const runeMat = new THREE.MeshStandardMaterial({ color: 0x4CAF50, emissive: 0x1a5c1a, emissiveIntensity: 0.7, roughness: 0.4 });
+  const runeMat = materialCloneFromToken('ok-green-world', { roughness: 0.4, metalness: 0 });
+  runeMat.emissive.setHex(identityTint('ok-green-world', 0x1a5c1a));
+  runeMat.emissiveIntensity = 0.7;
   const runeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), runeMat);
   runeL.position.set(-0.5, 1.5, 0);
   const runeR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), runeMat);
   runeR.position.set(0.5, 1.5, 0);
-  const top = new THREE.Mesh(new THREE.OctahedronGeometry(0.26),
-      new THREE.MeshStandardMaterial({ color: 0x66e06a, emissive: 0x2fbf3a, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.2 }));
+  const topMat = materialCloneFromToken('fauna', { roughness: 0.3, metalness: 0.2 });
+  topMat.emissive.setHex(identityTint('ok-green-world', 0x2fbf3a));
+  topMat.emissiveIntensity = 0.9;
+  const top = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), topMat);
   top.position.y = 2.35;
   const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 16),
-      new THREE.MeshStandardMaterial({ color: 0xffcf6b, metalness: 0.85, roughness: 0.3 }));
+      materialFromToken('gold-key', { metalness: 0.85, roughness: 0.3 }));
   topRing.rotation.x = Math.PI / 2; topRing.position.y = 2.1;
 
   [base, baseStep, pole, rope1, rope2, runeL, runeR, top, topRing].forEach(m => { m.castShadow = true; g.add(m); });
@@ -424,20 +427,21 @@ function tintTotemByRole(tb) {
       const z = (typeof findWorldZoneById === 'function') ? findWorldZoneById(tb.zoneId) : null;
       const mode = z ? z.mode : 'damage';
       const on = z ? !!z.enabled : false;
+      // Oleada 5: tint tótem vía zone-* / claim-amber
       if (mode === 'heal') {
-        tb.top.material.color.setHex(on ? 0x4caf50 : 0x3a4a3a);
-        tb.top.material.emissive.setHex(0x1b5e20);
+        tb.top.material.color.setHex(on ? identityTint('zone-heal', 0x4caf50) : 0x3a4a3a);
+        tb.top.material.emissive.setHex(identityTint('zone-heal', 0x1b5e20));
       } else if (mode === 'spawn') {
-        tb.top.material.color.setHex(on ? 0xff9800 : 0x5a4030);
-        tb.top.material.emissive.setHex(0xe65100);
+        tb.top.material.color.setHex(on ? identityTint('zone-spawn', 0xff9800) : 0x5a4030);
+        tb.top.material.emissive.setHex(identityTint('zone-spawn', 0xe65100));
       } else {
-        tb.top.material.color.setHex(on ? 0xf44336 : 0x4a3030);
-        tb.top.material.emissive.setHex(0xb71c1c);
+        tb.top.material.color.setHex(on ? identityTint('zone-damage', 0xf44336) : 0x4a3030);
+        tb.top.material.emissive.setHex(identityTint('zone-damage', 0xb71c1c));
       }
       tb.top.material.emissiveIntensity = on ? 0.95 : 0.15;
     } else if (tb.role === 'key') {
-      tb.top.material.color.setHex(0xffd54f);
-      tb.top.material.emissive.setHex(0xff8f00);
+      tb.top.material.color.setHex(identityTint('gold-key', 0xffd54f));
+      tb.top.material.emissive.setHex(identityTint('claim-amber', 0xff8f00));
       tb.top.material.emissiveIntensity = 0.9;
     } else if (tb.faction && typeof FACTION_SHIRT !== 'undefined' && FACTION_SHIRT[tb.faction]) {
       const shirt = FACTION_SHIRT[tb.faction];
@@ -574,7 +578,12 @@ var CLAIM_RADIUS = 14; // área reclamada alrededor de cada mesa
 function buildClaimRing(radius) {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(radius - 0.3, radius, 72),
-    new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+    basicMaterialFromToken('claim-amber', {
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.06;
@@ -607,11 +616,12 @@ function placeWorkbench(pos, opts) {
     }
   } catch (e) {}
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6a38, roughness: 0.8 });
-  const plankMat = new THREE.MeshStandardMaterial({ color: 0x7a4f24, roughness: 0.85 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x4a3116, roughness: 0.9 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0x6d7278, metalness: 0.75, roughness: 0.4 });
-  const clothMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.8, side: THREE.DoubleSide });
+  // Mesa completa vía factory (oleada 2).
+  const woodMat = materialFromToken('wood-prop', { roughness: 0.8 });
+  const plankMat = materialFromToken('wood-haft', { roughness: 0.85 });
+  const darkMat = materialFromToken('wood-prop', { roughness: 0.9 });
+  const metalMat = materialFromToken('metal-prop');
+  const clothMat = materialFromToken('claim-amber', { roughness: 0.8, side: THREE.DoubleSide });
 
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.15), woodMat);
   top.position.y = 0.98; top.castShadow = true; top.receiveShadow = true;
@@ -665,7 +675,7 @@ function placeWorkbench(pos, opts) {
   g.add(ring);
   wb.ring = ring;
 
-  const barMat = new THREE.SpriteMaterial({ color: 0x4CAF50 });
+  const barMat = new THREE.SpriteMaterial({ color: identityTint('ok-green-world', 0x4CAF50) });
   const bar = new THREE.Sprite(barMat);
   bar.scale.set(1.6, 0.12, 1);
   bar.position.set(0, 2.1, 0);
@@ -706,7 +716,10 @@ function updateBenchBar(wb) {
   if (!wb || !wb.bar) return;
   const r = Math.max(0, Math.min(1, wb.hp / wb.maxHp));
   wb.bar.scale.x = 1.6 * r;
-  wb.bar.material.color.set(r > 0.6 ? 0x4CAF50 : (r > 0.3 ? 0xFFA500 : 0xff3333));
+  wb.bar.material.color.set(
+    r > 0.6 ? identityTint('ok-green-world', 0x4CAF50)
+      : (r > 0.3 ? identityTint('zone-spawn', 0xFFA500) : identityTint('accent-red', 0xff3333))
+  );
 }
 function damageWorkbench(wb, n) {
   if (!wb || wb.hp <= 0) return;
@@ -838,7 +851,8 @@ function tryOpenWorkbench() {
 var pendingPlacement = null;
 function buildWorkbenchGhost(withRing) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0x00ff66, transparent: true, opacity: 0.4, depthWrite: false });
+  // Oleada 5: ghost → ok-green clone (placement muta color ok/fail)
+  const mat = basicMaterialFromToken('ok-green', { opacity: 0.4, transparent: true, depthWrite: false }).clone();
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.15), mat);
   top.position.y = 0.98;
   g.add(top);
@@ -854,8 +868,8 @@ function buildWorkbenchGhost(withRing) {
   const vice = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.32), mat);
   vice.position.set(-0.55, 1.18, 0);
   g.add(vice);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(CLAIM_RADIUS - 0.3, CLAIM_RADIUS, 72), 
-      new THREE.MeshBasicMaterial({ color: 0x00ff66, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(CLAIM_RADIUS - 0.3, CLAIM_RADIUS, 72),
+      basicMaterialFromToken('ok-green', { opacity: 0.18, transparent: true, side: THREE.DoubleSide, depthWrite: false }).clone());
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.05;
   if (withRing !== false) g.add(ring);
@@ -909,7 +923,11 @@ function updatePlacementGhost() {
   if (g) {
       g.position.copy(p);
       g.visible = true;
-      g.traverse(o => { if (o.isMesh && o.material && o.material.color) o.material.color.setHex(ok ? 0x00ff66 : 0xff3333); });
+      g.traverse(o => {
+        if (o.isMesh && o.material && o.material.color) {
+          o.material.color.setHex(ok ? identityTint('ok-green', 0x00ff66) : identityTint('accent-red', 0xff3333));
+        }
+      });
   }
 }
 function confirmPlacement() {
@@ -977,6 +995,10 @@ function updateBaseHUD() {
   }
   el.style.display = 'block';
   const wb = near.wb;
+  const label = document.getElementById('baseHudLabel');
+  if (label) {
+      label.textContent = identityGlyph('workbench', '🛠') + ' Base';
+  }
   const r = Math.max(0, Math.min(1, wb.hp / wb.maxHp));
   const txt = document.getElementById('baseHpTxt');
   if (txt) txt.textContent = Math.max(0, Math.round(wb.hp)) + ' / ' + wb.maxHp;
@@ -1023,40 +1045,41 @@ function updateObjectiveHUD() {
   const el = document.getElementById('objectiveHud');
   if (!el) return;
   if (isGamePaused) { el.style.display = 'none'; return; }
+  const g = identityGlyph;
   let txt = '';
 
   // Tutorial: prompteo alineado al director (cara de carteles / pasos).
   if (typeof DIRECTOR !== 'undefined' && DIRECTOR.active) {
     if (DIRECTOR.step < 1) {
-      txt = '🔑 Agarrá la llave y abrí la puerta norte';
+      txt = g('key_golden', '🔑') + ' Agarrá la llave y abrí la puerta norte';
     } else if (!DIRECTOR.step1Done) {
-      txt = '🪓 Norte: agarrá el hacha y picá un árbol';
+      txt = g('axe', '🪓') + ' Norte: agarrá el hacha y picá un árbol';
     } else if (!DIRECTOR.step2Done) {
       txt = DIRECTOR.step2Revealed
-        ? '⛏ Noroeste: agarrá el pico y picá piedra o metal'
-        : '⛏ Andá al noroeste — el cartel se actualizó';
+        ? g('pickaxe', '⛏️') + ' Noroeste: agarrá el pico y picá piedra o metal'
+        : g('pickaxe', '⛏️') + ' Andá al noroeste — el cartel se actualizó';
     } else if (!DIRECTOR.step3Done) {
       if (!DIRECTOR.invUnlocked) {
-        txt = '🎒 Oeste: tomá la mochila del pedestal (E)';
+        txt = g('tutorial_bag', '🎒') + ' Oeste: tomá la mochila del pedestal (E)';
       } else {
-        txt = '🔨 Q → craft: martillo (4 madera + 2 piedra)';
+        txt = g('hammer', '🔨') + ' Q → craft: martillo (4 madera + 2 piedra)';
       }
     } else if (!DIRECTOR.step4Done) {
       if (typeof pendingPlacement !== 'undefined' && pendingPlacement) {
         txt = '📍 Colocá la mesa dentro del círculo azul (suroeste)';
       } else {
-        txt = '🛠 Suroeste: craft mesa (Q) y colocala en el círculo';
+        txt = g('workbench', '🛠') + ' Suroeste: craft mesa (Q) y colocala en el círculo';
       }
     } else if (!DIRECTOR.step5Done) {
-      txt = '🔫 Sureste: pistola · R recarga · derribá al robot';
+      txt = g('pistol', '🔫') + ' Sureste: pistola · R recarga · derribá al robot';
     } else if (!DIRECTOR.step6Done) {
-      txt = '🍎 Este: comida te cura — ¡no comas la toxina!';
+      txt = g('food', '🍎') + ' Este: comida te cura — ¡no comas la toxina!';
     } else if (!DIRECTOR.step7Done) {
       txt = DIRECTOR.step7KeySpawned
-        ? '🔑 Agarrá la llave del pedestal (noreste)'
+        ? g('key_golden', '🔑') + ' Agarrá la llave del pedestal (noreste)'
         : '🗿 Noreste: E en el tótem para liberar la llave';
     } else {
-      txt = '🚪 Puerta sur: usá la llave y salí del tutorial';
+      txt = g('struct:door', '🚪') + ' Puerta sur: usá la llave y salí del tutorial';
     }
   } else {
     // Playground / campaign: guía genérica de base.
@@ -1066,12 +1089,12 @@ function updateObjectiveHUD() {
     const resTotal = res ? ((res.wood || 0) + (res.stone || 0)) : 0;
     if (!hasHammer) {
       txt = resTotal < 6
-        ? '🪓 Cosechá madera y piedra (hacha y pico)'
-        : '🔨 Crafteá un martillo (Q → Crafteo)';
+        ? g('axe', '🪓') + ' Cosechá madera y piedra (hacha y pico)'
+        : g('hammer', '🔨') + ' Crafteá un martillo (Q → Crafteo)';
     } else if (typeof pendingPlacement !== 'undefined' && pendingPlacement) {
       txt = '📍 Apuntá y hacé clic para colocar tu base';
     } else if (!workbenches.length) {
-      txt = '🛠 Crafteá y colocá tu mesa de trabajo (Q → Crafteo)';
+      txt = g('workbench', '🛠') + ' Crafteá y colocá tu mesa de trabajo (Q → Crafteo)';
     } else {
       txt = '🛡 Defendé tu base: construí alrededor y reparala con E';
     }
@@ -1086,18 +1109,21 @@ let placedStairs = [];
 let placedDoors = [];
 let placedStatics = []; // {kind, mesh, w,h,d,color}
 function placeStaticBox(kind, pos, rotY, dims, color) {
+  // Oleada 5: defaults struct-neutral (override color sigue siendo hex libre)
   const defs = {
-      platform: { w: 15, h: 1, d: 15, color: 0x8888ff },
-      cube: { w: 3, h: 3, d: 3, color: 0x999999 },
-      wall: { w: 5, h: 3, d: 1, color: 0xbbbbbb }
+      platform: { w: 15, h: 1, d: 15, color: identityTint('faction-blue-world', 0x8888ff) },
+      cube: { w: 3, h: 3, d: 3, color: identityTint('struct-neutral', 0x999999) },
+      wall: { w: 5, h: 3, d: 1, color: identityTint('struct-neutral', 0xbbbbbb) }
   };
   const def = defs[kind] || {};
   const w = (dims && dims.w) || def.w, h = (dims && dims.h) || def.h, d = (dims && dims.d) || def.d;
   const c = (typeof color !== 'undefined') ? color : def.color;
   if (!w || !h || !d || typeof c === 'undefined') return null;
+  const mat = materialCloneFromToken('struct-neutral', { roughness: 0.8, metalness: 0.1 });
+  mat.color.setHex(c);
   const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0.1 })
+      mat
   );
   mesh.position.copy(pos);
   mesh.rotation.y = rotY || 0;
@@ -1127,7 +1153,8 @@ function addEnemySpawn(x, z, withMarker, faction) {
   if (withMarker) {
       const m = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.4, 0.8, 4, 8),
-          new THREE.MeshBasicMaterial({ color: 0xff3333, transparent: true, opacity: 0.5 })
+          // Oleada 5: spawn marker → accent-red
+          basicMaterialFromToken('accent-red', { opacity: 0.5, transparent: true })
       );
       m.position.set(x, 0.9, z);
       m.raycast = function () {};
@@ -1144,7 +1171,8 @@ function placeStairs(pos, rotY) {
   const gr = createStaircase({
       position: new THREE.Vector3(pos.x, 0.5, pos.z),
       stepCount: 8, width: 3, height: 0.5, rise: 0.4, spacing: 1,
-      material: new THREE.MeshStandardMaterial({ color: 0x8B4513 })
+      // Oleada 5: stairs → res-wood
+      material: materialFromToken('res-wood')
   });
   gr.rotation.y = rotY || 0;
   gr.userData.isStairs = true;
@@ -1263,6 +1291,7 @@ function clearCreatorGhost() {
   creatorGhost = null; creatorGhostKey = ''; creatorGhostMats = [];
 }
 function ghostMaterial(color) {
+  // Oleada 5: ghost Basic; color suele ser identityTint('ok-green'|'accent-red')
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false });
   creatorGhostMats.push(m);
   return m;
@@ -1270,7 +1299,7 @@ function ghostMaterial(color) {
 function ghostifyModel(model) {
   model.traverse(o => {
       if (o.isMesh) {
-          o.material = ghostMaterial(0x00ff00);
+          o.material = ghostMaterial(identityTint('ok-green', 0x00ff00));
           o.castShadow = false; o.receiveShadow = false;
           o.raycast = function () {};
       }
@@ -1284,7 +1313,7 @@ function buildCreatorGhost() {
   if (mode.kind === 'block' || mode.kind === 'erase') return; // blockPreview se encarga / borrar no muestra
   const g = new THREE.Group();
   const addBox = (w, h, d, y) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ghostMaterial(0x00ff00));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ghostMaterial(identityTint('ok-green', 0x00ff00)));
       m.position.y = y || 0; m.raycast = function () {};
       g.add(m);
   };
@@ -1296,7 +1325,7 @@ function buildCreatorGhost() {
       if (typeof buildResourceNodeModel === 'function') g.add(ghostifyModel(buildResourceNodeModel(mode.id)));
       else {
           const geo = (BLOCK_MATERIALS[mode.id] && BLOCK_MATERIALS[mode.id].geometry) || new THREE.BoxGeometry(1, 1, 1);
-          const m = new THREE.Mesh(geo.clone(), ghostMaterial(0x00ff00));
+          const m = new THREE.Mesh(geo.clone(), ghostMaterial(identityTint('ok-green', 0x00ff00)));
           m.raycast = function () {}; m.position.y = 0.5;
           g.add(m);
       }
@@ -1314,7 +1343,7 @@ function buildCreatorGhost() {
   } else if (mode.kind === 'struct' && mode.id === 'wall') {
       addBox(5, 3, 1, 1.5);
   } else if (mode.kind === 'enemy') {
-      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.8, 4, 8), ghostMaterial(0xff3333));
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.8, 4, 8), ghostMaterial(identityTint('accent-red', 0xff3333)));
       m.raycast = function () {};
       m.position.y = 0.9;
       g.add(m);
@@ -1350,7 +1379,7 @@ function ghostFits(pos, r) {
   return true;
 }
 function setGhostTint(ok) {
-  const c = ok ? 0x00ff00 : 0xff0000;
+  const c = ok ? identityTint('ok-green', 0x00ff00) : identityTint('accent-red', 0xff0000);
   creatorGhostMats.forEach(m => m.color.setHex(c));
 }
 function updateCreatorGhost() {
@@ -1378,14 +1407,16 @@ function renderCreatorBar() {
   }
   if (bar.dataset.built) return;
   bar.dataset.built = '1';
+  const _ig = identityGlyphForPick;
+  const _in = (pick, fb) => identityNameES(pick, fb);
   const groups = [
-      ['Bloques', [['block:wood', '🟫', 'Madera'], ['block:stone', '⬜', 'Piedra'], ['block:metal', '⬛', 'Metal']]],
-      ['Objetos', [['item:pistol', '🔫', 'Pistola'], ['item:hammer', '🔨', 'Martillo'], ['item:axe', '🪓', 'Hacha'], ['item:pickaxe', '⛏️', 'Pico'], ['item:food', '🍎', 'Comida'], ['item:pistolAmmo', '📦', 'Balas'], ['item:key_golden', '🔑', 'Llave'], ['item:toxin', '☠️', 'Toxina']]],
-      ['Nodos', [['node:wood', '🪵', 'Madera'], ['node:stone', '🪨', 'Piedra'], ['node:metal', '🔩', 'Metal']]],
-      ['Base', [['prop:workbench', '🛠', 'Mesa']]],
-      ['Estructuras', [['struct:stairs', '🪜', 'Escalera'], ['struct:door', '🚪', 'Puerta'], ['struct:platform', '🛖', 'Plataforma'], ['struct:cube', '🧱', 'Cubo'], ['struct:wall', '🚧', 'Muro']]],
-      ['Enemigos', [['enemy:spawn', '👾', 'Spawn']]],
-      ['Borrar', [['erase:erase', '❌', 'Sacar']]],
+      ['Bloques', [['block:wood', _ig('block:wood', '🟫'), _in('block:wood', 'Madera')], ['block:stone', _ig('block:stone', '⬜'), _in('block:stone', 'Piedra')], ['block:metal', _ig('block:metal', '⬛'), _in('block:metal', 'Metal')]]],
+      ['Objetos', [['item:pistol', _ig('item:pistol', '🔫'), _in('pistol', 'Pistola')], ['item:hammer', _ig('item:hammer', '🔨'), _in('hammer', 'Martillo')], ['item:axe', _ig('item:axe', '🪓'), _in('axe', 'Hacha')], ['item:pickaxe', _ig('item:pickaxe', '⛏️'), _in('pickaxe', 'Pico')], ['item:food', _ig('item:food', '🍎'), _in('food', 'Comida')], ['item:pistolAmmo', _ig('item:pistolAmmo', '📦'), _in('pistolAmmo', 'Balas')], ['item:key_golden', _ig('item:key_golden', '🔑'), _in('key_golden', 'Llave')], ['item:toxin', _ig('item:toxin', '☠️'), _in('toxin', 'Toxina')]]],
+      ['Nodos', [['node:wood', _ig('node:wood', '🪵'), _in('node:wood', 'Madera')], ['node:stone', _ig('node:stone', '🪨'), _in('node:stone', 'Piedra')], ['node:metal', _ig('node:metal', '⚙️'), _in('node:metal', 'Metal')]]],
+      ['Base', [['prop:workbench', _ig('prop:workbench', '🛠'), _in('workbench', 'Mesa')]]],
+      ['Estructuras', [['struct:stairs', _ig('struct:stairs', '🪜'), _in('struct:stairs', 'Escalera')], ['struct:door', _ig('struct:door', '🚪'), _in('struct:door', 'Puerta')], ['struct:platform', _ig('struct:platform', '🛖'), _in('struct:platform', 'Plataforma')], ['struct:cube', _ig('struct:cube', '🧱'), _in('struct:cube', 'Cubo')], ['struct:wall', _ig('struct:wall', '🚧'), _in('struct:wall', 'Muro')]]],
+      ['Enemigos', [['enemy:spawn', _ig('enemy:spawn', '👾'), _in('enemy:spawn', 'Spawn')]]],
+      ['Borrar', [['erase:erase', _ig('erase:erase', '❌'), 'Sacar']]],
   ];
   groups.forEach(([glabel, opts]) => {
       const wrap = document.createElement('span');
@@ -1899,7 +1930,7 @@ function deserializeProps(items, nodes, benches, extras) {
               try {
                   door.material.transparent = true;
                   door.material.opacity = 0.3;
-                  door.material.color.setHex(0x00FF00);
+                  door.material.color.setHex(identityTint('ok-green', 0x00FF00));
               } catch (e) {}
               const di = collidableObjects.indexOf(door);
               if (di > -1) collidableObjects.splice(di, 1);
@@ -2159,7 +2190,8 @@ function buildContainerGhost(kind) {
   let g;
   try { g = buildWorldContainerMesh(kind === 'dispenser' ? 'dispenser' : 'storage'); }
   catch (e) { g = new THREE.Group(); }
-  const mat = new THREE.MeshBasicMaterial({ color: 0x00ff66, transparent: true, opacity: 0.4, depthWrite: false });
+  // Oleada 5: container ghost → ok-green clone (placement muta color)
+  const mat = basicMaterialFromToken('ok-green', { opacity: 0.4, transparent: true, depthWrite: false }).clone();
   g.traverse(o => {
       if (o.isMesh) { o.material = mat; o.raycast = function () {}; }
   });

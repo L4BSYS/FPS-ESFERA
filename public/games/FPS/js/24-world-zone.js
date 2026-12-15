@@ -3,31 +3,45 @@ var worldZones = [];
 var _zoneIdSeq = 1;
 
 function worldZoneColor(mode, faction) {
+  // Oleada 5: zone-* / faction-* tokens
   if (mode === 'faction' || mode === 'bipolar') {
+    var token = faction === 'red' ? 'faction-red-world'
+      : faction === 'blue' ? 'faction-blue-world'
+        : faction === 'yellow' ? 'faction-yellow-world'
+          : 'struct-neutral';
     var shirt = (typeof FACTION_SHIRT !== 'undefined' && faction && FACTION_SHIRT[faction])
       ? FACTION_SHIRT[faction]
-      : ({ red: 0xa53a3a, blue: 0x3a5a8a, yellow: 0xd6b73a }[faction] || 0x9e9e9e);
-    return { ring: shirt, emissive: shirt, fill: shirt };
+      : identityTint(token, 0x9e9e9e);
+    return { ring: shirt, emissive: shirt, fill: shirt, token: token };
   }
-  if (mode === 'heal') return { ring: 0x4caf50, emissive: 0x1b5e20, fill: 0x2e7d32 };
-  if (mode === 'spawn') return { ring: 0xff9800, emissive: 0xe65100, fill: 0xf57c00 };
-  return { ring: 0xf44336, emissive: 0xb71c1c, fill: 0xc62828 }; // damage
+  if (mode === 'heal') {
+    var heal = identityTint('zone-heal', 0x4caf50);
+    return { ring: heal, emissive: identityTint('ok-green-world', 0x1b5e20), fill: heal, token: 'zone-heal' };
+  }
+  if (mode === 'spawn') {
+    var spawn = identityTint('zone-spawn', 0xff9800);
+    return { ring: spawn, emissive: identityTint('flame', 0xe65100), fill: spawn, token: 'zone-spawn' };
+  }
+  var dmg = identityTint('zone-damage', 0xf44336);
+  return { ring: dmg, emissive: identityTint('accent-red', 0xb71c1c), fill: dmg, token: 'zone-damage' };
 }
 
 function buildWorldZoneMesh(mode, radius, faction) {
   const g = new THREE.Group();
   const col = worldZoneColor(mode, faction);
   const r = Math.max(1.5, radius || 6);
+  const token = col.token || 'zone-damage';
 
+  // clone: applyWorldZoneVisual mutates opacity per zone
   const fill = new THREE.Mesh(
     new THREE.CircleGeometry(r * 0.92, 48),
-    new THREE.MeshBasicMaterial({
-      color: col.fill,
+    basicMaterialFromToken(token, {
       transparent: true,
       opacity: 0.12,
       depthWrite: false,
-      side: THREE.DoubleSide
-    })
+      side: THREE.DoubleSide,
+      fallbackHex: col.fill
+    }).clone()
   );
   fill.rotation.x = -Math.PI / 2;
   fill.position.y = 0.03;
@@ -36,13 +50,13 @@ function buildWorldZoneMesh(mode, radius, faction) {
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(r - 0.22, r, 64),
-    new THREE.MeshBasicMaterial({
-      color: col.ring,
+    basicMaterialFromToken(token, {
       transparent: true,
       opacity: 0.55,
       depthWrite: false,
-      side: THREE.DoubleSide
-    })
+      side: THREE.DoubleSide,
+      fallbackHex: col.ring
+    }).clone()
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.05;

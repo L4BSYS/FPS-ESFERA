@@ -230,9 +230,10 @@
           this.collider = new THREE.Group();
           this.collider.name = "CharacterCollider";
 
+          // Oleada 5: debug collider → claim-amber
           const colliderMat = new THREE.MeshBasicMaterial({
               wireframe: true,
-              color: 0xffff00,
+              color: identityTint('claim-amber', 0xffff00),
               depthTest: false,
               transparent: true,
               opacity: 0.7,
@@ -333,7 +334,7 @@
           if (!this.collider) return;
           const keepMat = this.collider.children[0] && this.collider.children[0].material
               ? this.collider.children[0].material
-              : new THREE.MeshBasicMaterial({ wireframe: true, color: 0xffff00, depth: false, transparent: true, opacity: 0.7, visible: !!debugMode });
+              : new THREE.MeshBasicMaterial({ wireframe: true, color: identityTint('claim-amber', 0xffff00), depth: false, transparent: true, opacity: 0.7, visible: !!debugMode });
           while (this.collider.children.length) {
               const ch = this.collider.children[0];
               this.collider.remove(ch);
@@ -1386,7 +1387,7 @@
           if (debugMode && closestHitPoint && !isGamePaused) {
             if (!this._groundMarker) {
               const geo = new THREE.SphereGeometry(0.05, 8, 6);
-              const mat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+              const mat = basicMaterialFromToken('accent-red');
               this._groundMarker = new THREE.Mesh(geo, mat);
               this.scene.add(this._groundMarker);
             }
@@ -2712,8 +2713,8 @@
                       try { this.inventory.removeKey(door.userData.requiredKey); } catch (e) {}
                   }
 
-                  // Visual changes
-                  door.material.color.setHex(0x00FF00); // Change to green
+                  // Visual changes (mat es clone por puerta — no tocar wood-prop cache)
+                  door.material.color.setHex(identityTint('ok-green', 0x00FF00));
                   door.material.transparent = true;
                   door.material.opacity = 0.3;
 
@@ -3402,7 +3403,8 @@
 
           // Health bar
           const hbGeo = new THREE.PlaneGeometry(1.2, 0.08);
-          const hbMat = new THREE.MeshBasicMaterial({ color: 0x00ff00, transparent: true, opacity: 0.9 });
+          // clone: update muta color por HP
+          const hbMat = basicMaterialFromToken('ok-green', { opacity: 0.9, transparent: true }).clone();
           this.healthBar = new THREE.Mesh(hbGeo, hbMat);
           this.healthBar.position.set(0, this.height + 0.4, 0);
           this.healthBar.visible = false;
@@ -3464,13 +3466,11 @@
           // Hit proxy capsule (bullets / isEnemy). Visible only as fallback when bodyRig is missing.
           const geo = new THREE.CapsuleGeometry(this.radius, this.height - 2 * this.radius, 8, 16);
           const useBody = typeof createBody === 'function';
-          const mat = new THREE.MeshStandardMaterial({
-              color: 0xff0000,
-              roughness: 0.6,
-              transparent: useBody,
-              opacity: useBody ? 0 : 1,
-              depthWrite: !useBody
-          });
+          // Oleada 5: hit proxy fallback → accent-red
+          const mat = materialCloneFromToken('accent-red', { roughness: 0.6, metalness: 0 });
+          mat.transparent = useBody;
+          mat.opacity = useBody ? 0 : 1;
+          mat.depthWrite = !useBody;
           const mesh = new THREE.Mesh(geo, mat);
           mesh.castShadow = !useBody;
           mesh.receiveShadow = !useBody;

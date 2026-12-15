@@ -68,10 +68,11 @@
 
   /** Capa 0: three color bands. Player may belong to one (profile/join) and ally with others. */
   var NPC_FACTIONS = ['red', 'blue', 'yellow'];
+  // Colores world desde COLOR bible (00-identity); fallbacks si falta el módulo.
   var FACTION_SHIRT = {
-    red: 0xa53a3a,
-    blue: 0x3a5a8a,
-    yellow: 0xd6b73a
+    red: identityColor('faction-red-world', 0xa53a3a),
+    blue: identityColor('faction-blue-world', 0x3a5a8a),
+    yellow: identityColor('faction-yellow-world', 0xd6b73a)
   };
 
   function pickNpcFaction(preferId) {

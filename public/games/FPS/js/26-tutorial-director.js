@@ -75,7 +75,8 @@ function buildTutorialStep0(def) {
   const wallThickness = 0.6;
   const half = 6;          // cuarto ~12×12
   const gap = 3.2;         // ancho de la abertura norte
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.85, metalness: 0.15 });
+  // Oleada 5: muro vestibulo → struct-neutral
+  const wallMat = materialFromToken('struct-neutral', { roughness: 0.85, metalness: 0.15 });
 
   const addWall = function (w, h, d, x, y, z, name) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat.clone());
@@ -214,15 +215,12 @@ function directorOnWoodHarvested() {
 
 // Pedestal luminoso reutilizable para herramientas del tutorial.
 function placeTutorialToolPad(x, z, namePrefix) {
-  const padMat = new THREE.MeshStandardMaterial({
-    color: 0xffc44a,
-    emissive: 0xff9800,
-    emissiveIntensity: 0.85,
-    roughness: 0.45,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.9
-  });
+  // Oleada 5: claim pad + ring → claim-amber
+  const padMat = materialCloneFromToken('claim-amber', { roughness: 0.45, metalness: 0.2 });
+  padMat.emissive.setHex(identityTint('zone-spawn', 0xff9800));
+  padMat.emissiveIntensity = 0.85;
+  padMat.transparent = true;
+  padMat.opacity = 0.9;
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.08, 20), padMat);
   pad.position.set(x, 0.04, z);
   pad.receiveShadow = true;
@@ -230,9 +228,12 @@ function placeTutorialToolPad(x, z, namePrefix) {
   pad.userData.noCollide = true;
   scene.add(pad);
   if (typeof roomObjects !== 'undefined') roomObjects.push(pad);
+  const ringMat = materialCloneFromToken('claim-amber', { roughness: 0.4 });
+  ringMat.emissive.setHex(identityTint('claim-amber', 0xffb300));
+  ringMat.emissiveIntensity = 1.2;
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.58, 0.035, 8, 24),
-    new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xffb300, emissiveIntensity: 1.2, roughness: 0.4 })
+    ringMat
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.set(x, 0.1, z);
@@ -249,7 +250,8 @@ function emphasizeTutorialTool(model) {
     model.traverse(function (o) {
       if (o.isMesh && o.material && o.material.emissive) {
         o.material = o.material.clone();
-        o.material.emissive = new THREE.Color(0x332200);
+        // Oleada 5: emphasize tint
+        o.material.emissive = new THREE.Color(identityTint('wood-prop', 0x332200));
         o.material.emissiveIntensity = 0.35;
       }
     });
@@ -356,9 +358,14 @@ function directorOnPickaxeResourceHarvested() {
 
 function buildTutorialBagModel() {
   const g = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ color: 0x3d5a3d, roughness: 0.85, metalness: 0.05, emissive: 0x1a2e1a, emissiveIntensity: 0.25 });
-  const strap = new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 0.9 });
-  const buckle = new THREE.MeshStandardMaterial({ color: 0xc4a574, metalness: 0.6, roughness: 0.4, emissive: 0x664400, emissiveIntensity: 0.3 });
+  // Oleada 5: gear-bag + wood-haft strap + skin buckle
+  const cloth = materialCloneFromToken('gear-bag', { roughness: 0.85, metalness: 0.05 });
+  cloth.emissive.setHex(identityTint('gear-bag', 0x1a2e1a));
+  cloth.emissiveIntensity = 0.25;
+  const strap = materialFromToken('wood-haft', { roughness: 0.9 });
+  const buckle = materialCloneFromToken('skin', { metalness: 0.6, roughness: 0.4 });
+  buckle.emissive.setHex(identityTint('claim-amber', 0x664400));
+  buckle.emissiveIntensity = 0.3;
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.28), cloth);
   body.position.y = 0.28;
   body.castShadow = true;
@@ -400,7 +407,8 @@ function buildTutorialStep3Zone() {
 
   // Detalle vivo mínimo: cajones / leña (sin craft).
   try {
-    const crateMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
+    // Oleada 5: crates → wood-prop
+    const crateMat = materialFromToken('wood-prop', { roughness: 0.9 });
     [[-24, 2], [-25.5, -4], [-20, 3]].forEach(function (c, i) {
       const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), crateMat.clone());
       crate.position.set(c[0], 0.35, c[1]);
@@ -515,29 +523,34 @@ function directorOnHammerCrafted() {
 function placeTutorialBenchSpot(x, z, radius) {
   const g = new THREE.Group();
   g.position.set(x, 0.04, z);
+  // Oleada 5: ghost/preview marker → ok-green-world
+  const padMat = materialCloneFromToken('ok-green-world', { roughness: 0.6 });
+  padMat.emissive.setHex(identityTint('ok-green-world', 0x1e88e5));
+  padMat.emissiveIntensity = 0.7;
+  padMat.transparent = true;
+  padMat.opacity = 0.55;
   const pad = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 0.55, radius * 0.6, 0.06, 28),
-    new THREE.MeshStandardMaterial({
-      color: 0x4a90d9,
-      emissive: 0x1e88e5,
-      emissiveIntensity: 0.7,
-      transparent: true,
-      opacity: 0.55,
-      roughness: 0.6
-    })
+    padMat
   );
   pad.receiveShadow = true;
   g.add(pad);
+  const ringMat = materialCloneFromToken('ok-green', { roughness: 0.35 });
+  ringMat.emissive.setHex(identityTint('ok-green-world', 0x42a5f5));
+  ringMat.emissiveIntensity = 1.1;
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(radius, 0.06, 8, 40),
-    new THREE.MeshStandardMaterial({ color: 0x90caf9, emissive: 0x42a5f5, emissiveIntensity: 1.1, roughness: 0.35 })
+    ringMat
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.05;
   g.add(ring);
+  const innerMat = materialCloneFromToken('ok-green', { roughness: 0.4 });
+  innerMat.emissive.setHex(identityTint('ok-green', 0x81d4fa));
+  innerMat.emissiveIntensity = 0.9;
   const inner = new THREE.Mesh(
     new THREE.TorusGeometry(radius * 0.35, 0.04, 8, 28),
-    new THREE.MeshStandardMaterial({ color: 0xe3f2fd, emissive: 0x81d4fa, emissiveIntensity: 0.9 })
+    innerMat
   );
   inner.rotation.x = Math.PI / 2;
   inner.position.y = 0.06;
@@ -781,15 +794,15 @@ function revealTutorialStep6() {
 
   // Toxina: contraste rojo, sin pedestal “premio”.
   try {
+    // Oleada 5: toxin pad → accent-red + zone-damage emissive
+    const warnMat = materialCloneFromToken('accent-red', { roughness: 0.7 });
+    warnMat.emissive.setHex(identityTint('zone-damage', 0x880000));
+    warnMat.emissiveIntensity = 0.55;
+    warnMat.transparent = true;
+    warnMat.opacity = 0.75;
     const warn = new THREE.Mesh(
       new THREE.CylinderGeometry(0.4, 0.45, 0.06, 16),
-      new THREE.MeshStandardMaterial({
-        color: 0x4a1a1a,
-        emissive: 0x880000,
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.75
-      })
+      warnMat
     );
     warn.position.set(toxX, 0.04, toxZ);
     warn.name = 'TutorialToxinPad';

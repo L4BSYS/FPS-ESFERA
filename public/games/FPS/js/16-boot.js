@@ -1,4 +1,9 @@
 // js/16-boot.js (part 16/16). LaGrieta FPS — classic scripts share globals. LOAD ORDER MATTERS, do not reorder.
+// Invariante: 00-identity.js ya cargó (ver index.html). Sin typeof spam en consumers.
+if (typeof identityGlyph !== 'function' || typeof identityColor !== 'function' ||
+    typeof materialFromToken !== 'function') {
+  throw new Error('[FPS] 00-identity.js missing — check script order in index.html');
+}
 // --- Start ---
 init();
 console.log("Ground Mesh: ", groundMesh);

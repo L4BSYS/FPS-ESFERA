@@ -6,35 +6,31 @@
       switch(type) {
           case 'health':
              geometry = new THREE.BoxGeometry(0.4, 0.4, 0.4); // Green cross shape? Too complex for now. Box.
-             material = new THREE.MeshStandardMaterial({
-                color: 0x00ff00, emissive: 0x00cc00, emissiveIntensity: 0.4, roughness: 0.7
-             });
+             // Oleada 5: zone-heal + ok-green emissive (clone)
+             material = materialCloneFromToken('zone-heal', { roughness: 0.7 });
+             material.emissive.setHex(identityTint('ok-green-world', 0x00cc00));
+             material.emissiveIntensity = 0.4;
              name = name === "Collectible" ? "Health Pack" : name;
              break;
               
           case 'ammo':
               geometry = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 6);
-              material = new THREE.MeshStandardMaterial({ 
-                  color: 0xFFD700, 
-                  metalness: 0.7,
-                  roughness: 0.3
-              });
+              // Oleada 5: ammo-box (IDENTITY pistolAmmo)
+              material = materialFromToken('ammo-box', { metalness: 0.7, roughness: 0.3 });
               name = name === "Collectible" ? "Ammo Crate" : name;
               break;
               
           case 'key':
               geometry = new THREE.TorusGeometry(0.15, 0.05, 8, 16);
-              material = new THREE.MeshStandardMaterial({ 
-                  color: 0xAA00FF,
-                  metalness: 0.8
-              });
+              // Oleada 5: gold-key (was purple; bible has no purple token)
+              material = materialFromToken('gold-key', { metalness: 0.8 });
               name = name === "Collectible" ? "Key" : name;
               break;
               
           default:
-              // Generic item
+              // Oleada 5: struct-neutral generic
               geometry = new THREE.BoxGeometry(0.3, 0.5, 0.2);
-              material = new THREE.MeshStandardMaterial({ color: 0xcccccc });
+              material = materialFromToken('struct-neutral');
       }
       
       const item = new THREE.Mesh(geometry, material);
@@ -87,8 +83,8 @@
       const robotHeadRadius = 0.3;
       const robotTotalHeight = robotBodyHeight + 2 * robotRadius; // Capsule height
 
-      // Body
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xCCCCCC, roughness: 0.3, metalness: 0.6 });
+      // Body — Oleada 5: metal-prop (clone; per-NPC)
+      const bodyMat = materialCloneFromToken('metal-prop', { roughness: 0.3, metalness: 0.6 });
       const bodyGeo = new THREE.CapsuleGeometry(robotRadius, robotBodyHeight, 4, 12);
       const body = new THREE.Mesh(bodyGeo, bodyMat);
       body.name = "NPC_Body";
@@ -98,8 +94,8 @@
       body.position.y = 0;
       robotGroup.add(body);
 
-      // Head (simple sphere)
-      const headMat = new THREE.MeshStandardMaterial({ color: 0xC0C0C0, roughness: 0.3, metalness: 0.8 });
+      // Head (simple sphere) — Oleada 5: res-metal (clone)
+      const headMat = materialCloneFromToken('res-metal', { roughness: 0.3, metalness: 0.8 });
       const headGeo = new THREE.SphereGeometry(robotHeadRadius, 12, 8);
       const head = new THREE.Mesh(headGeo, headMat);
       // *** CHANGE: Position head relative to the center (top of body capsule) ***

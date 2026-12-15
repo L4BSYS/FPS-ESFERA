@@ -14,7 +14,12 @@
   var active = [];
   var ticking = false;
   var borrowedSparkLight = null;
-  var HARD_TINT = { wood: 0x8B6B4A, stone: 0x8D9094, metal: 0x6B7278 };
+  // Tints VFX = misma bible COLOR (identityTint / factory path).
+  var HARD_TINT = {
+    wood: identityTint('res-wood', 0x8B6B4A),
+    stone: identityTint('res-stone', 0x8D9094),
+    metal: identityTint('res-metal', 0x6B7278)
+  };
 
   function ensureGeo() {
     if (GEO_SPHERE) return;

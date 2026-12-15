@@ -67,9 +67,12 @@ function trialBuildMarkers() {
   if (!trialActive) return;
   for (const cp of trialActive.def.checkpoints) {
       try {
+          // Oleada 5: ok-green checkpoint (clone for emissive)
+          const trialMat = materialCloneFromToken('ok-green', { roughness: 0.4 });
+          trialMat.emissive.setHex(identityTint('ok-green-world', 0x0e3a1a));
           const m = new THREE.Mesh(
               new THREE.OctahedronGeometry(0.3),
-              new THREE.MeshStandardMaterial({ color: 0x33ff66, emissive: 0x0e3a1a, roughness: 0.4 })
+              trialMat
           );
           m.position.set(cp.x, 1.2, cp.z);
           m.raycast = function () {};
@@ -189,7 +192,8 @@ function trialUpdate() {
   if (!trialActive.keyGot && trialHasKey()) {
       trialActive.keyGot = true;
       try {
-          if (trialActive.doorMesh) trialActive.doorMesh.material.emissive.setHex(0x0e5c1a);
+          // Oleada 5: ok-green-world door cue
+          if (trialActive.doorMesh) trialActive.doorMesh.material.emissive.setHex(identityTint('ok-green-world', 0x0e5c1a));
       } catch (e) {}
       try { showMessage('¡Llave conseguida! Andá a la puerta'); playSound('key-pickup'); } catch (e) {}
   }

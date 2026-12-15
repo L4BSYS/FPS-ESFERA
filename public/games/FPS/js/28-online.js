@@ -3410,7 +3410,7 @@ function onlineApplyDoorState(door, open) {
     try {
       door.material.transparent = true;
       door.material.opacity = 0.3;
-      door.material.color.setHex(0x00FF00);
+      door.material.color.setHex(identityTint('ok-green', 0x00FF00));
     } catch (e) {}
     try {
       const index = collidableObjects.indexOf(door);
@@ -3421,7 +3421,7 @@ function onlineApplyDoorState(door, open) {
     try {
       door.material.transparent = false;
       door.material.opacity = 1;
-      door.material.color.setHex(0x8B4513);
+      door.material.color.setHex(identityTint('wood-prop', 0x8B4513));
     } catch (e) {}
     try {
       if (collidableObjects.indexOf(door) === -1) collidableObjects.push(door);

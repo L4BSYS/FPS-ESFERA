@@ -13,23 +13,24 @@ let placementMessageTimeout = null;
 let activeParticleSystems = []; 
 
 // Block materials
+// Materiales de bloque vía factory (00-identity). Placement hace .clone().
 const BLOCK_MATERIALS = {
     wood: {
-        material: new THREE.MeshStandardMaterial({ color: 0x8B4513, roughness: 0.7 }),
+        material: materialFromToken('res-wood'),
         health: 3,
         resistance: 1,
         resourceHealth: 50, // Specific health for resource nodes
         geometry: new THREE.BoxGeometry(1, 1, 1) // You could even define geometry here
     },
     stone: {
-        material: new THREE.MeshStandardMaterial({ color: 0xC0C0C0, roughness: 0.5, metalness: 0.1 }),
+        material: materialFromToken('res-stone'),
         health: 6,
         resistance: 2,
         resourceHealth: 80,
         geometry: new THREE.SphereGeometry( 0.8, 6, 4, 0, Math.PI * 2, 0, Math.PI )
     },
     metal: {
-        material: new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.3, metalness: 0.8 }),
+        material: materialFromToken('res-metal'),
         health: 10,
         resistance: 3,
         resourceHealth: 100,
@@ -115,9 +116,10 @@ const ITEM_DEFINITIONS = {
       fireRate: 0.2,
       createModel: () => {
         const g = new THREE.Group();
-        const steel = new THREE.MeshStandardMaterial({ color: 0x2b2d33, metalness: 0.85, roughness: 0.35 });
-        const steelDark = new THREE.MeshStandardMaterial({ color: 0x161719, metalness: 0.9, roughness: 0.4 });
-        const gripMat = new THREE.MeshStandardMaterial({ color: 0x4a3320, roughness: 0.85 });
+        // Oleada 3: metal-gun + wood-haft (grip)
+        const steel = materialFromToken('metal-gun');
+        const steelDark = materialFromToken('metal-gun', { metalness: 0.9, roughness: 0.4 });
+        const gripMat = materialFromToken('wood-haft');
 
         const slide = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.62), steel);
         slide.position.set(0, 0.02, -0.02); g.add(slide);
@@ -153,9 +155,10 @@ const ITEM_DEFINITIONS = {
       toolType: TOOLS.HAMMER,
       createModel: () => {
         const g = new THREE.Group();
-        const wood = new THREE.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.85 });
-        const wrap = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.95 });
-        const metal = new THREE.MeshStandardMaterial({ color: 0x7c828a, metalness: 0.8, roughness: 0.35 });
+        // Oleada 3: wood-haft / wood-prop (wrap) / metal-tool
+        const wood = materialFromToken('wood-haft');
+        const wrap = materialFromToken('wood-prop', { roughness: 0.95 });
+        const metal = materialFromToken('metal-tool');
         const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.52, 8), wood);
         g.add(handle);
         const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.14, 8), wrap);
@@ -176,9 +179,10 @@ const ITEM_DEFINITIONS = {
       efficiency: 2,
       createModel: () => {
         const g = new THREE.Group();
-        const wood = new THREE.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.85 });
-        const wrap = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.95 });
-        const metal = new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.85, roughness: 0.3 });
+        // Oleada 3: wood-haft / wood-prop (wrap) / metal-tool
+        const wood = materialFromToken('wood-haft');
+        const wrap = materialFromToken('wood-prop', { roughness: 0.95 });
+        const metal = materialFromToken('metal-tool');
         const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.58, 8), wood);
         g.add(handle);
         const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.14, 8), wrap);
@@ -201,9 +205,10 @@ const ITEM_DEFINITIONS = {
       efficiency: 2,
       createModel: () => {
         const g = new THREE.Group();
-        const wood = new THREE.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.85 });
-        const wrap = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.95 });
-        const metal = new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.85, roughness: 0.3 });
+        // Oleada 3: wood-haft / wood-prop (wrap) / metal-tool
+        const wood = materialFromToken('wood-haft');
+        const wrap = materialFromToken('wood-prop', { roughness: 0.95 });
+        const metal = materialFromToken('metal-tool');
         const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.58, 8), wood);
         g.add(handle);
         const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.14, 8), wrap);
@@ -228,10 +233,11 @@ const ITEM_DEFINITIONS = {
         maxStack: 5,
         createModel: () => {
           const g = new THREE.Group();
-          const bunMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.9 });
-          const meatMat = new THREE.MeshStandardMaterial({ color: 0x7a3b1e, roughness: 0.85 });
-          const cheeseMat = new THREE.MeshStandardMaterial({ color: 0xffd54a, roughness: 0.7 });
-          const lettuceMat = new THREE.MeshStandardMaterial({ color: 0x67b34a, roughness: 0.9 });
+          // Oleada 4: food + wood-prop / gold-key / flora-leaf
+          const bunMat = materialFromToken('food', { roughness: 0.9 });
+          const meatMat = materialFromToken('wood-prop', { roughness: 0.85 });
+          const cheeseMat = materialFromToken('gold-key', { roughness: 0.7, metalness: 0.15 });
+          const lettuceMat = materialFromToken('flora-leaf', { roughness: 0.9 });
           const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.14, 12), bunMat);
           bottom.position.y = -0.12; g.add(bottom);
           const meat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.42), meatMat);
@@ -259,9 +265,14 @@ const ITEM_DEFINITIONS = {
         maxStack: 3,
         createModel: () => {
           const g = new THREE.Group();
-          const glassMat = new THREE.MeshStandardMaterial({ color: 0x2f8b4a, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 });
-          const liquidMat = new THREE.MeshStandardMaterial({ color: 0x8dff7a, emissive: 0x2f8b1a, emissiveIntensity: 0.5, roughness: 0.4 });
-          const capMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.6 });
+          // Oleada 4: toxin (clone p/ opacity+emissive) + fauna líquido + metal-prop tapa
+          const glassMat = materialCloneFromToken('toxin', { roughness: 0.2, metalness: 0.1 });
+          glassMat.transparent = true;
+          glassMat.opacity = 0.85;
+          const liquidMat = materialCloneFromToken('fauna', { roughness: 0.4, metalness: 0 });
+          liquidMat.emissive.setHex(identityTint('toxin', 0x2f8b1a));
+          liquidMat.emissiveIntensity = 0.5;
+          const capMat = materialFromToken('metal-prop', { roughness: 0.6, metalness: 0.4 });
           const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.4, 12), glassMat);
           g.add(body);
           const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.26, 12), liquidMat);
@@ -289,8 +300,9 @@ const ITEM_DEFINITIONS = {
         maxStack: 5,
         createModel: () => {
             const g = new THREE.Group();
-            const boxMat = new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.6, metalness: 0.3 });
-            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.3 });
+            // Oleada 4: ammo-box + gold-key (vainas)
+            const boxMat = materialFromToken('ammo-box', { roughness: 0.6, metalness: 0.3 });
+            const brassMat = materialFromToken('gold-key', { roughness: 0.3, metalness: 0.9 });
             const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.22), boxMat);
             g.add(box);
             const lid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.24), boxMat);
@@ -319,14 +331,11 @@ const ITEM_DEFINITIONS = {
         description: 'A shiny golden key that unlocks special doors',
         createModel: () => {
             const group = new THREE.Group();
-            const goldMat = new THREE.MeshStandardMaterial({
-                color: 0xFFD24A,
-                emissive: 0xFFB000,
-                emissiveIntensity: 1.1,
-                metalness: 0.95,
-                roughness: 0.22,
-                toneMapped: false
-            });
+            // Oleada 4: gold-key + claim-amber emissive (clone); gema paper-cream
+            const goldMat = materialCloneFromToken('gold-key', { roughness: 0.22, metalness: 0.95 });
+            goldMat.emissive.setHex(identityTint('claim-amber', 0xFFB000));
+            goldMat.emissiveIntensity = 1.1;
+            goldMat.toneMapped = false;
 
             const bow = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.085, 18, 36), goldMat);
             group.add(bow);
@@ -343,14 +352,11 @@ const ITEM_DEFINITIONS = {
             tooth2.position.set(0.07, -1.18, 0);
             group.add(tooth2);
 
-            const gem = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), new THREE.MeshStandardMaterial({
-                color: 0xFFF3B8,
-                emissive: 0xFFD24A,
-                emissiveIntensity: 2.4,
-                metalness: 0.5,
-                roughness: 0.18,
-                toneMapped: false
-            }));
+            const gemMat = materialCloneFromToken('paper-cream', { roughness: 0.18, metalness: 0.5 });
+            gemMat.emissive.setHex(identityTint('gold-key', 0xFFD24A));
+            gemMat.emissiveIntensity = 2.4;
+            gemMat.toneMapped = false;
+            const gem = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), gemMat);
             group.add(gem);
 
             group.name = "Golden Key";
@@ -397,7 +403,8 @@ const ITEM_DEFINITIONS = {
         maxStack: 9,
         createModel: () => {
             const g = new THREE.Group();
-            const mat = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.9 });
+            // Oleada 3: pickup → res-wood
+            const mat = materialFromToken('res-wood', { roughness: 0.9 });
             const main = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.6, 6), mat);
             main.rotation.z = Math.PI / 2.2;
             g.add(main);
@@ -418,7 +425,8 @@ const ITEM_DEFINITIONS = {
         maxStack: 9,
         createModel: () => {
             const g = new THREE.Group();
-            const mat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.95 });
+            // Oleada 3: pickup → res-stone
+            const mat = materialFromToken('res-stone', { roughness: 0.95, metalness: 0 });
             [[0, 0, 0, 0.16], [0.14, 0.03, 0.05, 0.11], [-0.1, 0.02, -0.08, 0.1]].forEach(([x, y, z, r]) => {
                 const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), mat);
                 m.position.set(x, y, z);
@@ -437,7 +445,8 @@ const ITEM_DEFINITIONS = {
         maxStack: 9,
         createModel: () => {
             const g = new THREE.Group();
-            const mat = new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 0.8, roughness: 0.4 });
+            // Oleada 3: pickup → res-metal
+            const mat = materialFromToken('res-metal', { roughness: 0.4, metalness: 0.8 });
             const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.25), mat);
             plate.rotation.y = 0.4;
             g.add(plate);
@@ -462,15 +471,16 @@ const ITEM_DEFINITIONS = {
         maxStack: 10,
         createModel: () => {
             const g = new THREE.Group();
+            // Oleada 4: paper-white + accent-red
             const roll = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.18, 0.18, 0.16, 12),
-                new THREE.MeshStandardMaterial({ color: 0xf2f2ec, roughness: 0.9 })
+                materialFromToken('paper-white', { roughness: 0.9 })
             );
             roll.rotation.z = Math.PI / 2;
             g.add(roll);
             const band = new THREE.Mesh(
                 new THREE.BoxGeometry(0.28, 0.5, 0.03),
-                new THREE.MeshStandardMaterial({ color: 0xd94f4f, roughness: 0.8 })
+                materialFromToken('accent-red', { roughness: 0.8, metalness: 0 })
             );
             band.position.set(0.05, -0.28, 0);
             band.rotation.z = 0.3;
@@ -488,25 +498,26 @@ const ITEM_DEFINITIONS = {
         stackable: false,
         createModel: () => {
             const g = new THREE.Group();
+            // Oleada 3: wood-prop mango; llama claim-amber / flame (Basic)
             const handle = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.03, 0.04, 0.5, 6),
-                new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 })
+                materialFromToken('wood-prop', { roughness: 0.9 })
             );
             handle.position.y = -0.1;
             g.add(handle);
             const flame = new THREE.Mesh(
                 new THREE.ConeGeometry(0.09, 0.24, 8),
-                new THREE.MeshBasicMaterial({ color: 0xffb300 })
+                basicMaterialFromToken('claim-amber')
             );
             flame.position.y = 0.28;
             g.add(flame);
             const core = new THREE.Mesh(
                 new THREE.ConeGeometry(0.05, 0.14, 8),
-                new THREE.MeshBasicMaterial({ color: 0xfff2a8 })
+                basicMaterialFromToken('gold-key')
             );
             core.position.y = 0.3;
             g.add(core);
-            const light = new THREE.PointLight(0xffb060, 1.6, 16, 2);
+            const light = new THREE.PointLight(identityTint('flame', 0xffb060), 1.6, 16, 2);
             light.position.y = 0.34;
             light.name = 'torchLight';
             g.add(light);
@@ -522,7 +533,6 @@ const ITEM_DEFINITIONS = {
         id: 'backpack_lona',
         name: 'Mochila de lona',
         type: 'gear',
-        icon: '🎒',
         bagTier: 1,
         stackable: false,
         desc: 'Mochila básica: +6 espacios para recursos, herramientas y munición.'
@@ -531,7 +541,6 @@ const ITEM_DEFINITIONS = {
         id: 'backpack_reforzada',
         name: 'Mochila reforzada',
         type: 'gear',
-        icon: '🎒',
         bagTier: 2,
         stackable: false,
         desc: 'Costuras reforzadas: +6 espacios más.'
@@ -540,7 +549,6 @@ const ITEM_DEFINITIONS = {
         id: 'backpack_explorador',
         name: 'Mochila de explorador',
         type: 'gear',
-        icon: '🎒',
         bagTier: 3,
         stackable: false,
         desc: 'Equipo de expedición: +6 espacios más.'
@@ -551,7 +559,6 @@ const ITEM_DEFINITIONS = {
         id: 'chest',
         name: 'Cofre',
         type: 'prop',
-        icon: '🧰',
         stackable: false,
         placeable: true,
         desc: 'Cofre de 12 espacios. Se coloca dentro del área de tu mesa y alimenta al dispenser.'
@@ -560,7 +567,6 @@ const ITEM_DEFINITIONS = {
         id: 'dispenser',
         name: 'Dispenser de munición',
         type: 'prop',
-        icon: '📦',
         stackable: false,
         placeable: true,
         desc: 'Produce balas consumiendo metal y madera del cofre de la mesa o de los cofres asociados.'
@@ -609,15 +615,16 @@ function goldenKeyLabelSprite() {
         ctx.fillStyle = 'rgba(24,15,0,0.78)';
         rr(8, 10, 496, 108, 26);
         ctx.fill();
-        ctx.strokeStyle = '#FFD24A';
+        // Oleada 4: label stroke/fill vía COLOR
+        ctx.strokeStyle = identityColorCss('gold-key', '#FFD24A');
         ctx.lineWidth = 6;
         ctx.stroke();
         ctx.font = 'bold 52px "Trebuchet MS", Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.shadowColor = '#FFB000';
+        ctx.shadowColor = identityColorCss('claim-amber', '#FFB000');
         ctx.shadowBlur = 18;
-        ctx.fillStyle = '#FFE9A0';
+        ctx.fillStyle = identityColorCss('paper-cream', '#FFE9A0');
         ctx.fillText('LLAVE DORADA', 256, 66);
         const tex = new THREE.CanvasTexture(canvas);
         tex.minFilter = THREE.LinearFilter;
@@ -661,18 +668,16 @@ function decorateGoldenKey(group) {
         group.add(halo);
         fx.halo = halo;
     }
+    // Oleada 4: FX gold-key / paper-cream / claim-amber (clone + additive)
+    const beamMat = basicMaterialFromToken('gold-key', {
+        opacity: 0.12, transparent: true, depthWrite: false, side: THREE.DoubleSide
+    }).clone();
+    beamMat.blending = THREE.AdditiveBlending;
+    beamMat.toneMapped = false;
+    beamMat.fog = false;
     const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.3, 0.8, 11, 18, 1, true),
-        new THREE.MeshBasicMaterial({
-            color: 0xFFD24A,
-            transparent: true,
-            opacity: 0.12,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-            toneMapped: false,
-            fog: false
-        })
+        beamMat
     );
     beam.name = 'GoldenKeyBeam';
     beam.position.y = 3.4;
@@ -680,18 +685,15 @@ function decorateGoldenKey(group) {
     group.add(beam);
     fx.beam = beam;
 
+    const coreMat = basicMaterialFromToken('paper-cream', {
+        opacity: 0.2, transparent: true, depthWrite: false, side: THREE.DoubleSide
+    }).clone();
+    coreMat.blending = THREE.AdditiveBlending;
+    coreMat.toneMapped = false;
+    coreMat.fog = false;
     const core = new THREE.Mesh(
         new THREE.CylinderGeometry(0.11, 0.22, 11, 14, 1, true),
-        new THREE.MeshBasicMaterial({
-            color: 0xFFFFE0,
-            transparent: true,
-            opacity: 0.2,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-            toneMapped: false,
-            fog: false
-        })
+        coreMat
     );
     core.name = 'GoldenKeyBeamCore';
     core.position.y = 3.4;
@@ -699,18 +701,15 @@ function decorateGoldenKey(group) {
     group.add(core);
     fx.core = core;
 
+    const ringMat = basicMaterialFromToken('claim-amber', {
+        opacity: 0.3, transparent: true, depthWrite: false, side: THREE.DoubleSide
+    }).clone();
+    ringMat.blending = THREE.AdditiveBlending;
+    ringMat.toneMapped = false;
+    ringMat.fog = false;
     const ring = new THREE.Mesh(
         new THREE.RingGeometry(1.55, 1.95, 40),
-        new THREE.MeshBasicMaterial({
-            color: 0xFFDD66,
-            transparent: true,
-            opacity: 0.3,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-            toneMapped: false,
-            fog: false
-        })
+        ringMat
     );
     ring.name = 'GoldenKeyRing';
     ring.rotation.x = -Math.PI / 2;
@@ -725,7 +724,7 @@ function decorateGoldenKey(group) {
         group.add(label);
     }
 
-    const light = new THREE.PointLight(0xFFC94A, 1.6, 9, 2);
+    const light = new THREE.PointLight(identityTint('gold-key', 0xFFC94A), 1.6, 9, 2);
     light.position.y = 0.4;
     group.add(light);
     fx.light = light;

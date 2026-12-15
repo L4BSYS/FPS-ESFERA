@@ -14,15 +14,13 @@
   const _nearMissClosest = new THREE.Vector3();
   class Bullet {
       constructor(startPosition, direction) {
+          // Oleada 5: gold-key + flame emissive (clone — mutates emissive)
+          const bulletMat = materialCloneFromToken('gold-key', { metalness: 0.5, roughness: 0.4 });
+          bulletMat.emissive.setHex(identityTint('flame', 0xFFA500));
+          bulletMat.emissiveIntensity = 1.5;
           this.mesh = new THREE.Mesh(
               new THREE.SphereGeometry(0.05, 8, 4), // Simplified geo
-              new THREE.MeshStandardMaterial({
-                  color: 0xFFD700,
-                  emissive: 0xFFA500,
-                  emissiveIntensity: 1.5, // Brighter trail/bullet
-                  metalness: 0.5,
-                  roughness: 0.4
-              })
+              bulletMat
           );
           this.mesh.position.copy(startPosition);
           this.mesh.isBullet = true; // Flag for collision filtering
@@ -52,8 +50,9 @@
 
       createTrail() {
           const trailGeometry = new THREE.BufferGeometry();
+          // Oleada 5: flame tint for trail line
           const trailMaterial = new THREE.LineBasicMaterial({
-              color: 0xFFA500,
+              color: identityTint('flame', 0xFFA500),
               transparent: true,
               opacity: 0.6, // Slightly less opaque
               linewidth: 2 // Thicker line if supported
@@ -403,7 +402,8 @@
           // Visual feedback on mesh
           if (npc.mesh && npc.mesh.material) {
               const originalColor = npc.mesh.material.color.clone();
-              npc.mesh.material.color.setHex(zone === 'head' ? 0xff4400 : 0xff0000);
+              // Oleada 5: flame / accent-red hit flash
+              npc.mesh.material.color.setHex(zone === 'head' ? identityTint('flame', 0xff4400) : identityTint('accent-red', 0xff0000));
               
               setTimeout(() => {
                   if (npc.mesh && npc.mesh.material) {
@@ -474,13 +474,11 @@
           if (!hitObject.material || hitObject.userData?.parentCharacter instanceof NPC) return;
           
           const decalSize = new THREE.Vector3(0.2, 0.2, 0.2);
-          const decalMaterial = new THREE.MeshStandardMaterial({
-              color: 0x333333,
-              roughness: 0.7,
-              metalness: 0.5,
-              polygonOffset: true,
-              polygonOffsetFactor: -1
-          });
+          // Oleada 5: struct-neutral decal (clone for opacity fade)
+          const decalMaterial = materialCloneFromToken('struct-neutral', { roughness: 0.7, metalness: 0.5 });
+          decalMaterial.polygonOffset = true;
+          decalMaterial.polygonOffsetFactor = -1;
+          decalMaterial.transparent = true;
           
           // Calculate normal (simplified - would be better to use actual face normal)
           const normal = new THREE.Vector3().subVectors(position, hitObject.position).normalize();
@@ -516,13 +514,10 @@
 
       createFadeEffect() {
         // Create a small explosion when bullet times out
+        // Oleada 5: flame basic (clone — opacity animated)
         const explosion = new THREE.Mesh(
             new THREE.SphereGeometry(0.1, 8, 8),
-            new THREE.MeshBasicMaterial({
-                color: 0xFF4500,
-                transparent: true,
-                opacity: 0.8
-            })
+            basicMaterialFromToken('flame', { transparent: true, opacity: 0.8 }).clone()
         );
         explosion.position.copy(this.mesh.position);
         scene.add(explosion);
@@ -600,10 +595,11 @@
         metal: new THREE.OctahedronGeometry(1)
       };
       
+      // Oleada 5: res-* factory mats
       const materials = {
-        wood: new THREE.MeshStandardMaterial({ color: 0x8B4513 }),
-        stone: new THREE.MeshStandardMaterial({ color: 0x808080 }),
-        metal: new THREE.MeshStandardMaterial({ color: 0xC0C0C0 })
+        wood: materialFromToken('res-wood'),
+        stone: materialFromToken('res-stone'),
+        metal: materialFromToken('res-metal')
       };
 
       const mesh = new THREE.Mesh(geometries[type], materials[type]);
@@ -630,7 +626,8 @@
       this.collidableObjects = collidableObjects;
       this.options = {
         size: 200,
-        color: 0x558855,
+        // Oleada 5: ground token
+        color: identityTint('ground', 0x558855),
         roughness: 0.95,
         metalness: 0.05,
         debug: false,
@@ -663,8 +660,8 @@
 
     createVisualMesh() {
       const geometry = new THREE.BoxGeometry(this.options.size, 0.25, this.options.size);
-      const material = new THREE.MeshStandardMaterial({
-        color: this.options.color,
+      // Oleada 5: ground factory
+      const material = materialFromToken('ground', {
         roughness: this.options.roughness,
         metalness: this.options.metalness
       });

@@ -477,7 +477,7 @@ function buildCombatLabLevel(def) {
           new THREE.Vector3(posts[i][0], 0.45, posts[i][1]),
           0,
           { w: 0.9, h: 0.9, d: 0.9 },
-          0x3a4a3a
+          identityTint('struct-neutral', 0x3a4a3a)
         );
       }
     }
@@ -487,9 +487,10 @@ function buildCombatLabLevel(def) {
   try {
     var pts = COMBAT_LAB.spawnPoints || [];
     for (var k = 0; k < pts.length; k++) {
+      // Oleada 5: wood-prop spawn pads
       var m = new THREE.Mesh(
         new THREE.CylinderGeometry(0.35, 0.35, 0.08, 10),
-        new THREE.MeshStandardMaterial({ color: 0x884422, roughness: 0.9 })
+        materialFromToken('wood-prop', { roughness: 0.9 })
       );
       m.position.set(pts[k].x, 0.04, pts[k].z);
       m.receiveShadow = true;

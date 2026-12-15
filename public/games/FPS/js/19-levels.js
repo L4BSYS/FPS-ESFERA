@@ -121,10 +121,11 @@ function buildRoom(def) {
   const wallHeight = 6, wallThickness = 1, gap = 4;
   const half = size / 2;
 
-  roomGround = new GroundTerrain(scene, collidableObjects, { size: size + 24, color: 0x558855 });
+  // Oleada 5: ground + struct-neutral walls
+  roomGround = new GroundTerrain(scene, collidableObjects, { size: size + 24, color: identityTint('ground', 0x558855) });
   groundMesh = roomGround.collider;
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xbbbbbb, roughness: 0.8, metalness: 0.2 });
+  const wallMat = materialFromToken('struct-neutral', { roughness: 0.8, metalness: 0.2 });
   const addBox = function (w, h, d, x, y, z, rotY, name) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat.clone());
     mesh.position.set(x, y, z);

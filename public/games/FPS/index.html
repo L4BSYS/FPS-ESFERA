@@ -23,7 +23,7 @@
     <div id="stats">Vida: 100</div>
     <div id="objectiveHud" class="objective-hud"></div>
     <div id="baseHud" class="base-hud">
-      <div class="base-head"><span class="base-label">🛠 Base</span><span id="baseHpTxt" class="base-hp">—</span></div>
+      <div class="base-head"><span class="base-label" id="baseHudLabel">🛠 Base</span><span id="baseHpTxt" class="base-hp">—</span></div>
       <div class="rg-hpbar"><div id="baseHpBar"></div></div>
       <div id="baseDist" class="base-dist"></div>
     </div>
@@ -93,7 +93,7 @@
   <div id="invModal" class="rg-overlay">
     <div class="rg-panel rg-modalbox rg-inv-panel">
       <div class="rg-inv-head">
-        <h2 class="rg-title">🎒 Mochila</h2>
+        <h2 class="rg-title" id="invTitle">🎒 Mochila</h2>
         <div class="rg-inv-capwrap" title="Espacios ocupados de la mochila">
           <span id="invCapTxt">0/8</span>
           <div class="rg-hpbar rg-capbar"><div id="invCapBar"></div></div>
@@ -215,7 +215,7 @@
     <div class="rg-panel rg-screen rg-bench-screen">
       <header class="rg-screen-head">
         <div style="flex:1; min-width:220px;">
-          <h2 class="rg-title">🛠 Mesa de trabajo</h2>
+          <h2 class="rg-title" id="benchTitle">🛠 Mesa de trabajo</h2>
           <div class="rg-hint">Estructura: <span id="benchHpTxt"></span></div>
         </div>
         <div class="rg-hpbar rg-bench-hp"><div id="benchHpBar" style="background:#4CAF50; width:100%;"></div></div>
@@ -316,48 +316,49 @@
   <!-- Your main game logic -->
   <!-- LaGrieta FPS: logic split by system. Classic scripts share globals: LOAD ORDER MATTERS. -->
   <script src="js/01-config.js?v=6"></script>
-  <script src="js/02-systems.js?v=28"></script>
-  <script src="js/03-worlddata.js?v=8"></script>
-  <script src="js/31-combat-vfx.js?v=1"></script>
-  <script src="js/bodyRig.js?v=18"></script>
+  <script src="js/00-identity.js?v=8"></script>
+  <script src="js/02-systems.js?v=35"></script>
+  <script src="js/03-worlddata.js?v=13"></script>
+  <script src="js/31-combat-vfx.js?v=3"></script>
+  <script src="js/bodyRig.js?v=19"></script>
   <script src="js/meleeCombat.js?v=9"></script>
-  <script src="js/04-character.js?v=50"></script>
-  <script src="js/npcPresence.js?v=33"></script>
+  <script src="js/04-character.js?v=52"></script>
+  <script src="js/npcPresence.js?v=35"></script>
   <script src="js/05-inventory.js?v=11"></script>
-  <script src="js/06-entities.js?v=26"></script>
-  <script src="js/07-spawns.js?v=22"></script>
-  <script src="js/08-build.js?v=23"></script>
+  <script src="js/06-entities.js?v=27"></script>
+  <script src="js/07-spawns.js?v=23"></script>
+  <script src="js/08-build.js?v=26"></script>
   <script src="js/09-menu.js?v=15"></script>
   <script src="js/35-map-view.js?v=11"></script>
   <script src="js/36-lore.js?v=5"></script>
   <script src="js/37-wallet.js?v=2"></script>
-  <script src="js/38-dialog.js?v=6"></script>
+  <script src="js/38-dialog.js?v=7"></script>
   <script src="js/10-init.js?v=7"></script>
-  <script src="js/11-controls.js?v=13"></script>
+  <script src="js/11-controls.js?v=15"></script>
   <script src="js/12-loop.js?v=27"></script>
   <script src="js/13-audio.js?v=12"></script>
   <script src="js/14-serialize.js?v=6"></script>
-  <script src="js/15-ui.js?v=16"></script>
+  <script src="js/15-ui.js?v=19"></script>
   <script src="js/17-net.js?v=6"></script>
-  <script src="js/18-trial.js?v=6"></script>
-  <script src="js/19-levels.js?v=31"></script>
+  <script src="js/18-trial.js?v=7"></script>
+  <script src="js/19-levels.js?v=32"></script>
   <script src="js/20-neuralnet.js?v=6"></script>
-  <script src="js/21-ambience.js?v=6"></script>
+  <script src="js/21-ambience.js?v=7"></script>
   <script src="js/22-neural-fauna.js?v=6"></script>
-  <script src="js/23-world-container.js?v=8"></script>
-  <script src="js/24-world-zone.js?v=9"></script>
+  <script src="js/23-world-container.js?v=12"></script>
+  <script src="js/24-world-zone.js?v=10"></script>
   <script src="js/32-faction-territory.js?v=8"></script>
   <script src="js/33-faction-hive.js?v=16"></script>
-  <script src="js/26-tutorial-director.js?v=7"></script>
-  <script src="js/27-tech.js?v=6"></script>
-  <script src="js/28-online.js?v=7"></script>
+  <script src="js/26-tutorial-director.js?v=8"></script>
+  <script src="js/27-tech.js?v=10"></script>
+  <script src="js/28-online.js?v=8"></script>
   <script src="js/25-playground.js?v=33"></script>
-  <script src="js/29-combat-lab.js?v=11"></script>
+  <script src="js/29-combat-lab.js?v=12"></script>
   <script src="js/29-progress.js?v=6"></script>
   <script src="js/30-influence.js?v=7"></script>
-  <script src="js/16-boot.js?v=6"></script>
+  <script src="js/16-boot.js?v=8"></script>
   <script src="../../js/territoryClient.js?v=4"></script>
-  <script src="js/34-host.js?v=35"></script>
+  <script src="js/34-host.js?v=36"></script>
 </body>
 </html>
 

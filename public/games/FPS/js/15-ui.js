@@ -1,26 +1,29 @@
 // js/15-ui.js (part 15/16). LaGrieta FPS — classic scripts share globals. LOAD ORDER MATTERS, do not reorder.
 // --- Pause menu helpers: status, stats, account UI ---
-// --- Mochila: icono compartido HUD/lista ---
+/** Títulos del loop (mochila / mesa / base) desde IDENTITY. */
+function syncIdentityChromeTitles() {
+  var inv = document.getElementById('invTitle');
+  if (inv) inv.textContent = identityGlyph('backpack1', '🎒') + ' Mochila';
+  var bench = document.getElementById('benchTitle');
+  if (bench) bench.textContent = identityGlyph('workbench', '🛠') + ' Mesa de trabajo';
+  var base = document.getElementById('baseHudLabel');
+  if (base) base.textContent = identityGlyph('workbench', '🛠') + ' Base';
+}
+try { syncIdentityChromeTitles(); } catch (e) {}
+if (typeof document !== 'undefined' && document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', syncIdentityChromeTitles);
+}
+// --- Mochila: icono compartido HUD/lista (fuente: IDENTITY / 00-identity.js) ---
 function itemIcon(item) {
   if (!item) return '-';
-  if (item.icon) return item.icon;
-  if (item.type === 'resource') return resIcon(item.resourceKey || item.id);
-  if (item.type === 'weapon') return '🔫';
-  if (item.type === 'tool' || item.toolType) {
-      if (item.id === 'hammer') return '🔨';
-      if (item.id === 'axe') return '🪓';
-      if (item.id === 'pickaxe') return '⛏️';
-      if (item.id === 'torch') return '🔥';
-      return '🔧';
+  var idTry = [item.id, item.defKey, item.resourceKey];
+  for (var i = 0; i < idTry.length; i++) {
+      if (!idTry[i]) continue;
+      var g = identityGlyph(idTry[i], null);
+      if (g) return g;
   }
-  if (item.id === 'bandage') return '🩹';
-  if (item.type === 'consumable' || item.id === 'food') return '🍎';
-  if (item.id === 'toxin') return '☠️';
-  if (item.type === 'ammo') return '📦';
-  if (item.type === 'key') return '🔑';
-  if (item.type === 'prop') return item.id === 'chest' ? '🧰' : '📦';
-  if (item.type === 'gear') return '🎒';
-  return '-';
+  if (item.type === 'resource') return resIcon(item.resourceKey || item.id);
+  return '❔';
 }
 function defKeyById(id) {
   for (const k in ITEM_DEFINITIONS) { if (ITEM_DEFINITIONS[k].id === id) return k; }
@@ -70,21 +73,14 @@ function makeItemSlot(item, opts) {
 }
 // --- Crafteo compartido (pausa + mochila + mesa) ---
 function resIcon(k) {
-  if (k === 'wood') return '🪵';
-  if (k === 'stone') return '🪨';
-  if (k === 'metal') return '⚙️';
-  return '▫️';
+  return identityGlyph(k, '▫️');
 }
 function recipeIcon(r) {
-  try {
-      if ((r.kind === 'tool' || r.kind === 'item') && ITEM_DEFINITIONS[r.defKey]) {
-          return itemIcon({ ...ITEM_DEFINITIONS[r.defKey] });
-      }
-  } catch (e) {}
-  if (r.id === 'bench') return '🛠️ ';
-  if (r.id === 'ammo') return '📦 ';
-  if (r.id === 'dressing') return '🩹 ';
-  return '🧰 ';
+  if (!r) return identityGlyph('chest', '🧰');
+  return identityGlyph(r.id, null) ||
+      identityGlyph(r.defKey, null) ||
+      (r.recipe ? identityGlyph(r.recipe, null) : null) ||
+      '❔';
 }
 // station: 'hand' (mochila/pausa) o 'bench' (mesa de trabajo). Sin station = todas.
 function renderCraftButtons(container, station) {
@@ -102,7 +98,9 @@ function renderCraftButtons(container, station) {
           '<span class="rg-craft-body">' +
               '<span class="rg-craft-name">' + (r.name || r.label) + '</span>' +
               '<span class="rg-craft-cost"></span>' +
-              '<span class="rg-craft-note">' + (r.station === 'bench' ? '🛠 mesa' : '✋ a mano') + '</span>' +
+              '<span class="rg-craft-note">' + (r.station === 'bench'
+                  ? (identityGlyph('workbench', '🛠') + ' mesa')
+                  : '✋ a mano') + '</span>' +
           '</span>' +
           '<span class="rg-craft-lock" style="display:none;"></span>';
       b.addEventListener('click', () => craftItem(i));
@@ -120,9 +118,13 @@ function renderMaterialChips(el) {
       '<span class="rg-mat rg-mat-' + k + '" title="' + (names[k] || k) + '">' +
       resIcon(k) + '<b>' + (inv.countResource ? inv.countResource(k) : (inv.resources[k] || 0)) + '</b></span>').join('');
   const ammoTxt = Object.keys(inv.ammo || {}).map(a => a + ': ' + inv.ammo[a]).filter(s => !s.endsWith(': 0')).join(' · ');
-  if (ammoTxt) html += '<span class="rg-mat rg-mat-ammo">📦 ' + ammoTxt + '</span>';
+  if (ammoTxt) {
+      html += '<span class="rg-mat rg-mat-ammo">' + identityGlyph('pistolAmmo', '📦') + ' ' + ammoTxt + '</span>';
+  }
   if (typeof inv.capacity === 'number') {
-      html += '<span class="rg-mat rg-mat-bag" title="Espacios ocupados de la mochila">🎒 <b>' + inv.usedBagSlots + '/' + inv.capacity + '</b></span>';
+      html += '<span class="rg-mat rg-mat-bag" title="Espacios ocupados de la mochila">' +
+          identityGlyph('backpack1', '🎒') +
+          ' <b>' + inv.usedBagSlots + '/' + inv.capacity + '</b></span>';
   }
   el.innerHTML = html;
 }
@@ -217,7 +219,7 @@ function renderInvFab() {
   if (!fab) {
       fab = document.createElement('button');
       fab.id = 'invFab';
-      fab.textContent = '🎒';
+      fab.textContent = identityGlyph('backpack1', '🎒');
       fab.title = 'Mochila';
       fab.className = 'rg-fab';
       fab.style.left = '12px';

@@ -713,10 +713,10 @@
 
     if (mask === 'hablar') {
       // NPC mock: cápsula + placa
-      var bodyMat = new THREE.MeshStandardMaterial({
-        color: 0x3a5a6a, roughness: 0.7, metalness: 0.1,
-        emissive: 0x102030, emissiveIntensity: 0.35
-      });
+      // Oleada 5: body / skin / paper-sign
+      var bodyMat = materialCloneFromToken('faction-blue-world', { roughness: 0.7, metalness: 0.1 });
+      bodyMat.emissive.setHex(identityTint('faction-blue-world', 0x102030));
+      bodyMat.emissiveIntensity = 0.35;
       var torsoGeo = THREE.CapsuleGeometry
         ? new THREE.CapsuleGeometry(0.35, 0.9, 4, 8)
         : new THREE.CylinderGeometry(0.35, 0.38, 1.5, 10);
@@ -726,25 +726,28 @@
       g.add(torso);
       var head = new THREE.Mesh(
         new THREE.SphereGeometry(0.28, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0xc4a882, roughness: 0.85 })
+        materialFromToken('skin', { roughness: 0.85 })
       );
       head.position.y = 1.95;
       head.castShadow = true;
       g.add(head);
       var tex = makeFaceTexture(faceLines, 'hablar');
+      var plateMat = materialCloneFromToken('paper-sign', { roughness: 0.7 });
+      plateMat.map = tex;
+      plateMat.emissive.setHex(identityTint('faction-blue-world', 0x0a2030));
+      plateMat.emissiveIntensity = 0.2;
       var plate = new THREE.Mesh(
         new THREE.PlaneGeometry(1.4, 0.7),
-        new THREE.MeshStandardMaterial({
-          map: tex, roughness: 0.7, emissive: 0x0a2030, emissiveIntensity: 0.2
-        })
+        plateMat
       );
       plate.position.set(0, 2.55, 0.2);
       g.add(plate);
       ref.texture = tex;
     } else {
       // Lectura / terminal / trámite: poste + placa (hermano visual del cartel)
-      var frameMat = new THREE.MeshStandardMaterial({ color: 0x5c3d1e, roughness: 0.88 });
-      var poleMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
+      // Oleada 5: mirror cartel → wood-prop + paper-sign face
+      var frameMat = materialFromToken('wood-prop', { roughness: 0.88 });
+      var poleMat = materialFromToken('wood-prop', { roughness: 0.9 });
       var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 8), poleMat);
       pole.position.set(0, 0.75, -0.12);
       pole.castShadow = true;
@@ -759,11 +762,13 @@
       frame.castShadow = true;
       g.add(frame);
       var tex = makeFaceTexture(faceLines, mask);
+      var faceMat = materialCloneFromToken('paper-sign', { roughness: 0.75 });
+      faceMat.map = tex;
+      faceMat.emissive.setHex(identityTint('wood-prop', 0x1a1510));
+      faceMat.emissiveIntensity = 0.25;
       var face = new THREE.Mesh(
         new THREE.PlaneGeometry(width, height),
-        new THREE.MeshStandardMaterial({
-          map: tex, roughness: 0.75, emissive: 0x1a1510, emissiveIntensity: 0.25
-        })
+        faceMat
       );
       face.position.set(0, plateY, 0.04);
       g.add(face);

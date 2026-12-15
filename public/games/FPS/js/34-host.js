@@ -37,9 +37,9 @@
   var tile = requestedTile != null ? requestedTile : 0;
 
   var FACTION_COLORS = {
-    peronia: '#c23b22',
-    chetoslovakia: '#2f6fed',
-    franjaDegrassa: '#c9a227'
+    peronia: identityColorCss('faction-red-ui', '#c53a27'),
+    chetoslovakia: identityColorCss('faction-blue-ui', '#3b6fe0'),
+    franjaDegrassa: identityColorCss('faction-yellow-ui', '#d3a928')
   };
   var FACTION_LABELS = {
     peronia: 'Peronia',

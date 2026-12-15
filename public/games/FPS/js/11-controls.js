@@ -538,16 +538,17 @@
           primaryAction();
       };
 
-      // Update icon (unchanged)
+      // Update icon from IDENTITY (§1)
       const tool = player.currentTool;
-      actionBtn.textContent = {
-          [TOOLS.GUN]: '🔫',
-          [TOOLS.HAMMER]: '🔨',
-          [TOOLS.AXE]: '🪓',
-          [TOOLS.PICKAXE]: '⛏️',
-          [TOOLS.TORCH]: '🔥',
-          [TOOLS.HANDS]: '✊'
-      }[tool] || '❔';
+      const toolId = {
+          [TOOLS.GUN]: 'pistol',
+          [TOOLS.HAMMER]: 'hammer',
+          [TOOLS.AXE]: 'axe',
+          [TOOLS.PICKAXE]: 'pickaxe',
+          [TOOLS.TORCH]: 'torch',
+          [TOOLS.HANDS]: 'hands'
+      }[tool];
+      actionBtn.textContent = identityGlyph(toolId, '❔');
   }
 
   function checkForPickupItems() {

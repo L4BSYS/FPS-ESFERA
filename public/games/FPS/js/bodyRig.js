@@ -1293,9 +1293,8 @@
     var hipSock = sockets.hip_R;
     function buildGunStub() {
       if (gunGroup) return gunGroup;
-      gunMat = new THREE.MeshStandardMaterial({
-        color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4
-      });
+      // Oleada 5: metal-gun stub
+      gunMat = materialFromToken('metal-gun', { flatShading: true, metalness: 0.6, roughness: 0.4 });
       gunGroup = new THREE.Group();
       gunGroup.name = 'npcGunStub';
       barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.22), gunMat);

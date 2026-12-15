@@ -439,11 +439,12 @@
           blockPreview.position.copy(placePosition);
           blockPreview.visible = true;
           blockPreview.userData.canPlace = isPositionValid(placePosition);
-          setPreviewColor(blockPreview.userData.canPlace ? 0x00ff00 : 0xff0000);
+          // Oleada 5: ok-green / accent-red preview
+          setPreviewColor(blockPreview.userData.canPlace ? identityTint('ok-green', 0x00ff00) : identityTint('accent-red', 0xff0000));
           
           // Show real-time placement info
           if (!blockPreview.userData.canPlace) {
-              setPreviewColor(0xff0000);
+              setPreviewColor(identityTint('accent-red', 0xff0000));
               showPlacementMessage(`No se puede poner: ${lastInvalidReason}`);
           }
       } else {
@@ -490,17 +491,17 @@
 
       if (block.userData.type === 'wood') {
           block.material.roughness = THREE.MathUtils.lerp(baseRoughness, 0.95, damageRatio);
-          // Maybe slightly darken wood color
-          block.material.color.lerpColors(baseColor, new THREE.Color(0x5c300a), damageRatio * 0.5);
+          // Oleada 5: wood-prop damage tint
+          block.material.color.lerpColors(baseColor, new THREE.Color(identityTint('wood-prop', 0x5c300a)), damageRatio * 0.5);
       } else if (block.userData.type === 'metal') {
           block.material.metalness = THREE.MathUtils.lerp(baseMetalness, 0.4, damageRatio);
           block.material.roughness = THREE.MathUtils.lerp(baseRoughness, 0.8, damageRatio);
-          // Add a 'dented' color tint
-          block.material.color.lerpColors(baseColor, new THREE.Color(0x555555), damageRatio * 0.4);
+          // Oleada 5: struct-neutral dent tint
+          block.material.color.lerpColors(baseColor, new THREE.Color(identityTint('struct-neutral', 0x555555)), damageRatio * 0.4);
       } else if (block.userData.type === 'stone') {
            block.material.roughness = THREE.MathUtils.lerp(baseRoughness, 0.9, damageRatio);
-           // Darken stone, make it look 'cracked'
-           block.material.color.lerpColors(baseColor, new THREE.Color(0x444444), damageRatio * 0.6);
+           // Oleada 5: struct-neutral crack tint
+           block.material.color.lerpColors(baseColor, new THREE.Color(identityTint('struct-neutral', 0x444444)), damageRatio * 0.6);
       }
 
       // Tell Three.js the material needs updating in the next frame
@@ -513,7 +514,8 @@
 
       let particleSize, particleColor, particleMetalness, particleRoughness;
       const materialInfo = BLOCK_MATERIALS[type] || {};
-      const baseColor = materialInfo.material?.color || new THREE.Color(0xaaaaaa);
+      // Oleada 5: fallback struct-neutral; particle color stays dynamic from block
+      const baseColor = materialInfo.material?.color || new THREE.Color(identityTint('struct-neutral', 0xaaaaaa));
 
       switch (type) {
           case 'stone':
@@ -650,12 +652,12 @@
           }
       });
 
-      const previewMat = new THREE.MeshBasicMaterial({
-          color: 0x00ff00,
+      // Oleada 5: ok-green preview (clone — setPreviewColor mutates)
+      const previewMat = basicMaterialFromToken('ok-green', {
           transparent: true,
           opacity: 0.18,
           depthWrite: false
-      });
+      }).clone();
 
       // Thick visible edges (real 3D beams: wireframe lines are always 1px)
       function makeThickBoxEdges(size, thickness, material) {
@@ -675,7 +677,8 @@
       blockPreview = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), previewMat);
       blockPreview.visible = false;
       blockPreview.name = "BlockPreview";
-      const previewEdgeMat = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+      // Oleada 5: ok-green edges (clone)
+      const previewEdgeMat = basicMaterialFromToken('ok-green').clone();
       previewEdgeMat.toneMapped = false;
       blockPreview.add(makeThickBoxEdges(1, 0.07, previewEdgeMat));
       blockPreview.userData.edgeMat = previewEdgeMat;
@@ -917,23 +920,23 @@
               return;
           }
       } catch (e) {}
-      // Fallback if 31-combat-vfx not loaded
+      // Fallback if 31-combat-vfx not loaded — Oleada 5: basicMaterialFromToken
       const spark = new THREE.Mesh(
           new THREE.SphereGeometry(0.08, 6, 6),
-          new THREE.MeshBasicMaterial({ color: 0x8D9094, transparent: true, opacity: 0.7 })
+          basicMaterialFromToken('res-stone', { transparent: true, opacity: 0.7 })
       );
       spark.position.copy(position);
       scene.add(spark);
       setTimeout(() => scene.remove(spark), 220);
   }
   function buildResourceNodeModel(type) {
-      // Modelo con la base apoyada en y=0 para que se asiente en el suelo
+      // Modelo con la base apoyada en y=0 — materiales vía factory (COLOR bible).
       const g = new THREE.Group();
       const useShadow = (m) => { m.receiveShadow = true; return m; };
       if (type === 'wood') {
-          const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9, metalness: 0.0 });
-          const cutWood = new THREE.MeshStandardMaterial({ color: 0x9a6a35, roughness: 0.85, metalness: 0.0 });
-          const leaf = new THREE.MeshStandardMaterial({ color: 0x3f7a35, roughness: 0.9, metalness: 0.0 });
+          const bark = materialFromToken('res-wood', { roughness: 0.9 });
+          const cutWood = materialFromToken('wood-haft');
+          const leaf = materialFromToken('flora-leaf');
           const stump = useShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.9, 10), bark));
           stump.castShadow = true;
           stump.position.y = 0.45; g.add(stump);
@@ -949,18 +952,17 @@
               puff.position.set(x, y, z); g.add(puff);
           });
       } else if (type === 'stone') {
-          const rock = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.95, metalness: 0.0 });
-          const rockDark = new THREE.MeshStandardMaterial({ color: 0x6f6f6f, roughness: 0.95, metalness: 0.0 });
+          const rock = materialFromToken('res-stone', { roughness: 0.95, metalness: 0 });
           const rocks = [[0, 0.42, 0, 0.62], [0.55, 0.28, 0.3, 0.42], [-0.5, 0.3, -0.25, 0.46], [0.1, 0.24, -0.55, 0.36]];
           rocks.forEach(([x, y, z, r], i) => {
-              const m = useShadow(new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), i % 2 ? rockDark : rock));
+              const m = useShadow(new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rock));
               m.position.set(x, y, z); m.rotation.set(Math.random(), Math.random(), Math.random());
               if (i === 0) m.castShadow = true;
               g.add(m);
           });
       } else {
-          const rock = new THREE.MeshStandardMaterial({ color: 0x4a4a52, roughness: 0.85, metalness: 0.3 });
-          const ore = new THREE.MeshStandardMaterial({ color: 0x9aa4b0, roughness: 0.3, metalness: 0.95 });
+          const rock = materialFromToken('res-metal', { roughness: 0.85, metalness: 0.3 });
+          const ore = materialFromToken('res-metal', { roughness: 0.3, metalness: 0.95 });
           const rocks = [[0, 0.45, 0, 0.6], [0.55, 0.3, 0.28, 0.42], [-0.5, 0.32, -0.22, 0.44]];
           rocks.forEach(([x, y, z, r], i) => {
               const m = useShadow(new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rock));
@@ -1307,9 +1309,10 @@
 // --- World Building Methods
 
   function createLockedDoor(position) {
+      // Oleada 5: wood-prop door — CLONE (open/close muta color; no ensuciar cache)
       const door = new THREE.Mesh(
           new THREE.BoxGeometry(2, 4, 0.2),
-          new THREE.MeshStandardMaterial({ color: 0x8B4513 })
+          materialCloneFromToken('wood-prop')
       );
       door.position.copy(position);
       door.castShadow = true;
@@ -1341,7 +1344,8 @@
           depth: 2,     // Depth (z-axis) of each step
           rise: 0.4,    // Vertical rise between steps
           spacing: 2,   // Horizontal spacing (x-axis)
-          material: new THREE.MeshStandardMaterial({ color: 0xaaaaaa }),
+          // Oleada 5: struct-neutral stairs
+          material: materialFromToken('struct-neutral'),
           anchorToGround: true, // New option to anchor to ground
           ...options
       };
