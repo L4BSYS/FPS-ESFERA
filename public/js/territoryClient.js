@@ -177,6 +177,107 @@
         });
     }
 
+    var LOCAL_KEY = 'lagrieta_territory_local_v1';
+
+    function readLocalControls() {
+        try {
+            var raw = global.localStorage ? global.localStorage.getItem(LOCAL_KEY) : null;
+            if (!raw) return {};
+            var parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function writeLocalControls(map) {
+        try {
+            if (global.localStorage) global.localStorage.setItem(LOCAL_KEY, JSON.stringify(map));
+        } catch (e) {}
+    }
+
+    function timestampMs(value) {
+        if (value == null) return 0;
+        if (typeof value === 'number') return isFinite(value) ? value : 0;
+        if (typeof value === 'string') {
+            var parsed = Date.parse(value);
+            return isFinite(parsed) ? parsed : 0;
+        }
+        if (typeof value.toMillis === 'function') {
+            try { return Number(value.toMillis()) || 0; } catch (e) {}
+        }
+        if (typeof value.seconds === 'number') {
+            return Number(value.seconds) * 1000;
+        }
+        return 0;
+    }
+
+    function normalizeControlEntry(id, raw) {
+        if (!raw) return null;
+        var tiles = normalizeTiles(raw.tiles);
+        var summary = tileSummary(tiles);
+        var macroFaction = normalizeFaction(raw.faction);
+        var faction = tiles ? summary.majority : macroFaction;
+        if (!tiles && !faction) return null;
+        return ensureTiles({
+            quadrantId: id,
+            faction: faction || null,
+            dominant: normalizeFaction(raw.dominant) || summary.dominant || faction || null,
+            points: Math.max(0, Math.round(Number(raw.points) || 0)),
+            contested: raw.contested === true,
+            tiles: tiles,
+            tileCounts: summary.counts,
+            seasonId: raw.seasonId || null,
+            defense: raw.defense || null,
+            updatedAt: raw.updatedAt || null,
+            source: raw.source || 'local'
+        });
+    }
+
+    // En modo local (sin Functions/emulador) el FPS puede reclamar tiles y
+    // persistirlos para que el mapa del sitio los lea en la misma máquina.
+    // En producción el servidor es autoridad y este override nunca se escribe.
+    function saveLocalControl(quadrantId, control) {
+        var id = normalizeQuadrantId(quadrantId);
+        if (!id || !control) return null;
+        var map = readLocalControls();
+        map[id] = {
+            quadrantId: id,
+            faction: normalizeFaction(control.faction),
+            dominant: normalizeFaction(control.dominant),
+            points: Math.max(0, Math.round(Number(control.points) || 0)),
+            contested: control.contested === true,
+            tiles: normalizeTiles(control.tiles),
+            tileCounts: control.tileCounts || tileCounts(normalizeTiles(control.tiles)),
+            seasonId: control.seasonId || null,
+            defense: control.defense || null,
+            updatedAt: Date.now(),
+            source: 'local'
+        };
+        writeLocalControls(map);
+        return map[id];
+    }
+
+    function clearLocalControl(quadrantId) {
+        var id = normalizeQuadrantId(quadrantId);
+        if (!id) return;
+        var map = readLocalControls();
+        delete map[id];
+        writeLocalControls(map);
+    }
+
+    function clearLocalControls() {
+        writeLocalControls({});
+    }
+
+    function preferNewer(local, server) {
+        if (!local) return server;
+        if (!server) return local;
+        var localTs = timestampMs(local.updatedAt);
+        var serverTs = timestampMs(server.updatedAt);
+        return localTs > serverTs ? local : server;
+    }
+
     function controlFromDoc(quadrantId, data, fallbackFaction) {
         if (!data) return fallbackControl(quadrantId, fallbackFaction);
         // Un documento legacy de la grilla 8x8 no describe este sector 4x4.
@@ -201,23 +302,31 @@
             tileCounts: summary.counts,
             seasonId: control.seasonId || null,
             defense: data.defense || { anchorHp: 240, npcTier: 1 },
+            updatedAt: control.updatedAt || null,
             source: 'firestore'
         });
     }
 
     // Lee el estado de un cuadrante. Siempre resuelve: si no hay Firebase o
     // el documento no existe, devuelve el control provisorio del mapa.
+    function localFor(id) {
+        var map = readLocalControls();
+        return normalizeControlEntry(id, map && map[id]);
+    }
+
     function load(quadrantId, fallbackFaction) {
         var id = normalizeQuadrantId(quadrantId);
         if (!id) return Promise.resolve(null);
+        var local = localFor(id);
         var db = firestore();
-        if (!db) return Promise.resolve(fallbackControl(id, fallbackFaction));
+        if (!db) return Promise.resolve(preferNewer(local, fallbackControl(id, fallbackFaction)));
         return db.collection('quadrants').doc(id).get()
             .then(function (snap) {
-                return controlFromDoc(id, snap.exists ? snap.data() : null, fallbackFaction);
+                var server = controlFromDoc(id, snap.exists ? snap.data() : null, fallbackFaction);
+                return preferNewer(local, server);
             })
             .catch(function () {
-                return fallbackControl(id, fallbackFaction);
+                return preferNewer(local, fallbackControl(id, fallbackFaction));
             });
     }
 
@@ -225,8 +334,20 @@
     // pintar el estado real; los sectores sin documento quedan neutros y no
     // cuestan lecturas. El tope cubre los 903 sectores del atlas.
     function loadAll() {
+        var locals = readLocalControls();
+        var localMap = {};
+        Object.keys(locals || {}).forEach(function (id) {
+            var entry = normalizeControlEntry(id, locals[id]);
+            if (entry) localMap[id] = entry;
+        });
+        function mergeLocals(map) {
+            Object.keys(localMap).forEach(function (id) {
+                map[id] = preferNewer(localMap[id], map[id] || null);
+            });
+            return map;
+        }
         var db = firestore();
-        if (!db) return Promise.resolve({});
+        if (!db) return Promise.resolve(mergeLocals({}));
         return db.collection('quadrants').limit(1000).get()
             .then(function (snapshot) {
                 var map = {};
@@ -256,9 +377,9 @@
                         updatedAt: control.updatedAt || null
                     };
                 });
-                return map;
+                return mergeLocals(map);
             })
-            .catch(function () { return {}; });
+            .catch(function () { return mergeLocals({}); });
     }
 
     function callable(name) {
@@ -335,6 +456,9 @@
         load: load,
         loadAll: loadAll,
         startSession: startSession,
-        report: report
+        report: report,
+        saveLocalControl: saveLocalControl,
+        clearLocalControl: clearLocalControl,
+        clearLocalControls: clearLocalControls
     };
 })(typeof window !== 'undefined' ? window : globalThis);

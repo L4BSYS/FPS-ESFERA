@@ -369,6 +369,42 @@
       }
     }
 
+    // Tiles de control (4×4) pintados sobre el terreno: la unidad real de
+    // dueño del cuadrante, igual que en el mapa del sitio.
+    for (var tqr = 0; tqr < viewQRows; tqr++) {
+      for (var tqc = 0; tqc < viewQCols; tqc++) {
+        var tid = wm.quadrantId(originQc + tqc, originQr + tqr);
+        var tctrl = wm.controlFor ? wm.controlFor(tid) : null;
+        if (!tctrl || !tctrl.tiles) continue;
+        for (var ti = 0; ti < 16; ti++) {
+          var tile = tctrl.tiles[ti];
+          if (!tile || !tile.f) continue;
+          var ttc = ti % qs;
+          var ttr = Math.floor(ti / qs);
+          var tx = ox + (tqc * qs + ttc) * cell;
+          var ty = oy + (tqr * qs + ttr) * cell;
+          ctx.fillStyle = factionColor(tile.f);
+          ctx.globalAlpha = 0.62;
+          ctx.fillRect(tx, ty, cell + 0.5, cell + 0.5);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = 'rgba(11,14,8,0.4)';
+        ctx.lineWidth = 1;
+        for (var gi = 1; gi < qs; gi++) {
+          var vx = Math.round(ox + (tqc * qs + gi) * cell) + 0.5;
+          var vz = Math.round(oy + (tqr * qs + gi) * cell) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(vx, oy + tqr * qs * cell);
+          ctx.lineTo(vx, oy + (tqr + 1) * qs * cell);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(ox + tqc * qs * cell, vz);
+          ctx.lineTo(ox + (tqc + 1) * qs * cell, vz);
+          ctx.stroke();
+        }
+      }
+    }
+
     // Grilla de sectores 3×3
     ctx.strokeStyle = 'rgba(232,238,243,0.18)';
     ctx.lineWidth = 1;
@@ -387,7 +423,7 @@
       ctx.stroke();
     }
 
-    // Resaltar sector actual + pin
+    // Resaltar sector actual + tile actual + pin
     var hereQc = pq.qc - originQc;
     var hereQr = pq.qr - originQr;
     if (hereQc >= 0 && hereQr >= 0 && hereQc < viewQCols && hereQr < viewQRows) {
@@ -395,6 +431,17 @@
       var hy = oy + hereQr * qs * cell;
       var hw = qs * cell;
       var hh = qs * cell;
+      var liveTile = session.tile;
+      if (liveTile != null && liveTile !== '' && isFinite(Number(liveTile))) {
+        var lt = Math.max(0, Math.min(15, Number(liveTile)));
+        var ltc = lt % qs;
+        var ltr = Math.floor(lt / qs);
+        var lx = ox + (hereQc * qs + ltc) * cell;
+        var ly = oy + (hereQr * qs + ltr) * cell;
+        ctx.strokeStyle = '#f0a31c';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lx + 1, ly + 1, cell - 2, cell - 2);
+      }
       ctx.strokeStyle = '#f0a31c';
       ctx.lineWidth = 2;
       ctx.strokeRect(hx + 1, hy + 1, hw - 2, hh - 2);
@@ -517,6 +564,17 @@
     readSessionFromEnv(false);
     if (!placeIndex) buildPlaceIndex();
     if (bigOpen && bigFrameLoaded) postSessionToFrame(false);
+    if (miniVisible && miniCanvas) drawMap(miniCanvas, 'neighborhood');
+  }
+
+  function refreshControls() {
+    if (bigFrame && bigFrame.contentWindow) {
+      try {
+        bigFrame.contentWindow.postMessage(
+          { type: 'lagrieta:refresh-controls' }, '*');
+      } catch (e) {}
+    }
+    if (!placeIndex) buildPlaceIndex();
     if (miniVisible && miniCanvas) drawMap(miniCanvas, 'neighborhood');
   }
 
@@ -730,6 +788,7 @@
     syncMiniChrome: syncMiniChrome,
     setSession: setSession,
     refresh: refresh,
+    refreshControls: refreshControls,
     mountInto: mountInto,
     restoreMiniPreference: restoreMiniPreference,
     getSession: function () { return Object.assign({}, session); }

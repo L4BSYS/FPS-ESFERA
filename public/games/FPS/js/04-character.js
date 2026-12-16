@@ -2551,7 +2551,10 @@
           this.camera.getWorldDirection(rayDirection);
 
           const raycaster = new THREE.Raycaster(rayOrigin, rayDirection, 0.1, this.config.interactionReach);
-          const interactables = [...collidableObjects, ...placedBlocks].filter(obj =>
+          const tileMarkers = (window.LaGrietaQuadrantTiles &&
+              typeof window.LaGrietaQuadrantTiles.getInteractables === 'function')
+              ? window.LaGrietaQuadrantTiles.getInteractables() : [];
+          const interactables = [...collidableObjects, ...placedBlocks, ...tileMarkers].filter(obj =>
               obj.visible && (obj.isPickupable || obj.isInteractable || obj.userData?.isDoor)
           );
 
@@ -2645,7 +2648,10 @@
           this.camera.getWorldDirection(rayDirection);
 
           const raycaster = new THREE.Raycaster(rayOrigin, rayDirection, 0.1, this.config.interactionReach);
-          const interactables = [...collidableObjects, ...placedBlocks].filter(obj =>
+          const tileMarkers = (window.LaGrietaQuadrantTiles &&
+              typeof window.LaGrietaQuadrantTiles.getInteractables === 'function')
+              ? window.LaGrietaQuadrantTiles.getInteractables() : [];
+          const interactables = [...collidableObjects, ...placedBlocks, ...tileMarkers].filter(obj =>
               obj.visible &&
               obj !== this.collider &&
               obj !== this.colliderBoxHelper &&

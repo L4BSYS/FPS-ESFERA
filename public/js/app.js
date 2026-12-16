@@ -272,7 +272,7 @@ function loadMap() {
 	document.getElementById('loader').style.display = 'block';
 	window.scrollTo(0, 0);
 	isAdmin().then(function (admin) {
-		var src = 'mapa/?embed=1&v=7' + (admin ? '&admin=1' : '');
+		var src = 'mapa/?embed=1&v=8' + (admin ? '&admin=1' : '');
 		content.innerHTML =
 			'<section class="site-map" id="site-map">' +
 				'<div class="site-map-head">' +

@@ -21,6 +21,8 @@
   // 19-levels.js consulta esta bandera para no sembrar las tres facciones
   // de campaña dentro de un cuadrante que tiene un solo dueño.
   window.__lagrietaQuadrantMode = true;
+  window.__lagrietaQuadrantId = quadrantId;
+  try { if (typeof LEVEL !== 'undefined' && LEVEL) LEVEL.quadrantId = quadrantId; } catch (e0) {}
 
   var ownerFallback = params.get('owner') || null;
   // El mapa manda el dueño del tile clickeado: en un sector mixto el dueño
@@ -85,6 +87,8 @@
   var state = {
     quadrantId: quadrantId,
     tile: tile,
+    playerTile: tile,
+    claimInFlight: false,
     tileOwner: normalizeFactionKey(
       territory && territory.normalizeFaction
         ? territory.normalizeFaction(tileOwnerFallback) : tileOwnerFallback
@@ -109,6 +113,19 @@
   };
 
   // Título temprano para el intro JUGAR del menú madre (Fase C).
+  function currentTileIndex() {
+    var idx = state.playerTile != null ? state.playerTile : state.tile;
+    return isFinite(Number(idx)) ? Number(idx) : 0;
+  }
+
+  function currentTileOwner() {
+    var idx = currentTileIndex();
+    if (state.control && state.control.tiles) {
+      return tileOwnerFromControl(state.control, idx);
+    }
+    return state.tileOwner;
+  }
+
   function publishQuadrantInfo() {
     var placeId = params.get('place') || null;
     var placeName = null;
@@ -117,18 +134,20 @@
     var modeLabel = state.mode === 'defend' ? 'Defensa' :
       (state.mode === 'attack' ? 'Ataque' : '');
     var titleCore = placeName || state.quadrantId || 'Territorio';
+    var liveTile = currentTileIndex();
+    var liveOwner = currentTileOwner();
     window.__lagrietaQuadrantInfo = {
       title: titleCore + (modeLabel ? (' · ' + modeLabel) : ''),
       placeId: placeId,
       placeName: placeName,
       quadrantId: state.quadrantId,
-      tile: state.tile,
+      tile: liveTile,
       mode: state.mode,
       owner: state.owner,
-      tileOwner: state.tileOwner
+      tileOwner: liveOwner
     };
     try {
-      var bandFaction = state.playerFaction || state.tileOwner || state.owner ||
+      var bandFaction = state.playerFaction || liveOwner || state.owner ||
         params.get('owner') || params.get('tileOwner');
       if (typeof window.applyMenuBando === 'function') window.applyMenuBando(bandFaction);
     } catch (e) {}
@@ -136,7 +155,7 @@
       if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.setSession) {
         LaGrietaMapView.setSession({
           quadrantId: state.quadrantId,
-          tile: state.tile,
+          tile: liveTile,
           placeId: placeId,
           mode: state.mode
         });
@@ -172,11 +191,23 @@
     try {
       if (typeof getPlayerFaction === 'function') band = getPlayerFaction();
     } catch (e) {}
-    if (!band) return null;
-    return normalizeFactionKey(
-      territory && territory.factionFromBand
-        ? territory.factionFromBand(band) : band
-    );
+    if (band) {
+      return normalizeFactionKey(
+        territory && territory.factionFromBand
+          ? territory.factionFromBand(band) : band
+      );
+    }
+    // Tester local (?devAuth=1): el usuario falso no tiene users/{uid}.alignment
+    // en Firestore, así que tomamos el bando declarado por devAuth.
+    try {
+      var dev = window.LaGrietaDevAuth;
+      if (dev && typeof dev.isActive === 'function' && dev.isActive() &&
+          typeof dev.getAlignment === 'function') {
+        var devFaction = normalizeFactionKey(dev.getAlignment());
+        if (devFaction) return devFaction;
+      }
+    } catch (eDev) {}
+    return null;
   }
 
   function regionFaction() {
@@ -301,7 +332,7 @@
   // el dueño macro del sector; si tampoco hay, la facción de la región.
   // Siempre clave canónica (peronia/…) o null — nunca banda cruda.
   function defenderFaction() {
-    return normalizeFactionKey(state.tileOwner) ||
+    return normalizeFactionKey(currentTileOwner()) ||
       normalizeFactionKey(state.owner) ||
       regionFaction();
   }
@@ -333,6 +364,259 @@
         updatedAt: control.updatedAt
       });
     } catch (e) {}
+  }
+
+  function syncTileLayer() {
+    var layer = window.LaGrietaQuadrantTiles;
+    if (!layer || typeof layer.sync !== 'function') return false;
+    try {
+      return layer.sync({
+        quadrantId: state.quadrantId,
+        tile: currentTileIndex(),
+        control: state.control,
+        playerFaction: playerFactionKey() || state.playerFaction,
+        onClaim: claimTile
+      });
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function refreshMapViews() {
+    try {
+      if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.refreshControls) {
+        LaGrietaMapView.refreshControls();
+      }
+    } catch (e) {}
+  }
+
+  function normalizeTilesForControl(raw) {
+    var tiles = [];
+    for (var i = 0; i < 16; i++) {
+      var entry = raw && raw[i] ? raw[i] : null;
+      if (!entry) { tiles.push(null); continue; }
+      var f = normalizeFactionKey(entry.f || entry.faction);
+      if (!f) { tiles.push(null); continue; }
+      var pts = entry.p != null ? entry.p : entry.points;
+      tiles.push({ f: f, p: Math.max(0, Math.round(Number(pts) || 0)) });
+    }
+    return tiles;
+  }
+
+  function buildControlFromTiles(tiles, opts) {
+    opts = opts || {};
+    var macro = null;
+    try {
+      if (worldMap && typeof worldMap.macroFromTiles === 'function') {
+        macro = worldMap.macroFromTiles(tiles);
+      }
+    } catch (e) { macro = null; }
+    if (!macro) {
+      var counts = {};
+      var pointsBy = {};
+      var dominant = null;
+      for (var i = 0; i < 16; i++) {
+        var entry = tiles && tiles[i];
+        if (!entry || !entry.f) continue;
+        counts[entry.f] = (counts[entry.f] || 0) + 1;
+        pointsBy[entry.f] = (pointsBy[entry.f] || 0) + (Number(entry.p) || 0);
+        if (!dominant || counts[entry.f] > (counts[dominant] || 0) ||
+            (counts[entry.f] === counts[dominant] &&
+             pointsBy[entry.f] > (pointsBy[dominant] || 0))) {
+          dominant = entry.f;
+        }
+      }
+      macro = {
+        faction: dominant && counts[dominant] > 8 ? dominant : null,
+        dominant: dominant || null,
+        points: dominant ? (pointsBy[dominant] || 0) : 0,
+        contested: !!dominant && (Object.keys(counts).length > 1 || counts[dominant] <= 8),
+        tileCounts: dominant ? counts : null
+      };
+    }
+    var hasOwner = Object.prototype.hasOwnProperty.call(opts, 'owner');
+    var hasDominant = Object.prototype.hasOwnProperty.call(opts, 'dominant');
+    var owner = hasOwner ? normalizeFactionKey(opts.owner) : normalizeFactionKey(macro.faction);
+    var dom = hasDominant ? normalizeFactionKey(opts.dominant) : normalizeFactionKey(macro.dominant);
+    var points = opts.points != null && isFinite(Number(opts.points))
+      ? Math.max(0, Math.round(Number(opts.points)))
+      : (Number(macro.points) || 0);
+    var prev = state.control || {};
+    return {
+      quadrantId: state.quadrantId,
+      faction: owner,
+      dominant: dom || owner,
+      points: points,
+      contested: opts.contested != null ? opts.contested === true : macro.contested === true,
+      tiles: tiles,
+      tileCounts: opts.tileCounts || macro.tileCounts || null,
+      seasonId: prev.seasonId || null,
+      defense: prev.defense || null,
+      updatedAt: opts.updatedAt || prev.updatedAt || null,
+      source: opts.source || prev.source || 'fallback'
+    };
+  }
+
+  function canLocalClaim() {
+    try {
+      var dev = window.LaGrietaDevAuth;
+      if (dev && typeof dev.isActive === 'function' && dev.isActive()) return true;
+    } catch (e) {}
+    try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    } catch (e2) {}
+    try {
+      if (!window.firebase || typeof firebase.functions !== 'function') return true;
+    } catch (e3) {
+      return true;
+    }
+    return false;
+  }
+
+  function applyClaimControl(tileIndex, control, opts) {
+    opts = opts || {};
+    state.captured = false;
+    state.reported = false;
+    state.playerFaction = playerFactionKey() || state.playerFaction;
+    applyControlToState(control, true);
+    var entry = tileEntryFromControl(control, tileIndex);
+    state.sectorCaptured = !!opts.sectorCaptured;
+    try { syncTerritoryToOwner(); } catch (e) {}
+    try { renderInfo(); } catch (e) {}
+    try { refreshMapViews(); } catch (e) {}
+    notifyParent({
+      captured: true,
+      sectorCaptured: !!opts.sectorCaptured,
+      tile: tileIndex,
+      tileOwner: entry && entry.f ? entry.f : null,
+      owner: control.faction || null,
+      points: control.points
+    }, tileIndex);
+  }
+
+  function applyLocalClaim(qid, tileIndex, faction) {
+    var tiles = normalizeTilesForControl(state.control && state.control.tiles);
+    tiles[tileIndex] = { f: faction, p: 400 };
+    var control = buildControlFromTiles(tiles, { source: 'local' });
+    if (territory && typeof territory.saveLocalControl === 'function') {
+      try { territory.saveLocalControl(qid, control); } catch (e) {}
+    }
+    applyClaimControl(tileIndex, control, { sectorCaptured: false });
+    toast('Reclamo local: tile ' + tileIndex + ' para ' + factionLabel(faction) + '.');
+  }
+
+  function applyServerClaim(tileIndex, result) {
+    var tiles = null;
+    if (result.tiles && result.tiles.length === 16) {
+      tiles = normalizeTilesForControl(result.tiles);
+    } else {
+      tiles = normalizeTilesForControl(state.control && state.control.tiles);
+      var ownerKey = normalizeFactionKey(result.tileOwner) ||
+        playerFactionKey() || state.playerFaction;
+      if (ownerKey) {
+        tiles[tileIndex] = {
+          f: ownerKey,
+          p: Number(result.tilePoints) || (Number(result.gained) || 400)
+        };
+      }
+    }
+    var control = buildControlFromTiles(tiles, {
+      owner: result.owner,
+      dominant: result.dominant,
+      points: result.points,
+      contested: result.contested,
+      tileCounts: result.tileCounts,
+      source: 'firestore'
+    });
+    applyClaimControl(tileIndex, control, {
+      sectorCaptured: !!result.sectorCaptured
+    });
+    if (result.sectorCaptured) {
+      toast('¡Sector conquistado para ' + factionLabel(control.faction) + '!');
+    } else {
+      toast('¡Tile ' + tileIndex + ' reclamado para ' + factionLabel(state.playerFaction) + '!');
+    }
+  }
+
+  function claimTile(tileIndex) {
+    var idx = Number(tileIndex);
+    if (!isFinite(idx) || idx < 0 || idx > 15 || Math.floor(idx) !== idx) return;
+    if (state.claimInFlight) {
+      toast('Ya hay un reclamo en curso…');
+      return;
+    }
+    var faction = playerFactionKey() || state.playerFaction;
+    faction = normalizeFactionKey(faction);
+    if (!faction) {
+      toast('Elegí un bando para reclamar tiles.');
+      return;
+    }
+    var currentOwner = tileOwnerFromControl(state.control, idx);
+    if (currentOwner === faction) {
+      toast('Ese tile ya es de tu facción.');
+      return;
+    }
+    var qid = state.quadrantId;
+    var gen = travelGen;
+    state.claimInFlight = true;
+    toast('Reclamando tile ' + idx + '…');
+
+    function finishLocal() {
+      if (gen !== travelGen || state.quadrantId !== qid) return;
+      if (canLocalClaim()) {
+        applyLocalClaim(qid, idx, faction);
+      } else {
+        toast('No se pudo abrir la sesión de reclamo. Iniciá sesión o revisá la conexión.');
+      }
+    }
+
+    if (!territory || typeof territory.startSession !== 'function' ||
+        typeof territory.report !== 'function') {
+      finishLocal();
+      state.claimInFlight = false;
+      return;
+    }
+
+    territory.startSession({
+      quadrantId: qid,
+      tile: idx,
+      gameId: 'fps',
+      mode: 'attack',
+      owner: state.owner
+    }).then(function (session) {
+      if (gen !== travelGen || state.quadrantId !== qid) {
+        state.claimInFlight = false;
+        return null;
+      }
+      if (!session || !session.sessionId) {
+        finishLocal();
+        state.claimInFlight = false;
+        return null;
+      }
+      return territory.report({
+        quadrantId: qid,
+        sessionId: session.sessionId,
+        tile: idx,
+        type: 'capture_anchor'
+      }).then(function (result) {
+        if (gen !== travelGen || state.quadrantId !== qid) {
+          state.claimInFlight = false;
+          return;
+        }
+        if (!result) {
+          state.claimInFlight = false;
+          toast('El servidor rechazó el reclamo del tile ' + idx + '.');
+          return;
+        }
+        applyServerClaim(idx, result);
+        state.claimInFlight = false;
+      });
+    }).catch(function () {
+      state.claimInFlight = false;
+      if (gen === travelGen && state.quadrantId === qid) {
+        finishLocal();
+      }
+    });
   }
 
   function ensureControlTiles(control) {
@@ -374,6 +658,7 @@
     var entry = tileEntryFromControl(control, state.tile);
     state.tilePoints = entry && entry.p ? Number(entry.p) || 0 : 0;
     publishControlToMap(control);
+    syncTileLayer();
   }
 
   // La vida del ancla = base del sector + puntos de defensa acumulados en el
@@ -405,6 +690,12 @@
     var faction = playerFactionKey();
     if (!faction) return false;
     state.playerFaction = faction;
+    try {
+      if (typeof getPlayerFaction === 'function' && !getPlayerFaction() &&
+          typeof applyPlayerFaction === 'function') {
+        applyPlayerFaction(faction, { silent: true });
+      }
+    } catch (e) {}
     if (!requestedMode) {
       state.mode = faction === defenderFaction() ? 'defend' : 'attack';
     }
@@ -449,8 +740,10 @@
     var placeName = placeNameOf(params.get('place') || placeForQuadrant(state.quadrantId));
     var where = state.quadrantId + (placeName ? ' · ' + placeName : '');
     var sectorLabel = sectorLabelText();
-    var tileLabel = state.tileOwner ? factionLabel(state.tileOwner) : 'neutral';
-    var garrison = !state.tileOwner && defender ? ' · guarnición ' + factionLabel(defender) : '';
+    var liveTile = currentTileIndex();
+    var liveOwner = currentTileOwner();
+    var tileLabel = liveOwner ? factionLabel(liveOwner) : 'neutral';
+    var garrison = !liveOwner && defender ? ' · guarnición ' + factionLabel(defender) : '';
     // Card gorda para Argenlandia (con salir). No va al menú madre.
     return '' +
       '<div class="rg-section rg-quadrant-section">' +
@@ -461,10 +754,10 @@
           '<span class="rg-quadrant-owner">' + sectorLabel + '</span>' +
           '<span class="rg-quadrant-mode">' + modeLabel() + '</span>' +
         '</div>' +
-        '<div class="rg-quadrant-hint">' + where + ' · tile ' + state.tile + ' — ' + modeHint() + '</div>' +
+        '<div class="rg-quadrant-hint">' + where + ' · tile ' + liveTile + ' — ' + modeHint() + '</div>' +
         '<div class="rg-quadrant-bar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="rg-quadrant-foot">' +
-          '<span>Tile ' + state.tile + ': ' + tileLabel + garrison + '</span>' +
+          '<span>Tile ' + liveTile + ': ' + tileLabel + garrison + '</span>' +
           '<span>Anclas ' + ((state.anchors && state.anchors.length) || (state.anchor ? 1 : 0)) +
             ' · foco ' + hp + ' / ' + maxHp + '</span>' +
         '</div>' +
@@ -489,7 +782,7 @@
       '<div class="rg-quadrant-badge" style="--qc:' + color + '">' +
         '<span class="rg-quadrant-dot"></span>' +
         '<span class="rg-quadrant-badge-text">' + label + '</span>' +
-        '<span class="rg-quadrant-badge-meta">tile ' + state.tile + '</span>' +
+        '<span class="rg-quadrant-badge-meta">tile ' + currentTileIndex() + '</span>' +
       '</div>';
   }
 
@@ -826,11 +1119,13 @@
       toast('El ancla cayó. El cuadrante quedó en disputa.');
       return;
     }
-    // Reportar un tile de la facción de esa ancla (espejo mapa).
+    // Reportar un tile de la facción de esa ancla (espejo mapa). No mutar
+    // state.tile (es el tile de la sesión abierta): si el ancla es de otro
+    // tile, reportCapture abre una sesión temporal para ese tile.
     try {
-      if (anchor && anchor.quadrantTileHint != null) state.tile = anchor.quadrantTileHint;
+      if (anchor && anchor.quadrantTileHint != null) state.pendingCaptureTile = anchor.quadrantTileHint;
       else if (anchor && anchor.quadrantTiles && anchor.quadrantTiles.length) {
-        state.tile = anchor.quadrantTiles[0];
+        state.pendingCaptureTile = anchor.quadrantTiles[0];
       }
     } catch (e) {}
     toast('¡Ancla destruida! Reclamando tiles…');
@@ -845,27 +1140,87 @@
       notifyParent(null);
       return;
     }
-    if (!state.sessionId) {
+    var targetTile = state.pendingCaptureTile != null
+      ? Number(state.pendingCaptureTile) : Number(state.tile);
+    if (!isFinite(targetTile) || targetTile < 0 || targetTile > 15) targetTile = state.tile;
+    var useMain = (targetTile === state.tile && !!state.sessionId);
+    if (!useMain && !state.sessionId) {
       // La sesión puede estar esperando auth. Reintentamos al abrirla.
       state.pendingCapture = true;
       return;
     }
     state.reported = true;
-    territory.report({
-      quadrantId: state.quadrantId,
-      sessionId: state.sessionId,
-      tile: state.tile,
-      type: 'capture_anchor'
-    }).then(function (result) {
+    var reportPromise;
+    if (useMain) {
+      reportPromise = territory.report({
+        quadrantId: state.quadrantId,
+        sessionId: state.sessionId,
+        tile: targetTile,
+        type: 'capture_anchor'
+      });
+    } else if (targetTile === state.tile) {
+      reportPromise = territory.report({
+        quadrantId: state.quadrantId,
+        sessionId: state.sessionId,
+        tile: targetTile,
+        type: 'capture_anchor'
+      });
+    } else if (territory.startSession) {
+      var qidCap = state.quadrantId;
+      var genCap = travelGen;
+      reportPromise = territory.startSession({
+        quadrantId: qidCap,
+        tile: targetTile,
+        gameId: 'fps',
+        mode: state.mode,
+        owner: state.owner
+      }).then(function (temp) {
+        if (!temp || !temp.sessionId) return null;
+        if (genCap !== travelGen || state.quadrantId !== qidCap) return null;
+        return territory.report({
+          quadrantId: qidCap,
+          sessionId: temp.sessionId,
+          tile: targetTile,
+          type: 'capture_anchor'
+        });
+      });
+    } else {
+      reportPromise = Promise.resolve(null);
+    }
+    reportPromise.then(function (result) {
       if (result) {
-        state.owner = result.owner || null;
-        state.control = {
-          faction: result.owner,
-          points: result.points,
-          contested: result.contested,
-          tileCounts: result.tileCounts || null
-        };
-        if (result.tileOwner) state.tileOwner = result.tileOwner;
+        var tiles = result.tiles && result.tiles.length === 16
+          ? normalizeTilesForControl(result.tiles)
+          : normalizeTilesForControl(state.control && state.control.tiles);
+        if (tiles && result.tile != null && result.tileOwner) {
+          tiles[result.tile] = {
+            f: normalizeFactionKey(result.tileOwner) || state.playerFaction,
+            p: Number(result.tilePoints) || (Number(result.gained) || 400)
+          };
+        }
+        var control = tiles
+          ? buildControlFromTiles(tiles, {
+              owner: result.owner,
+              dominant: result.dominant,
+              points: result.points,
+              contested: result.contested,
+              tileCounts: result.tileCounts,
+              source: 'firestore'
+            })
+          : {
+              quadrantId: state.quadrantId,
+              faction: result.owner || null,
+              dominant: result.dominant || result.owner || null,
+              points: result.points,
+              contested: result.contested === true,
+              tiles: null,
+              tileCounts: result.tileCounts || null,
+              source: 'firestore'
+            };
+        applyControlToState(control, true);
+        if (result.tileOwner) {
+          state.tileOwner = normalizeFactionKey(result.tileOwner) || state.tileOwner;
+        }
         if (result.tilePoints != null) state.tilePoints = result.tilePoints;
         state.sectorCaptured = !!result.sectorCaptured;
         if (result.sectorCaptured) {
@@ -878,15 +1233,14 @@
         // Mixto: permitir pelear la siguiente ancla de otra facción.
         state.captured = false;
         state.reported = false;
-        if (result.tiles) {
-          state.control = state.control || {};
-          state.control.tiles = result.tiles;
-        }
-        territorialize();
-        renderInfo();
+        state.pendingCaptureTile = null;
+        try { territorialize(); } catch (e) {}
+        try { renderInfo(); } catch (e2) {}
+        try { refreshMapViews(); } catch (e3) {}
       }
       notifyParent(result);
     }).catch(function () {
+      state.reported = false;
       notifyParent(null);
     });
   }
@@ -919,6 +1273,13 @@
       if (!result) return;
       if (result.tilePoints != null) state.tilePoints = result.tilePoints;
       if (state.control && result.points != null) state.control.points = result.points;
+      if (state.control && state.control.tiles && state.control.tiles[state.tile] &&
+          result.tilePoints != null) {
+        state.control.tiles[state.tile].p = Number(result.tilePoints) || 0;
+        publishControlToMap(state.control);
+        syncTileLayer();
+        refreshMapViews();
+      }
       if (state.anchor) {
         var before = state.anchor.maxHp;
         state.anchor.maxHp = anchorMaxHp();
@@ -933,13 +1294,13 @@
     });
   }
 
-  function notifyParent(result) {
+  function notifyParent(result, tileOverride) {
     try {
       if (window.parent === window) return;
       window.parent.postMessage({
         type: 'lagrieta:quadrant-captured',
         quadrantId: state.quadrantId,
-        tile: state.tile,
+        tile: tileOverride != null ? tileOverride : state.tile,
         faction: state.playerFaction,
         owner: state.owner,
         captured: !!(result && result.captured),
@@ -1079,7 +1440,7 @@
     if (typeof LEVEL === 'undefined' || !LEVEL.defs || !LEVEL.defs['mundo-1']) return false;
     var base = LEVEL.defs['mundo-1'];
     var herePlace = placeNameOf(placeForQuadrant(state.quadrantId));
-    base.name = 'Cuadrante ' + state.quadrantId + ' · tile ' + state.tile + (herePlace ? ' · ' + herePlace : '');
+    base.name = 'Cuadrante ' + state.quadrantId + ' · tile ' + currentTileIndex() + (herePlace ? ' · ' + herePlace : '');
     var arrive = (arriveOverride || params.get('arrive') || '').toLowerCase();
     if (SIDE_ORDER.indexOf(arrive) === -1) {
       // Entrada desde el mapa (sin puerta de origen): usamos la puerta sur,
@@ -1155,6 +1516,9 @@
     } catch (e) {}
     // Totems en el mismo tick post-rebuild (sin delay de 900ms).
     try { placeQuadrantTotems(); } catch (e) {}
+    try { updatePlayerTile(true); } catch (e2) {}
+    try { syncTileLayer(); } catch (e3) {}
+    try { refreshMapViews(); } catch (e4) {}
   }
 
   function closeTravelOverlays() {
@@ -1176,6 +1540,13 @@
   }
 
   function persistTravelBag() {
+    // Guardar lo construido en el cuadrante saliente antes de desmantelarlo.
+    try {
+      if (typeof saveLevelSnapshot === 'function' && typeof LEVEL !== 'undefined' &&
+          LEVEL && LEVEL.current) {
+        saveLevelSnapshot(LEVEL.current);
+      }
+    } catch (eSnap) {}
     try {
       if (typeof player !== 'undefined' && player && player.inventory &&
           typeof player.inventory.saveProfile === 'function') {
@@ -1236,6 +1607,8 @@
     state.pendingCapture = false;
     state.defendScheduled = false;
     state.defendReported = false;
+    state.claimInFlight = false;
+    state.pendingCaptureTile = null;
     state.anchor = null;
     state.anchors = [];
     state.presenceSig = '';
@@ -1278,6 +1651,11 @@
   function purgeSceneForTravel() {
     try { purgeTerritoryActors(); } catch (e) {}
     try {
+      if (window.LaGrietaQuadrantTiles && LaGrietaQuadrantTiles.clear) {
+        LaGrietaQuadrantTiles.clear();
+      }
+    } catch (eTiles) {}
+    try {
       if (typeof clearStructures === 'function') clearStructures();
     } catch (e) {
       try { if (typeof clearCarteles === 'function') clearCarteles(); } catch (e2) {}
@@ -1311,6 +1689,8 @@
     } catch (e) {}
 
     state.quadrantId = opts.quadrantId;
+    window.__lagrietaQuadrantId = state.quadrantId;
+    try { if (typeof LEVEL !== 'undefined' && LEVEL) LEVEL.quadrantId = state.quadrantId; } catch (eQid) {}
     var nextTile = opts.tile;
     if (nextTile == null && territory && territory.normalizeTile) {
       nextTile = territory.normalizeTile(0);
@@ -1321,6 +1701,7 @@
       if (normalized != null) nextTile = normalized;
     }
     state.tile = nextTile;
+    state.playerTile = nextTile;
     state.owner = normalizeFactionKey(opts.owner);
     state.tileOwner = normalizeFactionKey(opts.tileOwner) || state.owner;
     state.tilePoints = 0;
@@ -1381,6 +1762,9 @@
       } catch (e) {}
       try { syncTerritoryToOwner(); } catch (e) {}
       try { placeQuadrantTotems(); } catch (e) {}
+      try { updatePlayerTile(true); } catch (eTile) {}
+      try { syncTileLayer(); } catch (eLayer) {}
+      try { refreshMapViews(); } catch (eMap) {}
       try { publishQuadrantInfo(); } catch (e) {}
       try { renderInfo(); } catch (e) {}
       try { openSession(); } catch (e) {}
@@ -1391,6 +1775,7 @@
       setTimeout(function () {
         if (myGen !== travelGen) return;
         try { LEVEL.transitioning = false; } catch (e) {}
+        try { if (typeof suppressUnlockPause !== 'undefined') suppressUnlockPause = false; } catch (eSup) {}
       }, 520);
     }
 
@@ -1466,12 +1851,12 @@
     var placeName = placeNameOf(placeId);
     var faction = defenderFaction();
     var centerLines = [
-      'Sector ' + state.quadrantId + ' · tile ' + state.tile,
+      'Sector ' + state.quadrantId + ' · tile ' + currentTileIndex(),
       factionLabel(faction),
       placeName ? placeName : 'Territorio de La Grieta'
     ];
     var centerDetail = [
-      'Estás en el sector ' + state.quadrantId + ', tile ' + state.tile + '.',
+      'Estás en el sector ' + state.quadrantId + ', tile ' + currentTileIndex() + '.',
       'El tile lo controla ' + factionLabel(faction) + '.',
       state.owner ? 'El sector lo controla ' + factionLabel(state.owner) + '.' :
         (sectorLabelText() === 'Sector mixto' ? 'El sector no tiene mayoría: está mixto.' : 'El sector es neutral.'),
@@ -1593,6 +1978,38 @@
   /* Arranque                                                            */
   /* ------------------------------------------------------------------ */
 
+  function updatePlayerTile(force) {
+    try {
+      if (typeof LEVEL === 'undefined' || !LEVEL || LEVEL.current !== 'mundo-1') return;
+      if (typeof tileIndexAtPlayer !== 'function') return;
+      var def = LEVEL.defs && LEVEL.defs['mundo-1'];
+      if (!def) return;
+      var idx = tileIndexAtPlayer(def);
+      if (idx == null || !isFinite(Number(idx))) return;
+      idx = Number(idx);
+      var changed = state.playerTile !== idx;
+      if (!changed && !force) return;
+      state.playerTile = idx;
+      var layer = window.LaGrietaQuadrantTiles;
+      if (layer && typeof layer.setTile === 'function') layer.setTile(idx);
+      if (changed) {
+        refreshPlayerFaction();
+        try {
+          var herePlace = placeNameOf(placeForQuadrant(state.quadrantId));
+          def.name = 'Cuadrante ' + state.quadrantId + ' · tile ' + idx +
+            (herePlace ? ' · ' + herePlace : '');
+          var hud = document.getElementById('levelHud');
+          if (hud) hud.textContent = '🗺 ' + def.name;
+        } catch (eHud) {}
+        publishQuadrantInfo();
+        renderInfo();
+        try { syncTerritoryToOwner(); } catch (eSync) {}
+      } else if (force) {
+        refreshPlayerFaction();
+      }
+    } catch (e) {}
+  }
+
   function start() {
     refreshPlayerFaction();
     document.body.classList.add('rg-quadrant-active');
@@ -1609,9 +2026,14 @@
     }
     hookAnchorDestruction();
     hookMainMenu();
+    updatePlayerTile(true);
+    syncTileLayer();
     renderInfo();
     openSession();
-    setInterval(renderInfo, 500);
+    setInterval(function () {
+      updatePlayerTile(false);
+      renderInfo();
+    }, 500);
     setInterval(function () {
       if (refreshPlayerFaction()) renderInfo();
     }, 2500);
@@ -1637,6 +2059,7 @@
           syncTerritoryToOwner();
           publishQuadrantInfo();
           renderInfo();
+          refreshMapViews();
         } else if (state.control) {
           // Atlas no trae este sector: re-publicar provisional con tiles.
           publishControlToMap(state.control);

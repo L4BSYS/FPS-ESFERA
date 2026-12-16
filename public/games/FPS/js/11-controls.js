@@ -2,6 +2,9 @@
 // --- Controls Setup ---
   function setupControls() {
       const canvas = renderer.domElement;
+      // Evita el giro brusco al recuperar pointer lock (Chrome entrega el
+      // primer movementX/Y con el delta acumulado antes del lock).
+      let pointerLockFreshUntil = 0;
 
       // Aviso de captura del mouse: sólo mientras se juega y sin pointer lock.
       function updatePointerHint() {
@@ -29,6 +32,7 @@
           updatePointerHint();
           if (document.pointerLockElement === canvas) {
                console.log("Pointer Locked");
+              pointerLockFreshUntil = performance.now() + 90;
               document.addEventListener('mousemove', onMouseMove, false);
               // Optional: Hide cursor explicitly
               // canvas.style.cursor = 'none';
@@ -64,7 +68,17 @@
           }
       }
       function onPointerLockError() { console.warn('Pointer lock request was denied; click the game view to capture the mouse.'); }
-      function onMouseMove(event) { if (player && !isGamePaused) player.handleMouseMove(event, player.config.sensitivity); }
+      function onMouseMove(event) {
+          if (!player || isGamePaused) return;
+          if (document.pointerLockElement !== canvas) return;
+          if (performance.now() < pointerLockFreshUntil) return;
+          const mx = Number(event.movementX) || 0;
+          const my = Number(event.movementY) || 0;
+          if (!isFinite(mx) || !isFinite(my)) return;
+          // Spike anómalo (relock / cambio de foco): ignorar este evento.
+          if (Math.abs(mx) > 350 || Math.abs(my) > 350) return;
+          player.handleMouseMove({ movementX: mx, movementY: my }, player.config.sensitivity);
+      }
 
       // Keyboard
       window.addEventListener('keydown', (e) => {

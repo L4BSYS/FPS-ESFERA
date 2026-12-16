@@ -564,14 +564,60 @@ function fadeLevelTransition(cb) {
 function levelSnapshotKey(id) {
   return 'lagrieta_level_snapshot_' + id;
 }
+function quadrantSnapshotKey(qid) {
+  return 'lagrieta_quadrant_snapshot_v1_' + qid;
+}
+function currentQuadrantSnapshotId() {
+  try {
+    if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true) {
+      if (window.__lagrietaQuadrantId) return String(window.__lagrietaQuadrantId);
+      if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.quadrantId) return String(LEVEL.quadrantId);
+    }
+  } catch (e) {}
+  return null;
+}
+function quadrantSnapshotSubset(data) {
+  // Solo lo construido / modificado por el jugador dentro del cuadrante.
+  // Tótems, anclas, zonas y spawns los reconstruye 34-host desde el control
+  // territorial; si viajaran en el snapshot se duplicarían al volver.
+  const src = data || {};
+  return {
+    blocks: Array.isArray(src.blocks) ? src.blocks : [],
+    items: Array.isArray(src.items) ? src.items : [],
+    nodes: Array.isArray(src.nodes) ? src.nodes : [],
+    benches: Array.isArray(src.benches) ? src.benches : [],
+    containers: Array.isArray(src.containers) ? src.containers : [],
+    stairs: Array.isArray(src.stairs) ? src.stairs : [],
+    doors: Array.isArray(src.doors) ? src.doors : [],
+    statics: Array.isArray(src.statics) ? src.statics : [],
+    spawns: [],
+    zones: [],
+    totems: []
+  };
+}
 function levelSnapshotEligible(def) {
   return !!(def && def.kind === 'campaign' && def.id);
 }
 function saveLevelSnapshot(id) {
   if (!id || typeof snapshotScene !== 'function') return false;
-  // Los mundos de sala coop y los cuadrantes son efímeros: jamás deben
-  // pisar la partida local de campaña.
-  if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true) return false;
+  if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true) {
+    // Snapshot por cuadrante: persiste lo construido sin pisar la campaña
+    // ni mezclar objetos entre cuadrantes distintos.
+    if (id !== 'mundo-1') return false;
+    const qid = currentQuadrantSnapshotId();
+    if (!qid) return false;
+    try {
+      const raw = snapshotScene();
+      const data = quadrantSnapshotSubset(raw);
+      localStorage.setItem(quadrantSnapshotKey(qid), JSON.stringify({
+        v: 1, ts: Date.now(), qid: qid, data: data
+      }));
+      return true;
+    } catch (e) {
+      console.warn('No pude guardar el snapshot del cuadrante', qid, e);
+      return false;
+    }
+  }
   if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.transientWorld) return false;
   if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
   const def = resolveLevelDef(id);
@@ -587,8 +633,24 @@ function saveLevelSnapshot(id) {
 }
 function restoreLevelSnapshot(id) {
   if (!id || typeof applySceneData !== 'function') return false;
-  // Un cuadrante nunca hereda la base, los tótems ni las zonas de campaña.
-  if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true) return false;
+  if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true) {
+    // Restaurar únicamente el snapshot del cuadrante actual (clave por qid).
+    if (id !== 'mundo-1') return false;
+    const qid = currentQuadrantSnapshotId();
+    if (!qid) return false;
+    let qraw = null;
+    try { qraw = localStorage.getItem(quadrantSnapshotKey(qid)); } catch (e) { return false; }
+    if (!qraw) return false;
+    try {
+      const savedQ = JSON.parse(qraw);
+      if (!savedQ || savedQ.v !== 1 || savedQ.qid !== qid || !savedQ.data) return false;
+      applySceneData(quadrantSnapshotSubset(savedQ.data));
+      return true;
+    } catch (eQ) {
+      console.warn('No pude restaurar el snapshot del cuadrante', qid, eQ);
+      return false;
+    }
+  }
   if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
   const def = resolveLevelDef(id);
   if (!levelSnapshotEligible(def)) return false;
@@ -638,7 +700,12 @@ function loadLevel(id, opts) {
   }
   try {
     // Guardamos cómo quedó el mundo anterior (base, cofres, recursos) sólo si era local.
-    if (LEVEL.current && !LEVEL.transientWorld) saveLevelSnapshot(LEVEL.current);
+    // En modo cuadrante el guardado es explícito en el viaje/beforeunload: si
+    // guardáramos acá, el rebuild inicial pisaría el snapshot con el mundo vacío.
+    if (LEVEL.current && !LEVEL.transientWorld &&
+        !(typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true)) {
+      saveLevelSnapshot(LEVEL.current);
+    }
     LEVEL.transientWorld = !!opts.transientWorld;
     try { if (typeof resetDirector === 'function') resetDirector(); } catch (e) {}
     // soft travel / cruzar cuadrante: silentNpcs evita loot y contadores de kill
@@ -655,7 +722,10 @@ function loadLevel(id, opts) {
     }
     // Si ya visitamos este mundo de campaña, volvemos a poner lo construido.
     // En una sala coop el mundo lo manda el host: opts.skipRestore evita mezclar la base local.
-    if (!opts.skipRestore) {
+    // En modo cuadrante siempre restauramos el snapshot del qid actual (aislado).
+    var quadrantRestore = (typeof window !== 'undefined' &&
+      window.__lagrietaQuadrantMode === true && def.id === 'mundo-1');
+    if (!opts.skipRestore || quadrantRestore) {
       try { restoreLevelSnapshot(def.id); } catch (e) { console.warn('restore snapshot', e); }
     }
     // Old snapshots predate the faction territories: restore any missing band.
