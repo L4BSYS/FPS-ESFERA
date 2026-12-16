@@ -359,8 +359,53 @@
   }
 
   /**
-   * Coloca el edificio + collider + puerta-portal (default → tutorial).
-   * @param {{variant?:string, x:number, z:number, rotY?:number, doorTo?:string, factionBand?:string}} opts
+   * Layout capital (casa): JUGAR sin arrive entra por SUR (~0,+77, rot 0 → mira −Z).
+   * Fachada fija al sur (rotY 0, frente local +Z). Edificio casi centro con offset −Z
+   * para que la plaza quede hacia el player. Ancla más al frente (distinta del prop).
+   */
+  var GOV_CAPITAL_LAYOUT = {
+    building: { x: 0, z: -4, rotY: 0 },
+    // doorLocalZ ≈ steps*stepRun + D/2 = 2.55+5 (todas las variantes D=10, steps=3)
+    doorLocalZ: 7.55,
+    // Una sola fila frente a la puerta (mismo Z): nada tapando a otro desde el sur.
+    rowZ: 3.2,
+    // Separación lateral respecto al eje de la puerta (no del edificio entero).
+    xOuter: 5.2,
+    xInner: 2.6,
+    // Bienvenida más cerca del ancla que del edificio.
+    welcomeGapFromAnchor: 3.5,
+    anchorGap: 14
+  };
+
+  function getGovCapitalLayout() {
+    var b = GOV_CAPITAL_LAYOUT.building;
+    var doorX = b.x;
+    var doorZ = b.z + GOV_CAPITAL_LAYOUT.doorLocalZ;
+    var rowZ = GOV_CAPITAL_LAYOUT.rowZ;
+    var xO = GOV_CAPITAL_LAYOUT.xOuter;
+    var xI = GOV_CAPITAL_LAYOUT.xInner;
+    var anchorZ = doorZ + GOV_CAPITAL_LAYOUT.anchorGap;
+    var welcomeZ = anchorZ - GOV_CAPITAL_LAYOUT.welcomeGapFromAnchor;
+    // Cara +Z local → rotY 0 mira al sur (spawn casa).
+    // Fila hub: ventanilla | (vano) | npc | puesto — mismo dz, sin apilar en profundidad.
+    return {
+      building: { x: b.x, z: b.z, rotY: b.rotY },
+      door: { x: doorX, z: doorZ },
+      welcome: { x: doorX, z: welcomeZ, rotY: 0 },
+      plaza: { x: doorX, z: welcomeZ, rotY: 0 },
+      hubOrigin: { x: doorX, z: doorZ },
+      hub: {
+        ventanilla: { dx: -xO, dz: rowZ, rotY: 0 },
+        npc: { dx: xI, dz: rowZ, rotY: 0 },
+        puesto: { dx: xO, dz: rowZ, rotY: 0 }
+      },
+      anchor: { x: doorX, z: anchorZ }
+    };
+  }
+
+  /**
+   * Coloca el edificio + collider + portal invisible solo en el hueco de puerta.
+   * @param {{variant?:string, x:number, z:number, rotY?:number, doorTo?:string, factionBand?:string, invisiblePortal?:boolean}} opts
    */
   function placeGovBuilding(opts) {
     opts = opts || {};
@@ -376,15 +421,24 @@
     mesh.isStatic = true;
     mesh.userData.solid = true;
 
-    // Collider cuerpo (sin plaza) — caja invisible
+    // Collider cuerpo (sin plaza/escalones). IMPORTANTE: visible=true + opacity 0
+    // — resolveCollisions saltea !obj.visible y te dejan meter adentro del mesh.
     var fp = mesh.userData.footprint || { w: 16, d: 10, h: 10 };
+    var hitMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      color: 0xff00ff
+    });
     var hit = new THREE.Mesh(
-      new THREE.BoxGeometry(fp.w * 0.92, fp.h * 0.85, fp.d * 0.92),
-      new THREE.MeshBasicMaterial({ visible: false })
+      new THREE.BoxGeometry(fp.w * 0.98, fp.h * 0.92, fp.d * 0.98),
+      hitMat
     );
-    hit.position.set(0, fp.h * 0.42, 0);
+    hit.position.set(0, fp.h * 0.46, 0);
     hit.name = 'GovBuildingCollider';
+    hit.visible = true;
     hit.userData.solid = true;
+    hit.userData.govCollider = true;
     hit.isStatic = true;
     mesh.add(hit);
     hit.updateMatrixWorld(true);
@@ -409,16 +463,21 @@
       } catch (e) {}
     }
 
-    // Puerta-portal en doorAnchor (mundo)
+    // Portal: hitbox solo en el hueco (visible=true + opacity 0 para pasar el filtro de raycast).
     var doorTo = opts.doorTo != null ? opts.doorTo : 'tutorial';
     var da = mesh.userData.doorAnchor;
     var door = null;
+    var invisiblePortal = opts.invisiblePortal !== false;
     if (da && typeof createLockedDoor === 'function' && doorTo) {
-      var local = new THREE.Vector3(da.x, 2.0, da.z + 0.4);
+      var cfgDoor = GOV_VARIANTS[variant] || GOV_VARIANTS.middle;
+      var local = new THREE.Vector3(da.x, Math.max(1.2, (cfgDoor.doorH || 3.2) * 0.5), da.z + 0.15);
       mesh.localToWorld(local);
       door = createLockedDoor(local);
       door.rotation.y = rotY + (da.rotY || 0);
-      door.scale.set(1.3, 1.0, 2.5);
+      // Geo base 2×4×0.2 → aproximar doorW×doorH del prop
+      var sx = (cfgDoor.doorW || 2.6) / 2;
+      var sy = (cfgDoor.doorH || 3.2) / 4;
+      door.scale.set(sx, sy, 1.2);
       door.updateMatrixWorld(true);
       door.userData.portal = true;
       door.userData.locked = false;
@@ -426,25 +485,30 @@
       door.userData.target = { to: doorTo };
       door.userData.targetName = doorTo;
       door.userData.govBuilding = true;
-      try {
-        door.material.color.setHex(
-          typeof identityTint === 'function' ? identityTint('faction-blue-world', 0x2a7be0) : 0x2a7be0
-        );
-      } catch (e2) {}
+      door.name = 'GovPortalDoor';
+      if (invisiblePortal) {
+        try {
+          door.material.transparent = true;
+          door.material.opacity = 0;
+          door.material.depthWrite = false;
+          door.castShadow = false;
+          door.receiveShadow = false;
+        } catch (eInv) {}
+      }
       if (typeof roomObjects !== 'undefined' && roomObjects) roomObjects.push(door);
       mesh.userData.portalDoor = door;
     }
 
     if (typeof lvToast === 'function') {
       try {
-        lvToast((mesh.userData.label || 'Municipio') + ' · E en puerta → ' + doorTo);
+        lvToast((mesh.userData.label || 'Municipio') + ' · E en la puerta → ' + doorTo);
       } catch (e3) {}
     }
     return mesh;
   }
 
   /**
-   * Spawnea el gov de la capital en layout cuadrante (offset anti-tótem/ancla).
+   * Spawnea el gov de la capital (layout casi-centro, fachada al sur / spawn casa).
    */
   function placeGovBuildingForCapital(factionKeyOrPlace) {
     var variant = null;
@@ -463,14 +527,15 @@
     };
     band = FACTION_TO_BAND[String(factionKeyOrPlace || '').toLowerCase()] || null;
 
-    // Audit: spawn (0,-77), totem ~ (0,-69), anchor (0,46). Costado +X, puerta mira −X.
+    var layout = getGovCapitalLayout();
     var mesh = placeGovBuilding({
       variant: variant,
-      x: 20,
-      z: -35,
-      rotY: Math.PI / 2,
+      x: layout.building.x,
+      z: layout.building.z,
+      rotY: layout.building.rotY,
       doorTo: 'tutorial',
-      factionBand: band
+      factionBand: band,
+      invisiblePortal: true
     });
     try {
       console.warn('[gov] capital placed', {
@@ -478,6 +543,7 @@
         key: factionKeyOrPlace,
         band: band,
         pos: mesh && mesh.position ? { x: mesh.position.x, z: mesh.position.z } : null,
+        layout: layout,
         inScene: !!(mesh && mesh.parent)
       });
     } catch (eLog) {}
@@ -526,6 +592,8 @@
   }
 
   global.GOV_VARIANTS = GOV_VARIANTS;
+  global.GOV_CAPITAL_LAYOUT = GOV_CAPITAL_LAYOUT;
+  global.getGovCapitalLayout = getGovCapitalLayout;
   global.createGovBuilding = createGovBuilding;
   global.placeGovBuilding = placeGovBuilding;
   global.placeGovBuildingForCapital = placeGovBuildingForCapital;

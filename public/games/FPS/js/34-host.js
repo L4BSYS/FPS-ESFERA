@@ -1027,9 +1027,30 @@
     var melee = mixed ? 2 : (state.mode === 'defend' ? 2 : 3);
     var placed = [];
 
+    // Capital: ancla delante de la puerta del municipio (no en el centroide),
+    // separada unos metros para no confundirla con el edificio.
+    var capitalAnchorSpot = null;
+    try {
+      var caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+      var isCap = false;
+      if (caps) {
+        Object.keys(caps).forEach(function (k) {
+          if (isCap) return;
+          var c = caps[k];
+          if (c && c.quadrant === state.quadrantId) isCap = true;
+        });
+      }
+      if (isCap && typeof getGovCapitalLayout === 'function') {
+        var gLay = getGovCapitalLayout();
+        if (gLay && gLay.anchor) capitalAnchorSpot = { x: gLay.anchor.x, z: gLay.anchor.z };
+      }
+    } catch (eCap) { capitalAnchorSpot = null; }
+
     for (var i = 0; i < presence.length; i++) {
       var p = presence[i];
       var spot = centroidForTiles(def, p.tiles);
+      // Mono-facción en capital: forzar ancla en plaza frente al municipio.
+      if (!mixed && capitalAnchorSpot) spot = capitalAnchorSpot;
       var hp = factionAnchorHp(p.factionKey);
       var tileHint = p.tiles.indexOf(state.tile) !== -1 ? state.tile : p.tiles[0];
       var bundle = null;
@@ -1038,8 +1059,8 @@
           faction: p.band,
           x: spot.x,
           z: spot.z,
-          radius: mixed ? 7 : 9,
-          spawnRadius: mixed ? 5 : 7,
+          radius: mixed ? 7 : (capitalAnchorSpot ? 6 : 9),
+          spawnRadius: mixed ? 5 : (capitalAnchorSpot ? 4 : 7),
           activateRange: 40,
           meleeCount: melee,
           rangedCount: 1,
@@ -1887,27 +1908,68 @@
       placeName ? 'Lugar canónico: ' + placeName + '.' : 'Sin lugar canónico asociado.',
       'Las puertas de los costados llevan a los sectores vecinos.'
     ];
-    // Zona central del arena. El ancla de facción va en (0,0); el cartel/tótem
-    // de lore queda unos metros al norte para no empilarse encima del ancla.
-    // Los carteles de puerta siguen en los bordes (doorCartelPos).
+    // Capital: municipio casi-centro (fachada sur) + plaza delante.
+    // No-capital: tótem/cartel de sector en (0,-5). Puertas = doorCartelPos.
+    var govLayout = null;
+    try {
+      if (typeof getGovCapitalLayout === 'function') govLayout = getGovCapitalLayout();
+    } catch (eLay) { govLayout = null; }
     var cx = 0;
     var cz = -5;
-
-    // Capital: un solo cartel de bienvenida (lore + ficha de sector).
-    // No-capital: tótem/cartel de sector como antes.
-    var capitalWelcome = null;
+    var plazaRotY = 0;
+    var isCapitalSector = false;
     try {
-      if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalWelcomeCartel) {
-        capitalWelcome = LaGrietaLore.placeCapitalWelcomeCartel({
-          quadrantId: state.quadrantId,
-          placeId: placeId,
-          x: cx,
-          z: cz,
-          rotY: 0,
-          extraDetail: centerDetail
+      var capTable = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+      if (capTable) {
+        Object.keys(capTable).forEach(function (k) {
+          if (isCapitalSector) return;
+          var c = capTable[k];
+          if (c && (c.quadrant === state.quadrantId || (placeId && c.place === placeId))) {
+            isCapitalSector = true;
+          }
         });
       }
-    } catch (e) { capitalWelcome = null; }
+    } catch (eIsCap) { isCapitalSector = false; }
+
+    if (isCapitalSector && govLayout) {
+      var wel = govLayout.welcome || govLayout.plaza;
+      if (wel) {
+        cx = wel.x;
+        cz = wel.z;
+        plazaRotY = wel.rotY || 0;
+      }
+    }
+
+    // Municipio antes que cartel/hub (mismo gate capital).
+    var capitalWelcome = null;
+    if (isCapitalSector) {
+      try {
+        var hasGovEarly = false;
+        if (typeof scene !== 'undefined' && scene) {
+          scene.traverse(function (o) {
+            if (hasGovEarly) return;
+            if (o && o.userData && o.userData.kind === 'govBuilding') hasGovEarly = true;
+          });
+        }
+        if (!hasGovEarly && typeof placeGovBuildingForCapital === 'function') {
+          placeGovBuildingForCapital(faction || placeId);
+        }
+      } catch (eGovEarly) {
+        console.warn('[gov] early capital place', eGovEarly);
+      }
+      try {
+        if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalWelcomeCartel) {
+          capitalWelcome = LaGrietaLore.placeCapitalWelcomeCartel({
+            quadrantId: state.quadrantId,
+            placeId: placeId,
+            x: cx,
+            z: cz,
+            rotY: plazaRotY,
+            extraDetail: centerDetail
+          });
+        }
+      } catch (eWel) { capitalWelcome = null; }
+    }
 
     if (!capitalWelcome) {
       if (typeof placeTotem === 'function') {
@@ -1974,47 +2036,33 @@
       }
     });
 
-    // §5.4 Capital hub: mismos slots + copy por facción (solo si es capital).
-    // Fuera de capital: sin mocks sueltos (el hub reemplaza la demo).
+    // §5.4 Capital hub: plaza delante del municipio (solo capital).
     try {
-      if (capitalWelcome && typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.placeCapitalHub) {
+      if (isCapitalSector && typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.placeCapitalHub) {
         var hubFaction = null;
         try {
           if (LaGrietaDialog.capitalFactionFor) {
             hubFaction = LaGrietaDialog.capitalFactionFor(state.quadrantId, placeId);
           }
         } catch (e0) { hubFaction = null; }
-        LaGrietaDialog.placeCapitalHub({
+        // Hub flanquea la puerta (origin = door), no el cartel.
+        var hubX = cx;
+        var hubZ = cz;
+        if (govLayout && govLayout.hubOrigin) {
+          hubX = govLayout.hubOrigin.x;
+          hubZ = govLayout.hubOrigin.z;
+        }
+        var hubOpts = {
           faction: hubFaction,
           quadrantId: state.quadrantId,
           placeId: placeId,
-          x: cx,
-          z: cz
-        });
-        // Exterior municipal: mismo gate que el hub (capitalWelcome).
-        // No depender solo de buildWorldLevel — este path ya demostró correr in-game.
+          x: hubX,
+          z: hubZ
+        };
         try {
-          var hasGov = false;
-          if (typeof scene !== 'undefined' && scene) {
-            scene.traverse(function (o) {
-              if (hasGov) return;
-              if (o && o.userData && o.userData.kind === 'govBuilding') hasGov = true;
-            });
-          }
-          if (!hasGov && typeof placeGovBuildingForCapital === 'function') {
-            var govKey = hubFaction || faction || placeId;
-            console.warn('[gov] place via capital hub', {
-              govKey: govKey, placeId: placeId, hubFaction: hubFaction
-            });
-            placeGovBuildingForCapital(govKey);
-          } else if (!hasGov) {
-            console.warn('[gov] placeGovBuildingForCapital MISSING — check 36-gov-building.js load');
-          } else {
-            console.warn('[gov] already in scene, skip hub place');
-          }
-        } catch (eGovHub) {
-          console.warn('[gov] capital hub place failed', eGovHub);
-        }
+          if (govLayout && govLayout.hub) hubOpts.slots = govLayout.hub;
+        } catch (eSlots) {}
+        LaGrietaDialog.placeCapitalHub(hubOpts);
       }
     } catch (e) {}
 

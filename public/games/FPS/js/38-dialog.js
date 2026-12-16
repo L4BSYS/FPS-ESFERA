@@ -847,11 +847,13 @@
   }
 
   // —— Capital hub §5.4 (plaza: mismos slots, copy por facción) ——
-  // Layout fijo relativo al cartel de bienvenida (cx, cz). Ancla en (0,0).
+  // Relativo al cartel de bienvenida (cx, cz). En capital la plaza vive
+  // delante del municipio (getGovCapitalLayout); 34-host puede pasar slots.
+  // Default: una fila frente a la puerta (mismo Z), mirando al sur.
   var HUB_SLOTS = {
-    ventanilla: { dx: -6, dz: 2, rotY: Math.PI * 0.5 },
-    npc: { dx: 6, dz: 2, rotY: -Math.PI * 0.5 },
-    puesto: { dx: 0, dz: -4, rotY: 0 }
+    ventanilla: { dx: -5.2, dz: 3.2, rotY: 0 },
+    npc: { dx: 2.6, dz: 3.2, rotY: 0 },
+    puesto: { dx: 5.2, dz: 3.2, rotY: 0 }
   };
 
   var HUB_PACKS = {
@@ -1171,9 +1173,13 @@
     registerHubScriptsFor(faction);
     var pack = HUB_PACKS[faction];
     var placed = { faction: faction, capital: pack.capital, props: [] };
+    var slotMap = HUB_SLOTS;
+    if (opts.slots && typeof opts.slots === 'object') {
+      slotMap = Object.assign({}, HUB_SLOTS, opts.slots);
+    }
 
     function slot(name, dialogId, face, prompt) {
-      var s = HUB_SLOTS[name];
+      var s = slotMap[name];
       if (!s) return null;
       return placeProp({
         dialogId: dialogId,
