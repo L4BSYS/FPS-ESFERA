@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MUNICIPIOS v5 — La Grieta look + pixel art · gov_building</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #cfc; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-size: 13px; letter-spacing: 0.04em; }
+  #hud::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg,
+      rgba(0,0,0,0.14) 0px, rgba(0,0,0,0.14) 1px,
+      transparent 1px, transparent 3px);
+  }
+  #hud::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,0.42) 100%);
+  }
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1; }
+  #aimHint { position: absolute; left: 50%; top: calc(50% + 20px); transform: translateX(-50%); color: #ffd; font-size: 12px; opacity: 0; transition: opacity 0.12s; text-shadow: 0 0 4px #000, 0 0 8px #000; letter-spacing: 0.1em; }
+  #hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px; max-width: 92vw; text-align: center; color: #8a8; }
+  #msg { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s; text-align: center; max-width: 92vw; }
+  #lock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer; }
+  #lock .box { border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 480px; }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8a8a; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  MUNICIPIOS v5 — La Grieta look + pixel art · gov_building (exterior)
+  ===================================================================
+
+  AUDIT v4 → v5 (bugs corregidos)
+  -------------------------------
+  1. P() rotaba el frontón a los costados (order 'ZXY' + rx/rz mal).
+     Fix: rx=-π/2 simple, sx=width/0.866, sz=height/0.75, y+=height/3.
+  2. Seed colisión: luxury/middle/ruined usaban key.length*977+13 (mismo seed).
+     Fix: key.charCodeAt(0)*977+13.
+  3. Yuyos flotaban a y=0.20 con altura 0.35-0.9.
+     Fix: y = altura/2.
+  4. Placa/poste quedaba detrás del bbox (jugador la atravesaba).
+     Fix: co-locada con el trigger (z = frontDepth + D/2 - 0.15).
+  5. Faroles fuera de bbox (aceptado como decoración, documentado).
+
+  PIXEL ART POLISH (v5)
+  ---------------------
+  - Suelo pixelado: CanvasTexture 16x16 noise NearestMipmapNearest, repeat 60.
+  - Camino: textura 24x24 adoquines del spawn al edificio del medio.
+  - Sol: sprite 16x16 pixel (fog:false, billboard).
+  - Yuyos: sprites pixel billboard con alphaTest.
+  - Carteles: doble borde pixel + ícono (building / ! / X).
+  - Posters: papel + cuadrícula + header + ícono + daño (128x88).
+  - HUD: scanlines CRT + viñeta por CSS.
+
+  CONSERVADO DEL v3/v4 (porteo)
+  -----------------------------
+  - id gov_building, variantes luxury|middle|ruined, createGovBuilding.
+  - doorAnchor, footprint, podium anti-flotación, trigger shim (NO se porta).
+  - Geometrías reutilizadas (BOX/CYL/TRI), flatShading, 3 instancias lado a lado.
+  - M() cache por (color|emissive|rough|metal); NUNCA se muta en runtime.
+-->
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">MUNICIPIOS v5 · WASD · mouse · Space · E interactuar · rodeá las 3 variantes</div>
+  <div id="crosshair">+</div>
+  <div id="aimHint"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>MUNICIPIOS v5 · La Grieta + pixel art</h1>
+    <p>Tres estados del mismo edificio: <span class="ok">lujo</span> · <span class="warn">clase media</span> · <span class="dim">ruinoso</span>.</p>
+    <p class="dim">Caminá hasta el poste "ENTRADA" al pie de la escalinata y apuntá con E. Rodeá: no flota.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 5,
+      kind: 'sketch',
+      target: 'FPS/',
+      title: 'MUNICIPIOS v5 — La Grieta + pixel art · gov_building',
+      purpose: 'Exterior de edificio municipal en 3 estados. Interior vive fuera.',
+      portNotes: [
+        'createGovBuilding(variant) → builder / placeable del prop en FPS real.',
+        'doorAnchor es lo único a respetar para enganchar el interior: (0, 0, frontDepth + D/2), y=0, idéntico en las 3 variantes.',
+        'El trigger invisible es shim de sketch: en FPS real el vano se cala en geometría o se teletransporta; el anchor no cambia.',
+        'Podium (y=0..baseY) bajo cuerpo y alas: evita flotación atrás/costados.',
+        'Cada mesh usa M() cacheado por clave; NUNCA se muta en runtime. Si el FPS real quiere tintar, clona ese material.',
+        'Palette tokens en GOV_VARIANTS[*].tokens y en proposed[].paletteTokens. Hex solo fallback.',
+        'Carteles/posters/placas = CanvasTexture NearestFilter (pixel look), sin PNGs externos.',
+        'Suelo/path usan NearestMipmapNearestFilter (anti-alias a distancia). Carteles quedan NearestFilter puro.',
+        'Las 3 geometrías (BOX/CYL/TRI) se reutilizan: no crear geometría por mesh.'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      allowedExtensions: ['props', 'hudChrome', 'levelLayout'],
+      forbidden: ['renameIds', 'newPhysicsAxes', 'firebase', 'esmodules', 'bundler', 'requireServer', 'sphereWorld']
+    },
+
+    level: {
+      id: 'sketch-cell',
+      name: 'MUNICIPIOS v5 — showroom',
+      kind: 'sketch',
+      size: 100,
+      spawn: { x: 0, z: 18, rot: 0 },
+      env: 'day',
+      status: 'sketch-only'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      config: null
+    },
+
+    world: {
+      groundColor: 0x3a5a3a,
+      wallColor: 0x7a7a72,
+      props: [
+        { kind: 'govBuilding', variant: 'luxury', x: -26, z: -6, rotY: 0 },
+        { kind: 'govBuilding', variant: 'middle', x: 0,   z: -6, rotY: 0 },
+        { kind: 'govBuilding', variant: 'ruined', x: 26,  z: -6, rotY: 0 }
+      ]
+    },
+
+    hud: { slots: ['crosshair', 'hint', 'msg', 'aimHint'] },
+
+    proposed: [
+      {
+        kind: 'prop',
+        id: 'gov_building',
+        alias: ['municipio', 'struct:gov_building'],
+        status: 'proposed',
+        label: 'Edificio de trámites (exterior)',
+        variants: ['luxury', 'middle', 'ruined'],
+        primitives: ['box', 'cylinder(10)', 'cylinder(3)'],
+        look: 'La Grieta · DOOM/Minecraft toyscale · chatarra burocrática · pixel art',
+        paletteTokens: {
+          'paper-cream':    0xe8ddc0,
+          'paper-white':    0xf0ece0,
+          'gold-key':       0xd4af37,
+          'claim-amber':    0xd68c1a,
+          'struct-neutral': 0x7a7a72,
+          'metal-prop':     0x4a4e52,
+          'paper-sign':     0xc8b98a,
+          'ammo-box':       0x5a6a3a,
+          'wood-prop':      0x7a5a3a,
+          'res-stone':      0x6a6a62,
+          'accent-red':     0xb03a2e,
+          'ground':         0x3a5a3a
+        },
+        tokenMap: {
+          luxury: { wall: 'paper-cream', wall2: 'paper-white', trim: 'gold-key', accent: 'claim-amber', roof: 'struct-neutral', door: 'wood-prop', glass: 'metal-prop', plaza: 'paper-cream' },
+          middle: { wall: 'struct-neutral', wall2: 'res-stone', trim: 'metal-prop', accent: 'ammo-box', roof: 'metal-prop', door: 'metal-prop', glass: 'metal-prop', plaza: 'res-stone' },
+          ruined: { wall: 'res-stone', wall2: 'wood-prop', trim: 'accent-red', accent: 'accent-red', roof: 'metal-prop', door: 'metal-prop', glass: 'metal-prop', plaza: 'res-stone' }
+        },
+        surface: {
+          factory: 'createGovBuilding(variantKey) -> THREE.Group',
+          doorAnchor: '{ x, y, z, rotY, width, height } (local al grupo, y=0 borde escalinata)',
+          footprint: '{ w, d, h, front }',
+          interactionShim: 'trigger invisible govDoor al frente de la escalinata (solo sketch)'
+        },
+        schemaMirror: { kind: 'govBuilding', variant: 'luxury|middle|ruined', x: 0, z: 0, rotY: 0 },
+        portNotes: [
+          'doorAnchor en (0, 0, frontDepth + D/2): borde de escalinata a nivel piso.',
+          'Trigger invisible NO se porta: en FPS real el vano se cala o se teletransporta.',
+          'Podium usa token wall2; mapear a BLOCK_MATERIALS.stone si se quiere basamento de piedra.',
+          'Carteles/posters/placas: CanvasTexture NearestFilter, portables tal cual o reemplazables por atlas pixel.',
+          'Wings / estatuas / faroles / bandera / frontón = estado (luxury completo, middle stub, ruined ausente).',
+          'M() cachea materiales por (color|emissive|rough|metal); nunca se muta en runtime.',
+          'Fix v5: P() ahora construye frontón con base horizontal y ápice +Y (rx=-π/2).'
+        ]
+      }
+    ]
+  };
+
+  FPS_SKETCH.player.config = {
+    height: 1.6, radius: 0.3, speed: 7.0, sprintMultiplier: 1.6,
+    jumpSpeed: 5.0, gravity: -10.0, sensitivity: 0.002,
+    maxPitch: Math.PI / 2.1, interactionReach: 3.5
+  };
+
+  // =====================================================================
+  // TOKENS
+  // =====================================================================
+  const TOKENS = {
+    'paper-cream':    0xe8ddc0,
+    'paper-white':    0xf0ece0,
+    'gold-key':       0xd4af37,
+    'claim-amber':    0xd68c1a,
+    'struct-neutral': 0x7a7a72,
+    'metal-prop':     0x4a4e52,
+    'paper-sign':     0xc8b98a,
+    'ammo-box':       0x5a6a3a,
+    'wood-prop':      0x7a5a3a,
+    'res-stone':      0x6a6a62,
+    'accent-red':     0xb03a2e,
+    'ground':         0x3a5a3a
+  };
+  function tok(c) {
+    if (typeof c === 'number') return c;
+    return TOKENS[c] !== undefined ? TOKENS[c] : 0xff00ff;
+  }
+
+  // =====================================================================
+  // HELPERS base (determinismo + pixel art)
+  // =====================================================================
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  const _tex = {};
+  function pixelTex(key, drawFn, w, h, useMip) {
+    if (_tex[key]) return _tex[key];
+    const c = document.createElement('canvas');
+    c.width = w || 128; c.height = h || 40;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    drawFn(ctx, c.width, c.height);
+    const t = new THREE.CanvasTexture(c);
+    if (useMip) {
+      t.minFilter = THREE.NearestMipmapNearestFilter;
+      t.magFilter = THREE.NearestFilter;
+      t.generateMipmaps = true;
+    } else {
+      t.minFilter = THREE.NearestFilter;
+      t.magFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+    }
+    _tex[key] = t;
+    return t;
+  }
+
+  // Materiales cacheados (NUNCA se mutan en runtime)
+  const _mats = {};
+  function M(color, o) {
+    o = o || {};
+    const rough = o.r === undefined ? 0.9 : o.r;
+    const k = color + '|' + (o.e || 0) + '|' + (o.ei || 0) + '|' + rough + '|' + (o.m || 0);
+    let m = _mats[k];
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({
+        color: color, flatShading: true,
+        roughness: rough, metalness: o.m || 0,
+        emissive: o.e || 0x000000, emissiveIntensity: o.ei || 0
+      });
+      _mats[k] = m;
+    }
+    return m;
+  }
+
+  // Primitivas reutilizadas
+  const GEO_BOX = new THREE.BoxGeometry(1, 1, 1);
+  const GEO_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+  const GEO_TRI = new THREE.CylinderGeometry(0.5, 0.5, 1, 3);
+
+  function B(parent, color, w, h, d, x, y, z, o) {
+    o = o || {};
+    const mesh = new THREE.Mesh(GEO_BOX, M(color, o));
+    mesh.scale.set(w, h, d);
+    mesh.position.set(x, y, z);
+    if (o.rx) mesh.rotation.x = o.rx;
+    if (o.ry) mesh.rotation.y = o.ry;
+    if (o.rz) mesh.rotation.z = o.rz;
+    parent.add(mesh);
+    return mesh;
+  }
+  function C(parent, color, r, h, x, y, z, o) {
+    o = o || {};
+    const mesh = new THREE.Mesh(GEO_CYL, M(color, o));
+    mesh.scale.set(r * 2, h, r * 2);
+    mesh.position.set(x, y, z);
+    if (o.rx) mesh.rotation.x = o.rx;
+    if (o.rz) mesh.rotation.z = o.rz;
+    parent.add(mesh);
+    return mesh;
+  }
+  // P() — triángulo con base horizontal en yBottom y ápice en yBottom+height.
+  // GEO_TRI: prisma triangular (cylinder 3 caras). Rotación rx=-π/2 lleva el eje
+  // del cilindro (Y) a Z y el plano del triángulo (XZ) a XY. Base en -height/3,
+  // ápice en +2*height/3 → offset yBottom+height/3 centra la base en yBottom.
+  function P(parent, color, width, height, depth, x, yBottom, z, o) {
+    o = o || {};
+    const sx = width / 0.866;   // ancho del triángulo (circunradio 0.5 → lado 0.866)
+    const sy = depth;           // profundidad (altura del cilindro → Z tras rx)
+    const sz = height / 0.75;   // altura del triángulo (0.75 del circundado)
+    const mesh = new THREE.Mesh(GEO_TRI, M(color, o));
+    mesh.scale.set(sx, sy, sz);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, yBottom + height / 3, z);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // =====================================================================
+  // RUNTIME
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const msgEl = document.getElementById('msg');
+  const aimHintEl = document.getElementById('aimHint');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x8fa8c6);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x8fa8c6, 70, 180);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 300);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.7);
+  sun.position.set(24, 40, 18);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  // =====================================================================
+  // SUELO PIXEL + CAMINO + PAREDES
+  // =====================================================================
+  {
+    const gtex = pixelTex('ground', function (ctx, W, H) {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const n = Math.abs((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1);
+          if (n < 0.30) ctx.fillStyle = '#2a4a2a';
+          else if (n < 0.60) ctx.fillStyle = '#3a5a3a';
+          else if (n < 0.88) ctx.fillStyle = '#4a6a4a';
+          else ctx.fillStyle = '#5a7a5a';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }, 16, 16, true);
+    gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping;
+    gtex.repeat.set(60, 60);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(SK.level.size + 20, SK.level.size + 20),
+      new THREE.MeshStandardMaterial({ map: gtex, roughness: 1, metalness: 0 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+  }
+  {
+    const ptex = pixelTex('path', function (ctx, W, H) {
+      ctx.fillStyle = '#5a5a52';
+      ctx.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += 8) {
+        const off = (y % 16 === 0) ? 0 : 4;
+        for (let x = off; x < W; x += 12) {
+          ctx.fillStyle = (x + y) % 24 === 0 ? '#4a4a42' : '#56564e';
+          ctx.fillRect(x, y, 10, 7);
+        }
+      }
+    }, 24, 24, true);
+    ptex.wrapS = ptex.wrapT = THREE.RepeatWrapping;
+    ptex.repeat.set(2, 7);
+    const path = new THREE.Mesh(
+      new THREE.PlaneGeometry(4, 14),
+      new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.95, metalness: 0.02 })
+    );
+    path.rotation.x = -Math.PI / 2;
+    path.position.set(0, 0.02, 13);
+    scene.add(path);
+  }
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({ color: color, flatShading: true, roughness: 0.9, metalness: 0.05 });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  const wallH = 4, wallT = 1, wallC = tok(SK.world.wallColor);
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC);
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC);
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC);
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, -half - wallT / 2, wallC);
+
+  // =====================================================================
+  // TEXTURAS PIXEL — carteles, placas, posters
+  // =====================================================================
+  function drawIcon(ctx, kind, x, y, fg) {
+    ctx.fillStyle = fg;
+    if (kind === 'building') {
+      ctx.fillRect(x, y + 6, 20, 18);
+      ctx.fillRect(x + 8, y, 4, 6);
+      ctx.fillStyle = '#1a1408';
+      for (let wy = y + 10; wy < y + 22; wy += 6) {
+        for (let wx = x + 4; wx < x + 16; wx += 6) {
+          ctx.fillRect(wx, wy, 2, 2);
+        }
+      }
+    } else if (kind === 'excl') {
+      ctx.fillRect(x + 8, y, 6, 16);
+      ctx.fillRect(x + 8, y + 20, 6, 5);
+    } else if (kind === 'x') {
+      for (let i = 0; i < 20; i++) {
+        ctx.fillRect(x + i, y + i, 3, 3);
+        ctx.fillRect(x + 19 - i, y + i, 3, 3);
+      }
+    }
+  }
+
+  function makeSignTexture(spec, key) {
+    return pixelTex('sign_' + key, function (ctx, W, H) {
+      ctx.fillStyle = spec.bg;
+      ctx.fillRect(0, 0, W, H);
+      // doble borde pixel
+      ctx.fillStyle = spec.border;
+      ctx.fillRect(0, 0, W, 3);
+      ctx.fillRect(0, H - 3, W, 3);
+      ctx.fillRect(0, 0, 3, H);
+      ctx.fillRect(W - 3, 0, 3, H);
+      ctx.fillRect(6, 6, W - 12, 1);
+      ctx.fillRect(6, H - 7, W - 12, 1);
+      ctx.fillRect(6, 6, 1, H - 12);
+      ctx.fillRect(W - 7, 6, 1, H - 12);
+      // ícono a la izquierda
+      if (spec.icon) drawIcon(ctx, spec.icon, 14, 12, spec.fg);
+      // texto
+      ctx.fillStyle = spec.fg;
+      ctx.font = 'bold 24px Consolas, "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const cx = spec.icon ? 150 : W / 2;
+      ctx.fillText(spec.text, cx, H / 2 + 2);
+      // daño
+      if (spec.damage) {
+        const rnd = mulberry32(4242 + key.length);
+        for (let i = 0; i < 14; i++) {
+          ctx.fillStyle = i % 3 === 0 ? '#000000' : '#2a2a22';
+          ctx.globalAlpha = 0.55 + rnd() * 0.35;
+          ctx.fillRect(rnd() * W, rnd() * H, 6 + rnd() * 24, 2 + rnd() * 4);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }, 256, 48, false);
+  }
+
+  function makePlaqueTexture(spec, key) {
+    return pixelTex('plaque_' + key, function (ctx, W, H) {
+      ctx.fillStyle = spec.bg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = spec.border;
+      ctx.fillRect(0, 0, W, 2);
+      ctx.fillRect(0, H - 2, W, 2);
+      ctx.fillRect(0, 0, 2, H);
+      ctx.fillRect(W - 2, 0, 2, H);
+      ctx.fillStyle = spec.fg;
+      ctx.font = 'bold 16px Consolas, "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(spec.text, W / 2, H / 2 + 1);
+      if (spec.damage) {
+        const rnd = mulberry32(7331 + key.length);
+        for (let i = 0; i < 8; i++) {
+          ctx.fillStyle = '#000000';
+          ctx.globalAlpha = 0.5;
+          ctx.fillRect(rnd() * W, rnd() * H, 3 + rnd() * 8, 1 + rnd() * 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }, 160, 50, false);
+  }
+
+  function makePosterTexture(text, key) {
+    return pixelTex('poster_' + key + '_' + text, function (ctx, W, H) {
+      // papel
+      ctx.fillStyle = '#c8b98a';
+      ctx.fillRect(0, 0, W, H);
+      // cuadrícula
+      ctx.fillStyle = 'rgba(70,50,30,0.16)';
+      for (let y = 0; y < H; y += 8) ctx.fillRect(0, y, W, 1);
+      for (let x = 0; x < W; x += 8) ctx.fillRect(x, 0, 1, H);
+      // header band
+      ctx.fillStyle = '#7a5a3a';
+      ctx.fillRect(0, 0, W, 7);
+      // título
+      ctx.fillStyle = '#3a2a1a';
+      ctx.font = 'bold 15px Consolas, "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, W / 2, H / 2 + 4);
+      // ícono esquina
+      ctx.fillStyle = '#7a5a3a';
+      ctx.fillRect(W - 22, H - 22, 14, 14);
+      ctx.fillStyle = '#c8b98a';
+      ctx.fillRect(W - 19, H - 19, 2, 8);
+      ctx.fillRect(W - 19, H - 10, 2, 2);
+      // manchas
+      const rnd = mulberry32(99 + text.length);
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = '#8a7a5a';
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(rnd() * W, rnd() * H, 4 + rnd() * 10, 3 + rnd() * 5);
+      }
+      ctx.globalAlpha = 1;
+      // esquina rota
+      ctx.clearRect(W - 6, 0, 6, 6);
+    }, 128, 88, false);
+  }
+
+  // =====================================================================
+  // CONFIG VARIANTES (misma silueta, distinto estado)
+  // =====================================================================
+  const GOV_VARIANTS = {
+    luxury: {
+      key: 'luxury', label: 'Lujo',
+      W: 16, D: 10, H: 7,
+      steps: 3, stepH: 0.35, stepRun: 0.85,
+      doorW: 2.6, doorH: 3.2,
+      colH: 4.4, colThick: 0.85,
+      colX: [-5.0, -1.9, 1.9, 5.0],
+      friezeH: 1.6, friezeD: 1.0,
+      pediment: true,
+      wings: 'full',
+      statues: true, lamps: true, flag: true,
+      damage: 0,
+      tokens: {
+        wall: 'paper-cream', wall2: 'paper-white', trim: 'gold-key',
+        accent: 'claim-amber', roof: 'struct-neutral', door: 'wood-prop',
+        glass: 'metal-prop', plaza: 'paper-cream',
+        sign: { bg: '#1a1408', fg: '#f0d98a', border: '#d4af37', text: 'MUNICIPIO', icon: 'building' },
+        plaque: { bg: '#1a1408', fg: '#f0d98a', border: '#d4af37', text: 'ENTRADA' }
+      }
+    },
+    middle: {
+      key: 'middle', label: 'Clase media',
+      W: 16, D: 10, H: 7,
+      steps: 3, stepH: 0.35, stepRun: 0.85,
+      doorW: 2.6, doorH: 3.2,
+      colH: 4.4, colThick: 0.85,
+      colX: [-5.0, -1.9, 1.9, 5.0],
+      friezeH: 1.6, friezeD: 1.0,
+      pediment: 'stub',
+      wings: 'stub',
+      statues: false, lamps: false, flag: true,
+      damage: 0.35,
+      tokens: {
+        wall: 'struct-neutral', wall2: 'res-stone', trim: 'metal-prop',
+        accent: 'ammo-box', roof: 'metal-prop', door: 'metal-prop',
+        glass: 'metal-prop', plaza: 'res-stone',
+        sign: { bg: '#1a1c14', fg: '#c8b98a', border: '#5a6a3a', text: 'TRÁMITES', icon: 'excl' },
+        plaque: { bg: '#1a1c14', fg: '#c8b98a', border: '#5a6a3a', text: 'ENTRADA' }
+      }
+    },
+    ruined: {
+      key: 'ruined', label: 'Ruinoso',
+      W: 16, D: 10, H: 7,
+      steps: 3, stepH: 0.35, stepRun: 0.85,
+      doorW: 2.6, doorH: 3.2,
+      colH: 4.4, colThick: 0.85,
+      colX: [-5.0, -1.9, 1.9, 5.0],
+      friezeH: 1.6, friezeD: 1.0,
+      pediment: 'broken',
+      wings: 'none',
+      statues: false, lamps: false, flag: 'broken',
+      damage: 1.0,
+      tokens: {
+        wall: 'res-stone', wall2: 'wood-prop', trim: 'accent-red',
+        accent: 'accent-red', roof: 'metal-prop', door: 'metal-prop',
+        glass: 'metal-prop', plaza: 'res-stone',
+        sign: { bg: '#1c1a14', fg: '#8a8060', border: '#5a3a2a', text: 'CERRADO', icon: 'x', damage: true },
+        plaque: { bg: '#1c1a14', fg: '#8a8060', border: '#5a3a2a', text: 'NO ATIENDE', damage: true }
+      }
+    }
+  };
+
+  // =====================================================================
+  // FACTORY
+  // =====================================================================
+  function createGovBuilding(variantKey) {
+    const cfg = GOV_VARIANTS[variantKey] || GOV_VARIANTS.middle;
+    const g = new THREE.Group();
+    g.userData.kind = 'govBuilding';
+    g.userData.variant = cfg.key;
+    g.userData.label = cfg.label;
+
+    // Fix v5: seed diferenciado (antes key.length*977+13 colisionaba entre variantes)
+    const rnd = mulberry32(cfg.key.charCodeAt(0) * 977 + 13);
+    const W = cfg.W, D = cfg.D, H = cfg.H;
+    const baseY = cfg.steps * cfg.stepH;
+    const frontDepth = cfg.steps * cfg.stepRun;
+    const T = cfg.tokens;
+    const col = function (name) { return tok(T[name]); };
+    const R = { r: cfg.damage >= 1 ? 1.0 : 0.85, m: 0.05 };
+
+    // ---------- Plaza con checker pixel
+    const plazaW = W + 8, plazaD = frontDepth + 6;
+    {
+      const dark = new THREE.Color(col('plaza')).multiplyScalar(0.82).getHex();
+      const light = col('plaza');
+      const tex = pixelTex('plaza_' + cfg.key, function (ctx, cw, ch) {
+        ctx.fillStyle = '#' + new THREE.Color(light).getHexString();
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.fillStyle = '#' + new THREE.Color(dark).getHexString();
+        const s = 16;
+        for (let y = 0; y < ch; y += s) {
+          for (let x = 0; x < cw; x += s) {
+            if (((x / s) + (y / s)) % 2 === 0) ctx.fillRect(x, y, s, s);
+          }
+        }
+      }, 64, 64, true);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(plazaW / 2.4, plazaD / 2.4);
+      const pmMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(plazaW, plazaD),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0.02 })
+      );
+      pmMesh.rotation.x = -Math.PI / 2;
+      pmMesh.position.set(0, 0.03, D / 2 + plazaD / 2);
+      g.add(pmMesh);
+    }
+
+    // ---------- Escalinata (solo al frente)
+    for (let i = 0; i < cfg.steps; i++) {
+      const k = cfg.steps - i;
+      const sw = W + k * 0.5;
+      const sd = k * cfg.stepRun;
+      const sy = i * cfg.stepH + cfg.stepH / 2;
+      const sz = D / 2 + sd / 2;
+      const isTop = i === cfg.steps - 1;
+      const stepCol = isTop ? col('trim') : col('wall2');
+      if (cfg.damage >= 1 && isTop) {
+        B(g, stepCol, sw * 0.34, cfg.stepH, sd, -sw * 0.33, sy - 0.04, sz, Object.assign({ rz: 0.03 }, R));
+        B(g, stepCol, sw * 0.26, cfg.stepH, sd * 0.8, sw * 0.37, sy - 0.09, sz + 0.15, Object.assign({ rz: -0.05 }, R));
+      } else {
+        B(g, stepCol, sw, cfg.stepH, sd, 0, sy, sz, R);
+      }
+    }
+
+    // ---------- Podium / fundación (anti-flotación)
+    B(g, col('wall2'), W, baseY, D, 0, baseY / 2, 0, R);
+    if (cfg.wings === 'full') {
+      const ww = 3.6, wd = D * 0.75;
+      [-1, 1].forEach(function (s) {
+        B(g, col('wall2'), ww, baseY, wd, s * (W / 2 + ww / 2), baseY / 2, -0.8, R);
+      });
+    } else if (cfg.wings === 'stub') {
+      const ww = 1.6, wd = D * 0.5;
+      [-1, 1].forEach(function (s) {
+        B(g, col('wall2'), ww, baseY, wd, s * (W / 2 + ww / 2), baseY / 2, -1.5, R);
+      });
+    }
+
+    // ---------- Cuerpo
+    B(g, col('wall'), W, H, D, 0, baseY + H / 2, 0, R);
+    B(g, col('roof'), W + 0.6, 0.35, D + 0.6, 0, baseY + H + 0.17, 0, R);
+
+    // ---------- Alas
+    if (cfg.wings === 'full') {
+      const ww = 3.6, wd = D * 0.75, wh = H * 0.78;
+      [-1, 1].forEach(function (s) {
+        B(g, col('wall2'), ww, wh, wd, s * (W / 2 + ww / 2), baseY + wh / 2, -0.8, R);
+        B(g, col('roof'), ww + 0.4, 0.3, wd + 0.4, s * (W / 2 + ww / 2), baseY + wh + 0.15, -0.8, R);
+      });
+    } else if (cfg.wings === 'stub') {
+      const ww = 1.6, wd = D * 0.5, wh = H * 0.45;
+      [-1, 1].forEach(function (s) {
+        B(g, col('wall2'), ww, wh, wd, s * (W / 2 + ww / 2), baseY + wh / 2, -1.5, R);
+      });
+    }
+
+    // ---------- Columnas (bloques chunky, sin clip con puerta)
+    const CO = cfg.colX;
+    const colZ = D / 2 + 0.75;
+    const colTop = baseY + cfg.colH;
+
+    for (let i = 0; i < CO.length; i++) {
+      const cx = CO[i];
+      const isBroken = cfg.damage >= 1 && (i === 1 || i === 2);
+      if (isBroken) {
+        const bh = cfg.colH * 0.28;
+        B(g, col('wall2'), cfg.colThick, bh, cfg.colThick, cx, baseY + bh / 2, colZ, R);
+        B(g, col('wall2'), cfg.colThick, cfg.colThick * 0.55, cfg.colThick * 1.5,
+          cx + (i === 1 ? -1.2 : 1.2), cfg.colThick * 0.27, colZ + 1.5,
+          Object.assign({ ry: 0.5, rz: 0.35 }, R));
+        continue;
+      }
+      B(g, col('trim'), cfg.colThick + 0.30, 0.25, cfg.colThick + 0.30, cx, baseY + 0.125, colZ, R);
+      B(g, col('wall'), cfg.colThick, cfg.colH, cfg.colThick, cx, baseY + cfg.colH / 2, colZ, R);
+      B(g, col('trim'), cfg.colThick + 0.35, 0.28, cfg.colThick + 0.35, cx, baseY + cfg.colH - 0.14, colZ, R);
+    }
+
+    // ---------- Friso
+    const colSpan = Math.abs(CO[0]) * 2;
+    const friezeW = colSpan + 2.0;
+    const friezeY = colTop + cfg.friezeH / 2;
+    if (cfg.damage >= 1) {
+      const gapW = 4.6;
+      const pieceW = Math.max(1.4, (friezeW - gapW) / 2);
+      const off = gapW / 2 + pieceW / 2;
+      B(g, col('trim'), pieceW, cfg.friezeH, cfg.friezeD, -off, friezeY, colZ, Object.assign({ rz: 0.04 }, R));
+      B(g, col('trim'), pieceW, cfg.friezeH, cfg.friezeD, +off, friezeY - 0.1, colZ, Object.assign({ rz: -0.07 }, R));
+    } else {
+      B(g, col('trim'), friezeW, cfg.friezeH, cfg.friezeD, 0, friezeY, colZ, R);
+    }
+
+    // ---------- Frontón (P() corregido en v5)
+    const pedY = colTop + cfg.friezeH;
+    const pedZ = colZ;
+    if (cfg.pediment === true) {
+      P(g, col('wall'), friezeW + 0.3, 1.5, cfg.friezeD, 0, pedY, pedZ, R);
+      B(g, col('trim'), 0.55, 0.75, 0.55, 0, pedY + 1.5 + 0.35, pedZ, R);
+    } else if (cfg.pediment === 'stub') {
+      P(g, col('wall2'), friezeW * 0.5, 1.0, cfg.friezeD, -friezeW * 0.25, pedY, pedZ, R);
+    } else if (cfg.pediment === 'broken') {
+      B(g, col('wall2'), 2.6, 0.5, 1.3, 3.2, pedY + 0.25, colZ + 1.2, Object.assign({ rz: 0.35 }, R));
+      B(g, col('wall2'), 1.6, 0.4, 1.1, -3.6, pedY + 0.2, colZ + 1.0, Object.assign({ rz: -0.28 }, R));
+    }
+
+    // ---------- Cartel principal
+    function addSignMesh(spec, key, w, h, x, y, z, rz) {
+      const tex = makeSignTexture(spec, key);
+      const face = new THREE.MeshStandardMaterial({
+        map: tex, roughness: 0.85, metalness: 0.05,
+        emissive: 0x111008, emissiveIntensity: 0.15
+      });
+      const edge = M(col('trim'), { r: 0.85 });
+      const mesh = new THREE.Mesh(GEO_BOX, [edge, edge, edge, edge, face, edge]);
+      mesh.scale.set(w, h, 0.14);
+      mesh.position.set(x, y, z);
+      if (rz) mesh.rotation.z = rz;
+      g.add(mesh);
+      return mesh;
+    }
+    const signZ = colZ + cfg.friezeD / 2 + 0.04;
+    const signW = cfg.damage >= 1 ? 5.6 : 7.4;
+    const signH = cfg.damage >= 1 ? 1.05 : 1.3;
+    const signY = cfg.damage >= 1 ? friezeY - 0.15 : friezeY;
+    addSignMesh(cfg.tokens.sign, cfg.key, signW, signH, 0, signY, signZ, cfg.damage >= 1 ? -0.12 : 0);
+
+    // ---------- Ventanas frontales
+    function winFront(x, y, w, h, broken) {
+      B(g, col('trim'), w + 0.30, h + 0.30, 0.12, x, y, D / 2 + 0.05, R);
+      B(g, broken ? 0x050505 : col('glass'), w, h, 0.14, x, y, D / 2 + 0.10, R);
+      if (broken) {
+        B(g, col('wall2'), w * 0.9, 0.10, 0.08, x, y - h * 0.15, D / 2 + 0.18, Object.assign({ rz: 0.16 }, R));
+        B(g, col('wall2'), w * 0.7, 0.10, 0.08, x, y + h * 0.18, D / 2 + 0.18, Object.assign({ rz: -0.10 }, R));
+      }
+    }
+    [-1, 1].forEach(function (s) {
+      [3.45, 6.7].forEach(function (wx) {
+        [baseY + H * 0.55, baseY + H * 0.82].forEach(function (wy) {
+          const broken = rnd() < cfg.damage * 0.9;
+          winFront(s * wx, wy, 1.2, 1.5, broken);
+        });
+      });
+    });
+
+    // ---------- Ventanas laterales
+    if (cfg.wings !== 'full') {
+      [-1, 1].forEach(function (s) {
+        [-2.0, 2.0].forEach(function (dz) {
+          const broken = rnd() < cfg.damage * 0.9;
+          B(g, col('trim'), 0.12, 1.8, 1.4, s * (W / 2 + 0.04), baseY + H * 0.6, dz, R);
+          B(g, broken ? 0x050505 : col('glass'), 0.14, 1.5, 1.1, s * (W / 2 + 0.08), baseY + H * 0.6, dz, R);
+        });
+      });
+    }
+
+    // ---------- Puerta + trigger + anchor
+    const doorZ = D / 2 + 0.08;
+    B(g, col('trim'), cfg.doorW + 0.6, cfg.doorH + 0.4, 0.32, 0, baseY + (cfg.doorH + 0.4) / 2, doorZ, R);
+    const doorMesh = B(g, col('door'), cfg.doorW, cfg.doorH, 0.30, 0, baseY + cfg.doorH / 2, doorZ + 0.08, R);
+    doorMesh.userData.kind = 'govDoor';
+
+    if (cfg.damage >= 1) {
+      B(g, 0x050505, cfg.doorW * 0.94, cfg.doorH * 0.9, 0.34, 0, baseY + cfg.doorH * 0.45, doorZ + 0.14, R);
+      B(g, col('door'), cfg.doorW * 0.45, cfg.doorH * 0.85, 0.10,
+        -cfg.doorW * 0.56, baseY + cfg.doorH * 0.42, doorZ + 0.25,
+        Object.assign({ rz: 0.20 }, R));
+    }
+
+    // Trigger invisible (shim, NO se porta)
+    const trigger = new THREE.Mesh(
+      new THREE.BoxGeometry(cfg.doorW + 1.4, 3.0, 0.25),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    trigger.position.set(0, 1.5, frontDepth + D / 2 - 0.15);
+    trigger.userData.kind = 'govDoor';
+    g.add(trigger);
+
+    // ---------- Poste + placa (fix v5: co-locada con el trigger, visible al aproximarse)
+    const plaqueZ = frontDepth + D / 2 - 0.15;
+    B(g, col('trim'), 0.10, 1.30, 0.10, 0, 0.65, plaqueZ, R);
+    {
+      const ptex = makePlaqueTexture(cfg.tokens.plaque, cfg.key);
+      const pface = new THREE.MeshStandardMaterial({
+        map: ptex, roughness: 0.85, metalness: 0.05,
+        emissive: 0x111008, emissiveIntensity: 0.15
+      });
+      const pedge = M(col('trim'), { r: 0.85 });
+      const pm = new THREE.Mesh(GEO_BOX, [pedge, pedge, pedge, pedge, pface, pedge]);
+      pm.scale.set(1.55, 0.55, 0.10);
+      pm.position.set(0, 1.55, plaqueZ + 0.02);
+      if (cfg.damage >= 1) pm.rotation.z = -0.08;
+      g.add(pm);
+    }
+
+    // ---------- doorAnchor
+    g.userData.doorAnchor = {
+      x: 0, y: 0, z: frontDepth + D / 2,
+      rotY: 0, width: cfg.doorW, height: cfg.doorH
+    };
+
+    // ---------- Estatuas (luxury)
+    if (cfg.statues) {
+      [-1, 1].forEach(function (s) {
+        const sx = s * (W / 2 + 1.5);
+        const sz = D / 2 + frontDepth * 0.65;
+        B(g, col('wall2'), 1.2, 1.1, 1.2, sx, 0.55, sz, R);
+        B(g, col('wall'), 0.65, 1.35, 0.65, sx, 1.80, sz, R);
+        B(g, col('wall'), 0.45, 0.45, 0.45, sx, 2.70, sz, R);
+        B(g, col('trim'), 0.95, 0.16, 0.28, sx, 2.20, sz, R);
+      });
+    }
+
+    // ---------- Faroles (luxury)
+    if (cfg.lamps) {
+      [-1, 1].forEach(function (s) {
+        const lx = s * (W / 2 + 0.9);
+        const lz = D / 2 + frontDepth + 1.0;
+        B(g, col('trim'), 0.55, 0.22, 0.55, lx, 0.11, lz, R);
+        B(g, col('trim'), 0.16, 3.1, 0.16, lx, 1.70, lz, R);
+        B(g, 0xffeebb, 0.50, 0.50, 0.50, lx, 3.45, lz, { e: 0xffcc66, ei: 0.9 });
+      });
+    }
+
+    // ---------- Bandera
+    if (cfg.flag === true) {
+      const fx = W / 2 - 2.2, fz = -D / 4;
+      B(g, tok('metal-prop'), 0.14, 4.0, 0.14, fx, baseY + H + 2.0, fz, R);
+      B(g, tok('accent-red'), 1.8, 1.1, 0.08, fx + 0.9, baseY + H + 3.3, fz, R);
+    } else if (cfg.flag === 'broken') {
+      const fx = W / 2 - 2.2, fz = -D / 4;
+      B(g, tok('metal-prop'), 0.14, 2.4, 0.14, fx, baseY + H + 1.2, fz, Object.assign({ rz: 0.2 }, R));
+      B(g, tok('accent-red'), 0.9, 0.5, 0.06, fx + 0.5, baseY + H + 2.4, fz, Object.assign({ rz: 0.35 }, R));
+    }
+
+    // ---------- Daño / intemperie
+    if (cfg.damage >= 0.3) {
+      const nCracks = cfg.damage >= 1 ? 12 : 5;
+      for (let i = 0; i < nCracks; i++) {
+        const dx = (rnd() - 0.5) * (W - 2.5);
+        const dh = 0.9 + rnd() * (cfg.damage >= 1 ? 3.2 : 1.8);
+        B(g, 0x3a352c, 0.12 + rnd() * 0.2, dh, 0.04, dx,
+          baseY + 0.8 + rnd() * (H - 1.8), D / 2 + 0.04,
+          Object.assign({ rz: (rnd() - 0.5) * 0.25 }, R));
+      }
+    }
+    if (cfg.damage >= 0.8) {
+      for (let i = 0; i < 5; i++) {
+        B(g, col('accent'), 0.08, 0.9 + rnd() * 0.7, 0.08,
+          (rnd() - 0.5) * W * 0.7, baseY + H + 0.55, (rnd() - 0.5) * D * 0.5,
+          Object.assign({ rz: rnd() * 1.4, rx: rnd() * 0.6 }, R));
+      }
+      for (let i = 0; i < 9; i++) {
+        B(g, col('wall2'), 0.4 + rnd() * 0.7, 0.22 + rnd() * 0.35, 0.4 + rnd() * 0.7,
+          (rnd() - 0.5) * (W + 5), 0.15, D / 2 + 0.8 + rnd() * 3.2,
+          Object.assign({ ry: rnd() * 3, rz: rnd() * 0.28 }, R));
+      }
+      B(g, col('accent'), 2.4, 0.32, 0.05, -W * 0.28, baseY + 1.0, D / 2 + 0.06, Object.assign({ rz: -0.10 }, R));
+      B(g, col('accent'), 1.6, 0.28, 0.05, W * 0.30, baseY + 1.7, D / 2 + 0.06, Object.assign({ rz: 0.16 }, R));
+      // yuyos (fix v5: y = altura/2)
+      for (let i = 0; i < 8; i++) {
+        const h = 0.35 + rnd() * 0.55;
+        B(g, 0x3f5a2f, 0.12, h, 0.12,
+          (rnd() - 0.5) * (W + 4), h / 2, D / 2 + 0.5 + rnd() * 3.5,
+          Object.assign({ rz: (rnd() - 0.5) * 0.5 }, R));
+      }
+    }
+
+    // ---------- Posters (pixel)
+    if (cfg.damage >= 0.3) {
+      const posters = cfg.damage >= 0.8
+        ? [
+            { t: 'FORM 27-B', x: -4.2, y: baseY + 1.45, w: 1.8, h: 1.2 },
+            { t: 'VUELVA', x: 4.0, y: baseY + 1.75, w: 1.6, h: 1.0 },
+            { t: 'NO ATIENDE', x: 6.6, y: baseY + 1.25, w: 2.0, h: 1.35 }
+          ]
+        : [
+            { t: 'HORARIO', x: 4.4, y: baseY + 1.55, w: 1.8, h: 1.2 }
+          ];
+      posters.forEach(function (p) {
+        const ptex = makePosterTexture(p.t, cfg.key);
+        const pm = new THREE.Mesh(GEO_BOX, new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.95, metalness: 0.02 }));
+        pm.scale.set(p.w, p.h, 0.04);
+        pm.position.set(p.x, p.y, D / 2 + 0.06);
+        g.add(pm);
+      });
+    }
+
+    // ---------- Footprint
+    let fpW = W;
+    if (cfg.wings === 'full') fpW = W + 2 * 3.6;
+    else if (cfg.wings === 'stub') fpW = W + 2 * 1.6;
+
+    g.userData.footprint = { w: fpW, d: D, h: baseY + H + 1.5, front: frontDepth };
+    return g;
+  }
+
+  // =====================================================================
+  // PROPS -> escena
+  // =====================================================================
+  const sceneRnd = mulberry32(54321);
+  SK.world.props.forEach(function (p) {
+    if (p.kind === 'govBuilding') {
+      const b = createGovBuilding(p.variant);
+      b.position.set(p.x, 0, p.z);
+      b.rotation.y = p.rotY || 0;
+      scene.add(b);
+      const fp = b.userData.footprint;
+      b.userData.worldBoundingBox = new THREE.Box3(
+        new THREE.Vector3(p.x - fp.w / 2, 0, p.z - fp.d / 2),
+        new THREE.Vector3(p.x + fp.w / 2, fp.h, p.z + fp.d / 2 + fp.front)
+      );
+      colliders.push(b);
+    }
+  });
+
+  // =====================================================================
+  // SOL PIXEL + YUYOS PIXEL (billboards)
+  // =====================================================================
+  let sunMesh = null;
+  const grassMeshes = [];
+  {
+    const sunTex = pixelTex('sun', function (ctx, W, H) {
+      const cx = 8, cy = 8;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const d = Math.sqrt((x - cx + 0.5) ** 2 + (y - cy + 0.5) ** 2);
+          if (d < 3) { ctx.fillStyle = '#fffbe0'; ctx.fillRect(x, y, 1, 1); }
+          else if (d < 5) { ctx.fillStyle = '#ffe070'; ctx.fillRect(x, y, 1, 1); }
+          else if (d < 6.5) { ctx.fillStyle = 'rgba(255,200,80,0.65)'; ctx.fillRect(x, y, 1, 1); }
+        }
+      }
+    }, 16, 16, false);
+    const sunMat = new THREE.MeshBasicMaterial({
+      map: sunTex, transparent: true, fog: false, depthWrite: false
+    });
+    sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), sunMat);
+    sunMesh.position.set(30, 55, -100);
+    scene.add(sunMesh);
+  }
+  {
+    const grassTex = pixelTex('grass', function (ctx, W, H) {
+      for (let x = 2; x < 14; x += 2) {
+        const h = 4 + Math.floor(Math.abs(Math.sin(x * 1.7)) * 8);
+        ctx.fillStyle = x % 4 === 0 ? '#5a8a5a' : '#3a5a3a';
+        ctx.fillRect(x, 16 - h, 2, h);
+      }
+    }, 16, 16, false);
+    const grassMat = new THREE.MeshBasicMaterial({ map: grassTex, transparent: true, alphaTest: 0.5 });
+    for (let i = 0; i < 22; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), grassMat);
+      m.position.set((sceneRnd() - 0.5) * 80, 0.6, 13 + sceneRnd() * 9);
+      scene.add(m);
+      grassMeshes.push(m);
+    }
+  }
+
+  // =====================================================================
+  // PLAYER
+  // =====================================================================
+  const player = {
+    yaw: SK.level.spawn.rot || 0, pitch: 0, velY: 0, onGround: true,
+    keys: Object.create(null)
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.6;
+  }
+
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    lockEl.style.display = (document.pointerLockElement === canvas) ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const mp = CFG.maxPitch;
+    if (player.pitch > mp) player.pitch = mp;
+    if (player.pitch < -mp) player.pitch = -mp;
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _wish = new THREE.Vector3();
+
+  function aimRay(reach) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = reach;
+    return raycaster.intersectObjects(scene.children, true);
+  }
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) { if (o.userData && o.userData.kind) return o; o = o.parent; }
+    return hit.object;
+  }
+
+  function checkAimHint() {
+    const hits = aimRay(CFG.interactionReach);
+    let label = '';
+    for (let i = 0; i < hits.length; i++) {
+      const ud = resolveUserData(hits[i]).userData || {};
+      if (ud.kind === 'govDoor') { label = 'E · ENTRAR'; break; }
+      if (ud.kind === 'govBuilding') { label = 'E · INFO'; break; }
+    }
+    aimHintEl.textContent = label;
+    aimHintEl.style.opacity = label ? '0.9' : '0';
+  }
+
+  function tryInteract() {
+    const hits = aimRay(CFG.interactionReach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'govDoor') {
+        const g = obj.parent;
+        const variant = (g && g.userData && g.userData.variant) || '?';
+        const label = (g && g.userData && g.userData.label) || variant;
+        flash('Puerta → INTERIOR · ' + label);
+        return;
+      }
+      if (ud.kind === 'govBuilding') {
+        const a = obj.userData.doorAnchor;
+        flash(obj.userData.label + ' · anchor (0, ' + a.y + ', ' + a.z.toFixed(2) + ') · ' +
+          a.width.toFixed(1) + '×' + a.height.toFixed(1));
+        return;
+      }
+    }
+    flash('Nada que usar');
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius, eye = CFG.height;
+    const body = new THREE.Box3(
+      new THREE.Vector3(nextX - r, 0.1, nextZ - r),
+      new THREE.Vector3(nextX + r, eye, nextZ + r)
+    );
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (bb && body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (Math.abs(nextZ) > half - 0.4) return true;
+    return false;
+  }
+
+  const clock = new THREE.Clock();
+  let frameCount = 0;
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    frameCount++;
+
+    if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.style.opacity = '0'; }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1); else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed; player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height; player.velY = 0; player.onGround = true;
+    }
+
+    // Billboards
+    if (sunMesh) sunMesh.lookAt(camera.position);
+    for (let i = 0; i < grassMeshes.length; i++) {
+      const m = grassMeshes[i];
+      m.lookAt(camera.position.x, m.position.y, camera.position.z);
+    }
+
+    if (frameCount % 6 === 0) checkAimHint();
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const prop = SK.proposed[0];
+    const issues = [];
+    SK.world.props.forEach(function (p, i) {
+      if (p.resource && fr.resources.indexOf(p.resource) < 0) issues.push('prop[' + i + '] resource');
+      if (p.itemId && fr.items.indexOf(p.itemId) < 0) issues.push('prop[' + i + '] itemId');
+      if (p.block && fr.blocks.indexOf(p.block) < 0) issues.push('prop[' + i + '] block');
+      if (p.kind === 'govBuilding' && prop.variants.indexOf(p.variant) < 0)
+        issues.push('prop[' + i + '] variante no declarada: ' + p.variant);
+    });
+    if (issues.length) console.warn('[MUNICIPIOS v5] contract issues:', issues);
+    else console.log('[MUNICIPIOS v5] contract self-check ok');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -15,7 +15,8 @@ Este documento es el registro monolítico de status + intent. Inventarios hechos
 3. **§2–§12 Status por capa** — qué hay hoy vs el intent.  
 4. **§13 Copy** — voz (gap fino).  
 5. **§14 Coherencia + deuda** — tensiones y backlog.  
-6. Docs hijos se miden contra §0 + §1.
+6. **§15 Norte LOOK pixel** — contrato estético DOOM/Minecraft híbrido (viabilidad; sin código aún).  
+7. Docs hijos se miden contra §0 + §1 (+ §15 cuando el look pase a implementación).
 
 
 ---
@@ -98,10 +99,10 @@ Reglas del mismo campo que el intent: si un asset, VFX, SFX o UI las rompe, no e
 - ~~Paleta canónica~~ → `COLOR` + roles world/ui (§2)  
 - Moodboard / referencias ancla  
 - CRT on/off  
-- Cuándo y cómo reemplazar emoji por iconos custom (**propios**, rule 1+5)  
+- Cuándo y cómo reemplazar emoji por iconos custom (**propios**, rule 1+5) — ver §15 LOOK (mismo grid → icono)  
 - Forma exacta de la OST futura (si llega: **propia** o procedural; no pack externo)  
 - Inventario y bible de copy (§13)  
-- Art pass meshes → `identityColor`  
+- Art pass meshes → `identityColor` / eventual `LOOK` (§15)  
 - Alinear hex site (`factions.js`) con `*-ui` del FPS  
 - Hasta dónde estirar el polo “Fallout/AAA” sin romper toyscale (rule 2+7)
 
@@ -788,10 +789,84 @@ Hoy: **método unificado** (procedural) ≠ **mensaje unificado**.
 ### Próximos pasos
 
 1. ~~Bajada intent (párrafo + do/don't)~~ ✓  
-2. Moodboard 5–10 anclas alineadas a §0.  
+2. Moodboard 5–10 anclas alineadas a §0 (+ mock §15 como ancla pixel).  
 3. Resolver tensiones de la tabla arriba (prioridad: robot vs humano, iconos 1:1, cielo default).  
 4. Inventario de copy (§13) con voz sátira-primero.  
-5. Art passes medidos contra §0 (orden: cerrar backlog §1.7 → color bible §2 → mundo → cuerpos → props → audio → UI → iconos custom).
+5. Art passes medidos contra §0 (orden: cerrar backlog §1.7 → color bible §2 → mundo → cuerpos → props → audio → UI → iconos custom).  
+6. Cuando se active el norte pixel: contrato `LOOK` (§15) → prototype 3 ids in-engine → oleadas; **sin** portar el HTML de CANTERA tal cual.
+
+---
+
+## 15. Norte LOOK pixel / contrato *(viabilidad + prototype — 2026-12-15)*
+
+**Estado:** brújula cerrada + **prototype in-engine** (`js/00-look.js`).  
+**Referencia conceptual:** `RECURSOS/CANTERA/Props 2D GEMINI.html` — no se portó el HTML; se bajó el **contrato** y **1 asset** (`pixel_tree` → `decor:tree`, mode `cross2d`).
+
+### Norte
+
+Llevar el look hacia un híbrido **DOOM / Minecraft**: figuritas 2D (billboard + pixel nearest), maquetas 2.5D (capas/extrusión), y cajas 3D con la **misma silueta/datos** — un solo método para texturas, meshes e iconos, alineado a reuso + centralización (IDENTITY / COLOR / factory).
+
+### Veredicto de viabilidad
+
+| Pregunta | Respuesta |
+|----------|-----------|
+| ¿El engine actual lo aguanta? | **Sí** (Three.js + `CanvasTexture` ya en carteles/labels; primitives + factory). |
+| ¿Hace falta otro engine / GLB store? | **No.** |
+| ¿Rompe IDENTITY / factory? | **No** — se **extienden** con una capa LOOK. |
+| ¿Urgente vs spaghetti materials? | **No.** Materials/IDENTITY ya ordenados; esto es el **siguiente** norte estético. |
+
+### Contrato de capas (premisa)
+
+| Capa | Rol |
+|------|-----|
+| **IDENTITY** | Qué es (`id`, nombre, glifo, clase, `colorToken`) |
+| **COLOR / MATERIAL_SPEC / factory** | Tint y PBR flat canónico; mutaciones → **clone** |
+| **LOOK** | Cómo se dibuja: `mode`, `grid`/`layers`, `palette` → tokens COLOR (+ fallback hex). Código: `LOOK` / `LOOK_MODE` en `js/00-look.js` |
+| **Builders** | `placeLookProp` / futuro `createModel` → `meshFromLook`; resto sigue primitives |
+
+API viva: `lookGet` · `textureFromLook` · `meshFromLook` · `placeLookProp` · `updateLookBillboards`. Pendiente: `iconFromLook`, `layers25d`. Keys alineadas a IDENTITY (`decor:tree`).
+
+### Modes (del mock → política Grieta)
+
+| Mode | Uso sugerido |
+|------|----------------|
+| `billboard2d` | Decor lejano, figurita DOOM |
+| `layers25d` | Pickups / holdables / props chicos (legible al girar) |
+| `cross2d` | Árboles / decor en X |
+| Caja + tex pixel repeat | Bloques / muros / piso |
+| Fallback `primitives` | Estado actual hasta migrar por oleada |
+
+Flag global conceptual: `LOOK_MODE = 'primitives' | 'pixel'` para migrar sin big-bang. Colisión: **cajas actuales**; el pixel es skin (como hit proxy vs bodyRig).
+
+### Prototype hecho
+
+| Pieza | Detalle |
+|-------|---------|
+| Contrato en código | `LOOK['decor:tree']` + `LOOK_MODE` |
+| Port 1 | Árbol CANTERA → `cross2d` + collider invisible |
+| Visible en | Playground (~`x=4.2,z=6.5`) + cartel “LOOK pixel” |
+| IDENTITY | fila `decor:tree` (decor, no mineable) |
+
+### Orden siguiente
+
+1. ~~Shape LOOK + palette→COLOR~~ ✓ (mínimo).  
+2. ~~Prototype 1 id in-engine~~ ✓ (`decor:tree`).  
+3. Segundo/tercer id (`pistol` / `node:wood`) + `layers25d`.  
+4. `iconFromLook` en mochila cuando haya grid de ítem.  
+5. Oleadas props → nodos → placeables.  
+6. Cuerpos / postFX pixel **después**.
+
+### Riesgos a no olvidar
+
+- Cache compartido + `setHex` (lección puerta/`wood-prop`): texturas/mats mutables → clone.  
+- Perf: extrusión pixel a pixel sin merge escala mal — merge/atlas como el mock.  
+- Billboards: lista + yaw a cámara (hoy no hay helper genérico).  
+- Mundo pixel + HUD emoji = falla rule 5; iconos del mismo grid.  
+- No spawnear N builders sueltos tipo sketch (`workbenchProp`…): **datos + 3–4 builders genéricos**.
+
+### Fuera de alcance de este §
+
+Gameplay, net, balance; port del HTML CANTERA; art pass cuerpos; moodboard fotográfico completo.
 
 ---
 
@@ -799,6 +874,8 @@ Hoy: **método unificado** (procedural) ≠ **mensaje unificado**.
 
 | Tema | Archivos |
 |------|----------|
+| Norte LOOK (mock) | `RECURSOS/CANTERA/Props 2D GEMINI.html` (conceptual) |
+| LOOK runtime | `js/00-look.js` (tras `00-identity.js`) |
 | Ítems / props | `js/03-worlddata.js` |
 | Nodos / bloques | `js/08-build.js` |
 | Mesa / carteles / tótems | `js/02-systems.js` |
@@ -841,7 +918,15 @@ Hoy: **método unificado** (procedural) ≠ **mensaje unificado**.
 | 2026-12-15 | **Oleada 4 factory:** food/toxin/bandage/ammo/llave createModel + decorateGoldenKey FX; MATERIAL_SPEC food/toxin/ammo-box/paper-*/accent-red/fauna; toxin/key usan clone+emissive/opacity. |
 | 2026-12-15 | **Oleada 5 factory (barrido js/):** cartel/tótem/ghosts/structs (`02-systems`); zonas; tutorial bag/crates/pads; dialog props; entities/spawns/build leftovers; bodyRig gun stub; trial/levels/combat-lab; character debug/HB; ambience sun. Deferred: debug grid markers `08-build`, neural-fauna `col` dinámico, VFX opts.color, bodyRig shirt palette. |
 | 2026-12-15 | **Fix cache tint:** puerta usaba `materialFromToken('wood-prop')` compartido + open `setHex(verde)` → todos los props wood-prop parpadeaban. `createLockedDoor` → `materialCloneFromToken`; ghosts/HB clonan antes de mutar. |
+| 2026-12-15 | **§15 Norte LOOK pixel / contrato:** viabilidad DOOM/Minecraft híbrido 2D·2.5D·3D; capa LOOK sobre IDENTITY/factory; mock CANTERA = referencia, no port. |
+| 2026-12-15 | **LOOK prototype:** `js/00-look.js` + IDENTITY `decor:tree`; port árbol CANTERA (`cross2d`); 1 instancia en playground; loop `updateLookBillboards`. |
+| 2026-12-16 | **Merge tiles → main:** traído commit mapa/cuadrantes (`39-quadrant-tiles`, host/map/controls/levels/character/territory/mapa); LOOK + `devAuth` unlock + playground árbol intactos. |
+| 2026-12-16 | **ICON controller:** `js/00-icons.js` (`iconFor` / `fillIconElement` / LOOK→dataURL); mochila+quickslots; demo chip playground `decor:tree` (mismo grid que el prop). |
+| 2026-12-16 | **Brief catálogo LOOK:** `RECURSOS/CANTERA/PROMPT-sketch-props-look-catalog.md` — inventario IDENTITY A–E + prompt Claude (showroom props, cero HUD/gameplay; sin GEMINI). |
+| 2026-12-16 | **Contrato gov×capitales:** Lujania/Peronia→`middle`/municipio; Cheto Hills/Chetos→`luxury`/trámites; Esperanza/Franja→`ruined`/cerrado. Puerta→tutorial (temp). Audit vs totem+FactionAnchor en `CANTERA/PROPS/CONTRATO-gov-capitales.md`. |
+| 2026-12-16 | **IDENTITY gov_building:** fila + aliases; `GOV_BUILDING_VARIANT_BY_PLACE/FACTION` + helpers. Factory mesh / placeGov pendientes. |
+| 2026-12-16 | **gov_building in-game:** `36-gov-building.js` create/place; 1× capital en `buildQuadrantLevel`; puerta→tutorial; carteles municipio/trámites/cerrado. |
 
 ---
 
-*Actualizar cuando haya moodboard, paleta bible, o inventario de copy.*
+*Actualizar cuando haya moodboard, implementación LOOK, o inventario de copy.*

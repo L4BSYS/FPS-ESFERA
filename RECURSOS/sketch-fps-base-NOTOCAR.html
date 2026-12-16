@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — base</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 92vw; text-align: center; color: #8a8;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 420px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  SKETCH FPS — BASE (sagrado)
+  ===========================
+  Celda jugable mínima del FPS La Grieta (`public/games/FPS/`), para sketchear sin tocar el juego real.
+  Base UNIVERSAL: props, player, HUD, layout, feel, VFX stub, etc. No es un kit solo de pixel-art.
+
+  CÓMO USAR LA FÁBRICA
+  1. NO edites este archivo “en vivo” para un experimento.
+  2. Copiá este HTML → `sketch-<tema>.html` (ej. sketch-player.html, sketch-props.html).
+  3. En la copia: declarás PURPOSE / EXTENDS / PROPOSED_SURFACE arriba y solo escribís
+     en `FPS_SKETCH.proposed` + la sección abierta del minicontrato.
+  4. Si gusta → se porta al FPS real mapeando IDs 1:1. Si no → se tira la copia.
+
+  CONTRATO DE PORTABILIDAD (anti-alucinación) — alinear a 2026-12
+  - Target: `public/games/FPS/` (mundo plano por celdas). NO esfera-static.
+  - SSOT de identidades: `js/00-identity.js` (IDENTITY). IDs canónicos + aliases ahí.
+  - Color / materiales del juego real: COLOR + materialFromToken / materialCloneFromToken
+    (`00-identity.js`). Si proponés tint/material, preferí tokens COLOR; hex suelto = provisional.
+  - Look visual opcional (billboard / capas / grids): capa LOOK en `js/00-look.js` + §15 flavor.
+    Solo si el sketch EXTENDS incluye visual/look. El base NO exige pixel ni 2D.
+  - Vocabulario congelado = IDs que ya existen. Renombrar = prohibido.
+  - Nuevo solo con `status: "proposed"` en `FPS_SKETCH.proposed`.
+  - Mesh del sketch = stub (box/cylinder/etc.). El porteo va a createModel / builders / LOOK
+    del FPS — no copies el runtime del HTML al juego.
+  - Mutar color/opacity/emissive en el FPS real = siempre clone (nunca el cache del factory).
+  - Sin Firebase, auth, online, ES modules, bundler, ni servidor. Doble click / file://.
+  - Inventario real: belt 5 + bag tiers. Este base solo modela tool equipada + 1 pickup.
+  - Movimiento: y-up, right-handed, camera-relative (forward × up = right). Local forward cámara = −Z.
+
+  CAPA DE DATOS
+  Toda la lógica de contenido lee `window.FPS_SKETCH`. Chrome de UI puede hardcodearse.
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">SKETCH BASE · WASD mover · mouse mirar · Space saltar · E interactuar · click disparar/usar · 1 manos · 2 pistola · B bloque</div>
+  <div id="crosshair">+</div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — base</h1>
+    <p>Representación ultra minimalista del FPS actual.<br>Contrato de portabilidad embebido en <span class="ok">FPS_SKETCH</span>.</p>
+    <p class="dim">Click para capturar el mouse y jugar la celda.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 2,
+      kind: 'base',
+      target: 'public/games/FPS/',
+      title: 'SKETCH FPS — base',
+      updated: '2026-12-16',
+      note: 'Copia este archivo para miniprotos. No ensucies el base. Universal (no solo props/pixel).',
+      portNotes: [
+        'IDs canónicos = IDENTITY en js/00-identity.js (aliases aceptados al portar).',
+        'También mapean a TOOLS / ITEM_DEFINITIONS / registerLevel / BLOCK_MATERIALS.',
+        'Materiales/tints del juego: COLOR + materialFromToken (no inventar paleta paralela).',
+        'Visual opcional: LOOK (js/00-look.js) si el sketch propone silueta/grid/mode — no obligatorio.',
+        'proposed[] es lo único que una copia puede inventar; el porteador acepta o tira.',
+        'No portar física/ejes distintos. Sketch plano (y-up), como FPS/, no esfera.',
+        'No portar el HTML runtime: solo datos + comportamiento demostrado.'
+      ]
+    },
+
+    contract: {
+      // Canónicos IDENTITY. aliases: nombres legacy que el FPS aún entiende.
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3', 'combat_lab'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        nodes: ['node:wood', 'node:stone', 'node:metal'],
+        ammoKeys: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'torch', 'food', 'toxin', 'bandage',
+          'pistolAmmo', 'key_golden', 'branch', 'pebble', 'scrap',
+          'backpack1', 'backpack2', 'backpack3', 'tutorial_bag',
+          'chest', 'dispenser', 'workbench'
+        ],
+        itemAliases: {
+          pistol_ammo: 'pistolAmmo',
+          golden_key: 'key_golden',
+          backpack_lona: 'backpack1',
+          backpack_reforzada: 'backpack2',
+          backpack_explorador: 'backpack3',
+          bench: 'workbench'
+        },
+        placeables: ['workbench', 'chest', 'dispenser', 'cartel', 'totem', 'gov_building', 'struct:stairs', 'struct:door', 'struct:platform', 'struct:cube', 'struct:wall'],
+        decor: ['decor:tree'],
+        // gov_building variants: middle=municipio@lujania, luxury=tramites@chetohills, ruined=cerrado@esperanza
+
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dawn', 'dusk', 'night', 'cycle', 'blood', 'void'],
+        resourceLevels: ['none', 'low', 'normal', 'high'],
+        factions: ['red', 'blue', 'yellow'],
+        bandos: ['bando:neutro', 'bando:peronia', 'bando:chetoslovaquia', 'bando:franja']
+      },
+      // Tokens COLOR (nombres). Hex vive en FPS COLOR; el sketch puede usar hex provisional.
+      colorTokensHint: [
+        'res-wood', 'res-stone', 'res-metal', 'wood-prop', 'wood-haft', 'metal-prop', 'metal-tool', 'metal-gun',
+        'struct-neutral', 'claim-amber', 'gold-key', 'skin', 'food', 'toxin', 'flame', 'fauna', 'flora-leaf',
+        'ok-green', 'ok-green-world', 'accent-red', 'ammo-box', 'gear-bag',
+        'paper-white', 'paper-cream', 'paper-sign',
+        'faction-red-world', 'faction-blue-world', 'faction-yellow-world',
+        'faction-red-ui', 'faction-blue-ui', 'faction-yellow-ui',
+        'zone-heal', 'zone-spawn', 'zone-damage', 'ground'
+      ],
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      // Si una copia propone look/visual, campos útiles al portar (opcionales).
+      lookShapeHint: ['id', 'mode', 'size', 'pixelSize', 'grid', 'layers', 'palette', 'collideRadius'],
+      lookModesHint: ['primitives', 'billboard2d', 'cross2d', 'layers25d'],
+      playerConfigMirror: {
+        // Espejo numérico de PLAYER_CONFIG en js/03-worlddata.js (subset sketch).
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: [
+        'props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog',
+        'vfxFeel', 'audioStub', 'zoneLayout', 'lookVisual'
+      ],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld',
+        'parallelColorBible',
+        'mutateSharedMaterials'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos → proposed[] con status:"proposed" y campos espejo del schema real / IDENTITY.',
+        'Preferir ids canónicos (pistolAmmo, key_golden). Aliases solo si documentás el mapeo.',
+        'createModel / mesh del sketch = stub; el FPS real tiene factory + createModel / LOOK.',
+        'Si proponés material/tint: colorToken de colorTokensHint (o hex marcado provisional).',
+        'lookVisual es extensión OPCIONAL — no obligues pixel/2D en sketches de feel/HUD/layout.',
+        'Puertas: sides north/south/east/west; destino por id de level congelado o proposed.',
+        'Al portar: no mutar materialFromToken compartido; usar materialCloneFromToken / .clone().'
+      ]
+    },
+
+    // Nivel mínimo de este base (no es un level id de campaña; es la celda del sketch).
+    level: {
+      id: 'sketch-cell',
+      name: 'Celda sketch',
+      kind: 'sketch',
+      size: 40,
+      spawn: { x: 0, z: 8, rot: Math.PI }, // mirando −Z hacia el portal sur conceptual
+      env: 'day',
+      resourceLevel: 'low',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only',
+      note: 'id sketch-cell NO existe en FPS. Al portar layout, mapear a un level id real o proposed.'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'gun',
+      // Subset jugable del base; el minicontrato player podrá extender proposed.playerFeel
+      config: null // se rellena abajo desde contract.playerConfigMirror
+    },
+
+    tools: {
+      hands: { id: 'hands', label: 'Manos', key: '1' },
+      gun: { id: 'gun', label: 'Pistola', key: '2', itemId: 'pistol', ammoType: 'pistol', damage: 15 }
+    },
+
+    items: {
+      // ids canónicos IDENTITY (aliases: golden_key → key_golden, etc.)
+      pistol: { id: 'pistol', name: 'Pistola', type: 'weapon', toolType: 'gun', status: 'frozen', colorToken: 'metal-gun' },
+      key_golden: { id: 'key_golden', name: 'Llave dorada', type: 'key', status: 'frozen', colorToken: 'gold-key', aliases: ['golden_key'] },
+      wood: { id: 'wood', name: 'Madera', type: 'resource', status: 'frozen', colorToken: 'res-wood' }
+    },
+
+    world: {
+      // Hex locales del sketch OK; al portar preferir tokens COLOR (ground, struct-neutral, …).
+      groundColor: 0x3a5a3a,
+      wallColor: 0x8a8a8a,
+      props: [
+        // Stubs mínimos: un nodo, un pickup, un bloque fantasma de referencia
+        { kind: 'resourceNode', resource: 'wood', x: -6, z: -4, hp: 50 },
+        { kind: 'pickup', itemId: 'key_golden', x: 5, z: -3, y: 0.4 },
+        { kind: 'block', block: 'wood', x: 3, z: 2, y: 0.5 }
+      ]
+    },
+
+    hud: {
+      slots: ['hp', 'tool', 'crosshair', 'hint', 'msg']
+    },
+
+    // Solo las COPIAS escriben acá. El base deja el array vacío a propósito.
+    proposed: []
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // RUNTIME — celda jugable mínima
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 28, 70);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 120);
+  // Eye cam: height is full body; eye ≈ height (FPS real pone cam en container a height*0.5 sobre centro).
+  // Acá el "player" es un punto a altura de ojos para simplicidad del sketch.
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.85));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.65);
+  sun.position.set(20, 30, 10);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      flatShading: true,
+      roughness: 0.85,
+      metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso (sin collider AABB de caja: usamos y=0 plano).
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = false;
+  scene.add(ground);
+
+  // Muros de la celda + hueco norte (portal)
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  // Sur, este, oeste cerrados; norte con portal
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'east' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+  }
+
+  // Portal norte (stub visual + trigger)
+  const doorSpec = SK.level.doors.north;
+  const portal = addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x224466, {
+    collide: false,
+    userData: { kind: 'portal', side: 'north', to: doorSpec.to, locked: !!doorSpec.locked, key: doorSpec.key || null }
+  });
+  portal.material.emissive = new THREE.Color(0x113355);
+  portal.material.emissiveIntensity = 0.6;
+
+  // Marco del portal (collide)
+  addBox(0.4, wallH, wallT + 0.2, -gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+  addBox(0.4, wallH, wallT + 0.2, gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+
+  // Totem stub (info)
+  const totem = addBox(0.7, 1.8, 0.7, -3, 0.9, 4, 0x6a4a2a, {
+    userData: { kind: 'totem', lines: ['SKETCH BASE', 'Contrato FPS_SKETCH', 'E = interactuar'] }
+  });
+
+  // Props desde data
+  const runtimeProps = [];
+  SK.world.props.forEach(function (p) {
+    let mesh = null;
+    if (p.kind === 'resourceNode') {
+      mesh = addBox(1.2, 1.2, 1.2, p.x, 0.6, p.z, 0x5a3a1a, {
+        userData: { kind: 'resourceNode', resource: p.resource, hp: p.hp || 50 }
+      });
+    } else if (p.kind === 'pickup') {
+      const col = (p.itemId === 'key_golden' || p.itemId === 'golden_key') ? 0xd4af37 : 0x88cc88;
+      mesh = addBox(0.45, 0.25, 0.15, p.x, p.y || 0.4, p.z, col, {
+        collide: false,
+        userData: { kind: 'pickup', itemId: p.itemId }
+      });
+      mesh.userData.bob = true;
+      mesh.userData.baseY = p.y || 0.4;
+    } else if (p.kind === 'block') {
+      const colors = { wood: 0x8B4513, stone: 0xC0C0C0, metal: 0x808080 };
+      mesh = addBox(1, 1, 1, p.x, p.y || 0.5, p.z, colors[p.block] || 0x888888, {
+        userData: { kind: 'block', block: p.block, hp: 3 }
+      });
+    }
+    if (mesh) runtimeProps.push(mesh);
+  });
+
+  // Viewmodel stub (pistola box)
+  const viewRoot = new THREE.Group();
+  camera.add(viewRoot);
+  const gunMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.12, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4 })
+  );
+  gunMesh.position.set(0.22, -0.18, -0.45);
+  viewRoot.add(gunMesh);
+
+  // Player state
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    tool: SK.player.tool,
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null),
+    hasKey: false,
+    wood: 0,
+    ammo: 12,
+    mode: 'shoot' // shoot | build
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.2;
+  }
+
+  function setTool(id) {
+    if (!SK.tools[id]) return;
+    player.tool = id;
+    gunMesh.visible = id === 'gun';
+    refreshHud();
+  }
+
+  function refreshHud() {
+    const door = portal.userData;
+    statsEl.innerHTML =
+      'Vida: ' + player.hp + '/' + player.maxHp + '<br>' +
+      'Madera: ' + player.wood + '<br>' +
+      'Munición: ' + player.ammo + '<br>' +
+      'Llave: ' + (player.hasKey ? '<span class="ok">sí</span>' : '<span class="dim">no</span>') + '<br>' +
+      'Portal → ' + door.to + (door.locked ? ' <span class="warn">(trabado)</span>' : ' <span class="ok">(abierto)</span>');
+    const t = SK.tools[player.tool];
+    toolEl.innerHTML =
+      'Herramienta: ' + (t ? t.label : player.tool) + '<br>' +
+      'Modo: ' + (player.mode === 'build' ? 'bloque (B)' : 'usar/disparar');
+  }
+  refreshHud();
+  setTool(player.tool);
+
+  // Pointer lock
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    const locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'Digit1') setTool('hands');
+    if (e.code === 'Digit2') setTool('gun');
+    if (e.code === 'KeyB') {
+      player.mode = player.mode === 'build' ? 'shoot' : 'build';
+      flash(player.mode === 'build' ? 'Modo bloque' : 'Modo usar');
+      refreshHud();
+    }
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const maxP = CFG.maxPitch;
+    if (player.pitch > maxP) player.pitch = maxP;
+    if (player.pitch < -maxP) player.pitch = -maxP;
+  });
+
+  document.addEventListener('mousedown', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    if (e.button === 0) primaryAction();
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+  const _tmp = new THREE.Vector3();
+
+  function aimRay(reach) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = reach;
+    return raycaster.intersectObjects(scene.children, true);
+  }
+
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) return o;
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  function tryInteract() {
+    const hits = aimRay(CFG.interactionReach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'pickup') {
+        if (ud.itemId === 'key_golden' || ud.itemId === 'golden_key') {
+          player.hasKey = true;
+          flash('Agarraste key_golden');
+        } else {
+          flash('Pickup: ' + ud.itemId);
+        }
+        scene.remove(obj);
+        const idx = colliders.indexOf(obj);
+        if (idx >= 0) colliders.splice(idx, 1);
+        refreshHud();
+        return;
+      }
+      if (ud.kind === 'totem') {
+        flash((ud.lines || ['…']).join(' · '));
+        return;
+      }
+      if (ud.kind === 'portal') {
+        if (ud.locked && !player.hasKey) {
+          flash('Portal trabado — falta ' + (ud.key || 'llave'));
+          return;
+        }
+        if (ud.locked && player.hasKey) {
+          ud.locked = false;
+          portal.material.color.setHex(0x33aa66);
+          portal.material.emissive.setHex(0x115533);
+          flash('Portal abierto → ' + ud.to + ' (stub: no carga nivel real)');
+          refreshHud();
+          return;
+        }
+        flash('Portal → ' + ud.to + ' (stub sketch)');
+        return;
+      }
+    }
+    flash('Nada que usar');
+  }
+
+  function primaryAction() {
+    if (player.mode === 'build') {
+      if (player.wood < 1) { flash('Sin madera'); return; }
+      const hits = aimRay(CFG.blockReach);
+      let point = null;
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        if (obj === ground || (obj.userData && (obj.userData.kind === 'block' || obj.userData.kind === 'wall'))) {
+          point = hits[i].point.clone();
+          break;
+        }
+      }
+      if (!point) { flash('Sin superficie'); return; }
+      const gx = Math.round(point.x);
+      const gz = Math.round(point.z);
+      const gy = 0.5;
+      player.wood -= 1;
+      const mesh = addBox(1, 1, 1, gx, gy, gz, 0x8B4513, { userData: { kind: 'block', block: 'wood', hp: 3 } });
+      runtimeProps.push(mesh);
+      flash('Bloque wood +');
+      refreshHud();
+      return;
+    }
+
+    if (player.tool === 'gun') {
+      if (player.ammo <= 0) { flash('Sin munición'); return; }
+      player.ammo -= 1;
+      const hits = aimRay(40);
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        const ud = obj.userData || {};
+        if (ud.kind === 'resourceNode') {
+          ud.hp -= 15;
+          flash('Nodo ' + ud.resource + ' hp=' + Math.max(0, ud.hp));
+          if (ud.hp <= 0) {
+            player.wood += 3;
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+            flash('+3 wood');
+          }
+          refreshHud();
+          return;
+        }
+        if (ud.kind === 'block') {
+          ud.hp -= 1;
+          flash('Bloque hp=' + ud.hp);
+          if (ud.hp <= 0) {
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+          }
+          refreshHud();
+          return;
+        }
+      }
+      refreshHud();
+      return;
+    }
+
+    // hands: melee corto al nodo
+    const hits = aimRay(2.5);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'resourceNode') {
+        ud.hp -= 8;
+        flash('Golpe nodo hp=' + Math.max(0, ud.hp));
+        if (ud.hp <= 0) {
+          player.wood += 3;
+          scene.remove(obj);
+          const idx = colliders.indexOf(obj);
+          if (idx >= 0) colliders.splice(idx, 1);
+          flash('+3 wood');
+        }
+        refreshHud();
+        return;
+      }
+    }
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const eye = CFG.height;
+    const bodyMin = new THREE.Vector3(nextX - r, 0.1, nextZ - r);
+    const bodyMax = new THREE.Vector3(nextX + r, eye, nextZ + r);
+    const body = new THREE.Box3(bodyMin, bodyMax);
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (!bb) continue;
+      if (body.intersectsBox(bb)) return true;
+    }
+    // límites blandos de la celda
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4) return true;
+    if (nextZ < -half - 1.2) return true; // un poco más allá del portal
+    return false;
+  }
+
+  const clock = new THREE.Clock();
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+
+    // Bob pickups
+    runtimeProps.forEach(function (m) {
+      if (m.userData && m.userData.bob) {
+        m.position.y = m.userData.baseY + Math.sin(t * 2.5) * 0.08;
+        m.rotation.y += dt * 1.5;
+      }
+    });
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    // Camera orientation from yaw/pitch (one source of truth)
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    // Movement frame from camera (Rule 1)
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize(); // forward × up = right
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    let nx = camera.position.x + _wish.x;
+    let nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    // Jump / gravity
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check de contrato (dev): IDs del level door/key existen en frozen (+ aliases)
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const aliases = fr.itemAliases || {};
+    function resolveItemId(id) {
+      if (!id) return id;
+      if (fr.items.indexOf(id) >= 0) return id;
+      if (aliases[id]) return aliases[id];
+      return id;
+    }
+    const issues = [];
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+    if (d && d.key && fr.items.indexOf(resolveItemId(d.key)) < 0) {
+      issues.push('door.key not frozen: ' + d.key);
+    }
+    SK.world.props.forEach(function (p, i) {
+      if (p.resource && fr.resources.indexOf(p.resource) < 0) issues.push('prop[' + i + '] resource');
+      if (p.itemId && fr.items.indexOf(resolveItemId(p.itemId)) < 0) issues.push('prop[' + i + '] itemId');
+      if (p.block && fr.blocks.indexOf(p.block) < 0) issues.push('prop[' + i + '] block');
+    });
+    if (issues.length) console.warn('[SKETCH FPS] contract issues:', issues);
+    else console.log('[SKETCH FPS] contract self-check ok v' + (SK.meta.version || '?'));
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — homes (polished)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.58); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.58); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45; text-align: right;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.58); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 94vw; text-align: center; color: #8a8;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 440px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  SKETCH FPS — HOMES (polished)
+  =============================
+  PURPOSE:          Catálogo ultra-potato de 3 props "hogar" con texturas procedurales 64x64,
+                    AO de contacto 1-quad, materiales diferenciados y proporciones ajustadas.
+  EXTENDS:          sketch-fps-base.html (contract.allowedExtensions: ['props'])
+  PROPOSED_SURFACE: FPS_SKETCH.proposed -> home_shack, home_humble, home_luxury
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">SKETCH HOMES · 1 Rancho · 2 Humilde · 3 Lujosa · R rotar 90° · Click plantar copia · C limpiar · WASD + Space · E totem</div>
+  <div id="crosshair">+</div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — hogares (polish)</h1>
+    <p>Mismos bloques reutilizables + 3 micro-texturas procedurales.<br>Teclas <span class="ok">1 / 2 / 3</span> cambian la casa · <span class="ok">Click</span> planta copias.</p>
+    <p class="dim">Click para capturar el mouse y recorrer la celda.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 2,
+      kind: 'sketch',
+      extends: 'sketch-fps-base.html',
+      target: 'FPS/',
+      title: 'SKETCH FPS — homes (polished)',
+      note: 'Catálogo ultra-potato pulido con texturas 64x64 procedurales y AO de contacto.'
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      playerConfigMirror: {
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: ['props']
+    },
+
+    level: {
+      id: 'sketch-homes-cell',
+      name: 'Celda catálogo hogares',
+      kind: 'sketch',
+      size: 44,
+      spawn: { x: 0, z: 9, rot: 0 },
+      env: 'day',
+      resourceLevel: 'none',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'hands',
+      config: null
+    },
+
+    world: {
+      groundColor: 0x45633c,
+      wallColor: 0x7c827c,
+      showcasePos: { x: 0, z: -3 },
+      props: []
+    },
+
+    // ===================================================================
+    // PROPOSED SURFACE — 3 tiers con ajuste fino de proporciones y look
+    // ===================================================================
+    proposed: [
+      {
+        id: 'home_shack',
+        key: '1',
+        label: 'Rancho inmundo',
+        kind: 'propTemplate',
+        category: 'home',
+        tier: 1,
+        status: 'proposed',
+        baseY: 0,
+        hull: { w: 3.1, h: 1.95, d: 2.7 },
+        roof: { style: 'shed', pitch: -0.17, thickness: 0.08, overhang: 0.28 },
+        textures: { wall: 'planks', roof: 'roof' },
+        palette: {
+          wall: 0x674e39,
+          roof: 0x57433a,
+          door: 0x38281c,
+          window: 0x1e1611,
+          windowEmissive: 0x000000,
+          windowRoughness: 0.95,
+          accent: 0x4b3b2d,
+          stone: 0x4b3b2d
+        },
+        doors: [
+          { face: 'front', x: -0.52, w: 0.78, h: 1.48 }
+        ],
+        windows: [
+          { face: 'front', x: 0.68, y: 1.12, w: 0.62, h: 0.44, tilt: 0.06 }
+        ],
+        accents: []
+      },
+      {
+        id: 'home_humble',
+        key: '2',
+        label: 'Casa humilde',
+        kind: 'propTemplate',
+        category: 'home',
+        tier: 2,
+        status: 'proposed',
+        baseY: 0,
+        hull: { w: 4.4, h: 2.45, d: 3.8 },
+        roof: { style: 'gable', pitchRatio: 0.44, thickness: 0.11, overhang: 0.34 },
+        textures: { wall: 'masonry', roof: 'roof' },
+        palette: {
+          wall: 0xcbb89d,
+          roof: 0x8f4935,
+          door: 0x563621,
+          window: 0x648b9e,
+          windowEmissive: 0x16242b,
+          windowRoughness: 0.24,
+          accent: 0x9b8d7a,
+          stone: 0x877b6d
+        },
+        doors: [
+          { face: 'front', x: 0, y: 0.14, w: 0.92, h: 1.72 }
+        ],
+        windows: [
+          { face: 'front', x: -1.35, y: 1.42, w: 0.68, h: 0.78 },
+          { face: 'left',  x: 0,     y: 1.42, w: 0.76, h: 0.78 },
+          { face: 'right', x: 0,     y: 1.42, w: 0.76, h: 0.78 }
+        ],
+        accents: [
+          { type: 'step', face: 'front', x: 0, w: 1.38, h: 0.16, d: 0.52 },
+          { type: 'chimney', x: 1.35, z: -0.9, w: 0.46, h: 1.1, d: 0.46 }
+        ]
+      },
+      {
+        id: 'home_luxury',
+        key: '3',
+        label: 'Casa lujosa',
+        kind: 'propTemplate',
+        category: 'home',
+        tier: 3,
+        status: 'proposed',
+        baseY: 0.26,
+        hull: { w: 6.2, h: 3.35, d: 4.8 },
+        roof: { style: 'gable', pitchRatio: 0.46, thickness: 0.12, overhang: 0.46 },
+        textures: { wall: 'masonry', roof: 'roof' },
+        palette: {
+          wall: 0xe6e0d4,
+          roof: 0x2b3848,
+          door: 0x542c18,
+          window: 0x76b0cf,
+          windowEmissive: 0x243440,
+          windowRoughness: 0.18,
+          accent: 0xc2a461,
+          stone: 0x8f897e
+        },
+        doors: [
+          { face: 'front', x: 0, w: 1.72, h: 2.22, double: true },
+          { face: 'back',  x: 0, w: 0.98, h: 1.98 }
+        ],
+        windows: [
+          { face: 'front', x: -1.96, y: 1.72, w: 0.86, h: 1.42 },
+          { face: 'front', x:  1.96, y: 1.72, w: 0.86, h: 1.42 },
+          { face: 'left',  x: 0,     y: 1.72, w: 0.96, h: 1.42 },
+          { face: 'right', x: 0,     y: 1.72, w: 0.96, h: 1.42 }
+        ],
+        accents: [
+          { type: 'plinth', w: 6.7, h: 0.26, d: 5.3 },
+          { type: 'pillar', face: 'front', x: -1.14, w: 0.25, h: 3.35, d: 0.26 },
+          { type: 'pillar', face: 'front', x:  1.14, w: 0.25, h: 3.35, d: 0.26 },
+          { type: 'chimney', x: -1.9, z: -1.1, w: 0.62, h: 1.55, d: 0.62 }
+        ]
+      }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // PROCEDURAL TEXTURES (64x64 en RAM, mipmaps activados, 0 archivos)
+  // =====================================================================
+  function makeProceduralTex(kind) {
+    const size = 64;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+
+    if (kind === 'ao') {
+      const g = ctx.createRadialGradient(32, 32, 8, 32, 32, 32);
+      g.addColorStop(0, 'rgba(0,0,0,0.52)');
+      g.addColorStop(0.65, 'rgba(0,0,0,0.30)');
+      g.addColorStop(1, 'rgba(0,0,0,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      const t = new THREE.CanvasTexture(c);
+      return t;
+    }
+
+    // Base luminosa casi blanca para multiplicar limpio con material.color
+    ctx.fillStyle = '#f2f2f2';
+    ctx.fillRect(0, 0, size, size);
+
+    // Micro-ruido determinístico liviano
+    let seed = kind === 'planks' ? 17 : (kind === 'roof' ? 53 : 91);
+    function rnd() {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    }
+
+    for (let y = 0; y < size; y += 2) {
+      for (let x = 0; x < size; x += 2) {
+        const v = Math.floor(234 + (rnd() - 0.5) * 26);
+        ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+
+    if (kind === 'planks') {
+      // 6 tablas horizontales con junta suave
+      const step = size / 6;
+      for (let i = 0; i < 6; i++) {
+        const y = Math.round(i * step);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(0, y, size, 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(0, y + 1, size, 1);
+      }
+    } else if (kind === 'masonry') {
+      // Hiladas sutiles tipo piedra/revoque
+      for (let y = 0; y < size; y += 16) {
+        ctx.fillStyle = 'rgba(0,0,0,0.07)';
+        ctx.fillRect(0, y, size, 1);
+      }
+    } else if (kind === 'roof') {
+      // Canaletas / tejas sutiles
+      for (let x = 0; x < size; x += 8) {
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(x, 0, 2, size);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(x + 2, 0, 1, size);
+      }
+      for (let y = 0; y < size; y += 16) {
+        ctx.fillStyle = 'rgba(0,0,0,0.08)';
+        ctx.fillRect(0, y, size, 1);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    return tex;
+  }
+
+  const TEX = {
+    planks: makeProceduralTex('planks'),
+    masonry: makeProceduralTex('masonry'),
+    roof: makeProceduralTex('roof'),
+    ao: makeProceduralTex('ao')
+  };
+
+  // =====================================================================
+  // RUNTIME — escena + iluminación con contraste cálido/frío
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x9cb8d4);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x9cb8d4, 32, 82);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 140);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  // Contraste cálido/frío para marcar planos sin sombras en tiempo real
+  scene.add(new THREE.HemisphereLight(0xd9ecff, 0x3b4832, 0.58));
+  const sun = new THREE.DirectionalLight(0xfff0d4, 0.96);
+  sun.position.set(22, 26, 18);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  // 1 SOLA geometría 3D + 1 plano para AO + cache de materiales
+  const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+  const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+  const matCache = Object.create(null);
+
+  function getMat(hex, opts) {
+    opts = opts || {};
+    const texKey = opts.tex || 'none';
+    const rough = opts.rough !== undefined ? opts.rough : 0.92;
+    const metal = opts.metal !== undefined ? opts.metal : 0.03;
+    const em = opts.emissive || 0;
+    const key = [hex, texKey, rough, metal, em].join('|');
+    if (!matCache[key]) {
+      matCache[key] = new THREE.MeshStandardMaterial({
+        color: hex,
+        map: opts.tex ? TEX[opts.tex] : null,
+        flatShading: true,
+        roughness: rough,
+        metalness: metal,
+        emissive: em,
+        emissiveIntensity: em ? 0.55 : 0
+      });
+    }
+    return matCache[key];
+  }
+
+  const aoMat = new THREE.MeshBasicMaterial({
+    map: TEX.ao,
+    transparent: true,
+    depthWrite: false
+  });
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mesh = new THREE.Mesh(UNIT_BOX, getMat(color, opts.mat));
+    mesh.scale.set(w, h, d);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso + pad central
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    getMat(SK.world.groundColor, { tex: 'masonry', rough: 0.98 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  const pad = addBox(8.4, 0.03, 7.4, SK.world.showcasePos.x, 0.015, SK.world.showcasePos.z, 0x566052, {
+    collide: false,
+    mat: { tex: 'masonry', rough: 0.95 }
+  });
+  pad.userData.kind = 'pad';
+
+  // Muros de la celda
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  const wallMat = { tex: 'masonry', rough: 0.95 };
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { mat: wallMat, userData: { kind: 'wall' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { mat: wallMat, userData: { kind: 'wall' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { mat: wallMat, userData: { kind: 'wall' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { mat: wallMat, userData: { kind: 'wall' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { mat: wallMat, userData: { kind: 'wall' } });
+  }
+
+  // Portal norte stub
+  const doorSpec = SK.level.doors.north;
+  addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x224466, {
+    collide: false,
+    userData: { kind: 'portal', to: doorSpec.to, locked: !!doorSpec.locked, key: doorSpec.key }
+  });
+  addBox(0.4, wallH, wallT + 0.2, -gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+  addBox(0.4, wallH, wallT + 0.2, gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+
+  // Totem informativo
+  addBox(0.7, 1.8, 0.7, -4.5, 0.9, 4.5, 0x6a4a2a, {
+    mat: { tex: 'planks' },
+    userData: {
+      kind: 'totem',
+      lines: ['Teclas 1/2/3 = rancho / humilde / lujosa', 'R = rotar 90° · Click = plantar copia']
+    }
+  });
+
+  // =====================================================================
+  // CONSTRUCTOR ÚNICO DE HOGARES (mismos bloques + polish de materiales)
+  // =====================================================================
+  function createPart(parent, w, h, d, x, y, z, color, matOpts, rotZ, rotY) {
+    const m = new THREE.Mesh(UNIT_BOX, getMat(color, matOpts));
+    m.scale.set(w, h, d);
+    m.position.set(x, y, z);
+    if (rotZ || rotY) {
+      m.rotation.order = 'YXZ';
+      if (rotY) m.rotation.y = rotY;
+      if (rotZ) m.rotation.z = rotZ;
+    }
+    parent.add(m);
+    return m;
+  }
+
+  function placeOnFace(parent, hull, face, offsetX, y, w, h, thickness, outward, color, matOpts, tilt) {
+    let x = 0, z = 0, rotY = 0;
+    if (face === 'front')      { x = offsetX;  z =  hull.d / 2 + outward; rotY = 0; }
+    else if (face === 'back')  { x = -offsetX; z = -hull.d / 2 - outward; rotY = Math.PI; }
+    else if (face === 'right') { x =  hull.w / 2 + outward; z = -offsetX; rotY = Math.PI / 2; }
+    else if (face === 'left')  { x = -hull.w / 2 - outward; z =  offsetX; rotY = -Math.PI / 2; }
+    return createPart(parent, w, h, thickness, x, y, z, color, matOpts, tilt || 0, rotY);
+  }
+
+  function buildHomeProp(spec, x, z, rotY) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY || 0;
+
+    const hull = spec.hull;
+    const pal = spec.palette;
+    const tex = spec.textures || {};
+    const baseY = spec.baseY || 0;
+    const topY = baseY + hull.h;
+    const wallMatOpts = { tex: tex.wall || 'masonry', rough: 0.94 };
+    const roofMatOpts = { tex: tex.roof || 'roof', rough: 0.86 };
+    const doorMatOpts = { tex: 'planks', rough: 0.88 };
+    const winMatOpts  = {
+      rough: pal.windowRoughness !== undefined ? pal.windowRoughness : 0.25,
+      metal: pal.windowRoughness < 0.5 ? 0.24 : 0.02,
+      emissive: pal.windowEmissive || 0
+    };
+    let partCount = 0;
+
+    // 0. Sombra AO de contacto (1 solo quad plano sobre el piso)
+    const ao = new THREE.Mesh(UNIT_PLANE, aoMat);
+    ao.rotation.x = -Math.PI / 2;
+    ao.position.set(0, 0.034, 0);
+    ao.scale.set(hull.w + 1.5, hull.d + 1.5, 1);
+    group.add(ao);
+
+    // 1. Cuerpo principal (hull)
+    createPart(group, hull.w, hull.h, hull.d, 0, baseY + hull.h / 2, 0, pal.wall, wallMatOpts);
+    partCount++;
+
+    // 2. Techo (shed = 1 agua | gable = 2 aguas)
+    const roof = spec.roof;
+    const over = roof.overhang || 0.28;
+    const roofT = roof.thickness || 0.11;
+    if (roof.style === 'shed') {
+      const pitch = roof.pitch || -0.17;
+      createPart(group, hull.w - 0.02, 0.46, hull.d - 0.02, 0, topY - 0.12, 0, pal.wall, wallMatOpts, pitch);
+      createPart(group, hull.w + over * 2, roofT, hull.d + over * 2.2, 0, topY + 0.13, 0.05, pal.roof, roofMatOpts, pitch);
+      partCount += 2;
+    } else if (roof.style === 'gable') {
+      const ratio = roof.pitchRatio || 0.45;
+      const halfW = hull.w / 2;
+      const rise = halfW * ratio;
+      const hyp = Math.hypot(halfW, rise);
+      const theta = Math.atan2(rise, halfW);
+
+      const gableWrap = new THREE.Group();
+      gableWrap.position.set(0, topY, 0);
+      gableWrap.scale.set(1, ratio, 1);
+      group.add(gableWrap);
+      const gSize = hull.w / Math.SQRT2;
+      createPart(gableWrap, gSize, gSize, hull.d - 0.02, 0, 0, 0, pal.wall, wallMatOpts, Math.PI / 4);
+      partCount++;
+
+      // Faldones con ajuste sutil en cumbrera para unión limpia
+      const slabLen = hyp + over + 0.04;
+      const cosT = halfW / hyp;
+      const sinT = rise / hyp;
+      const shift = slabLen / 2 - 0.03;
+      const cx = shift * cosT + (roofT / 2) * sinT;
+      const cy = topY + rise - shift * sinT + (roofT / 2) * cosT;
+      const depth = hull.d + over * 2;
+      createPart(group, slabLen, roofT, depth,  cx, cy, 0, pal.roof, roofMatOpts, -theta);
+      createPart(group, slabLen, roofT, depth, -cx, cy, 0, pal.roof, roofMatOpts,  theta);
+      createPart(group, 0.15, 0.11, depth + 0.04, 0, topY + rise + roofT * 0.55, 0, pal.roof, roofMatOpts);
+      partCount += 3;
+    }
+
+    // 3. Puertas
+    (spec.doors || []).forEach(function (d) {
+      const cy = baseY + (d.y || 0) + d.h / 2;
+      if (d.double) {
+        placeOnFace(group, hull, d.face, d.x, cy + 0.03, d.w + 0.14, d.h + 0.08, 0.05, 0.015, pal.accent, { rough: 0.45, metal: 0.25 });
+        const leafW = d.w / 2 - 0.025;
+        placeOnFace(group, hull, d.face, d.x - (leafW / 2 + 0.025), cy, leafW, d.h, 0.06, 0.032, pal.door, doorMatOpts);
+        placeOnFace(group, hull, d.face, d.x + (leafW / 2 + 0.025), cy, leafW, d.h, 0.06, 0.032, pal.door, doorMatOpts);
+        partCount += 3;
+      } else {
+        placeOnFace(group, hull, d.face, d.x, cy, d.w, d.h, 0.07, 0.025, pal.door, doorMatOpts);
+        partCount++;
+      }
+    });
+
+    // 4. Ventanas
+    (spec.windows || []).forEach(function (w) {
+      placeOnFace(group, hull, w.face, w.x, baseY + w.y, w.w, w.h, 0.06, 0.022, pal.window, winMatOpts, w.tilt || 0);
+      partCount++;
+    });
+
+    // 5. Extras reutilizables
+    let colW = hull.w, colD = hull.d;
+    (spec.accents || []).forEach(function (a) {
+      if (a.type === 'plinth') {
+        createPart(group, a.w, a.h, a.d, 0, a.h / 2, 0, pal.stone, { tex: 'masonry', rough: 0.95 });
+        colW = Math.max(colW, a.w);
+        colD = Math.max(colD, a.d);
+        partCount++;
+      } else if (a.type === 'step') {
+        placeOnFace(group, hull, a.face, a.x, a.h / 2, a.w, a.h, a.d, a.d / 2 - 0.01, pal.stone, { tex: 'masonry', rough: 0.95 });
+        partCount++;
+      } else if (a.type === 'pillar') {
+        placeOnFace(group, hull, a.face, a.x, baseY + a.h / 2, a.w, a.h, a.d, a.d / 2 - 0.01, pal.wall, { tex: 'masonry', rough: 0.85 });
+        partCount++;
+      } else if (a.type === 'chimney') {
+        createPart(group, a.w, a.h, a.d, a.x, topY + a.h * 0.45, a.z, pal.stone, { tex: 'masonry', rough: 0.95 });
+        partCount++;
+      }
+    });
+
+    scene.add(group);
+    group.updateMatrixWorld(true);
+
+    const boxSizeX = (Math.abs(Math.round(Math.sin(rotY || 0))) === 1) ? colD : colW;
+    const boxSizeZ = (Math.abs(Math.round(Math.sin(rotY || 0))) === 1) ? colW : colD;
+    const worldBox = new THREE.Box3(
+      new THREE.Vector3(x - boxSizeX / 2, 0, z - boxSizeZ / 2),
+      new THREE.Vector3(x + boxSizeX / 2, topY, z + boxSizeZ / 2)
+    );
+    group.userData = {
+      kind: 'homeProp',
+      templateId: spec.id,
+      partCount: partCount,
+      worldBoundingBox: worldBox
+    };
+    colliders.push(group);
+    return group;
+  }
+
+  function removeHomeProp(group) {
+    if (!group) return;
+    scene.remove(group);
+    const idx = colliders.indexOf(group);
+    if (idx >= 0) colliders.splice(idx, 1);
+  }
+
+  // =====================================================================
+  // GESTIÓN DE CATÁLOGO (1 / 2 / 3)
+  // =====================================================================
+  const templates = SK.proposed;
+  const placedExtras = [];
+  let selectedIdx = 0;
+  let showcaseRot = 0;
+  let showcaseGroup = null;
+
+  const player = {
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null)
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.4;
+  }
+
+  function nudgePlayerOutOfBox(box) {
+    if (!box) return;
+    const r = CFG.radius;
+    const pMinX = camera.position.x - r, pMaxX = camera.position.x + r;
+    const pMinZ = camera.position.z - r, pMaxZ = camera.position.z + r;
+    if (pMaxX > box.min.x && pMinX < box.max.x && pMaxZ > box.min.z && pMinZ < box.max.z) {
+      const pushFront = Math.abs(box.max.z + r + 0.15 - camera.position.z);
+      const pushBack  = Math.abs(camera.position.z - (box.min.z - r - 0.15));
+      const pushRight = Math.abs(box.max.x + r + 0.15 - camera.position.x);
+      const pushLeft  = Math.abs(camera.position.x - (box.min.x - r - 0.15));
+      const minPush = Math.min(pushFront, pushBack, pushRight, pushLeft);
+      if (minPush === pushFront) camera.position.z = box.max.z + r + 0.15;
+      else if (minPush === pushBack) camera.position.z = box.min.z - r - 0.15;
+      else if (minPush === pushRight) camera.position.x = box.max.x + r + 0.15;
+      else camera.position.x = box.min.x - r - 0.15;
+    }
+  }
+
+  function selectHome(idx) {
+    if (idx < 0 || idx >= templates.length) return;
+    selectedIdx = idx;
+    const spec = templates[selectedIdx];
+    removeHomeProp(showcaseGroup);
+    showcaseGroup = buildHomeProp(spec, SK.world.showcasePos.x, SK.world.showcasePos.z, showcaseRot);
+    nudgePlayerOutOfBox(showcaseGroup.userData.worldBoundingBox);
+    flash('[' + spec.key + '] ' + spec.label + ' (' + showcaseGroup.userData.partCount + ' boxes · 1 collider)');
+    refreshHud();
+  }
+
+  function refreshHud() {
+    const spec = templates[selectedIdx];
+    const parts = showcaseGroup ? showcaseGroup.userData.partCount : 0;
+    const deg = Math.round(((showcaseRot % (Math.PI * 2)) * 180) / Math.PI);
+    statsEl.innerHTML =
+      'Catálogo: <span class="ok">' + spec.id + '</span> (tier ' + spec.tier + ')<br>' +
+      'Nombre: ' + spec.label + '<br>' +
+      'Dimensiones: ' + spec.hull.w + '×' + spec.hull.h + '×' + spec.hull.d + 'm<br>' +
+      'Piezas (UNIT_BOX): ' + parts + ' + 1 AO · Colliders: 1<br>' +
+      'Rotación: ' + deg + '° · Copias plantadas: ' + placedExtras.length;
+
+    toolEl.innerHTML = templates.map(function (t, i) {
+      const active = i === selectedIdx;
+      return (active ? '<span class="ok">▶ ' : '<span class="dim">  ') +
+        '[' + t.key + '] ' + t.label + '</span>';
+    }).join('<br>');
+  }
+
+  selectHome(0);
+
+  // Pointer lock + input
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    lockEl.style.display = (document.pointerLockElement === canvas) ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'Digit1') selectHome(0);
+    if (e.code === 'Digit2') selectHome(1);
+    if (e.code === 'Digit3') selectHome(2);
+    if (e.code === 'KeyR') {
+      showcaseRot = (showcaseRot + Math.PI / 2) % (Math.PI * 2);
+      selectHome(selectedIdx);
+    }
+    if (e.code === 'KeyC') {
+      while (placedExtras.length) removeHomeProp(placedExtras.pop());
+      flash('Copias limpiadas');
+      refreshHud();
+    }
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    if (player.pitch > CFG.maxPitch) player.pitch = CFG.maxPitch;
+    if (player.pitch < -CFG.maxPitch) player.pitch = -CFG.maxPitch;
+  });
+
+  const raycaster = new THREE.Raycaster();
+  document.addEventListener('mousedown', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    if (e.button === 0) placeCopy();
+  });
+
+  function tryInteract() {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = CFG.interactionReach;
+    const hits = raycaster.intersectObjects(scene.children, true);
+    for (let i = 0; i < hits.length; i++) {
+      let o = hits[i].object;
+      while (o && (!o.userData || !o.userData.kind)) o = o.parent;
+      if (o && o.userData && o.userData.kind === 'totem') {
+        flash(o.userData.lines.join(' · '));
+        return;
+      }
+    }
+  }
+
+  function placeCopy() {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = 28;
+    const hits = raycaster.intersectObject(ground, false);
+    if (!hits.length) { flash('Apuntá al piso para plantar copia'); return; }
+    const pt = hits[0].point;
+    const spec = templates[selectedIdx];
+    const g = buildHomeProp(spec, Math.round(pt.x), Math.round(pt.z), showcaseRot);
+    const b = g.userData.worldBoundingBox;
+    const r = CFG.radius + 0.1;
+    if (camera.position.x + r > b.min.x && camera.position.x - r < b.max.x &&
+        camera.position.z + r > b.min.z && camera.position.z - r < b.max.z) {
+      removeHomeProp(g);
+      flash('Muy cerca del jugador');
+      return;
+    }
+    placedExtras.push(g);
+    flash('Plantado ' + spec.id + ' en (' + Math.round(pt.x) + ', ' + Math.round(pt.z) + ')');
+    refreshHud();
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const body = new THREE.Box3(
+      new THREE.Vector3(nextX - r, 0.1, nextZ - r),
+      new THREE.Vector3(nextX + r, CFG.height, nextZ + r)
+    );
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (bb && body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4 || nextZ < -half - 0.4) return true;
+    return false;
+  }
+
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+  const clock = new THREE.Clock();
+
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  (function selfCheck() {
+    const issues = [];
+    if (!SK.proposed.length) issues.push('proposed[] vacío');
+    SK.proposed.forEach(function (p, i) {
+      if (p.status !== 'proposed') issues.push('proposed[' + i + '] missing status:proposed');
+      if (!p.id || !p.hull || !p.roof) issues.push('proposed[' + i + '] incomplete spec');
+    });
+    if (issues.length) console.warn('[SKETCH HOMES] contract issues:', issues);
+    else console.log('[SKETCH HOMES] contract self-check ok (' + SK.proposed.length + ' proposed homes)');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

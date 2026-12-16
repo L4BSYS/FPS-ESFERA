@@ -332,6 +332,18 @@ function buildWorldLevel(def) {
 
   if (!quadrantMode) {
     placeTotem(['La Grieta', 'construí tu base', 'y defendela'], sx + fx * 8, sz + fz * 8);
+  } else {
+    // JUGAR → capital entra por mundo-1 + flag cuadrante (34-host), no por
+    // buildQuadrantLevel. Municipio solo si place es capital (lujania/…).
+    try {
+      if (typeof tryPlaceGovBuildingForCurrentCapital === 'function') {
+        tryPlaceGovBuildingForCurrentCapital();
+      } else {
+        console.warn('[gov] tryPlaceGovBuildingForCurrentCapital missing');
+      }
+    } catch (eGov) {
+      console.warn('gov_building capital (mundo-1 cuadrante)', eGov);
+    }
   }
 }
 
@@ -373,6 +385,12 @@ function buildQuadrantLevel(def) {
     const sx = spawn.x || 0, sz = spawn.z || 0;
     placeTotem(['Cuadrante', factionKey, 'control territorial'], sx + fx * 8, sz + fz * 8);
   } catch (e) {}
+  // Exterior municipal (1× capital). Offset evita totem spawn + FactionAnchor.
+  try {
+    if (typeof placeGovBuildingForCapital === 'function') {
+      placeGovBuildingForCapital(factionKey);
+    }
+  } catch (e) { console.warn('gov_building capital', e); }
 }
 
 // ------------------------------------------------------------

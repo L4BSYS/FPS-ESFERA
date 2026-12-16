@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — vfx combat</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-size: 12px; letter-spacing: 0.03em; }
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1; }
+  #stats { position: absolute; left: 12px; bottom: 12px; background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.5; }
+  #vfxList { position: absolute; right: 12px; top: 12px; background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.55; min-width: 250px; }
+  #vfxList .row { display: flex; justify-content: space-between; gap: 10px; }
+  #vfxList .row.sel span { color: #ffe9a8; }
+  #vfxList .k { color: #cfc; }
+  #vfxList .n { color: #7a8a7a; }
+  #storyboard { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(0,0,0,0.62); border: 1px solid #2a4a2a; padding: 8px 10px; }
+  #storyboard .title { color: #cfc; margin-bottom: 6px; white-space: nowrap; }
+  #storyboard .frames { display: flex; gap: 6px; }
+  #storyboard canvas { display: block; border: 1px solid #22402a; }
+  #storyboard .cap { margin-top: 4px; color: #575; font-size: 10px; display: flex; justify-content: space-between; }
+  #hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px; max-width: 50vw; text-align: center; color: #8a8; line-height: 1.5; }
+  #msg { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
+  #lock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer; }
+  #lock .box { border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 470px; }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  #matrix { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.82); pointer-events: none; }
+  #matrix.on { display: flex; }
+  #matrix .box { border: 1px solid #3a5a3a; background: #0d140d; padding: 16px 20px; max-width: 860px; }
+  #matrix h2 { margin: 0 0 10px; font-size: 13px; color: #b6f5b6; font-weight: normal; letter-spacing: 0.08em; }
+  #matrix table { border-collapse: collapse; font-size: 12px; }
+  #matrix td, #matrix th { border: 1px solid #24361f; padding: 4px 10px; text-align: left; vertical-align: top; }
+  #matrix th { color: #8a8; font-weight: normal; }
+  #matrix td.a { color: #9f9; }
+  #matrix td.b { color: #cfc; }
+  #matrix .foot { margin-top: 10px; color: #575; font-size: 11px; line-height: 1.5; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  ============================================================================
+  SKETCH FPS — VFX COMBAT   (COPIA de sketch-fps-base.html — el base no se toca)
+  ============================================================================
+
+  PURPOSE
+  --------
+  Catálogo de VFX de combate procedurales para portar al FPS real (`FPS/`).
+  Objetivo: reemplazar dos anti-patrones actuales del juego:
+    (1) createHarvestEffect = una única esfera amarilla fea usada para TODO.
+    (2) createDeathEffect    = fuegos artificiales de 30+ esferas de colores.
+  Queremos feedback SOBRIO y LEGIBLE: pocas partículas, primitivas planas,
+  paleta apagada, duraciones cortas. Estética La Grieta: suelo oscuro,
+  verdes/CRT apagados, robots + carne.
+
+  EXTENDS
+  -------
+  base + props (dummy / pillar / metal block) + hudChrome (lista VFX,
+  storyboard de 4 frames, matriz de decisión).
+  El contrato congelado (frozenIds, playerConfigMirror, rules) queda INTACTO.
+
+  PROPOSED_SURFACE
+  ----------------
+  Todo lo nuevo vive en `window.FPS_SKETCH.proposed[]` con status:"proposed".
+    - kind:"vfx"  → recetas de efectos (7 slots).
+    - kind:"prop" → props de demo de esta celda (dummy, pillar, bloque metal).
+  NO se agregan ids de gameplay, armas, items, niveles ni facciones.
+
+  DECISION MATRIX (misma que el panel M en pantalla)
+  --------------------------------------------------
+    Evento del juego                      → VFX propuesto
+    Fist / melee hit character            → vfx_hit_flesh  (variante poca cantidad)
+    Bullet hit character                  → vfx_hit_flesh
+    Harvest / tool hit resource (madera)  → vfx_hit_hard
+    Harvest / tool hit resource (metal)   → vfx_hit_spark  (+ vfx_hit_hard si es bloque)
+    Bullet hit block / wall               → vfx_hit_hard
+    Bullet hit metal block / graze        → vfx_hit_spark
+    NPC die (después del crumple)         → vfx_death_puff  +  vfx_death_residual (≈340 ms)
+    Player shoot (muzzle)                 → vfx_muzzle_puff
+    Collectible pickup                    → vfx_pickup_soft  (reemplaza el spark amarillo)
+
+  PORTABILIDAD
+  ------------
+  - Target: `FPS/` plano, y-up, three.js clásico. Sin Firebase / bundler / módulos.
+  - Mesh del sketch = primitivas. El look final vive en createModel / builders.
+  - Mapeo 1:1 de IDs congelados; los `vfx_*` son nuevos y se portan como
+    funciones nuevas (playHitFlesh, playDeathPuff, …), no renombrando las viejas.
+  ============================================================================
+-->
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="hint">SKETCH VFX COMBATE · WASD + mouse · Space saltar · CLICK disparar · 1–7 forzar VFX · K matar NPC · R respawn · E recoger · M matriz</div>
+  <div id="crosshair">+</div>
+  <div id="stats"></div>
+  <div id="vfxList"></div>
+  <div id="storyboard">
+    <div class="title" id="sbTitle">— storyboard —</div>
+    <div class="frames" id="sbFrames"></div>
+    <div class="cap"><span>spawn</span><span>peak</span><span>decay</span><span>gone</span></div>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<div id="matrix">
+  <div class="box">
+    <h2>DECISION MATRIX — evento del juego → VFX propuesto</h2>
+    <table>
+      <tr><th>Evento</th><th>VFX</th><th>Nota</th></tr>
+      <tr><td class="a">Fist / melee hit character</td><td class="b">vfx_hit_flesh</td><td>3 gotas en vez de 4; sin disco si es muy seguido</td></tr>
+      <tr><td class="a">Bullet hit character</td><td class="b">vfx_hit_flesh</td><td>4 gotas + disco de impacto 140 ms</td></tr>
+      <tr><td class="a">Harvest / tool hit resource (madera)</td><td class="b">vfx_hit_hard</td><td>astillas + polvillo, sin sangre</td></tr>
+      <tr><td class="a">Harvest / tool hit resource (metal)</td><td class="b">vfx_hit_spark</td><td>3 streak secos + PointLight prestada 90 ms</td></tr>
+      <tr><td class="a">Bullet hit block / wall</td><td class="b">vfx_hit_hard</td><td>mismo recipe que harvest</td></tr>
+      <tr><td class="a">NPC die (después del crumple)</td><td class="b">vfx_death_puff → vfx_death_residual</td><td>segundo beat agendado a ≈340 ms</td></tr>
+      <tr><td class="a">Player shoot (muzzle)</td><td class="b">vfx_muzzle_puff</td><td>core 90 ms + 2 puffs que derivan</td></tr>
+      <tr><td class="a">Collectible pickup</td><td class="b">vfx_pickup_soft</td><td>reemplaza la esfera amarilla actual</td></tr>
+    </table>
+    <div class="foot">Regla: hit flesh ≠ hit hard. Death ≠ chispa amarilla. Máximo 12 partículas por efecto. Paleta apagada, sin #ffff00, sin screen shake.</div>
+  </div>
+</div>
+
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — vfx combat</h1>
+    <p>Catálogo procedural de VFX de combate para portar a <span class="ok">FPS/</span>.<br>
+       Recetas + contrato en <span class="ok">FPS_SKETCH.proposed</span>.</p>
+    <p class="dim">1–7 fuerzan un VFX · CLICK dispara al dummy / muro · K mata · M matriz</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 1,
+      kind: 'vfx-combat',
+      target: 'FPS/',
+      title: 'SKETCH FPS — vfx combat',
+      purpose: 'Catálogo procedural de VFX de combate (hit / hard / spark / muzzle / death) para portar a FPS/.',
+      extends: 'base + props + hudChrome (lista VFX, storyboard 4 frames, matriz de decisión)',
+      proposedSurface: 'vfx (recetas) + prop (demo de esta celda)',
+      note: 'Copia de sketch-fps-base.html. El base no se edita.',
+      portNotes: [
+        'IDs congelados mapean 1:1 a TOOLS / ITEM_DEFINITIONS / registerLevel / BLOCK_MATERIALS.',
+        'Los vfx_* son ids NUEVOS: se portan como funciones nuevas (playHitFlesh, playDeathPuff…), no renombrando createHarvestEffect/createDeathEffect.',
+        'proposed[] es lo único que una copia puede inventar; el porteador decide aceptar o tirar.',
+        'No portar física/ejes distintos. Este sketch es plano (y-up), como FPS/, no esfera.'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      playerConfigMirror: {
+        // Espejo numérico de PLAYER_CONFIG en js/03-worlddata.js (subset sketch).
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: ['props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog'],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos → proposed[] con status:"proposed" y campos espejo del schema real.',
+        'createModel del sketch = stub primitivo; el FPS real tiene la malla final.',
+        'Puertas: sides north/south/east/west; destino por id de level congelado o proposed.'
+      ]
+    },
+
+    // Nivel mínimo de este base (no es un level id de campaña; es la celda del sketch).
+    level: {
+      id: 'sketch-cell',
+      name: 'Celda sketch',
+      kind: 'sketch',
+      size: 40,
+      spawn: { x: 0, z: 10, rot: Math.PI },
+      env: 'day',
+      resourceLevel: 'low',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only',
+      note: 'id sketch-cell NO existe en FPS. Esta copia no construye el portal: foco = VFX.'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      config: null // se rellena abajo desde contract.playerConfigMirror
+    },
+
+    // Props de demo de la celda (los únicos que el runtime construye del mundo).
+    world: {
+      groundColor: 0x3a5a3a,
+      wallColor: 0x7a7f78,
+      props: [
+        { kind: 'resourceNode', resource: 'wood', x: -8, z: -6, hp: 50 },
+        { kind: 'pickup', itemId: 'golden_key', x: 3, z: 5, y: 0.4 },
+        { kind: 'block', block: 'wood', x: 6, z: 4, y: 0.5 }
+      ]
+    },
+
+    hud: {
+      slots: ['hp', 'crosshair', 'hint', 'msg', 'vfxList', 'storyboard']
+    },
+
+    // ---------------------------------------------------------------------
+    // SOLO LAS COPIAS ESCRIBEN ACÁ
+    // ---------------------------------------------------------------------
+    proposed: [
+
+      // =================== VFX ===================
+      {
+        id: 'vfx_hit_flesh',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'world point — impacto sobre torso/cabeza de un personaje',
+        triggers: ['bala impacta personaje', 'melee impacta personaje'],
+        palette: ['#8A0303', '#5A0202', '#C24A3A'],
+        durationMs: 420,
+        scaleHint: '0.15–0.35 m',
+        recipe: '4 gotas = esferas r 0.035–0.065 disparadas en cono 60° contra la normal a 1.2–2.6 m/s, gravedad −9, drag 0.8, escalan a 40% en 280–420 ms. 1 disco billboard 0.22 m alpha 0.75→0 en 140 ms como marca de impacto. Sin luz, sin shake.',
+        antiPatterns: ['no esfera emissive amarilla única', 'no 20+ partículas', 'no charco/decal permanente', 'no screen shake', 'no rojo neón'],
+        portTarget: 'rama flesh de createHarvestEffect → nueva playHitFlesh(point, normal)'
+      },
+      {
+        id: 'vfx_hit_hard',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'world point — impacto sobre madera / piedra / muro (sin sangre)',
+        triggers: ['bala impacta bloque o muro', 'herramienta golpea resource node', 'melee contra superficie'],
+        palette: ['#9a9a90', '#c9c2a8', '#6f6f66'],
+        durationMs: 380,
+        scaleHint: '0.10–0.30 m',
+        recipe: '5 astillas = cajas 0.03–0.06 m con spin aleatorio ±14 rad/s, cono 63°, 1.4–3.0 m/s, gravedad −9, drag 0.6, vida 320–500 ms. 1 sprite de polvillo 0.10→0.42 m alpha 0.32→0 derivando 0.35 m/s. Sin luz.',
+        antiPatterns: ['no confundir con hit_flesh', 'no chispas brillantes', 'no humo volumétrico', 'no más de 6 astillas'],
+        portTarget: 'rama block/wall de createHarvestEffect → nueva playHitHard(point, normal)'
+      },
+      {
+        id: 'vfx_hit_spark',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'world point — metal / roce seco de bala o herramienta',
+        triggers: ['bala impacta bloque metal', 'golpe de herramienta contra metal', 'graze seco'],
+        palette: ['#fff2c0', '#d8c27a', '#8a7a4a'],
+        durationMs: 160,
+        scaleHint: '0.05–0.20 m',
+        recipe: '3 streak = cajas 0.012 × 0.012 × 0.12–0.22 m orientadas con lookAt a su velocidad, 3.2–5.4 m/s, gravedad −7, drag 1.5, vida 100–160 ms, encogen a 25% de largo. PointLight prestada (persistente en escena, intensity 1.1→0 en 90 ms, distancia 2.4) — nunca crear/destruir luces por disparo.',
+        antiPatterns: ['no #ffff00 plano', 'no más de 4 streaks', 'no PointLight creada por evento (recompila shaders)', 'no flash de pantalla'],
+        portTarget: 'nueva playHitSpark(point, normal) — usada por metal y por grazing'
+      },
+      {
+        id: 'vfx_muzzle_puff',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'muzzle — posición del cañón en espacio de cámara',
+        triggers: ['player dispara'],
+        palette: ['#e8dcb8', '#a8a496', '#6f6f66'],
+        durationMs: 140,
+        scaleHint: '0.06–0.28 m',
+        recipe: '1 sprite core 0.06→0.28 m alpha 0.60→0 en 90 ms en el muzzle. 2 sprites secundarios 0.05→0.20 m alpha 0.28→0 que derivan hacia delante 1.6–2.4 m/s con drag 2, vida 160–220 ms. Sin luz. El muzzle se calcula cámara + fwd·0.55 + right·0.18 − up·0.12.',
+        antiPatterns: ['no flash de pantalla completa', 'no textura PNG de humo', 'no luces dinámicas', 'no >3 sprites'],
+        portTarget: 'nueva playMuzzlePuff(origin, dir) llamada desde el handler de shoot del player'
+      },
+      {
+        id: 'vfx_death_puff',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'world point — base en el piso del NPC que muere',
+        triggers: ['NPC muere (primer beat, al iniciar el crumple)'],
+        palette: ['#8f8f84', '#5f5f58', '#6f6f66'],
+        durationMs: 700,
+        scaleHint: '0.4–1.9 m (anillo)',
+        recipe: '9 sprites de polvo en anillo (radio 0.25 m) con velocidad radial 1.1 m/s + up 0.5–0.9, gravedad −1.6, drag 2.4, vida 550–750 ms, crecen 0.14→0.46 m y bajan alpha 0.45→0. 1 plano horizontal en el piso 0.5→1.9 m alpha 0.35→0 en 600 ms. Sin luz, sin shake.',
+        antiPatterns: ['no 30 esferas de colores (createDeathEffect actual)', 'no boom amarillo', 'no sangre en robots', 'no partículas hacia la cámara'],
+        portTarget: 'reemplaza createDeathEffect completo → playDeathPuff(basePoint)'
+      },
+      {
+        id: 'vfx_death_residual',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'world point — mismo punto que death_puff, segundo beat',
+        triggers: ['NPC muere — agendado ≈340 ms después de vfx_death_puff (post-crumple)'],
+        palette: ['#7fb0b0', '#8f8f84', '#6f7f7f'],
+        durationMs: 1400,
+        scaleHint: '0.04–0.10 m',
+        recipe: '4 motas = sprites 0.045→0.09 m subiendo 0.22–0.34 m/s con drift lateral ±0.12, alpha 0.35→0 en 1.2–1.7 s. 2 piezas servo = cajas 0.035 m que caen con gravedad −9 y drag 0. Sin luz. Es el beat QUIETO: si no hay presupuesto, se puede omitir sin romper death_puff.',
+        antiPatterns: ['no brillo cian saturado', 'no segunda explosión', 'no sonido obligatorio', 'no >6 partículas'],
+        portTarget: 'nueva playDeathResidual(basePoint) agendada desde playDeathPuff'
+      },
+      {
+        id: 'vfx_pickup_soft',
+        status: 'proposed',
+        kind: 'vfx',
+        surface: 'world point — posición del item recogido',
+        triggers: ['player recoge un pickup'],
+        palette: ['#9fd39f', '#a8d8a8', '#6a8a6a'],
+        durationMs: 600,
+        scaleHint: '0.15–0.70 m',
+        recipe: '1 sprite anillo 0.15→0.70 m alpha 0.50→0 en 500 ms. 3 motas 0.04 m subiendo 0.18 m/s, vida 420–560 ms, alpha 0.5→0. Sin luz.',
+        antiPatterns: ['no esfera amarilla (pickup actual)', 'no +1 flotante 3D', 'no confetti'],
+        portTarget: 'reemplaza el FX de pickup actual → playPickupSoft(point)'
+      },
+
+      // =================== PROPS DE DEMO ===================
+      {
+        id: 'demo_dummy',
+        status: 'proposed',
+        kind: 'prop',
+        propKind: 'dummy',
+        x: 0, z: -6,
+        note: 'Blanco de práctica. Torso/cabeza cuentan como flesh. Al morir encadena death_puff + death_residual.'
+      },
+      {
+        id: 'demo_pillar_stone',
+        status: 'proposed',
+        kind: 'prop',
+        propKind: 'block',
+        block: 'stone',
+        x: 6, z: -7, y: 1.0, w: 1.2, h: 2.0, d: 1.2,
+        note: 'Superficie dura para vfx_hit_hard.'
+      },
+      {
+        id: 'demo_block_metal',
+        status: 'proposed',
+        kind: 'prop',
+        propKind: 'block',
+        block: 'metal',
+        x: -6, z: -7, y: 0.5, w: 1, h: 1, d: 1,
+        note: 'Superficie metálica para vfx_hit_spark.'
+      }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // RUNTIME — celda jugable mínima + catálogo VFX
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+  const matrixEl = document.getElementById('matrix');
+  const listEl = document.getElementById('vfxList');
+  const sbTitle = document.getElementById('sbTitle');
+
+  // ------------------------- render / scene -------------------------
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 26, 66);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 120);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+  scene.add(camera); // necesario para que se renderice el viewmodel
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.85));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.65);
+  sun.position.set(20, 30, 10);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color, flatShading: true, roughness: 0.85, metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.userData = { kind: 'ground' };
+  scene.add(ground);
+
+  // Muros (celda cerrada; el portal no se construye en esta copia)
+  const wallH = 4, wallT = 1, wc = SK.world.wallColor;
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, -half - wallT / 2, wc, { userData: { kind: 'wall', side: 'north' } });
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wc, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wc, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wc, { userData: { kind: 'wall', side: 'east' } });
+
+  // ------------------------- props de data -------------------------
+  const BLOCK_COLORS = { wood: 0x8B4513, stone: 0xC0C0C0, metal: 0x8a9aa0 };
+  const runtimeProps = [];
+
+  SK.world.props.forEach(function (p) {
+    let mesh = null;
+    if (p.kind === 'resourceNode') {
+      mesh = addBox(1.2, 1.2, 1.2, p.x, 0.6, p.z, 0x5a3a1a, {
+        userData: { kind: 'resourceNode', resource: p.resource, hp: p.hp || 50 }
+      });
+    } else if (p.kind === 'pickup') {
+      const col = p.itemId === 'golden_key' ? 0xd4af37 : 0x88cc88;
+      mesh = addBox(0.45, 0.25, 0.15, p.x, p.y || 0.4, p.z, col, {
+        collide: false, userData: { kind: 'pickup', itemId: p.itemId }
+      });
+      mesh.userData.bob = true;
+      mesh.userData.baseY = p.y || 0.4;
+    } else if (p.kind === 'block') {
+      mesh = addBox(1, 1, 1, p.x, p.y || 0.5, p.z, BLOCK_COLORS[p.block] || 0x888888, {
+        userData: { kind: 'block', block: p.block, hp: 3 }
+      });
+    }
+    if (mesh) runtimeProps.push(mesh);
+  });
+
+  // Props propuestos de demo (kind: "prop" en proposed[])
+  SK.proposed.filter(function (p) { return p.kind === 'prop' && p.propKind === 'block'; })
+    .forEach(function (p) {
+      const w = p.w || 1, h = p.h || 1, d = p.d || 1;
+      const mesh = addBox(w, h, d, p.x, p.y || h / 2, p.z, BLOCK_COLORS[p.block] || 0x888888, {
+        userData: { kind: p.block === 'metal' ? 'metal' : 'block', block: p.block, hp: 6 }
+      });
+      runtimeProps.push(mesh);
+    });
+
+  // ------------------------- dummy NPC -------------------------
+  const dummy = { group: null, hp: 100, maxHp: 100, state: 'alive', t: 0, deaths: 0 };
+
+  function buildDummy(x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.userData = { kind: 'dummy' };
+
+    const skin = new THREE.MeshStandardMaterial({ color: 0x8a7a68, flatShading: true, roughness: 0.95 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x4e5a4e, flatShading: true, roughness: 0.95 });
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.30, 0.30), skin);
+    head.position.y = 1.62;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.78, 0.30), cloth);
+    torso.position.y = 1.06;
+    const hip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.28), cloth);
+    hip.position.y = 0.58;
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.18), cloth);
+    legL.position.set(-0.13, 0.27, 0);
+    const legR = legL.clone(); legR.position.x = 0.13;
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.16), skin);
+    armL.position.set(-0.35, 1.06, 0);
+    const armR = armL.clone(); armR.position.x = 0.35;
+
+    [head, torso, hip, legL, legR, armL, armR].forEach(function (m) { g.add(m); });
+
+    // Cartel
+    const tag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.18, 0.02),
+      new THREE.MeshBasicMaterial({ color: 0x8fbf8f })
+    );
+    tag.position.set(0, 1.95, 0);
+    g.add(tag);
+
+    g.updateMatrixWorld(true);
+    g.userData.worldBoundingBox = new THREE.Box3().setFromObject(g);
+    colliders.push(g);
+    scene.add(g);
+    return g;
+  }
+
+  const demoDummy = SK.proposed.filter(function (p) { return p.id === 'demo_dummy'; })[0];
+  dummy.group = buildDummy(demoDummy ? demoDummy.x : 0, demoDummy ? demoDummy.z : -6);
+  const dummyBase = new THREE.Vector3(dummy.group.position.x, 0, dummy.group.position.z);
+
+  // ------------------------- viewmodel -------------------------
+  const viewRoot = new THREE.Group();
+  camera.add(viewRoot);
+  const gunMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.12, 0.40),
+    new THREE.MeshStandardMaterial({ color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4 })
+  );
+  gunMesh.position.set(0.22, -0.18, -0.45);
+  gunMesh.raycast = function () {};
+  viewRoot.add(gunMesh);
+  let gunKick = 0;
+
+  // =====================================================================
+  // VFX RUNTIME
+  // =====================================================================
+  const vfxRoot = new THREE.Group();
+  scene.add(vfxRoot);
+
+  const GEO_SPHERE = new THREE.SphereGeometry(1, 6, 4);
+  const GEO_BOX = new THREE.BoxGeometry(1, 1, 1);
+  const GEO_PLANE = new THREE.PlaneGeometry(1, 1);
+
+  const live = [];
+  const delayed = [];
+  function after(sec, fn) { delayed.push({ t: sec, fn: fn }); }
+
+  // PointLight prestada: una sola, persistente, nunca crear/destruir por evento.
+  const sparkLight = new THREE.PointLight(0xffe6a0, 0, 2.4, 2);
+  scene.add(sparkLight);
+  let sparkLightT = 0, sparkLightDur = 1, sparkLightPeak = 0;
+
+  function matBasic(hex, opacity) {
+    return new THREE.MeshBasicMaterial({
+      color: new THREE.Color(hex),
+      transparent: true,
+      opacity: opacity == null ? 1 : opacity,
+      depthWrite: false
+    });
+  }
+
+  function sprite(hex, opacity) {
+    return new THREE.Sprite(new THREE.SpriteMaterial({
+      color: new THREE.Color(hex),
+      transparent: true,
+      opacity: opacity == null ? 1 : opacity,
+      depthWrite: false
+    }));
+  }
+
+  function pushParticle(obj, o) {
+    o = o || {};
+    obj.raycast = function () {};
+    vfxRoot.add(obj);
+    const s0 = o.s0 || [1, 1, 1];
+    const s1 = o.s1 || [0, 0, 0];
+    const p = {
+      obj: obj,
+      vel: o.vel || null,
+      grav: o.grav || 0,
+      drag: o.drag || 0,
+      spin: o.spin || null,
+      life: o.life || 0.3,
+      age: 0,
+      s0: s0,
+      s1: s1,
+      o0: o.o0 == null ? 1 : o.o0
+    };
+    obj.material.opacity = p.o0;
+    obj.scale.set(s0[0], s0[1], s0[2] == null ? 1 : s0[2]);
+    live.push(p);
+    return p;
+  }
+
+  function updateParticles(dt) {
+    for (let i = live.length - 1; i >= 0; i--) {
+      const p = live[i];
+      p.age += dt;
+      const k = p.age / p.life;
+      if (k >= 1) {
+        vfxRoot.remove(p.obj);
+        if (p.obj.material) p.obj.material.dispose();
+        live.splice(i, 1);
+        continue;
+      }
+      if (p.vel) {
+        if (p.drag) p.vel.multiplyScalar(Math.max(0, 1 - p.drag * dt));
+        if (p.grav) p.vel.y += p.grav * dt;
+        p.obj.position.addScaledVector(p.vel, dt);
+      }
+      if (p.spin) {
+        p.obj.rotation.x += p.spin.x * dt;
+        p.obj.rotation.y += p.spin.y * dt;
+        p.obj.rotation.z += p.spin.z * dt;
+      }
+      const sx = p.s0[0] + (p.s1[0] - p.s0[0]) * k;
+      const sy = p.s0[1] + (p.s1[1] - p.s0[1]) * k;
+      const sz = p.s0[2] + (p.s1[2] - p.s0[2]) * k;
+      p.obj.scale.set(sx, sy, sz);
+      p.obj.material.opacity = p.o0 * (1 - k);
+    }
+  }
+
+  const _t1 = new THREE.Vector3();
+  const _t2 = new THREE.Vector3();
+  function randCone(normal, spread, speed) {
+    const dir = normal.clone().normalize();
+    _t1.set(Math.abs(dir.y) > 0.9 ? 1 : 0, Math.abs(dir.y) > 0.9 ? 0 : 1, 0);
+    _t1.crossVectors(dir, _t1).normalize();
+    _t2.crossVectors(dir, _t1).normalize();
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * spread;
+    return dir.multiplyScalar(Math.cos(r))
+      .addScaledVector(_t1, Math.sin(r) * Math.cos(a))
+      .addScaledVector(_t2, Math.sin(r) * Math.sin(a))
+      .multiplyScalar(speed);
+  }
+
+  // ------------------------- recetas -------------------------
+
+  function playHitFlesh(p, n) {
+    const cols = ['#8A0303', '#5A0202', '#C24A3A'];
+    for (let i = 0; i < 4; i++) {
+      const r = 0.035 + Math.random() * 0.03;
+      const m = new THREE.Mesh(GEO_SPHERE, matBasic(cols[i % 3], 0.95));
+      m.position.copy(p);
+      m.scale.setScalar(r);
+      pushParticle(m, {
+        vel: randCone(n, 0.95, 1.2 + Math.random() * 1.4),
+        grav: -9, drag: 0.8,
+        life: 0.28 + Math.random() * 0.14,
+        s0: [r, r, r], s1: [r * 0.4, r * 0.4, r * 0.4],
+        o0: 0.95
+      });
+    }
+    const disc = sprite('#8A0303', 0.75);
+    disc.position.copy(p).addScaledVector(n, 0.02);
+    pushParticle(disc, { life: 0.14, s0: [0.10, 0.10, 1], s1: [0.26, 0.26, 1], o0: 0.75 });
+  }
+
+  function playHitHard(p, n) {
+    const cols = ['#9a9a90', '#c9c2a8', '#6f6f66'];
+    for (let i = 0; i < 5; i++) {
+      const s = 0.03 + Math.random() * 0.03;
+      const m = new THREE.Mesh(GEO_BOX, matBasic(cols[i % 3], 1));
+      m.position.copy(p);
+      m.scale.set(s, s, s);
+      m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      pushParticle(m, {
+        vel: randCone(n, 1.1, 1.4 + Math.random() * 1.6),
+        grav: -9, drag: 0.6,
+        life: 0.32 + Math.random() * 0.18,
+        spin: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+        s0: [s, s, s], s1: [s * 0.5, s * 0.5, s * 0.5],
+        o0: 1
+      });
+    }
+    const d = sprite('#c9c2a8', 0.32);
+    d.position.copy(p).addScaledVector(n, 0.03);
+    pushParticle(d, {
+      life: 0.34, s0: [0.10, 0.10, 1], s1: [0.42, 0.42, 1], o0: 0.32,
+      vel: n.clone().multiplyScalar(0.35)
+    });
+  }
+
+  function playHitSpark(p, n) {
+    for (let i = 0; i < 3; i++) {
+      const len = 0.12 + Math.random() * 0.10;
+      const m = new THREE.Mesh(GEO_BOX, matBasic(i ? '#d8c27a' : '#fff2c0', 1));
+      m.position.copy(p);
+      m.scale.set(0.012, 0.012, len);
+      const v = randCone(n, 0.7, 3.2 + Math.random() * 2.2);
+      m.lookAt(p.clone().add(v));
+      pushParticle(m, {
+        vel: v, grav: -7, drag: 1.5,
+        life: 0.10 + Math.random() * 0.06,
+        s0: [0.012, 0.012, len], s1: [0.006, 0.006, len * 0.25],
+        o0: 1
+      });
+    }
+    sparkLight.position.copy(p).addScaledVector(n, 0.15);
+    sparkLightPeak = 1.1;
+    sparkLightDur = 0.09;
+    sparkLightT = 0.09;
+  }
+
+  function playMuzzlePuff(o, d) {
+    const core = sprite('#e8dcb8', 0.60);
+    core.position.copy(o);
+    pushParticle(core, { life: 0.09, s0: [0.06, 0.06, 1], s1: [0.28, 0.28, 1], o0: 0.60 });
+
+    for (let i = 0; i < 2; i++) {
+      const s = sprite('#a8a496', 0.28);
+      s.position.copy(o).addScaledVector(d, 0.04);
+      pushParticle(s, {
+        vel: d.clone().multiplyScalar(1.6 + Math.random() * 0.8),
+        drag: 2,
+        life: 0.16 + Math.random() * 0.06,
+        s0: [0.05, 0.05, 1], s1: [0.20, 0.20, 1],
+        o0: 0.28
+      });
+    }
+  }
+
+  function playDeathPuff(p) {
+    const base = new THREE.Vector3(p.x, 0, p.z);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random() * 0.3;
+      const s = sprite(i % 2 ? '#8f8f84' : '#5f5f58', 0.45);
+      s.position.set(base.x + Math.cos(a) * 0.25, 0.18 + Math.random() * 0.15, base.z + Math.sin(a) * 0.25);
+      pushParticle(s, {
+        vel: new THREE.Vector3(Math.cos(a) * 1.1, 0.5 + Math.random() * 0.4, Math.sin(a) * 1.1),
+        grav: -1.6, drag: 2.4,
+        life: 0.55 + Math.random() * 0.20,
+        s0: [0.14, 0.14, 1], s1: [0.46, 0.46, 1],
+        o0: 0.45
+      });
+    }
+    const ring = new THREE.Mesh(GEO_PLANE, matBasic('#6f6f66', 0.35));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(base.x, 0.04, base.z);
+    pushParticle(ring, { life: 0.60, s0: [0.5, 0.5, 1], s1: [1.9, 1.9, 1], o0: 0.35 });
+  }
+
+  function playDeathResidual(p) {
+    const base = new THREE.Vector3(p.x, 0, p.z);
+    for (let i = 0; i < 4; i++) {
+      const s = sprite(i % 2 ? '#7fb0b0' : '#8f8f84', 0.35);
+      s.position.set(base.x + (Math.random() - 0.5) * 0.5, 0.25 + Math.random() * 0.5, base.z + (Math.random() - 0.5) * 0.5);
+      pushParticle(s, {
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.12, 0.22 + Math.random() * 0.12, (Math.random() - 0.5) * 0.12),
+        life: 1.2 + Math.random() * 0.5,
+        s0: [0.045, 0.045, 1], s1: [0.09, 0.09, 1],
+        o0: 0.35
+      });
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = 0.035;
+      const m = new THREE.Mesh(GEO_BOX, matBasic(i ? '#6f7f7f' : '#8f9a9a', 1));
+      m.position.set(base.x + (Math.random() - 0.5) * 0.35, 0.30 + Math.random() * 0.35, base.z + (Math.random() - 0.5) * 0.35);
+      m.scale.set(s, s, s);
+      pushParticle(m, {
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5),
+        grav: -9, drag: 0,
+        life: 0.9,
+        s0: [s, s, s], s1: [s, s, s],
+        o0: 1
+      });
+    }
+  }
+
+  function playPickupSoft(p) {
+    const ring = sprite('#9fd39f', 0.50);
+    ring.position.copy(p);
+    pushParticle(ring, { life: 0.50, s0: [0.15, 0.15, 1], s1: [0.70, 0.70, 1], o0: 0.50 });
+    for (let i = 0; i < 3; i++) {
+      const s = sprite('#a8d8a8', 0.50);
+      s.position.set(p.x + (i - 1) * 0.12, p.y, p.z);
+      pushParticle(s, {
+        vel: new THREE.Vector3(0, 0.18, 0),
+        life: 0.42 + Math.random() * 0.14,
+        s0: [0.04, 0.04, 1], s1: [0.04, 0.04, 1],
+        o0: 0.50
+      });
+    }
+  }
+
+  const VFX_FNS = {
+    vfx_hit_flesh: playHitFlesh,
+    vfx_hit_hard: playHitHard,
+    vfx_hit_spark: playHitSpark,
+    vfx_muzzle_puff: playMuzzlePuff,
+    vfx_death_puff: playDeathPuff,
+    vfx_death_residual: playDeathResidual,
+    vfx_pickup_soft: playPickupSoft
+  };
+
+  function playVFX(id, point, normal) {
+    const fn = VFX_FNS[id];
+    if (!fn) return;
+    fn(point.clone(), (normal || UP).clone());
+    setStoryboard(id);
+  }
+
+  // =====================================================================
+  // STORYBOARD — 4 frames de intención por VFX (canvas 2D, sin assets)
+  // =====================================================================
+  function sdot(ctx, x, y, r, color, alpha) {
+    if (alpha <= 0.01 || r <= 0) return;
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  function srect(ctx, x, y, w, h, color, alpha, rot) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.fillStyle = color;
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  function sline(ctx, x1, y1, x2, y2, color, alpha, width) {
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width || 1.4;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  function sbBg(ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b100b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(80,130,80,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, h * 0.84); ctx.lineTo(w, h * 0.84); ctx.stroke();
+    ctx.strokeStyle = 'rgba(70,110,70,0.30)';
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+  }
+
+  const SB_DRAW = {
+    vfx_hit_flesh: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.5, cy = h * 0.44;
+      if (t < 0.35) {
+        const k = t / 0.35;
+        sdot(ctx, cx, cy, 4 + 10 * k, '#8A0303', 0.80 * (1 - k));
+      }
+      const cols = ['#8A0303', '#C24A3A', '#5A0202', '#C24A3A', '#8A0303'];
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.6;
+        const d = 5 + 34 * t;
+        const x = cx + Math.cos(a) * d;
+        const y = cy + Math.sin(a) * d * 0.9 + 14 * t * t;
+        sdot(ctx, x, y, 2.6 * (1 - 0.5 * t), cols[i], 1 - t * 0.95);
+      }
+    },
+    vfx_hit_hard: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.5, cy = h * 0.42;
+      sdot(ctx, cx, cy, 4 + 16 * t, '#c9c2a8', 0.30 * (1 - t));
+      const cols = ['#9a9a90', '#c9c2a8', '#6f6f66'];
+      for (let i = 0; i < 6; i++) {
+        const a = -0.4 + (i / 5) * 2.2;
+        const d = 5 + 30 * t;
+        const x = cx + Math.cos(a) * d;
+        const y = cy + Math.sin(a) * d + 12 * t * t;
+        srect(ctx, x, y, 4 * (1 - 0.4 * t), 4 * (1 - 0.4 * t), cols[i % 3], 1 - t * 0.95, a + t * 3);
+      }
+    },
+    vfx_hit_spark: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.5, cy = h * 0.45;
+      const k = t / 0.55;
+      if (k < 1) {
+        for (let i = 0; i < 3; i++) {
+          const a = -1.2 + i * 0.9;
+          const len = 18 * (1 - k);
+          sline(ctx, cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len,
+            i ? '#d8c27a' : '#fff2c0', 1 - k, 1.6);
+        }
+        sdot(ctx, cx, cy, 3.5 * (1 - k), '#fff2c0', 1 - k);
+      }
+    },
+    vfx_muzzle_puff: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.62, cy = h * 0.60;
+      const k = Math.min(1, t / 0.6);
+      sline(ctx, cx - 22, cy + 15, cx - 7, cy + 4, '#3a4a3a', 0.9, 2);
+      sdot(ctx, cx, cy, 4 + 13 * k, '#e8dcb8', 0.60 * (1 - k));
+      sdot(ctx, cx + 6 + 10 * k, cy - 3 - 4 * k, 2.5 + 6 * k, '#a8a496', 0.28 * (1 - k));
+    },
+    vfx_death_puff: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.5, gy = h * 0.84;
+      const sh = 26 * (1 - Math.min(1, t / 0.45));
+      srect(ctx, cx, gy - sh / 2 - 2, 12, Math.max(2, sh), '#4a4a42', 0.55);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const R = 6 + 34 * t;
+        sdot(ctx, cx + Math.cos(a) * R, gy + Math.sin(a) * R * 0.28 - 3 - 6 * t,
+          3.2 + 3 * t, i % 2 ? '#8f8f84' : '#5f5f58', 0.45 * (1 - t));
+      }
+    },
+    vfx_death_residual: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.5, gy = h * 0.84;
+      srect(ctx, cx - 8, gy - 3, 16, 3, '#3d443d', 0.60);
+      for (let i = 0; i < 3; i++) {
+        const y = gy - 6 - 34 * t - i * 5;
+        const x = cx + (i - 1) * 7 + Math.sin(t * 6 + i) * 2;
+        const a = t < 0.15 ? t / 0.15 : (1 - (t - 0.15) / 0.85);
+        sdot(ctx, x, y, 2.0, i === 1 ? '#7fb0b0' : '#8f8f84', 0.45 * a);
+      }
+    },
+    vfx_pickup_soft: function (ctx, w, h, t) {
+      sbBg(ctx, w, h);
+      const cx = w * 0.5, cy = h * 0.50;
+      const R = 5 + 24 * t;
+      ctx.globalAlpha = 0.50 * (1 - t);
+      ctx.strokeStyle = '#9fd39f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 3; i++) {
+        sdot(ctx, cx + (i - 1) * 5, cy - 8 - 22 * t - i * 4, 1.8, '#a8d8a8', 0.50 * (1 - t));
+      }
+    }
+  };
+
+  const SB_CANVAS = [];
+  (function initStoryboard() {
+    const wrap = document.getElementById('sbFrames');
+    for (let i = 0; i < 4; i++) {
+      const c = document.createElement('canvas');
+      c.width = 84; c.height = 84;
+      wrap.appendChild(c);
+      SB_CANVAS.push(c);
+    }
+  })();
+
+  let currentStory = null;
+  function setStoryboard(id) {
+    currentStory = id;
+    const def = SK.proposed.filter(function (p) { return p.id === id; })[0];
+    sbTitle.textContent = id + (def ? '  ·  ' + def.durationMs + ' ms  ·  ' + def.scaleHint : '');
+    const drawer = SB_DRAW[id];
+    const ts = [0.10, 0.32, 0.62, 1.0];
+    for (let i = 0; i < 4; i++) {
+      const ctx = SB_CANVAS[i].getContext('2d');
+      if (drawer) drawer(ctx, 84, 84, ts[i]);
+      else sbBg(ctx, 84, 84);
+    }
+    const rows = listEl.querySelectorAll('.row');
+    for (let i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle('sel', rows[i].getAttribute('data-id') === id);
+    }
+  }
+
+  // =====================================================================
+  // BINDINGS / HUD
+  // =====================================================================
+  const VFX_KEYS = [
+    { key: 'Digit1', id: 'vfx_hit_flesh' },
+    { key: 'Digit2', id: 'vfx_hit_hard' },
+    { key: 'Digit3', id: 'vfx_hit_spark' },
+    { key: 'Digit4', id: 'vfx_muzzle_puff' },
+    { key: 'Digit5', id: 'vfx_death_puff' },
+    { key: 'Digit6', id: 'vfx_death_residual' },
+    { key: 'Digit7', id: 'vfx_pickup_soft' }
+  ];
+
+  function buildVfxList() {
+    let html = '<div class="row"><span class="k">VFX COMBATE</span><span class="n">M = matriz</span></div>';
+    VFX_KEYS.forEach(function (b) {
+      const def = SK.proposed.filter(function (p) { return p.id === b.id; })[0] || {};
+      html += '<div class="row" data-id="' + b.id + '">' +
+        '<span class="k">[' + b.key.replace('Digit', '') + '] ' + b.id + '</span>' +
+        '<span class="n">' + (def.durationMs || '?') + ' ms</span></div>';
+    });
+    html += '<div class="row"><span class="k">[CLICK] disparar</span><span class="n">auto</span></div>';
+    html += '<div class="row"><span class="k">[K] matar NPC</span><span class="n">chain</span></div>';
+    html += '<div class="row"><span class="k">[R] respawn NPC</span><span class="n">&nbsp;</span></div>';
+    listEl.innerHTML = html;
+  }
+  buildVfxList();
+
+  function refreshHud() {
+    statsEl.innerHTML =
+      'Vida: ' + player.hp + '/' + player.maxHp + '<br>' +
+      'Dummy: ' + Math.max(0, dummy.hp) + '/' + dummy.maxHp +
+      ' <span class="' + (dummy.state === 'alive' ? 'ok' : 'dim') + '">(' + dummy.state + ')</span><br>' +
+      'Muertes: ' + dummy.deaths + '<br>' +
+      'Foco: <span class="ok">' + (currentStory || '—') + '</span>';
+  }
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.0;
+  }
+
+  // =====================================================================
+  // PLAYER
+  // =====================================================================
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null)
+  };
+
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    const locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  const raycaster = new THREE.Raycaster();
+  const SCREEN_CENTER = new THREE.Vector2(0, 0);
+
+  function raycastAim(reach) {
+    raycaster.setFromCamera(SCREEN_CENTER, camera);
+    raycaster.far = reach;
+    return raycaster.intersectObjects(scene.children, true);
+  }
+
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) return o;
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  const _nm = new THREE.Matrix3();
+  function hitNormal(hit) {
+    if (!hit.face) return UP.clone();
+    const n = hit.face.normal.clone();
+    _nm.getNormalMatrix(hit.object.matrixWorld);
+    n.applyMatrix3(_nm).normalize();
+    return n;
+  }
+
+  function aimPointOrFallback(reach) {
+    const hits = raycastAim(reach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      if (obj && obj.userData && obj.userData.kind) {
+        return { point: hits[i].point.clone(), normal: hitNormal(hits[i]), obj: obj, hit: hits[i] };
+      }
+    }
+    // fallback: 6 m al frente sobre el piso
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    const o = new THREE.Vector3();
+    camera.getWorldPosition(o);
+    if (dir.y < -0.02) {
+      const tt = (0 - o.y) / dir.y;
+      return { point: o.clone().addScaledVector(dir, Math.max(0.5, Math.min(tt, 12))), normal: UP.clone(), obj: null, hit: null };
+    }
+    return { point: o.clone().addScaledVector(dir, 6), normal: UP.clone(), obj: null, hit: null };
+  }
+
+  // ------------------------- disparo -------------------------
+  function shoot() {
+    const origin = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    camera.getWorldPosition(origin);
+    camera.getWorldDirection(dir);
+    const right = new THREE.Vector3().crossVectors(dir, UP).normalize();
+    const muzzle = origin.clone()
+      .addScaledVector(dir, 0.55)
+      .addScaledVector(right, 0.18)
+      .addScaledVector(UP, -0.12);
+
+    playVFX('vfx_muzzle_puff', muzzle, dir);
+    gunKick = 1;
+
+    const hits = raycastAim(40);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = (obj && obj.userData) || {};
+      if (!ud.kind) continue;
+      if (ud.kind === 'dummy') {
+        playVFX('vfx_hit_flesh', hits[i].point, hitNormal(hits[i]));
+        damageDummy(15);
+        return;
+      }
+      if (ud.kind === 'metal') {
+        playVFX('vfx_hit_spark', hits[i].point, hitNormal(hits[i]));
+        flash('vfx_hit_spark · metal');
+        return;
+      }
+      if (ud.kind === 'resourceNode') {
+        playVFX('vfx_hit_hard', hits[i].point, hitNormal(hits[i]));
+        ud.hp = (ud.hp || 50) - 15;
+        flash('vfx_hit_hard · ' + ud.resource + ' hp=' + Math.max(0, ud.hp));
+        if (ud.hp <= 0) removeProp(obj);
+        return;
+      }
+      if (ud.kind === 'block' || ud.kind === 'wall' || ud.kind === 'ground') {
+        playVFX('vfx_hit_hard', hits[i].point, hitNormal(hits[i]));
+        return;
+      }
+      if (ud.kind === 'pickup') {
+        playVFX('vfx_hit_hard', hits[i].point, hitNormal(hits[i]));
+        return;
+      }
+    }
+  }
+
+  function removeProp(obj) {
+    scene.remove(obj);
+    const idx = colliders.indexOf(obj);
+    if (idx >= 0) colliders.splice(idx, 1);
+    const jdx = runtimeProps.indexOf(obj);
+    if (jdx >= 0) runtimeProps.splice(jdx, 1);
+  }
+
+  // ------------------------- dummy -------------------------
+  function damageDummy(amount) {
+    if (dummy.state !== 'alive') return;
+    dummy.hp -= amount;
+    refreshHud();
+    if (dummy.hp <= 0) killDummy();
+  }
+
+  function killDummy() {
+    if (dummy.state !== 'alive') return;
+    dummy.state = 'dying';
+    dummy.t = 0;
+    dummy.deaths += 1;
+    const base = new THREE.Vector3(dummy.group.position.x, 0, dummy.group.position.z);
+    playVFX('vfx_death_puff', base, UP);
+    after(0.34, function () { playVFX('vfx_death_residual', base, UP); });
+    flash('NPC muere → death_puff + death_residual (340 ms)');
+    refreshHud();
+  }
+
+  function respawnDummy() {
+    dummy.hp = dummy.maxHp;
+    dummy.state = 'alive';
+    dummy.t = 0;
+    dummy.group.visible = true;
+    dummy.group.scale.set(1, 1, 1);
+    dummy.group.position.y = 0;
+    refreshHud();
+    flash('Dummy respawn');
+  }
+
+  function updateDummy(dt, t) {
+    if (dummy.state === 'alive') {
+      dummy.group.position.y = Math.sin(t * 1.4) * 0.015;
+    } else if (dummy.state === 'dying') {
+      dummy.t += dt;
+      const k = Math.min(1, dummy.t / 0.30);
+      dummy.group.scale.y = 1 - 0.72 * k;
+      dummy.group.position.y = 0;
+      if (k >= 1) { dummy.group.visible = false; dummy.state = 'dead'; refreshHud(); }
+    } else if (dummy.state === 'dead') {
+      dummy.t += dt;
+      if (dummy.t > 1.5) respawnDummy();
+    }
+  }
+
+  // ------------------------- input -------------------------
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+
+    if (e.code === 'KeyM') {
+      matrixEl.classList.toggle('on');
+      return;
+    }
+    if (e.code === 'KeyK') { killDummy(); return; }
+    if (e.code === 'KeyR') { respawnDummy(); return; }
+    if (e.code === 'KeyE') { tryInteract(); return; }
+
+    for (let i = 0; i < VFX_KEYS.length; i++) {
+      if (VFX_KEYS[i].key !== e.code) continue;
+      const id = VFX_KEYS[i].id;
+      if (id === 'vfx_muzzle_puff') {
+        const o = new THREE.Vector3();
+        const d = new THREE.Vector3();
+        camera.getWorldPosition(o);
+        camera.getWorldDirection(d);
+        const right = new THREE.Vector3().crossVectors(d, UP).normalize();
+        const muzzle = o.clone().addScaledVector(d, 0.55).addScaledVector(right, 0.18).addScaledVector(UP, -0.12);
+        playVFX(id, muzzle, d);
+      } else {
+        const a = aimPointOrFallback(40);
+        playVFX(id, a.point, a.normal);
+      }
+      flash('forzado → ' + id);
+      return;
+    }
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const maxP = CFG.maxPitch;
+    if (player.pitch > maxP) player.pitch = maxP;
+    if (player.pitch < -maxP) player.pitch = -maxP;
+  });
+
+  document.addEventListener('mousedown', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    if (e.button === 0) shoot();
+  });
+
+  function tryInteract() {
+    const hits = aimPointOrFallback(CFG.interactionReach);
+    const obj = hits.obj;
+    const ud = (obj && obj.userData) || {};
+    if (ud.kind === 'pickup') {
+      playVFX('vfx_pickup_soft', hits.point, UP);
+      flash('Recogido ' + ud.itemId + ' → vfx_pickup_soft');
+      removeProp(obj);
+      return;
+    }
+    if (ud.kind === 'dummy') {
+      flash('Dummy: usá CLICK para hit_flesh, K para matarlo');
+      return;
+    }
+    flash('Nada que usar');
+  }
+
+  // ------------------------- colisión / movimiento -------------------------
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const eye = CFG.height;
+    const body = new THREE.Box3(
+      new THREE.Vector3(nextX - r, 0.1, nextZ - r),
+      new THREE.Vector3(nextX + r, eye, nextZ + r)
+    );
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (!bb) continue;
+      if (body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (Math.abs(nextZ) > half - 0.4) return true;
+    return false;
+  }
+
+  // =====================================================================
+  // LOOP
+  // =====================================================================
+  const clock = new THREE.Clock();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+
+    // timers diferidos
+    for (let i = delayed.length - 1; i >= 0; i--) {
+      delayed[i].t -= dt;
+      if (delayed[i].t <= 0) {
+        const fn = delayed[i].fn;
+        delayed.splice(i, 1);
+        fn();
+      }
+    }
+
+    updateParticles(dt);
+    updateDummy(dt, t);
+
+    // luz prestada del spark
+    if (sparkLightT > 0) {
+      sparkLightT -= dt;
+      sparkLight.intensity = Math.max(0, sparkLightPeak * (sparkLightT / sparkLightDur));
+    } else if (sparkLight.intensity !== 0) {
+      sparkLight.intensity = 0;
+    }
+
+    // bob de pickups
+    for (let i = 0; i < runtimeProps.length; i++) {
+      const m = runtimeProps[i];
+      if (m.userData && m.userData.bob) {
+        m.position.y = m.userData.baseY + Math.sin(t * 2.5) * 0.08;
+        m.rotation.y += dt * 1.5;
+      }
+    }
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    // kick del viewmodel
+    if (gunKick > 0) gunKick = Math.max(0, gunKick - dt * 6);
+    gunMesh.position.z = -0.45 + gunKick * 0.06;
+    gunMesh.position.y = -0.18 + gunKick * 0.02;
+
+    // orientación cámara
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    // movimiento camera-relative (forward × up = right)
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // =====================================================================
+  // SELF-CHECK de contrato + catálogo
+  // =====================================================================
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const issues = [];
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+    if (d && d.key && fr.items.indexOf(d.key) < 0) issues.push('door.key not frozen: ' + d.key);
+
+    SK.world.props.forEach(function (p, i) {
+      if (p.resource && fr.resources.indexOf(p.resource) < 0) issues.push('prop[' + i + '] resource');
+      if (p.itemId && fr.items.indexOf(p.itemId) < 0) issues.push('prop[' + i + '] itemId');
+      if (p.block && fr.blocks.indexOf(p.block) < 0) issues.push('prop[' + i + '] block');
+    });
+
+    const REQUIRED_VFX = [
+      'vfx_hit_flesh', 'vfx_hit_hard', 'vfx_hit_spark',
+      'vfx_muzzle_puff', 'vfx_death_puff', 'vfx_death_residual'
+    ];
+    const proposedIds = SK.proposed.map(function (p) { return p.id; });
+    REQUIRED_VFX.forEach(function (id) {
+      if (proposedIds.indexOf(id) < 0) issues.push('missing required vfx: ' + id);
+    });
+    SK.proposed.forEach(function (p) {
+      if (p.kind !== 'vfx') return;
+      ['id', 'status', 'kind', 'surface', 'triggers', 'palette', 'durationMs', 'scaleHint', 'recipe', 'antiPatterns', 'portTarget']
+        .forEach(function (f) {
+          if (p[f] == null) issues.push('vfx ' + p.id + ' missing field ' + f);
+        });
+      if (p.status !== 'proposed') issues.push('vfx ' + p.id + ' status != proposed');
+      if (p.palette && p.palette.indexOf('#ffff00') >= 0) issues.push('vfx ' + p.id + ' uses forbidden #ffff00');
+    });
+    SK.proposed.filter(function (p) { return p.kind === 'prop' && p.block; })
+      .forEach(function (p) {
+        if (fr.blocks.indexOf(p.block) < 0) issues.push('demo prop block not frozen: ' + p.block);
+      });
+
+    if (issues.length) console.warn('[SKETCH VFX] contract issues:', issues);
+    else console.log('[SKETCH VFX] contract self-check ok');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  // arranque
+  setStoryboard('vfx_hit_flesh');
+  refreshHud();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1516,6 +1516,19 @@
     } catch (e) {}
     // Totems en el mismo tick post-rebuild (sin delay de 900ms).
     try { placeQuadrantTotems(); } catch (e) {}
+    // Municipio capital: buildWorldLevel ya intenta; reintento post-info por si
+    // __lagrietaQuadrantInfo / place quedó listo recién acá.
+    try {
+      if (typeof tryPlaceGovBuildingForCurrentCapital === 'function' &&
+          typeof scene !== 'undefined' && scene) {
+        var already = false;
+        scene.traverse(function (o) {
+          if (already) return;
+          if (o && o.userData && o.userData.kind === 'govBuilding') already = true;
+        });
+        if (!already) tryPlaceGovBuildingForCurrentCapital();
+      }
+    } catch (eGov) { console.warn('[gov] host post-rebuild', eGov); }
     try { updatePlayerTile(true); } catch (e2) {}
     try { syncTileLayer(); } catch (e3) {}
     try { refreshMapViews(); } catch (e4) {}
@@ -1762,6 +1775,17 @@
       } catch (e) {}
       try { syncTerritoryToOwner(); } catch (e) {}
       try { placeQuadrantTotems(); } catch (e) {}
+      try {
+        if (typeof tryPlaceGovBuildingForCurrentCapital === 'function' &&
+            typeof scene !== 'undefined' && scene) {
+          var hasGov = false;
+          scene.traverse(function (o) {
+            if (hasGov) return;
+            if (o && o.userData && o.userData.kind === 'govBuilding') hasGov = true;
+          });
+          if (!hasGov) tryPlaceGovBuildingForCurrentCapital();
+        }
+      } catch (eGov2) { console.warn('[gov] soft-travel', eGov2); }
       try { updatePlayerTile(true); } catch (eTile) {}
       try { syncTileLayer(); } catch (eLayer) {}
       try { refreshMapViews(); } catch (eMap) {}
@@ -1967,6 +1991,30 @@
           x: cx,
           z: cz
         });
+        // Exterior municipal: mismo gate que el hub (capitalWelcome).
+        // No depender solo de buildWorldLevel — este path ya demostró correr in-game.
+        try {
+          var hasGov = false;
+          if (typeof scene !== 'undefined' && scene) {
+            scene.traverse(function (o) {
+              if (hasGov) return;
+              if (o && o.userData && o.userData.kind === 'govBuilding') hasGov = true;
+            });
+          }
+          if (!hasGov && typeof placeGovBuildingForCapital === 'function') {
+            var govKey = hubFaction || faction || placeId;
+            console.warn('[gov] place via capital hub', {
+              govKey: govKey, placeId: placeId, hubFaction: hubFaction
+            });
+            placeGovBuildingForCapital(govKey);
+          } else if (!hasGov) {
+            console.warn('[gov] placeGovBuildingForCapital MISSING — check 36-gov-building.js load');
+          } else {
+            console.warn('[gov] already in scene, skip hub place');
+          }
+        } catch (eGovHub) {
+          console.warn('[gov] capital hub place failed', eGovHub);
+        }
       }
     } catch (e) {}
 

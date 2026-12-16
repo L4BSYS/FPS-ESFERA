@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Grieta FPS · Mock de flavor del menú</title>
+<!--
+  FLAVOR: «Terminal de supervivencia oxidada» · v2: tema por BANDO (data-bando en <body>)
+  BANDOS  neutro #7dd34a · peronia #c53a27 · chetoslovaquia #3b6fe0 · franja #d3a928 (fondos/líneas se derivan del acento con color-mix)
+  PALETA base  bg #0b0e08 · panel #11160d · panel2 #181f12 · línea #2c3722 · texto #d6dfc6 · apagado #7f8c6e
+          acento (ámbar hazard) #f0a31c · ok (fósforo) #8be04e · peligro (óxido) #d2501f
+  FUENTES Chakra Petch (UI / títulos) · JetBrains Mono (datos HUD, teclas)
+  INTENCIÓN
+   1. Evolución de la terminal verde retro: fósforo para estado, ámbar hazard para lo accionable.
+   2. Crudo e industrial: bordes duros, esquinas cortadas, etiquetas tipo chapa, nada de redondeos SaaS.
+   3. El CTA primario es el único elemento que grita: grande, ámbar, con pulso.
+   4. Misma gramática en madre y ESC: solo cambian rail y paneles, nunca la cáscara.
+   5. Portable: tokens --rg-* en :root, clases planas, cero librerías, sin blur pesado sobre el juego.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--rg-text:#dcdfd3;--rg-ok:#8be04e;--rg-danger:#d2501f;--rg-ui:'Chakra Petch','Segoe UI',system-ui,sans-serif;--rg-mono:'JetBrains Mono',Consolas,monospace;--rg-cut:10px;color-scheme:dark}
+/* BANDOS: solo estas 4 líneas definen el tema. Todo lo demás se deriva del acento. */
+body,body[data-bando=neutro]{--rg-accent:#7dd34a;--rg-accent-text:#9be86a;--rg-on-accent:#0b1405;--rg-rgb:125,211,74}
+body[data-bando=peronia]{--rg-accent:#c53a27;--rg-accent-text:#ff8a72;--rg-on-accent:#fff;--rg-rgb:197,58,39}
+body[data-bando=chetoslovaquia]{--rg-accent:#3b6fe0;--rg-accent-text:#86adff;--rg-on-accent:#fff;--rg-rgb:59,111,224}
+body[data-bando=franja]{--rg-accent:#d3a928;--rg-accent-text:#ecc84e;--rg-on-accent:#14100a;--rg-rgb:211,169,40}
+body{--rg-bg:color-mix(in srgb,var(--rg-accent) 4%,#090a08);--rg-panel:color-mix(in srgb,var(--rg-accent) 6%,#0e100c);--rg-panel2:color-mix(in srgb,var(--rg-accent) 10%,#13160f);--rg-line:color-mix(in srgb,var(--rg-accent) 24%,#22251d);--rg-dim:color-mix(in srgb,var(--rg-accent) 14%,#8a8d84)}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{min-height:100%;background:#050704;color:var(--rg-text);font-family:var(--rg-ui);font-size:16px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--rg-accent);outline-offset:2px}
+.bar{display:flex;gap:.5rem;align-items:center;justify-content:center;padding:.7rem;font-family:var(--rg-mono);font-size:.75rem;color:var(--rg-dim)}
+.bar button{min-height:44px;padding:0 1.2rem;border:1px solid var(--rg-line);background:var(--rg-panel);text-transform:uppercase;letter-spacing:.1em}
+.sep{width:1px;height:28px;background:var(--rg-line);margin:0 .4rem}
+.bar .sw{display:inline-flex;align-items:center;gap:.5rem}.bar .sw i{width:14px;height:14px;border-radius:3px;background:var(--c)}
+.bar button[aria-pressed=true]{border-color:var(--rg-accent);color:var(--rg-accent-text)}
+/* escena falsa del juego (solo para el mock) */
+.stage{margin:0 auto;width:min(1100px,100%);padding:clamp(8px,2vw,24px);min-height:calc(100vh - 70px);display:flex;
+background:linear-gradient(180deg,color-mix(in srgb,var(--rg-accent) 14%,#0c0e0a) 0%,color-mix(in srgb,var(--rg-accent) 24%,#1a1c15) 48%,#0d0b07 48.2%,#050504 100%);transition:background .3s}
+.shell{display:grid;grid-template-columns:240px 1fr;width:100%;min-height:560px;background:color-mix(in srgb,var(--rg-bg) 94%,transparent);border:1px solid var(--rg-line);
+box-shadow:0 0 0 1px #000,0 20px 60px rgba(0,0,0,.7);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+/* RAIL */
+.rail{display:flex;flex-direction:column;gap:6px;padding:14px;background:var(--rg-panel);border-right:1px solid var(--rg-line)}
+.brand{font-weight:700;letter-spacing:.2em;font-size:.95rem;color:var(--rg-accent-text);padding:4px 6px 12px;border-bottom:1px dashed var(--rg-line);margin-bottom:6px}
+.brand small{display:block;font-family:var(--rg-mono);font-weight:400;font-size:.6rem;letter-spacing:.1em;color:var(--rg-dim)}
+.rail-btn,.chrome{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 12px;border-left:3px solid transparent;text-transform:uppercase;letter-spacing:.12em;font-weight:600;font-size:.85rem;color:var(--rg-dim);transition:background .12s,color .12s}
+.rail-btn:hover{color:var(--rg-text);background:var(--rg-panel2)}
+.rail-btn.on{color:#fff;border-left-color:var(--rg-accent);background:linear-gradient(90deg,rgba(var(--rg-rgb),.16),transparent)}
+.ico{width:22px;text-align:center;font-size:1.1rem;flex-shrink:0}
+.chrome{border:1px solid var(--rg-accent);color:var(--rg-accent-text);justify-content:center;margin-bottom:8px;background:rgba(var(--rg-rgb),.08)}
+.chrome:hover{background:var(--rg-accent);color:var(--rg-on-accent)}
+.spacer{flex:1}
+.chrome.foot{border-color:var(--rg-line);color:var(--rg-dim);margin:0;justify-content:flex-start}
+.chrome.foot:hover{border-color:var(--rg-danger);background:rgba(210,80,31,.12);color:#ffb59a}
+/* HEAD + SISTEMA */
+.main{display:flex;flex-direction:column;min-width:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:12px 22px;border-bottom:1px solid var(--rg-line);background:var(--rg-panel2)}
+.head h1{font-size:1.2rem;letter-spacing:.25em;text-transform:uppercase}
+.head h1::before{content:"// ";color:var(--rg-accent-text)}
+.system{display:flex;gap:4px}
+.sys{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--rg-line);background:var(--rg-panel);color:var(--rg-dim);font-size:1.1rem}
+.sys:hover{color:var(--rg-text);border-color:var(--rg-dim)}
+.sys.on{color:var(--rg-accent-text);border-color:var(--rg-accent)}
+/* DISPLAY */
+.display{flex:1;padding:clamp(16px,3vw,32px);overflow:auto}
+.display>article{display:flex;flex-direction:column;gap:1rem;animation:in .25s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.kicker{font-family:var(--rg-mono);font-size:.75rem;letter-spacing:.3em;text-transform:uppercase;color:var(--rg-accent-text)}
+.slogan{font-size:clamp(1.5rem,3.4vw,2.5rem);font-weight:700;line-height:1.15;max-width:18ch;text-transform:uppercase}
+.lead{max-width:52ch;line-height:1.55;color:var(--rg-dim)}
+.cta{align-self:flex-start;min-height:64px;padding:0 3rem;font-weight:700;font-size:1.5rem;letter-spacing:.3em;text-transform:uppercase;background:var(--rg-accent);color:var(--rg-on-accent);
+clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));margin-top:.5rem;transition:filter .12s,transform .12s}
+.cta:hover{filter:brightness(1.12);transform:translateY(-2px)}
+.cta.big{animation:pulse 1.8s ease-in-out infinite;box-shadow:0 0 0 0 rgba(var(--rg-rgb),.6)}
+@keyframes pulse{50%{filter:drop-shadow(0 0 14px rgba(var(--rg-rgb),.75))}}
+.cta.alt{background:transparent;color:var(--rg-text);border:0;outline:1px solid var(--rg-line);font-size:.9rem;min-height:48px;padding:0 1.6rem;letter-spacing:.2em}
+.cta.alt:hover{outline-color:var(--rg-accent);color:var(--rg-accent-text);transform:none}
+.cta.sm{font-size:.95rem;min-height:48px;padding:0 1.6rem;letter-spacing:.2em}
+.state{display:flex;height:12px;border:1px solid var(--rg-line)}.state i{display:block}.leg{display:flex;gap:1rem;flex-wrap:wrap;font-family:var(--rg-mono);font-size:.7rem;color:var(--rg-dim)}.leg b{color:var(--rg-text)}.leg s{display:inline-block;width:9px;height:9px;margin-right:5px;text-decoration:none}
+.cta.danger{background:repeating-linear-gradient(135deg,#2a0f08 0 10px,#3a160b 10px 20px);color:#ffb59a;outline:2px solid var(--rg-danger);clip-path:none}
+.cta.danger::before{content:"⚠ "}
+.ctas{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}
+.note{font-family:var(--rg-mono);font-size:.72rem;color:var(--rg-dim)}
+/* filas */
+.list{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:16px;min-height:64px;padding:8px 16px;background:var(--rg-panel);border:1px solid var(--rg-line);border-left:3px solid var(--rg-line);transition:all .12s}
+.row:hover{border-color:var(--rg-accent);background:var(--rg-panel2);transform:translateX(4px)}
+.row .ico{font-size:1.5rem;width:36px;color:var(--rg-accent-text)}
+.row b{display:block;text-transform:uppercase;letter-spacing:.12em;font-size:.95rem}
+.row span.t{display:block;font-size:.82rem;color:var(--rg-dim);margin-top:2px}
+.row .go{margin-left:auto;color:var(--rg-dim);font-family:var(--rg-mono)}
+/* paneles de datos */
+.badge{align-self:flex-start;display:inline-flex;gap:.6rem;align-items:center;padding:.45rem .9rem;border:1px solid var(--rg-accent);color:var(--rg-accent-text);font-family:var(--rg-mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase}
+.badge i{width:8px;height:8px;background:var(--rg-accent);border-radius:50%}
+.meter{height:14px;background:#050704;border:1px solid var(--rg-line);position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--rg-ok) 0 8px,transparent 8px 10px)}
+.meter.warn i{background:repeating-linear-gradient(90deg,var(--rg-accent) 0 8px,transparent 8px 10px)}
+.lab{display:flex;justify-content:space-between;font-family:var(--rg-mono);font-size:.75rem;color:var(--rg-dim);margin-bottom:4px;text-transform:uppercase;letter-spacing:.1em}
+.lab b{color:var(--rg-text)}
+.box{padding:16px;background:var(--rg-panel);border:1px solid var(--rg-line);display:flex;flex-direction:column;gap:12px;max-width:560px}
+.kbd{font-family:var(--rg-mono);font-size:.8rem;padding:3px 9px;border:1px solid var(--rg-dim);border-bottom-width:3px;background:var(--rg-panel2);color:var(--rg-text)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:44px;padding:0 1rem;border:1px dashed var(--rg-dim);color:var(--rg-dim);font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;display:inline-flex;align-items:center}
+.chip:hover{color:var(--rg-accent-text);border-color:var(--rg-accent)}
+.tech{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.node{padding:14px;border:1px solid var(--rg-line);background:var(--rg-panel);min-height:96px;display:flex;flex-direction:column;gap:6px;position:relative}
+.node b{font-size:.85rem;letter-spacing:.1em;text-transform:uppercase}
+.node small{font-family:var(--rg-mono);font-size:.68rem;color:var(--rg-dim)}
+.node.ok{border-color:var(--rg-ok)}.node.ok small{color:var(--rg-ok)}
+.node.lock{opacity:.5;border-style:dashed}
+.terr{max-width:640px;padding:20px;border:1px solid var(--rg-accent);background:linear-gradient(135deg,rgba(var(--rg-rgb),.1),var(--rg-panel) 60%);display:flex;flex-direction:column;gap:14px}
+.terr h2{font-size:1.5rem;letter-spacing:.15em;text-transform:uppercase}
+.terr .g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.soon{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;max-width:640px}
+.soon div{padding:12px;border:1px dashed var(--rg-line);color:var(--rg-dim);text-transform:uppercase;letter-spacing:.1em;font-size:.8rem}
+.soon small{display:block;font-family:var(--rg-mono);font-size:.65rem;color:var(--rg-accent-text);margin-top:4px}
+/* opciones */
+.opt h3{font-family:var(--rg-mono);font-size:.7rem;letter-spacing:.3em;text-transform:uppercase;color:var(--rg-accent-text)}
+.ctl{display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:44px}
+.ctl label{font-size:.85rem;letter-spacing:.08em;text-transform:uppercase}
+input[type=range]{accent-color:var(--rg-accent);width:min(220px,45%);height:44px}
+.tog{width:52px;height:28px;background:#050704;border:1px solid var(--rg-dim);position:relative;appearance:none;cursor:pointer}
+.tog::after{content:"";position:absolute;inset:3px auto 3px 3px;width:20px;background:var(--rg-dim);transition:transform .15s}
+.tog:checked{border-color:var(--rg-accent)}.tog:checked::after{transform:translateX(24px);background:var(--rg-accent)}
+@media(max-width:720px){.shell{grid-template-columns:64px 1fr}.rail-btn span:not(.ico),.chrome span:not(.ico),.brand small{display:none}.brand{font-size:.7rem;letter-spacing:.05em}.rail{padding:8px}.rail-btn,.chrome{padding:0;justify-content:center}.head h1{font-size:.95rem;letter-spacing:.15em}.cta{padding:0 1.6rem;font-size:1.1rem}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bar"><span>VISTA:</span><button data-view="mother" aria-pressed="true">Madre</button><button data-view="esc" aria-pressed="false">ESC</button><span class="sep"></span><span>BANDO:</span>
+<button class="sw" data-bando-set="neutro" aria-pressed="true" style="--c:#7dd34a"><i></i>Sin bando</button>
+<button class="sw" data-bando-set="peronia" aria-pressed="false" style="--c:#c53a27"><i></i>Peronia</button>
+<button class="sw" data-bando-set="chetoslovaquia" aria-pressed="false" style="--c:#3b6fe0"><i></i>Chetoslovaquia</button>
+<button class="sw" data-bando-set="franja" aria-pressed="false" style="--c:#d3a928"><i></i>Franja Degrassa</button></div>
+
+<div class="stage">
+
+<!-- ============ MENÚ MADRE ============ -->
+<section data-shell="mother" class="shell">
+  <aside data-rail="mother" class="rail" aria-label="Familias">
+    <div class="brand">LA GRIETA<small data-bando-name>SIN BANDO</small></div>
+    <button class="rail-btn on" data-go="jugar"><span class="ico">▶</span><span>Jugar</span></button>
+    <button class="rail-btn" data-go="tutorial"><span class="ico">◈</span><span>Tutorial</span></button>
+    <button class="rail-btn" data-go="modos"><span class="ico">▦</span><span>Modos</span></button>
+    <button class="rail-btn" data-go="social"><span class="ico">☍</span><span>Social</span></button>
+    <button class="rail-btn" data-go="opciones"><span class="ico">⚙</span><span>Opciones</span></button>
+    <div class="spacer"></div>
+    <button class="chrome foot" data-chrome="volver-sitio" data-go="exit-confirm"><span class="ico">⎋</span><span>Volver a La Grieta</span></button>
+  </aside>
+  <div class="main">
+    <header data-head="mother" class="head">
+      <h1 data-title></h1>
+      <nav data-system="mother" class="system" aria-label="Sistema">
+        <button class="sys on" data-go="jugar" title="Jugar" aria-label="Jugar">▶</button>
+        <button class="sys" data-go="tutorial" title="Tutorial" aria-label="Tutorial">◈</button>
+        <button class="sys" data-go="modos" title="Modos" aria-label="Modos">▦</button>
+        <button class="sys" data-go="social" title="Social" aria-label="Social">☍</button>
+        <button class="sys" data-go="opciones" title="Opciones" aria-label="Opciones">⚙</button>
+      </nav>
+    </header>
+    <div data-display="mother" class="display">
+      <article data-panel="jugar">
+        <div class="kicker">La Grieta</div>
+        <div class="slogan">Explora &amp; Craftea. Construye &amp; Combate. Comercia &amp; Conquista!</div>
+        <p class="lead">Un mundo abierto que se rompe y se reconstruye. Juntá recursos, armá tu base y defendé lo tuyo.</p>
+        <button class="cta big" data-cta="deploy">JUGAR</button>
+      </article>
+      <article data-panel="tutorial" hidden>
+        <div class="kicker">La Grieta</div>
+        <div class="slogan">Aprendé a sobrevivir</div>
+        <p class="lead">Movimiento, crafteo y combate en cinco minutos. Sin riesgo, sin pérdidas.</p>
+        <div class="ctas"><button class="cta big">Empezar</button><button class="cta alt" data-go="modos">Ya lo completé → Modos</button></div>
+        <p class="note">Variante A: Empezar (nuevo). Variante B: si está completo, el CTA pasa a MODOS.</p>
+      </article>
+      <article data-panel="modos" hidden>
+        <div class="list">
+          <button class="row"><span class="ico">✹</span><div><b>La Grieta</b><span class="t">El mundo persistente. Explorá, construí y combatí.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">◈</span><div><b>Tutorial</b><span class="t">Cinco minutos para aprender lo básico.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">⌖</span><div><b>Combat Lab</b><span class="t">Campo de pruebas de armas y puntería.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">▣</span><div><b>Playground</b><span class="t">Sandbox libre, sin reglas ni progreso.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">⌬</span><div><b>Crear mundo</b><span class="t">Tu propio servidor con tus reglas.</span></div><span class="go">›</span></button>
+        </div>
+      </article>
+      <article data-panel="social" hidden>
+        <div class="list">
+          <button class="row"><span class="ico">☍</span><div><b>Con amigos</b><span class="t">Invitá o unite a un escuadrón.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">▦</span><div><b>Mis mundos</b><span class="t">Los mundos que creaste o guardaste.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">✦</span><div><b>Comunidad</b><span class="t">Mundos públicos, eventos y rankings.</span></div><span class="go">›</span></button>
+          <button class="row"><span class="ico">⌬</span><div><b>Crear mundo</b><span class="t">Armá uno nuevo y compartilo.</span></div><span class="go">›</span></button>
+        </div>
+      </article>
+      <article data-panel="opciones" class="opt" hidden></article>
+      <article data-panel="exit-confirm" hidden>
+        <div class="kicker" style="color:var(--rg-danger)">Atención</div>
+        <div class="slogan">¿Volver a La Grieta?</div>
+        <p class="lead">Vas a salir del menú y volver al sitio. Si hay una partida en curso, el progreso no guardado se pierde.</p>
+        <div class="ctas"><button class="cta sm" data-cta="exit-abort">Quedarme</button><button class="cta sm danger" data-cta="exit-confirm">Confirmar salida</button></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MENÚ ESC ============ -->
+<section data-shell="esc" class="shell" hidden>
+  <aside data-rail="esc" class="rail" aria-label="Familias">
+    <button class="chrome" data-chrome="menu-principal"><span class="ico">☰</span><span>Menú principal</span></button>
+    <button class="rail-btn on" data-go="jugador"><span class="ico">☻</span><span>Jugador</span></button>
+    <button class="rail-btn" data-go="tecnologia"><span class="ico">⌬</span><span>Tecnología</span></button>
+    <button class="rail-btn" data-go="argenlandia"><span class="ico">⌖</span><span>Argenlandia</span></button>
+    <button class="rail-btn" data-go="opciones"><span class="ico">⚙</span><span>Opciones</span></button>
+    <div class="spacer"></div>
+    <button class="chrome foot" data-chrome="volver-sitio" data-go="exit-confirm"><span class="ico">⎋</span><span>Volver a La Grieta</span></button>
+  </aside>
+  <div class="main">
+    <header data-head="esc" class="head">
+      <h1 data-title></h1>
+      <nav data-system="esc" class="system" aria-label="Sistema">
+        <button class="sys" data-chrome="menu-principal" title="Menú principal" aria-label="Menú principal">☰</button>
+        <button class="sys on" data-go="jugador" title="Jugador" aria-label="Jugador">☻</button>
+        <button class="sys" data-go="tecnologia" title="Tecnología" aria-label="Tecnología">⌬</button>
+        <button class="sys" data-go="argenlandia" title="Argenlandia" aria-label="Argenlandia">⌖</button>
+        <button class="sys" data-go="opciones" title="Opciones" aria-label="Opciones">⚙</button>
+      </nav>
+    </header>
+    <div data-display="esc" class="display">
+      <article data-panel="jugador">
+        <div class="badge" data-territory="badge"><i></i>Sector 7 · Cuadrante C4</div>
+        <div class="box">
+          <div><div class="lab"><span>Salud</span><b>82 / 100</b></div><div class="meter"><i style="width:82%"></i></div></div>
+          <div><div class="lab"><span>Hambre</span><b>64%</b></div><div class="meter warn"><i style="width:64%"></i></div></div>
+          <div class="note">Atajo: <span class="kbd">I</span> abre la Mochila</div>
+        </div>
+        <button class="cta big" data-cta="continuar">CONTINUAR</button>
+        <div class="chips" aria-label="Herramientas de construcción"><span class="chip">⚒ Martillo</span><span class="chip">▤ Plano</span><span class="chip">✕ Demoler</span><span class="chip">⟳ Rotar</span></div>
+      </article>
+      <article data-panel="tecnologia" hidden>
+        <p class="lead">Árbol tecnológico (placeholder visual).</p>
+        <div class="tech">
+          <div class="node ok"><b>Herramientas</b><small>✓ DESBLOQUEADO</small></div>
+          <div class="node ok"><b>Fogata</b><small>✓ DESBLOQUEADO</small></div>
+          <div class="node"><b>Forja</b><small>COSTO: 40 hierro</small></div>
+          <div class="node lock"><b>Electricidad</b><small>🔒 REQ: Forja</small></div>
+          <div class="node lock"><b>Armería</b><small>🔒 REQ: Forja</small></div>
+          <div class="node lock"><b>Vehículos</b><small>🔒 REQ: Electricidad</small></div>
+        </div>
+      </article>
+      <article data-panel="argenlandia" hidden>
+        <div class="terr" data-territory="card">
+          <div class="kicker">Territorio actual</div>
+          <h2>Sector 7 · Cuadrante C4</h2>
+          <div><div class="lab"><span>Barra ancla</span><b>72%</b></div><div class="meter warn"><i style="width:72%"></i></div></div>
+          <div><div class="lab"><span>Estado de la Grieta</span></div><div class="state"><i style="width:26%;background:#c53a27"></i><i style="width:9%;background:#3b6fe0"></i><i style="width:65%;background:#d3a928"></i></div>
+          <div class="leg" style="margin-top:6px"><span><s style="background:#c53a27"></s>Peronia <b>26%</b></span><span><s style="background:#3b6fe0"></s>Chetoslovaquia <b>9%</b></span><span><s style="background:#d3a928"></s>Franja Degrassa <b>65%</b></span></div></div>
+          <div class="g">
+            <div><div class="lab"><span>Modo</span></div><b>Supervivencia</b></div>
+            <div><div class="lab"><span>Tile</span></div><b class="note" style="font-size:.9rem;color:var(--rg-text)">128 : 044</b></div>
+            <div><div class="lab"><span>Jugadores</span></div><b>12 / 32</b></div>
+            <div><div class="lab"><span>Estado</span></div><b style="color:var(--rg-ok)">Estable</b></div>
+          </div>
+          <button class="cta sm danger" data-go="exit-confirm">Volver a La Grieta</button>
+        </div>
+        <div class="soon"><div>Mapa<small>PRÓXIMAMENTE</small></div><div>Lore<small>PRÓXIMAMENTE</small></div><div>Perfil<small>PRÓXIMAMENTE</small></div></div>
+      </article>
+      <article data-panel="opciones" class="opt" hidden></article>
+      <article data-panel="exit-confirm" hidden>
+        <div class="kicker" style="color:var(--rg-danger)">Atención</div>
+        <div class="slogan">¿Volver a La Grieta?</div>
+        <p class="lead">Vas a salir de la partida y volver al sitio. El progreso no guardado se pierde.</p>
+        <div class="ctas"><button class="cta sm" data-cta="exit-abort">Quedarme</button><button class="cta sm danger" data-cta="exit-confirm">Confirmar salida</button></div>
+      </article>
+    </div>
+  </div>
+</section>
+</div>
+
+<!-- Bloque Opciones compartido: se clona en madre y ESC para que sean idénticos -->
+<template id="opts">
+  <div class="box"><h3>Sonido</h3>
+    <div class="ctl"><label>Maestro</label><input type="range" value="80" aria-label="Volumen maestro"></div>
+    <div class="ctl"><label>Efectos</label><input type="range" value="70" aria-label="Volumen de efectos"></div>
+    <div class="ctl"><label>Música</label><input type="range" value="40" aria-label="Volumen de música"></div></div>
+  <div class="box"><h3>Teclas</h3>
+    <div class="ctl"><label>Mover</label><span><span class="kbd">W</span> <span class="kbd">A</span> <span class="kbd">S</span> <span class="kbd">D</span></span></div>
+    <div class="ctl"><label>Mochila</label><span class="kbd">I</span></div>
+    <div class="ctl"><label>Menú</label><span class="kbd">ESC</span></div></div>
+  <div class="box"><h3>Controles</h3>
+    <div class="ctl"><label>Sensibilidad</label><input type="range" value="50" aria-label="Sensibilidad"></div>
+    <div class="ctl"><label>Invertir eje Y</label><input type="checkbox" class="tog" aria-label="Invertir eje Y"></div></div>
+  <div class="box"><h3>Cuenta</h3>
+    <div class="ctl"><label>Usuario</label><b class="note" style="color:var(--rg-text)">invitado_0451</b></div>
+    <button class="cta alt">Cerrar sesión</button></div>
+</template>
+
+<script>
+(function(){
+var T={jugar:'Jugar',tutorial:'Tutorial',modos:'Modos',social:'Social',opciones:'Opciones','exit-confirm':'Salir',jugador:'Jugador',tecnologia:'Tecnología',argenlandia:'Argenlandia'};
+var tpl=document.getElementById('opts');
+document.querySelectorAll('[data-panel=opciones]').forEach(function(p){p.appendChild(tpl.content.cloneNode(true))});
+var shells=[].slice.call(document.querySelectorAll('[data-shell]'));
+shells.forEach(function(sh){
+  var prev=sh.querySelector('[data-panel]:not([hidden])').dataset.panel;
+  function show(name){
+    if(name!=='exit-confirm')prev=name;
+    sh.querySelectorAll('[data-panel]').forEach(function(a){a.hidden=a.dataset.panel!==name});
+    sh.querySelector('[data-title]').textContent=T[name];
+    sh.querySelectorAll('.rail-btn,.sys').forEach(function(b){b.classList.toggle('on',b.dataset.go===(name==='exit-confirm'?prev:name))});
+  }
+  sh.addEventListener('click',function(e){
+    var g=e.target.closest('[data-go]');if(g&&sh.contains(g)){show(g.dataset.go);return}
+    var c=e.target.closest('[data-cta=exit-abort]');if(c){show(prev);return}
+    var m=e.target.closest('[data-chrome=menu-principal]');if(m)setView('mother');
+  });
+  show(prev);
+});
+function setView(v){
+  shells.forEach(function(s){s.hidden=s.dataset.shell!==v});
+  document.querySelectorAll('[data-view]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.view===v)});
+}
+document.querySelectorAll('[data-view]').forEach(function(b){b.onclick=function(){setView(b.dataset.view)}});
+var N={neutro:'SIN BANDO',peronia:'PERONIA',chetoslovaquia:'CHETOSLOVAQUIA',franja:'FRANJA DEGRASSA'};
+function setBando(k){
+  document.body.dataset.bando=k;
+  document.querySelectorAll('[data-bando-set]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.bandoSet===k)});
+  document.querySelectorAll('[data-bando-name]').forEach(function(n){n.textContent='BANDO: '+N[k]});
+}
+document.querySelectorAll('[data-bando-set]').forEach(function(b){b.onclick=function(){setBando(b.dataset.bandoSet)}});
+setBando('neutro');
+})();
+</script>
+</body>
+</html>

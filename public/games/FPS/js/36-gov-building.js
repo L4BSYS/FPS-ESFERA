@@ -1,0 +1,533 @@
+// js/36-gov-building.js — Exterior municipal (CANTERA MUNICIPIOS → FPS).
+// LOAD: after 00-identity + 08-build (createLockedDoor). Used by 19-levels buildQuadrantLevel.
+// Contrato: CONTRATO-gov-capitales.md — middle@lujania, luxury@chetohills, ruined@esperanza.
+(function (global) {
+  'use strict';
+
+  var GEO_BOX = null;
+  var GEO_TRI = null;
+  var _matCache = Object.create(null);
+  var _texCache = Object.create(null);
+
+  function ensureGeo() {
+    if (!GEO_BOX) GEO_BOX = new THREE.BoxGeometry(1, 1, 1);
+    if (!GEO_TRI) GEO_TRI = new THREE.CylinderGeometry(0.5, 0.5, 1, 3);
+  }
+
+  function tok(name, fb) {
+    if (typeof identityColor === 'function') return identityColor(name, fb != null ? fb : 0xff00ff);
+    return fb != null ? fb : 0xff00ff;
+  }
+
+  function M(colorHex, o) {
+    o = o || {};
+    var rough = o.r != null ? o.r : 0.9;
+    var metal = o.m != null ? o.m : 0.05;
+    var e = o.e || 0;
+    var ei = o.ei || 0;
+    var k = colorHex + '|' + e + '|' + ei + '|' + rough + '|' + metal;
+    if (_matCache[k]) return _matCache[k];
+    var mat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      flatShading: true,
+      roughness: rough,
+      metalness: metal,
+      emissive: e,
+      emissiveIntensity: ei
+    });
+    _matCache[k] = mat;
+    return mat;
+  }
+
+  function mulberry32(a) {
+    return function () {
+      var t = (a += 0x6d2b79f5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function B(parent, color, w, h, d, x, y, z, o) {
+    o = o || {};
+    ensureGeo();
+    var mesh = new THREE.Mesh(GEO_BOX, M(color, o));
+    mesh.scale.set(w, h, d);
+    mesh.position.set(x, y, z);
+    if (o.rx) mesh.rotation.x = o.rx;
+    if (o.ry) mesh.rotation.y = o.ry;
+    if (o.rz) mesh.rotation.z = o.rz;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function P(parent, color, width, height, depth, x, yBottom, z, o) {
+    o = o || {};
+    ensureGeo();
+    var sx = width / 0.866;
+    var sy = depth;
+    var sz = height / 0.75;
+    var mesh = new THREE.Mesh(GEO_TRI, M(color, o));
+    mesh.scale.set(sx, sy, sz);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, yBottom + height / 3, z);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function makeSignTexture(spec, key) {
+    var ck = 'gov_sign_' + key + '_' + (spec.text || '');
+    if (_texCache[ck]) return _texCache[ck];
+    var c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = spec.bg || '#1a1408';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = spec.border || '#888';
+    ctx.fillRect(0, 0, 256, 4);
+    ctx.fillRect(0, 60, 256, 4);
+    ctx.fillRect(0, 0, 4, 64);
+    ctx.fillRect(252, 0, 4, 64);
+    ctx.fillStyle = spec.fg || '#eee';
+    ctx.font = 'bold 28px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(spec.text || '', 128, 34);
+    var t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    _texCache[ck] = t;
+    return t;
+  }
+
+  // Sign texts = contrato capitales (no los del sketch v5 cruzados).
+  var GOV_VARIANTS = {
+    luxury: {
+      key: 'luxury', label: 'Trámites',
+      W: 16, D: 10, H: 7,
+      steps: 3, stepH: 0.35, stepRun: 0.85,
+      doorW: 2.6, doorH: 3.2,
+      colH: 4.4, colThick: 0.85,
+      colX: [-5.0, -1.9, 1.9, 5.0],
+      friezeH: 1.6, friezeD: 1.0,
+      pediment: true, wings: 'full', statues: true, lamps: true, flag: true, damage: 0,
+      tokens: {
+        wall: 'paper-cream', wall2: 'paper-white', trim: 'gold-key',
+        accent: 'claim-amber', roof: 'struct-neutral', door: 'wood-prop',
+        glass: 'metal-prop', plaza: 'paper-cream',
+        sign: { bg: '#1a1408', fg: '#f0d98a', border: '#d4af37', text: 'TRÁMITES' },
+        plaque: { bg: '#1a1408', fg: '#f0d98a', border: '#d4af37', text: 'ENTRADA' }
+      }
+    },
+    middle: {
+      key: 'middle', label: 'Municipio',
+      W: 16, D: 10, H: 7,
+      steps: 3, stepH: 0.35, stepRun: 0.85,
+      doorW: 2.6, doorH: 3.2,
+      colH: 4.4, colThick: 0.85,
+      colX: [-5.0, -1.9, 1.9, 5.0],
+      friezeH: 1.6, friezeD: 1.0,
+      pediment: 'stub', wings: 'stub', statues: false, lamps: false, flag: true, damage: 0.35,
+      tokens: {
+        wall: 'struct-neutral', wall2: 'res-stone', trim: 'metal-prop',
+        accent: 'ammo-box', roof: 'metal-prop', door: 'metal-prop',
+        glass: 'metal-prop', plaza: 'res-stone',
+        sign: { bg: '#1a1c14', fg: '#c8b98a', border: '#5a6a3a', text: 'MUNICIPIO' },
+        plaque: { bg: '#1a1c14', fg: '#c8b98a', border: '#5a6a3a', text: 'ENTRADA' }
+      }
+    },
+    ruined: {
+      key: 'ruined', label: 'Cerrado',
+      W: 16, D: 10, H: 7,
+      steps: 3, stepH: 0.35, stepRun: 0.85,
+      doorW: 2.6, doorH: 3.2,
+      colH: 4.4, colThick: 0.85,
+      colX: [-5.0, -1.9, 1.9, 5.0],
+      friezeH: 1.6, friezeD: 1.0,
+      pediment: 'broken', wings: 'none', statues: false, lamps: false, flag: 'broken', damage: 1.0,
+      tokens: {
+        wall: 'res-stone', wall2: 'wood-prop', trim: 'accent-red',
+        accent: 'accent-red', roof: 'metal-prop', door: 'metal-prop',
+        glass: 'metal-prop', plaza: 'res-stone',
+        sign: { bg: '#1c1a14', fg: '#8a8060', border: '#5a3a2a', text: 'CERRADO' },
+        plaque: { bg: '#1c1a14', fg: '#8a8060', border: '#5a3a2a', text: 'NO ATIENDE' }
+      }
+    }
+  };
+
+  function createGovBuilding(variantKey) {
+    var cfg = GOV_VARIANTS[variantKey] || GOV_VARIANTS.middle;
+    var g = new THREE.Group();
+    g.name = 'GovBuilding_' + cfg.key;
+    g.userData.kind = 'govBuilding';
+    g.userData.variant = cfg.key;
+    g.userData.role = (typeof govBuildingRoleForVariant === 'function')
+      ? govBuildingRoleForVariant(cfg.key) : cfg.label;
+    g.userData.label = cfg.label;
+    g.userData.identityId = 'gov_building';
+
+    var rnd = mulberry32(cfg.key.charCodeAt(0) * 977 + 13);
+    var W = cfg.W, D = cfg.D, H = cfg.H;
+    var baseY = cfg.steps * cfg.stepH;
+    var frontDepth = cfg.steps * cfg.stepRun;
+    var T = cfg.tokens;
+    var col = function (name) { return tok(T[name], 0x888888); };
+    var R = { r: cfg.damage >= 1 ? 1.0 : 0.85, m: 0.05 };
+
+    // Plaza flat (sin noise atlas — barato)
+    B(g, col('plaza'), W + 8, 0.08, frontDepth + 6, 0, 0.04, D / 2 + (frontDepth + 6) / 2 - 0.5, R);
+
+    var i, k, sw, sd, sy, sz, isTop, stepCol;
+    for (i = 0; i < cfg.steps; i++) {
+      k = cfg.steps - i;
+      sw = W + k * 0.5;
+      sd = k * cfg.stepRun;
+      sy = i * cfg.stepH + cfg.stepH / 2;
+      sz = D / 2 + sd / 2;
+      isTop = i === cfg.steps - 1;
+      stepCol = isTop ? col('trim') : col('wall2');
+      if (cfg.damage >= 1 && isTop) {
+        B(g, stepCol, sw * 0.34, cfg.stepH, sd, -sw * 0.33, sy - 0.04, sz, Object.assign({ rz: 0.03 }, R));
+        B(g, stepCol, sw * 0.26, cfg.stepH, sd * 0.8, sw * 0.37, sy - 0.09, sz + 0.15, Object.assign({ rz: -0.05 }, R));
+      } else {
+        B(g, stepCol, sw, cfg.stepH, sd, 0, sy, sz, R);
+      }
+    }
+
+    B(g, col('wall2'), W, baseY, D, 0, baseY / 2, 0, R);
+    if (cfg.wings === 'full') {
+      [-1, 1].forEach(function (s) {
+        B(g, col('wall2'), 3.6, baseY, D * 0.75, s * (W / 2 + 1.8), baseY / 2, -0.8, R);
+      });
+    } else if (cfg.wings === 'stub') {
+      [-1, 1].forEach(function (s) {
+        B(g, col('wall2'), 1.6, baseY, D * 0.5, s * (W / 2 + 0.8), baseY / 2, -1.5, R);
+      });
+    }
+
+    B(g, col('wall'), W, H, D, 0, baseY + H / 2, 0, R);
+    B(g, col('roof'), W + 0.6, 0.35, D + 0.6, 0, baseY + H + 0.17, 0, R);
+
+    if (cfg.wings === 'full') {
+      [-1, 1].forEach(function (s) {
+        var wh = H * 0.78;
+        B(g, col('wall2'), 3.6, wh, D * 0.75, s * (W / 2 + 1.8), baseY + wh / 2, -0.8, R);
+        B(g, col('roof'), 4.0, 0.3, D * 0.75 + 0.4, s * (W / 2 + 1.8), baseY + wh + 0.15, -0.8, R);
+      });
+    } else if (cfg.wings === 'stub') {
+      [-1, 1].forEach(function (s) {
+        var wh = H * 0.45;
+        B(g, col('wall2'), 1.6, wh, D * 0.5, s * (W / 2 + 0.8), baseY + wh / 2, -1.5, R);
+      });
+    }
+
+    var CO = cfg.colX;
+    var colZ = D / 2 + 0.75;
+    var colTop = baseY + cfg.colH;
+    for (i = 0; i < CO.length; i++) {
+      var cx = CO[i];
+      var isBroken = cfg.damage >= 1 && (i === 1 || i === 2);
+      if (isBroken) {
+        var bh = cfg.colH * 0.28;
+        B(g, col('wall2'), cfg.colThick, bh, cfg.colThick, cx, baseY + bh / 2, colZ, R);
+        continue;
+      }
+      B(g, col('trim'), cfg.colThick + 0.3, 0.25, cfg.colThick + 0.3, cx, baseY + 0.125, colZ, R);
+      B(g, col('wall'), cfg.colThick, cfg.colH, cfg.colThick, cx, baseY + cfg.colH / 2, colZ, R);
+      B(g, col('trim'), cfg.colThick + 0.35, 0.28, cfg.colThick + 0.35, cx, baseY + cfg.colH - 0.14, colZ, R);
+    }
+
+    var friezeW = Math.abs(CO[0]) * 2 + 2.0;
+    var friezeY = colTop + cfg.friezeH / 2;
+    if (cfg.damage >= 1) {
+      var gapW = 4.6;
+      var pieceW = Math.max(1.4, (friezeW - gapW) / 2);
+      var off = gapW / 2 + pieceW / 2;
+      B(g, col('trim'), pieceW, cfg.friezeH, cfg.friezeD, -off, friezeY, colZ, Object.assign({ rz: 0.04 }, R));
+      B(g, col('trim'), pieceW, cfg.friezeH, cfg.friezeD, off, friezeY - 0.1, colZ, Object.assign({ rz: -0.07 }, R));
+    } else {
+      B(g, col('trim'), friezeW, cfg.friezeH, cfg.friezeD, 0, friezeY, colZ, R);
+    }
+
+    var pedY = colTop + cfg.friezeH;
+    if (cfg.pediment === true) {
+      P(g, col('wall'), friezeW + 0.3, 1.5, cfg.friezeD, 0, pedY, colZ, R);
+      B(g, col('trim'), 0.55, 0.75, 0.55, 0, pedY + 1.85, colZ, R);
+    } else if (cfg.pediment === 'stub') {
+      P(g, col('wall2'), friezeW * 0.5, 1.0, cfg.friezeD, -friezeW * 0.25, pedY, colZ, R);
+    } else if (cfg.pediment === 'broken') {
+      B(g, col('wall2'), 2.6, 0.5, 1.3, 3.2, pedY + 0.25, colZ + 1.2, Object.assign({ rz: 0.35 }, R));
+      B(g, col('wall2'), 1.6, 0.4, 1.1, -3.6, pedY + 0.2, colZ + 1.0, Object.assign({ rz: -0.28 }, R));
+    }
+
+    // Cartel
+    var signTex = makeSignTexture(T.sign, cfg.key);
+    var signFace = new THREE.MeshStandardMaterial({
+      map: signTex, roughness: 0.85, metalness: 0.05,
+      emissive: 0x111008, emissiveIntensity: 0.15
+    });
+    var signEdge = M(col('trim'), { r: 0.85 });
+    var signMesh = new THREE.Mesh(GEO_BOX, [signEdge, signEdge, signEdge, signEdge, signFace, signEdge]);
+    var signW = cfg.damage >= 1 ? 5.6 : 7.4;
+    var signH = cfg.damage >= 1 ? 1.05 : 1.3;
+    signMesh.scale.set(signW, signH, 0.14);
+    signMesh.position.set(0, cfg.damage >= 1 ? friezeY - 0.15 : friezeY, colZ + cfg.friezeD / 2 + 0.04);
+    if (cfg.damage >= 1) signMesh.rotation.z = -0.12;
+    g.add(signMesh);
+
+    // Ventanas frontales
+    function winFront(x, y, w, h, broken) {
+      B(g, col('trim'), w + 0.3, h + 0.3, 0.12, x, y, D / 2 + 0.05, R);
+      B(g, broken ? 0x050505 : col('glass'), w, h, 0.14, x, y, D / 2 + 0.1, R);
+    }
+    [-1, 1].forEach(function (s) {
+      [3.45, 6.7].forEach(function (wx) {
+        [baseY + H * 0.55, baseY + H * 0.82].forEach(function (wy) {
+          winFront(s * wx, wy, 1.2, 1.5, rnd() < cfg.damage * 0.9);
+        });
+      });
+    });
+
+    // Puerta visual
+    var doorZ = D / 2 + 0.08;
+    B(g, col('trim'), cfg.doorW + 0.6, cfg.doorH + 0.4, 0.32, 0, baseY + (cfg.doorH + 0.4) / 2, doorZ, R);
+    B(g, col('door'), cfg.doorW, cfg.doorH, 0.3, 0, baseY + cfg.doorH / 2, doorZ + 0.08, R);
+    if (cfg.damage >= 1) {
+      B(g, 0x050505, cfg.doorW * 0.94, cfg.doorH * 0.9, 0.34, 0, baseY + cfg.doorH * 0.45, doorZ + 0.14, R);
+    }
+
+    // Placa entrada
+    var plaqueZ = frontDepth + D / 2 - 0.15;
+    B(g, col('trim'), 0.1, 1.3, 0.1, 0, 0.65, plaqueZ, R);
+    var ptex = makeSignTexture(T.plaque, cfg.key + '_pl');
+    var pface = new THREE.MeshStandardMaterial({
+      map: ptex, roughness: 0.85, metalness: 0.05,
+      emissive: 0x111008, emissiveIntensity: 0.12
+    });
+    var pm = new THREE.Mesh(GEO_BOX, [signEdge, signEdge, signEdge, signEdge, pface, signEdge]);
+    pm.scale.set(1.55, 0.55, 0.1);
+    pm.position.set(0, 1.55, plaqueZ + 0.02);
+    g.add(pm);
+
+    if (cfg.statues) {
+      [-1, 1].forEach(function (s) {
+        var sx = s * (W / 2 + 1.5);
+        var szz = D / 2 + frontDepth * 0.65;
+        B(g, col('wall2'), 1.2, 1.1, 1.2, sx, 0.55, szz, R);
+        B(g, col('wall'), 0.65, 1.35, 0.65, sx, 1.8, szz, R);
+        B(g, col('wall'), 0.45, 0.45, 0.45, sx, 2.7, szz, R);
+      });
+    }
+    if (cfg.lamps) {
+      [-1, 1].forEach(function (s) {
+        var lx = s * (W / 2 + 0.9);
+        var lz = D / 2 + frontDepth + 1.0;
+        B(g, col('trim'), 0.16, 3.1, 0.16, lx, 1.7, lz, R);
+        B(g, tok('claim-amber', 0xffeebb), 0.5, 0.5, 0.5, lx, 3.45, lz, { e: tok('claim-amber', 0xffcc66), ei: 0.9 });
+      });
+    }
+    if (cfg.flag === true) {
+      var fx = W / 2 - 2.2, fz = -D / 4;
+      B(g, tok('metal-prop'), 0.14, 4.0, 0.14, fx, baseY + H + 2.0, fz, R);
+      // Acento facción se aplica en placeGovBuilding si hay band
+      B(g, tok('accent-red'), 1.8, 1.1, 0.08, fx + 0.9, baseY + H + 3.3, fz, R);
+    } else if (cfg.flag === 'broken') {
+      B(g, tok('metal-prop'), 0.14, 2.4, 0.14, W / 2 - 2.2, baseY + H + 1.2, -D / 4, Object.assign({ rz: 0.2 }, R));
+    }
+
+    if (cfg.damage >= 0.3) {
+      for (i = 0; i < (cfg.damage >= 1 ? 8 : 4); i++) {
+        B(g, 0x3a352c, 0.12 + rnd() * 0.2, 0.9 + rnd() * 2, 0.04,
+          (rnd() - 0.5) * (W - 2.5), baseY + 0.8 + rnd() * (H - 1.8), D / 2 + 0.04,
+          Object.assign({ rz: (rnd() - 0.5) * 0.25 }, R));
+      }
+    }
+
+    var fpW = W;
+    if (cfg.wings === 'full') fpW = W + 7.2;
+    else if (cfg.wings === 'stub') fpW = W + 3.2;
+
+    g.userData.doorAnchor = {
+      x: 0, y: 0, z: frontDepth + D / 2,
+      rotY: 0, width: cfg.doorW, height: cfg.doorH
+    };
+    g.userData.footprint = { w: fpW, d: D, h: baseY + H + 1.5, front: frontDepth };
+    return g;
+  }
+
+  /**
+   * Coloca el edificio + collider + puerta-portal (default → tutorial).
+   * @param {{variant?:string, x:number, z:number, rotY?:number, doorTo?:string, factionBand?:string}} opts
+   */
+  function placeGovBuilding(opts) {
+    opts = opts || {};
+    if (typeof THREE === 'undefined' || typeof scene === 'undefined') return null;
+    var variant = opts.variant || 'middle';
+    var mesh = createGovBuilding(variant);
+    var x = opts.x || 0;
+    var z = opts.z || 0;
+    var rotY = opts.rotY || 0;
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = rotY;
+    mesh.updateMatrixWorld(true);
+    mesh.isStatic = true;
+    mesh.userData.solid = true;
+
+    // Collider cuerpo (sin plaza) — caja invisible
+    var fp = mesh.userData.footprint || { w: 16, d: 10, h: 10 };
+    var hit = new THREE.Mesh(
+      new THREE.BoxGeometry(fp.w * 0.92, fp.h * 0.85, fp.d * 0.92),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hit.position.set(0, fp.h * 0.42, 0);
+    hit.name = 'GovBuildingCollider';
+    hit.userData.solid = true;
+    hit.isStatic = true;
+    mesh.add(hit);
+    hit.updateMatrixWorld(true);
+    hit.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
+    mesh.userData.collideMesh = hit;
+    mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
+
+    scene.add(mesh);
+    if (typeof collidableObjects !== 'undefined' && collidableObjects) {
+      if (collidableObjects.indexOf(hit) === -1) collidableObjects.push(hit);
+    }
+    if (typeof roomObjects !== 'undefined' && roomObjects) roomObjects.push(mesh);
+
+    // Bandera acento facción (si hay)
+    if (opts.factionBand && typeof FACTION_SHIRT !== 'undefined' && FACTION_SHIRT[opts.factionBand] != null) {
+      try {
+        mesh.traverse(function (o) {
+          if (o.isMesh && o.material && o.material.color && o.userData && o.userData.factionFlag) {
+            o.material.color.setHex(FACTION_SHIRT[opts.factionBand]);
+          }
+        });
+      } catch (e) {}
+    }
+
+    // Puerta-portal en doorAnchor (mundo)
+    var doorTo = opts.doorTo != null ? opts.doorTo : 'tutorial';
+    var da = mesh.userData.doorAnchor;
+    var door = null;
+    if (da && typeof createLockedDoor === 'function' && doorTo) {
+      var local = new THREE.Vector3(da.x, 2.0, da.z + 0.4);
+      mesh.localToWorld(local);
+      door = createLockedDoor(local);
+      door.rotation.y = rotY + (da.rotY || 0);
+      door.scale.set(1.3, 1.0, 2.5);
+      door.updateMatrixWorld(true);
+      door.userData.portal = true;
+      door.userData.locked = false;
+      door.userData.requiredKey = null;
+      door.userData.target = { to: doorTo };
+      door.userData.targetName = doorTo;
+      door.userData.govBuilding = true;
+      try {
+        door.material.color.setHex(
+          typeof identityTint === 'function' ? identityTint('faction-blue-world', 0x2a7be0) : 0x2a7be0
+        );
+      } catch (e2) {}
+      if (typeof roomObjects !== 'undefined' && roomObjects) roomObjects.push(door);
+      mesh.userData.portalDoor = door;
+    }
+
+    if (typeof lvToast === 'function') {
+      try {
+        lvToast((mesh.userData.label || 'Municipio') + ' · E en puerta → ' + doorTo);
+      } catch (e3) {}
+    }
+    return mesh;
+  }
+
+  /**
+   * Spawnea el gov de la capital en layout cuadrante (offset anti-tótem/ancla).
+   */
+  function placeGovBuildingForCapital(factionKeyOrPlace) {
+    var variant = null;
+    var band = null;
+    if (typeof govBuildingVariantForFaction === 'function') {
+      variant = govBuildingVariantForFaction(factionKeyOrPlace);
+    }
+    if (!variant && typeof govBuildingVariantForPlace === 'function') {
+      variant = govBuildingVariantForPlace(factionKeyOrPlace);
+    }
+    if (!variant) variant = 'middle';
+
+    var FACTION_TO_BAND = {
+      peronia: 'red', chetoslovakia: 'blue', franjaDegrassa: 'yellow',
+      red: 'red', blue: 'blue', yellow: 'yellow'
+    };
+    band = FACTION_TO_BAND[String(factionKeyOrPlace || '').toLowerCase()] || null;
+
+    // Audit: spawn (0,-77), totem ~ (0,-69), anchor (0,46). Costado +X, puerta mira −X.
+    var mesh = placeGovBuilding({
+      variant: variant,
+      x: 20,
+      z: -35,
+      rotY: Math.PI / 2,
+      doorTo: 'tutorial',
+      factionBand: band
+    });
+    try {
+      console.warn('[gov] capital placed', {
+        variant: variant,
+        key: factionKeyOrPlace,
+        band: band,
+        pos: mesh && mesh.position ? { x: mesh.position.x, z: mesh.position.z } : null,
+        inScene: !!(mesh && mesh.parent)
+      });
+    } catch (eLog) {}
+    return mesh;
+  }
+
+  /**
+   * Path real de JUGAR/capital: 34-host carga mundo-1 + __lagrietaQuadrantMode,
+   * no los defs cuadrante-*. Solo spawnea si place es capital (IDENTITY map).
+   */
+  function tryPlaceGovBuildingForCurrentCapital(opts) {
+    opts = opts || {};
+    if (typeof placeGovBuildingForCapital !== 'function') {
+      console.warn('[gov] placeGovBuildingForCapital missing — ¿cargó 36-gov-building.js?');
+      return null;
+    }
+    var place = opts.place || null;
+    var faction = opts.faction || null;
+    try {
+      var q = new URLSearchParams(window.location.search);
+      if (!place) place = q.get('place');
+      if (!faction) faction = q.get('owner') || q.get('tileOwner') || q.get('devFaction');
+    } catch (e) {}
+    try {
+      var info = window.__lagrietaQuadrantInfo;
+      if (info) {
+        if (!place && info.placeId) place = info.placeId;
+        if (!faction && (info.owner || info.tileOwner)) faction = info.owner || info.tileOwner;
+      }
+    } catch (e2) {}
+
+    var variant = null;
+    if (place && typeof govBuildingVariantForPlace === 'function') {
+      variant = govBuildingVariantForPlace(place);
+    }
+    if (!variant && faction && typeof govBuildingVariantForFaction === 'function') {
+      // Fallback: facción con capital conocida (JUGAR siempre manda a capital).
+      variant = govBuildingVariantForFaction(faction);
+    }
+    if (!variant) {
+      console.warn('[gov] skip — no capital variant', { place: place, faction: faction });
+      return null;
+    }
+    console.warn('[gov] tryPlace', { place: place, faction: faction, variant: variant });
+    return placeGovBuildingForCapital(faction || place);
+  }
+
+  global.GOV_VARIANTS = GOV_VARIANTS;
+  global.createGovBuilding = createGovBuilding;
+  global.placeGovBuilding = placeGovBuilding;
+  global.placeGovBuildingForCapital = placeGovBuildingForCapital;
+  global.tryPlaceGovBuildingForCurrentCapital = tryPlaceGovBuildingForCurrentCapital;
+})(typeof window !== 'undefined' ? window : this);

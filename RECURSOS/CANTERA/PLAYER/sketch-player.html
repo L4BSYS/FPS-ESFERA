@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<!--
+  PURPOSE: Cuerpo humanoide compartido PLAYER (1P) + NPC (3P): rig -> driver (acciones) -> skin -> cámara en `head` -> pistola en puño (wrist_R).
+  EXTENDS: sketch-fps-base.html (celda, muros, portal, nodo wood, golden_key, bloque, HUD, pointer lock, contrato FPS_SKETCH).
+  PROPOSED_SURFACE: playerFeel  ->  FPS_SKETCH.proposed['body-rig-v1'] + FPS_SKETCH.proposedBody
+
+  CÓMO PROBAR
+  - Abrir con doble click (file://). Click para capturar mouse.
+  - WASD mover · Shift sprint · Space saltar · C = crouch TOGGLE · Ctrl = crouch MANTENIDO · click = usar/disparar
+  - Mirá hacia abajo: se ven manos y pies. E interactuar · 1/2 manos/pistola · B bloque (del base).
+  - F1 o H = debug (huesos + joints + cápsula + acción actual de player y NPC).
+  - El NPC patrulla en Z frente al spawn, te mira, a veces agacha y "dispara" (stub).
+  - Consola: [SKETCH BODY] ok  ·  <html data-sketch-body="ok" data-sketch-body-joints="17">
+
+  ITER5 (eventos, hit zones, lab, interacción, feel)
+  - body.on(name, fn): footstep(L|R) landed(speed) fired reloaded holstered drawn flinched hurt hit(zone). F1 muestra el log.
+  - hitZones (head/torso/legs por fracción de la cápsula) -> classifyHit(); headshot cuenta doble para el flinch/hurt del NPC.
+  - P = Pose Lab (galería de todos los poseId + scrub de fase). V = cámara 3ª persona del player.
+  - E ahora anima: reach (portal/tótem), pickup (llave -> se ve en wrist_L), gather (nodo; solo visual, no extrae).
+  - Mirada de NPCs (cuello/cabeza siguen al player), shuffle de pies al girar, pose land, bob de caminata, sway de pistola en 1P.
+
+  ITER4 (salsa de animación)
+  - Overlays con timings en proposedBody.poseMeta (loop/duration/layer/priority): reload, holster, draw, flinch, hurt, talk,
+    wave, cheer, point, sit, emote_shrug, emote_no (+ use con recoil exagerado: spike + muzzle flip + kick del toolMount + flash).
+  - R = reload (~1.4 s: fases start/mag_out/mag_in/bolt, cargador stub viaja a wrist_L y vuelve; ammo -> 12). 1 = holster, 2 = draw.
+  - La pistola se parenta a hip_R (holster) y vuelve a wrist_R; durante reload/holster/draw el click se ignora.
+  - NPC director: talk/wave (<4 m)/point/cheer/shrug/no/sit, reload cada 3 tiros, el slim holster/draw según alerta (<9 m).
+  - Disparar a un NPC (ray vs cápsula stub) = flinch; 3 seguidos en 4 s = hurt. T = flinch de prueba en 1P. K/L limp/dead siguen.
+  - Contra-swing hombros/caderas al caminar; <html data-sketch-anims> = cantidad de poseIds.
+  - Prioridades: flinch(5) > reload/holster/draw(4) > hurt(3) > emotes(1). 'use' corta emotes pero no overlays >=3.
+
+  ITER3 (qué cambió)
+  - proposedBody.portNotes (targetFiles / mapLayers / doNotPort / acceptancePort) + proposed['body-port-v1']; <html data-sketch-port="ok">.
+  - proposedBody.bodyTypes: normie / tank / slim (alimentan createRig); data-sketch-body-types = cantidad.
+  - 3 NPCs en la celda (normie rojo patrulla, tank verde, slim amarillo), misma factory; el player es normie.
+  - F1/H muestra bodyType del player y poseId + bodyType de todos los NPCs en una línea.
+  - Teclas: K = NPC principal limp -> dead -> revive · L = revivir. poseIds limp/dead = pose por keys, sin física
+    (la cápsula solo baja su altura; no hay ragdoll).
+
+  ITER2 (qué cambió)
+  - Limpieza del comentario heredado del base; ejes congelados en proposedBody.axes.
+  - poseId estable en el driver (catálogo proposedBody.poseIds); F1/H lo muestra; <html data-sketch-pose> lo refleja.
+  - crouch_walk + proposedBody.crouchPolicy (heightFactor, speedFactor, canJump, eyeFollowsCapsule) cumplida por la cápsula stub.
+  - Presencia 1P: manos en guardia en el bajo del FOV, pies adelantados (stagger en idle), swing de brazos más legible, pistola en 'use' más cerca de la mira.
+  - Sockets vacíos en joints: wrist_R (toolMount), wrist_L, back, hip_R (ejes chicos solo con F1).
+  - 'use' = poseId dominante mientras useT>0 (las piernas siguen con la locomoción de fondo).
+
+  CONVENCIÓN DE EJES DEL BODY (y-up, right-handed): +Y up, +Z forward del personaje.
+  OJO: con +Z forward y right-handed, la derecha ANATÓMICA es −X (+X = izquierda del personaje).
+  Por eso los joints *_R viven en x<0 y *_L en x>0. (El minicontrato decía "+X = right"; se corrigió
+  para que la pistola en wrist_R quede en la mano derecha real al mirar con la cámara.)
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — player body</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 92vw; text-align: center; color: #8a8;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 420px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  #dbg { position: absolute; left: 12px; top: 12px; display: none; background: rgba(0,0,0,0.6); border: 1px solid #4a6a2a; padding: 6px 10px; line-height: 1.45; color: #cf8; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">CUERPO · WASD mover · Shift sprint · Space saltar · C agachar (toggle) / Ctrl (mantener) · click usar/disparar · E interactuar · 1 manos · 2 pistola · B bloque · R reload · 1/2 holster/draw · T flinch test · P pose lab · V 3ª persona · F1/H debug · K/L limp/dead · mirá abajo = pies · idle = manos en FOV</div>
+  <div id="crosshair">+</div>
+  <div id="dbg"></div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — player body</h1>
+    <p>Representación ultra minimalista del FPS actual.<br>Contrato de portabilidad embebido en <span class="ok">FPS_SKETCH</span>.</p>
+    <p class="dim">Click para capturar el mouse. C agachar · F1 debug del esqueleto.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 1,
+      kind: 'base',
+      target: 'FPS/',
+      title: 'SKETCH FPS — base',
+      note: 'Copia este archivo para miniprotos. No ensucies el base.',
+      portNotes: [
+        'IDs congelados mapean 1:1 a TOOLS / ITEM_DEFINITIONS / registerLevel / BLOCK_MATERIALS.',
+        'proposed[] es lo único que una copia puede inventar; el porteador decide aceptar o tirar.',
+        'No portar física/ejes distintos. Este sketch es plano (y-up), como FPS/, no esfera.'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      playerConfigMirror: {
+        // Espejo numérico de PLAYER_CONFIG en js/03-worlddata.js (subset sketch).
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: ['props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog'],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos → proposed[] con status:"proposed" y campos espejo del schema real.',
+        'createModel del sketch = stub primitivo; el FPS real tiene la malla final.',
+        'Puertas: sides north/south/east/west; destino por id de level congelado o proposed.'
+      ]
+    },
+
+    // Nivel mínimo de este base (no es un level id de campaña; es la celda del sketch).
+    level: {
+      id: 'sketch-cell',
+      name: 'Celda sketch',
+      kind: 'sketch',
+      size: 40,
+      spawn: { x: 0, z: 8, rot: Math.PI }, // mirando −Z hacia el portal sur conceptual
+      env: 'day',
+      resourceLevel: 'low',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only',
+      note: 'id sketch-cell NO existe en FPS. Al portar layout, mapear a un level id real o proposed.'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'gun',
+      // Subset jugable del base; el minicontrato player podrá extender proposed.playerFeel
+      config: null // se rellena abajo desde contract.playerConfigMirror
+    },
+
+    tools: {
+      hands: { id: 'hands', label: 'Manos', key: '1' },
+      gun: { id: 'gun', label: 'Pistola', key: '2', itemId: 'pistol', ammoType: 'pistol', damage: 15 }
+    },
+
+    items: {
+      pistol: { id: 'pistol', name: 'Pistola', type: 'weapon', toolType: 'gun', status: 'frozen' },
+      golden_key: { id: 'golden_key', name: 'Llave dorada', type: 'key', status: 'frozen' },
+      wood: { id: 'wood', name: 'Madera', type: 'resource', status: 'frozen' }
+    },
+
+    world: {
+      groundColor: 0x3a5a3a,
+      wallColor: 0x8a8a8a,
+      props: [
+        // Stubs mínimos: un nodo, un pickup, un bloque fantasma de referencia
+        { kind: 'resourceNode', resource: 'wood', x: -6, z: -4, hp: 50 },
+        { kind: 'pickup', itemId: 'golden_key', x: 5, z: -3, y: 0.4 },
+        { kind: 'block', block: 'wood', x: 3, z: 2, y: 0.5 }
+      ]
+    },
+
+    hud: {
+      slots: ['hp', 'tool', 'crosshair', 'hint', 'msg']
+    },
+
+    // Solo las COPIAS escriben acá. El base deja el array vacío a propósito.
+    proposed: []
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // ---- Extensión del minicontrato: player body ----
+  FPS_SKETCH.meta.kind = 'player-body-minicontract';
+  FPS_SKETCH.meta.extends = 'sketch-fps-base.html';
+  FPS_SKETCH.meta.purpose = 'Shared humanoid BodyRig for player 1P + NPC 3P';
+  FPS_SKETCH.meta.title = 'SKETCH FPS — player body';
+
+  FPS_SKETCH.proposed.push({
+    id: 'body-rig-v1',
+    status: 'proposed',
+    surface: 'playerFeel',
+    summary: 'Humanoid rig + driver + skin shared by player/npc; capsule owns locomotion',
+    jointIds: ['hips','spine','chest','neck','head','shoulder_L','shoulder_R','elbow_L','elbow_R','wrist_L','wrist_R','hip_L','hip_R','knee_L','knee_R','ankle_L','ankle_R'],
+    actions: ['idle','walk','sprint','jump','fall','crouch','use'],
+    camera: 'head-joint',
+    weaponMount: 'wrist_R.toolMount',
+    outOfScope: ['ragdoll-sim', 'full-ik', 'net-pose-stream', 'replace-capsule-collision', 'finger-joints'],
+    futureJoints: [{ id: 'toe_L', status: 'proposed' }, { id: 'toe_R', status: 'proposed' }]
+  });
+
+  // Ejes locales: +Y up, +Z forward. Derecha anatómica = −X (ver comentario al tope). restLocal = metros a altura 1.6.
+  // Rest pose: A-pose simple (brazos colgando, ligeramente abiertos), pies en y≈0 del root.
+  FPS_SKETCH.proposedBody = {
+    topologyVersion: 1,
+    joints: [
+      { id: 'hips',       parent: null,         restLocal: { x: 0,     y: 0.85,  z: 0 } },
+      { id: 'spine',      parent: 'hips',       restLocal: { x: 0,     y: 0.10,  z: 0 } },
+      { id: 'chest',      parent: 'spine',      restLocal: { x: 0,     y: 0.20,  z: 0 } },
+      { id: 'neck',       parent: 'chest',      restLocal: { x: 0,     y: 0.22,  z: 0 } },
+      { id: 'head',       parent: 'neck',       restLocal: { x: 0,     y: 0.13,  z: 0 } },
+      { id: 'shoulder_L', parent: 'chest',      restLocal: { x: 0.17,  y: 0.17,  z: 0 } },
+      { id: 'elbow_L',    parent: 'shoulder_L', restLocal: { x: 0.09,  y: -0.28, z: 0 } },
+      { id: 'wrist_L',    parent: 'elbow_L',    restLocal: { x: 0.04,  y: -0.26, z: 0 } },
+      { id: 'shoulder_R', parent: 'chest',      restLocal: { x: -0.17, y: 0.17,  z: 0 } },
+      { id: 'elbow_R',    parent: 'shoulder_R', restLocal: { x: -0.09, y: -0.28, z: 0 } },
+      { id: 'wrist_R',    parent: 'elbow_R',    restLocal: { x: -0.04, y: -0.26, z: 0 } },
+      { id: 'hip_L',      parent: 'hips',       restLocal: { x: 0.09,  y: -0.05, z: 0 } },
+      { id: 'knee_L',     parent: 'hip_L',      restLocal: { x: 0,     y: -0.38, z: 0 } },
+      { id: 'ankle_L',    parent: 'knee_L',     restLocal: { x: 0,     y: -0.34, z: 0 } },
+      { id: 'hip_R',      parent: 'hips',       restLocal: { x: -0.09, y: -0.05, z: 0 } },
+      { id: 'knee_R',     parent: 'hip_R',      restLocal: { x: 0,     y: -0.38, z: 0 } },
+      { id: 'ankle_R',    parent: 'knee_R',     restLocal: { x: 0,     y: -0.34, z: 0 } }
+    ],
+    skin: {
+      style: 'box-doll',
+      palette: { skin: 0xe0b090, shirt: 0x3a6ea5, pants: 0x3b3b4f, shoe: 0x222222 },
+      // bone-boxes: caja de `w x len x d` entre joint `from` y su hijo `to`
+      segments: [
+        { from: 'spine',      to: 'chest',   w: 0.30,  d: 0.18,  key: 'shirt' },
+        { from: 'chest',      to: 'neck',    w: 0.34,  d: 0.20,  key: 'shirt' },
+        { from: 'neck',       to: 'head',    w: 0.08,  d: 0.08,  key: 'skin', hideInPlayer: true },
+        { from: 'shoulder_L', to: 'elbow_L', w: 0.09,  d: 0.09,  key: 'shirt' },
+        { from: 'elbow_L',    to: 'wrist_L', w: 0.075, d: 0.075, key: 'skin' },
+        { from: 'shoulder_R', to: 'elbow_R', w: 0.09,  d: 0.09,  key: 'shirt' },
+        { from: 'elbow_R',    to: 'wrist_R', w: 0.075, d: 0.075, key: 'skin' },
+        { from: 'hip_L',      to: 'knee_L',  w: 0.14,  d: 0.14,  key: 'pants' },
+        { from: 'knee_L',     to: 'ankle_L', w: 0.11,  d: 0.11,  key: 'pants' },
+        { from: 'hip_R',      to: 'knee_R',  w: 0.14,  d: 0.14,  key: 'pants' },
+        { from: 'knee_R',     to: 'ankle_R', w: 0.11,  d: 0.11,  key: 'pants' }
+      ],
+      // volúmenes sueltos pegados a un joint (size = w,h,d ; off = offset local)
+      extras: [
+        { joint: 'hips',    size: [0.30, 0.16, 0.18], off: [0, -0.03, 0],    key: 'pants' },
+        { joint: 'head',    size: [0.20, 0.24, 0.22], off: [0, 0.09, 0],     key: 'skin', hideInPlayer: true },
+        { joint: 'head',    size: [0.04, 0.04, 0.05], off: [0, 0.08, 0.12],  key: 'shoe', hideInPlayer: true },
+        { joint: 'wrist_L', size: [0.08, 0.10, 0.08], off: [0, -0.05, 0],    key: 'skin' },
+        { joint: 'wrist_R', size: [0.08, 0.10, 0.08], off: [0, -0.05, 0],    key: 'skin' },
+        { joint: 'ankle_L', size: [0.11, 0.07, 0.30], off: [0, -0.04, 0.07], key: 'shoe' },
+        { joint: 'ankle_R', size: [0.11, 0.07, 0.30], off: [0, -0.04, 0.07], key: 'shoe' }
+      ]
+    },
+    player: { headMeshVisible: false, showArms: true, showLegs: true },
+    npc: { headMeshVisible: true },
+    axes: { up: '+Y', forward: '+Z', anatomicalRight: '-X',
+            note: 'Joints *_R en x<=0, *_L en x>=0. Rotación X positiva = miembro hacia atrás. NO usar "+X = right".' },
+    // Catálogo congelado. 'use' es poseId DOMINANTE mientras useT>0 (flag superpuesto sobre la locomoción de fondo).
+    poseIds: ['idle', 'walk', 'sprint', 'jump', 'fall', 'crouch', 'crouch_walk', 'use'],
+    crouchCapsuleHeightFactor: 0.65, // alias de crouchPolicy.heightFactor
+    crouchPolicy: {
+      heightFactor: 0.65,      // 0.65*1.6 = 1.04 m; coincide con la altura de ojos de la pose crouch (~1.0 m)
+      speedFactor: 0.5,
+      canJump: false,
+      eyeFollowsCapsule: true,
+      note: 'Al portar al FPS = PR aparte en Character; el sketch solo define el contrato.'
+    },
+    toolMount: { joint: 'wrist_R', itemStub: 'pistol' },
+    sockets: [
+      { id: 'wrist_R', joint: 'wrist_R', name: 'toolMount', off: [0, -0.05, 0], rotX: Math.PI / 2 },
+      { id: 'wrist_L', joint: 'wrist_L', name: 'socket_wrist_L', off: [0, -0.05, 0] },
+      { id: 'back',    joint: 'chest',   name: 'socket_back',    off: [0, 0.02, -0.13] },
+      { id: 'hip_R',   joint: 'hips',    name: 'socket_hip_R',   off: [-0.17, -0.05, 0] }
+    ]
+  };
+  FPS_SKETCH.proposed[0].poseIds = FPS_SKETCH.proposedBody.poseIds;
+  FPS_SKETCH.proposed[0].sockets = ['wrist_R', 'wrist_L', 'back', 'hip_R'];
+
+  // limp/dead: poseIds de ESTADO (los activa body.setDown, no la locomoción). Pose por keys, sin física.
+  FPS_SKETCH.proposedBody.poseIds.push('limp', 'dead');
+  FPS_SKETCH.proposedBody.poseIds.push('reload', 'holster', 'draw', 'flinch', 'hurt', 'talk', 'wave', 'cheer', 'point', 'sit', 'emote_shrug', 'emote_no');
+  // layer: locomotion (base) | overlay (domina brazos/torso, piernas siguen la locomoción) | state (override total o con duración).
+  // priority: un overlay solo interrumpe a otro de prioridad <= la suya. 'use' (fire) NO es overlay del driver: flag useT sobre locomoción.
+  FPS_SKETCH.proposedBody.poseMeta = {
+    idle:        { loop: true,  layer: 'locomotion', note: 'respiración + stagger de pies en 1P' },
+    walk:        { loop: true,  layer: 'locomotion', note: 'contra-swing hombros/caderas' },
+    sprint:      { loop: true,  layer: 'locomotion', note: 'torso inclinado' },
+    jump:        { loop: false, layer: 'locomotion', note: 'velY>0 en aire' },
+    fall:        { loop: false, layer: 'locomotion', note: 'velY<=0 en aire' },
+    crouch:      { loop: true,  layer: 'locomotion', note: 'quieto agachado' },
+    crouch_walk: { loop: true,  layer: 'locomotion', note: 'agachado y moviéndose' },
+    use:         { loop: false, layer: 'overlay', duration: 0.4, note: 'fire: aim + recoil (spike 0.1 s, muzzle flip, kick toolMount, flash). poseId dominante mientras useT>0' },
+    reload:      { loop: false, layer: 'overlay', duration: 1.4, priority: 4, note: 'fases start/mag_out/mag_in/bolt; click ignorado' },
+    holster:     { loop: false, layer: 'overlay', duration: 0.3, priority: 4, note: 'pistola wrist_R -> socket hip_R a mitad de pose' },
+    draw:        { loop: false, layer: 'overlay', duration: 0.35, priority: 4, note: 'pistola hip_R -> wrist_R a mitad de pose' },
+    flinch:      { loop: false, layer: 'overlay', duration: 0.4, priority: 5, note: 'hit reaction; interrumpe todo salvo down' },
+    hurt:        { loop: true,  layer: 'state', duration: 3.5, priority: 3, note: 'mano al pecho + encorvado hasta expirar' },
+    talk:        { loop: true,  layer: 'overlay', duration: 3.0, priority: 1, note: 'gestos de brazos/cabeza + weight shift' },
+    wave:        { loop: true,  layer: 'overlay', duration: 1.6, priority: 1, note: 'brazo izq. alto, ~2 ciclos' },
+    cheer:       { loop: true,  layer: 'overlay', duration: 2.0, priority: 1, note: 'ambos brazos arriba + rebote' },
+    point:       { loop: false, layer: 'overlay', duration: 1.4, priority: 1, note: 'brazo der. apunta al look/player' },
+    sit:         { loop: true,  layer: 'state', duration: 3.5, priority: 1, note: 'cuclillas de descanso; cápsula stub NO cambia; se cancela si se mueve' },
+    emote_shrug: { loop: false, layer: 'overlay', duration: 1.1, priority: 1, note: 'encogerse de hombros' },
+    emote_no:    { loop: false, layer: 'overlay', duration: 1.0, priority: 1, note: 'negación de cabeza + mano' },
+    limp:        { loop: true,  layer: 'state', note: 'body.setDown("limp")' },
+    dead:        { loop: true,  layer: 'state', note: 'body.setDown("dead")' }
+  };
+  FPS_SKETCH.proposed.push({
+    id: 'body-anim-v1',
+    status: 'proposed',
+    surface: 'playerFeel',
+    summary: 'reload/holster/emotes/flinch acting layer',
+    poseIds: ['reload', 'holster', 'draw', 'flinch', 'hurt', 'talk', 'wave', 'cheer', 'point', 'sit', 'emote_shrug', 'emote_no'],
+    details: 'FPS_SKETCH.proposedBody.poseMeta',
+    outOfScope: ['real-hp', 'real-bullets', 'audio-engine', 'ik-foot-placement', 'ragdoll']
+  });
+
+  // Presets de cuerpo (alimentan createRig: height -> escala Y/Z, width -> escala X, fat -> grosor de la piel).
+  FPS_SKETCH.proposedBody.bodyTypes = {
+    normie: { height: 1.6,  width: 1.0,  fat: 1.0 },
+    tank:   { height: 1.55, width: 1.15, fat: 1.25 },
+    slim:   { height: 1.75, width: 0.9,  fat: 0.85 }
+  };
+
+  // Guía de porte: pasos accionables sin inventar APIs. Paths = repo FPS real.
+  FPS_SKETCH.proposedBody.portNotes = {
+    targetFiles: [
+      { path: 'FPS/js/04-character.js', role: 'Character / Player / NPC',
+        today: 'Player monta armas con camera.add (viewmodels); NPC usa createVisual() con CapsuleGeometry.' },
+      { path: 'FPS/js/03-worlddata.js', role: 'PLAYER_CONFIG (height, radius, speed, jumpSpeed, gravity...)',
+        today: 'El sketch espeja estos números en contract.playerConfigMirror; no cambiar nombres.' }
+    ],
+    newModule: { suggestedName: 'bodyRig.js', factory: 'createBody(options)',
+      note: 'Script clásico (sin ES modules), expone createBody. Orden de carga lo decide el porteador. NO fusionar dentro de handleCollisions.' },
+    mapLayers: [
+      { sketch: 'BodyRig + BodyDriver + BodySkin (createRig / createDriver / createSkin / createBody)',
+        port: 'Módulo NUEVO bodyRig.js; se cuelga de Character como componente visual.' },
+      { sketch: 'LocomotionOwner (capsule + stepCapsule)',
+        port: 'Character existente es el dueño de movimiento, suelo, salto y colisión. La cápsula del sketch NO se porta como segundo motor.' },
+      { sketch: 'toolMount / sockets (wrist_R, wrist_L, back, hip_R)',
+        port: 'Reemplazo gradual de camera viewmodels. Fase 1: gun en wrist_R. El resto de sockets después.' },
+      { sketch: 'poseId (catálogo proposedBody.poseIds)',
+        port: 'Es lo que online debería streamear: UN string (+ yaw/pos). NO 17 quaternions.' },
+      { sketch: 'crouchPolicy',
+        port: 'PR aparte en Character: height dinámico + eye height. El sketch solo define el contrato.' },
+      { sketch: 'poseId overlays (reload/flinch/talk/...)',
+        port: 'Se streamean igual: un string; los timings (poseMeta) son locales.' },
+      { sketch: 'bodyTypes',
+        port: 'Datos {height,width,fat} por NPC/jugador; height debe coherir con PLAYER_CONFIG.height.' }
+    ],
+    doNotPort: [
+      'stepCapsule del sketch', 'colliders AABB caseros del sketch', 'AI stub del NPC (createNpcAI)',
+      'portal stub', 'modo build-B del sketch', 'limp/dead con capsule.downFactor (stub)',
+      'cualquier mejora de física inventada en el sketch'
+    ],
+    acceptancePort: [
+      'createBody(npc) reemplaza la CapsuleGeometry de createVisual()',
+      'Player 1P: cámara en joint head (o eye height coherente) y head mesh apagada',
+      'poseId visible en algún data-* o log (el sketch usa data-sketch-pose)',
+      'joint ids congelados (17) y axes.anatomicalRight === "-X" respetados'
+    ]
+  };
+  FPS_SKETCH.proposed.push({
+    id: 'body-port-v1',
+    status: 'proposed',
+    surface: 'playerFeel',
+    summary: 'Guía de porte del body: módulo nuevo bodyRig.js, Character sigue dueño de la locomoción, online = poseId',
+    targetFiles: ['FPS/js/04-character.js', 'FPS/js/03-worlddata.js'],
+    newModule: 'bodyRig.js',
+    details: 'FPS_SKETCH.proposedBody.portNotes'
+  });
+
+  // ---- ITER5: eventos, hit zones, interacción, feel ----
+  FPS_SKETCH.proposedBody.poseIds.push('land', 'reach', 'pickup', 'gather');
+  FPS_SKETCH.proposedBody.poseMeta.land   = { loop: false, layer: 'locomotion', duration: 0.3, note: 'aterrizaje: cadera se hunde según velocidad de caída (la cámara 1P lo hereda del head)' };
+  FPS_SKETCH.proposedBody.poseMeta.reach  = { loop: false, layer: 'overlay', duration: 0.55, priority: 2, note: 'brazo izq. extendido: portal / tótem' };
+  FPS_SKETCH.proposedBody.poseMeta.pickup = { loop: false, layer: 'overlay', duration: 0.8, priority: 2, note: 'se agacha, agarra y lleva la mano al pecho' };
+  FPS_SKETCH.proposedBody.poseMeta.gather = { loop: false, layer: 'overlay', duration: 0.8, priority: 2, note: 'golpe de puño al nodo; solo visual (no extrae)' };
+  FPS_SKETCH.proposedBody.events = [
+    { id: 'footstep', args: 'side: L|R', note: 'cruce de fase de la caminata o del giro en el lugar' },
+    { id: 'landed',   args: 'speed: m/s', note: 'transición aire -> suelo con velY < -2.5' },
+    { id: 'fired',    args: '', note: 'use con pistola en mano' },
+    { id: 'reloaded', args: '', note: 'fin natural de reload' },
+    { id: 'holstered', args: '', note: 'fase stow' },
+    { id: 'drawn',    args: '', note: 'fase raise' },
+    { id: 'flinched', args: '', note: 'inicio de flinch' },
+    { id: 'hurt',     args: '', note: 'inicio de hurt' },
+    { id: 'hit',      args: 'zone', note: 'impacto stub sobre la cápsula' }
+  ];
+  // Fracciones de la altura de la cápsula (de los pies hacia arriba). La colisión sigue siendo la cápsula.
+  FPS_SKETCH.proposedBody.hitZones = [
+    { id: 'legs',  from: 0,    to: 0.5 },
+    { id: 'torso', from: 0.5,  to: 0.86 },
+    { id: 'head',  from: 0.86, to: 1.0 }
+  ];
+  FPS_SKETCH.proposedBody.feel = {
+    gaze:   { maxYaw: 1.0, headShare: 0.6, neckShare: 0.4, note: 'solo NPC; el player mira con la cámara' },
+    bob:    { walk: 0.022, sprint: 0.035, unit: 'm * escala de altura', note: 'cadera; el head joint (cámara) lo hereda' },
+    sway:   { firstPersonOnly: true, note: 'la mano de la pistola se retrasa del giro del look' },
+    turnInPlace: { threshold: 0.8, unit: 'rad/s' }
+  };
+  FPS_SKETCH.proposed.push(
+    { id: 'body-events-v1', status: 'proposed', surface: 'playerFeel', summary: 'Emisor de eventos del body para audio/vfx/daño sin acoplarse al driver', details: 'FPS_SKETCH.proposedBody.events' },
+    { id: 'body-hitzones-v1', status: 'proposed', surface: 'playerFeel', summary: 'Zonas de impacto por fracción de altura de cápsula (headshot sin hitboxes por hueso)', details: 'FPS_SKETCH.proposedBody.hitZones' },
+    { id: 'body-interact-v1', status: 'proposed', surface: 'playerFeel', summary: 'Poses reach/pickup/gather atadas a E; la llave se ve en el socket wrist_L (props solo visuales)', poseIds: ['reach', 'pickup', 'gather'] },
+    { id: 'body-feel-v1', status: 'proposed', surface: 'playerFeel', summary: 'Mirada de NPC, giro en el lugar, land, bob y sway de pistola', details: 'FPS_SKETCH.proposedBody.feel' },
+    { id: 'body-lab-v1', status: 'proposed', surface: 'devTool', summary: 'Pose Lab: galería de poseIds + scrub de fase (herramienta de dev; no se porta)' }
+  );
+  FPS_SKETCH.proposedBody.portNotes.doNotPort.push('Pose Lab (P)', 'cámara 3ª persona stub (V)', 'prop visual de llave en wrist_L');
+  FPS_SKETCH.proposedBody.portNotes.mapLayers.push(
+    { sketch: 'body.on / events', port: 'Se conectan a audio, polvo y daño del juego real; el driver no conoce esos sistemas.' },
+    { sketch: 'hitZones / classifyHit', port: 'Se evalúa sobre la cápsula de Character; el headshot lo decide el juego real.' }
+  );
+
+  // =====================================================================
+  // RUNTIME — celda jugable mínima
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 28, 70);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 120);
+  // Eye cam: height is full body; eye ≈ height (FPS real pone cam en container a height*0.5 sobre centro).
+  // Acá el "player" es un punto a altura de ojos para simplicidad del sketch.
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.85));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.65);
+  sun.position.set(20, 30, 10);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      flatShading: true,
+      roughness: 0.85,
+      metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso (sin collider AABB de caja: usamos y=0 plano).
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = false;
+  scene.add(ground);
+
+  // Muros de la celda + hueco norte (portal)
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  // Sur, este, oeste cerrados; norte con portal
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'east' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+  }
+
+  // Portal norte (stub visual + trigger)
+  const doorSpec = SK.level.doors.north;
+  const portal = addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x224466, {
+    collide: false,
+    userData: { kind: 'portal', side: 'north', to: doorSpec.to, locked: !!doorSpec.locked, key: doorSpec.key || null }
+  });
+  portal.material.emissive = new THREE.Color(0x113355);
+  portal.material.emissiveIntensity = 0.6;
+
+  // Marco del portal (collide)
+  addBox(0.4, wallH, wallT + 0.2, -gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+  addBox(0.4, wallH, wallT + 0.2, gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+
+  // Totem stub (info)
+  const totem = addBox(0.7, 1.8, 0.7, -3, 0.9, 4, 0x6a4a2a, {
+    userData: { kind: 'totem', lines: ['SKETCH BASE', 'Contrato FPS_SKETCH', 'E = interactuar'] }
+  });
+
+  // Props desde data
+  const runtimeProps = [];
+  SK.world.props.forEach(function (p) {
+    let mesh = null;
+    if (p.kind === 'resourceNode') {
+      mesh = addBox(1.2, 1.2, 1.2, p.x, 0.6, p.z, 0x5a3a1a, {
+        userData: { kind: 'resourceNode', resource: p.resource, hp: p.hp || 50 }
+      });
+    } else if (p.kind === 'pickup') {
+      const col = p.itemId === 'golden_key' ? 0xd4af37 : 0x88cc88;
+      mesh = addBox(0.45, 0.25, 0.15, p.x, p.y || 0.4, p.z, col, {
+        collide: false,
+        userData: { kind: 'pickup', itemId: p.itemId }
+      });
+      mesh.userData.bob = true;
+      mesh.userData.baseY = p.y || 0.4;
+    } else if (p.kind === 'block') {
+      const colors = { wood: 0x8B4513, stone: 0xC0C0C0, metal: 0x808080 };
+      mesh = addBox(1, 1, 1, p.x, p.y || 0.5, p.z, colors[p.block] || 0x888888, {
+        userData: { kind: 'block', block: p.block, hp: 3 }
+      });
+    }
+    if (mesh) runtimeProps.push(mesh);
+  });
+
+  // =====================================================================
+  // BODY — Rig (datos) → Driver (acciones→poses) → Skin (volumen). Player y NPC comparten todo.
+  // Ejes locales: +Y up, +Z forward, derecha anatómica = −X. Rotación X positiva = pierna/brazo hacia ATRÁS.
+  // =====================================================================
+  const BODY = SK.proposedBody;
+  const BODY_ACTIONS = SK.proposed.filter(function (p) { return p.id === 'body-rig-v1'; })[0].actions;
+  const CP = BODY.crouchPolicy;
+  let playerBody = null; // se asigna al boot (setTool lo consulta)
+
+  // ---- A) BodyRig ----
+  function createRig(params) {
+    params = params || {};
+    const H = params.height || CFG.height;
+    const sy = H / CFG.height;
+    const sx = sy * (params.width || 1);
+    const joints = {}, order = [];
+    BODY.joints.forEach(function (d) {
+      const node = new THREE.Object3D();
+      node.name = d.id;
+      node.position.set(d.restLocal.x * sx, d.restLocal.y * sy, d.restLocal.z * sy);
+      const j = { id: d.id, parent: d.parent, restLocal: node.position.clone(), node: node };
+      joints[d.id] = j; order.push(j);
+    });
+    order.forEach(function (j) { if (j.parent) joints[j.parent].node.add(j.node); });
+    const restPose = {};
+    order.forEach(function (j) { restPose[j.id] = j.restLocal.clone(); });
+    return {
+      joints: joints, order: order, root: joints.hips.node, restPose: restPose,
+      params: { H: H, sx: sx, sy: sy, fat: params.fat || 1 },
+      getJoint: function (id) { return joints[id]; },
+      foreachJoint: function (fn) { order.forEach(fn); }
+    };
+  }
+
+  // ---- C) BodySkin (boxes por hueso, flatShading) ----
+  function createSkin(rig, mode, palette) {
+    const P = rig.params, mats = {}, items = [], geoms = [];
+    ['skin', 'shirt', 'pants', 'shoe'].forEach(function (k) {
+      mats[k] = new THREE.MeshStandardMaterial({ color: palette[k], flatShading: true, roughness: 0.9, metalness: 0.02 });
+    });
+    function add(joint, w, h, d, off, quat, key, hide) {
+      const g = new THREE.BoxGeometry(w, h, d); geoms.push(g);
+      const m = new THREE.Mesh(g, mats[key]);
+      m.position.copy(off);
+      if (quat) m.quaternion.copy(quat);
+      m.raycast = function () {}; // el cuerpo no bloquea aimRay (base)
+      joint.node.add(m);
+      items.push({ mesh: m, hideInPlayer: !!hide });
+    }
+    BODY.skin.segments.forEach(function (s) {
+      const c = rig.joints[s.to].restLocal;
+      const len = c.length();
+      add(rig.joints[s.from], s.w * P.sx * P.fat, len, s.d * P.sy * P.fat,
+        c.clone().multiplyScalar(0.5),
+        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().normalize()),
+        s.key, s.hideInPlayer);
+    });
+    BODY.skin.extras.forEach(function (e) {
+      add(rig.joints[e.joint], e.size[0] * P.sx * P.fat, e.size[1] * P.sy, e.size[2] * P.sy * P.fat,
+        new THREE.Vector3(e.off[0] * P.sx, e.off[1] * P.sy, e.off[2] * P.sy), null, e.key, e.hideInPlayer);
+    });
+    function setMode(m) {
+      const showHead = m === 'player' ? BODY.player.headMeshVisible : BODY.npc.headMeshVisible;
+      items.forEach(function (it) { it.mesh.visible = it.hideInPlayer ? showHead : true; });
+    }
+    setMode(mode);
+    return {
+      meshes: items, setMode: setMode,
+      dispose: function () { geoms.forEach(function (g) { g.dispose(); }); Object.keys(mats).forEach(function (k) { mats[k].dispose(); }); }
+    };
+  }
+
+  // ---- B) BodyDriver: acción → pose objetivo (claves + lerp; sin IK) ----
+  function createDriver(rig) {
+    const hipsRest = rig.restPose.hips.y;
+    const hipOff = Math.abs(rig.restPose.hip_L.y);
+    const L1 = Math.abs(rig.restPose.knee_L.y), L2 = Math.abs(rig.restPose.ankle_L.y);
+    const ankleH = hipsRest - hipOff - L1 - L2;               // altura del tobillo en rest (≈0.08)
+    const CA = 1.35, CK = 2.4;                                  // crouch: ángulo muslo / flexión rodilla
+    const crouchHipsY = ankleH + hipOff + L1 * Math.cos(CA) + L2 * Math.cos(CA - CK);
+    const sy = rig.params.sy;
+
+    // Overlays (timings desde proposedBody.poseMeta): dominan brazos/torso; las piernas siguen la locomoción de fondo.
+    const OV = {};
+    Object.keys(BODY.poseMeta).forEach(function (id) {
+      const m = BODY.poseMeta[id];
+      if (m.duration && m.layer !== 'locomotion' && id !== 'use') OV[id] = { dur: m.duration, prio: m.priority || 1 };
+    });
+    // Fases internas (el poseId público sigue siendo uno solo mientras dura)
+    const PH = {
+      reload:  [['start', 0.2], ['mag_out', 0.45], ['mag_in', 0.7], ['bolt', 1]],
+      holster: [['to_hip', 0.5], ['stow', 1]],
+      draw:    [['to_hip', 0.5], ['raise', 1]]
+    };
+    const d = { action: 'idle', poseId: 'idle', baseId: 'idle', phase: 0, useT: 0, useW: 0, forced: null, pose: {},
+      ov: null, phaseName: '', kick: 0, ended: null, onPhase: null, onEvent: null,
+      lastS: true, landT: 0, landAmt: 0, gaze: 0, swX: 0, swP: 0, snap: false };
+
+    function fire(id, name) { if (d.onPhase) d.onPhase(id, name); }
+    function ev(n, a) { if (d.onEvent) d.onEvent(n, a); }
+    d.land = function (speed) { d.landT = 0.3; d.landAmt = Math.min(1, speed / 9); };
+    function endOv(natural) { const id = d.ov.id; d.ov = null; d.phaseName = ''; fire(id, 'end'); if (natural) d.ended = id; }
+
+    d.play = function (id) {
+      const def = OV[id];
+      if (!def) return false;
+      if (d.ov) {
+        const cur = OV[d.ov.id];
+        if (cur.prio > def.prio) return false;
+        if (d.ov.id === id && def.prio < 5) return false;
+        endOv(false);
+      }
+      d.ov = { id: id, t: 0, dur: def.dur };
+      d.phaseName = '';
+      ev('overlay', id);
+      return true;
+    };
+    d.cancel = function () { if (d.ov) endOv(false); };
+    d.blocksUse = function () { return !!d.ov && OV[d.ov.id].prio >= 3; };
+    d.setAction = function (name) {
+      if (BODY_ACTIONS.indexOf(name) < 0) return;
+      if (name === 'use') {
+        if (d.blocksUse()) return;
+        if (d.ov) endOv(false);          // use corta emotes de baja prioridad
+        d.useT = 0.4; ev('use');
+      } else d.forced = name;
+    };
+
+    d.update = function (dt, fl) {
+      d.ended = null;
+      if (d.ov) {
+        if (fl.down || (d.ov.id === 'sit' && fl.moving)) endOv(false);
+        else { d.ov.t += dt; if (d.ov.t >= d.ov.dur) endOv(true); }
+      }
+      const ov = d.ov, ovp = ov ? ov.t / ov.dur : 0;
+      if (ov && PH[ov.id]) {
+        const ph = PH[ov.id]; let nm = ph[ph.length - 1][0];
+        for (let i = 0; i < ph.length; i++) if (ovp < ph[i][1]) { nm = ph[i][0]; break; }
+        if (nm !== d.phaseName) { d.phaseName = nm; fire(ov.id, nm); }
+      }
+      const ovE = ov ? Math.max(0, Math.min(1, ovp / 0.12, (1 - ovp) / 0.12)) : 0;
+      const sitting = !!ov && ov.id === 'sit';
+
+      let a = d.forced; d.forced = null;
+      if (!a) {
+        if (!fl.onGround) a = fl.velY > 0.3 ? 'jump' : 'fall';
+        else if (fl.crouched) a = 'crouch';
+        else if (fl.moving) a = fl.sprint ? 'sprint' : 'walk';
+        else a = 'idle';
+      }
+      d.action = a;
+      d.baseId = (a === 'crouch' && fl.moving) ? 'crouch_walk' : a;
+      if (d.landT > 0) d.landT -= dt;
+      d.poseId = ov ? ov.id : (d.useT > 0 ? 'use' : (d.landT > 0 ? 'land' : d.baseId));
+      if (fl.down) { d.action = d.baseId = d.poseId = fl.down; }
+      if (d.useT > 0) d.useT -= dt;
+      d.useW += ((d.useT > 0 ? 1 : 0) - d.useW) * Math.min(1, dt * 18);
+      d.kick = (d.useT > 0.3 && fl.hasGun) ? (d.useT - 0.3) / 0.1 : 0; // spike de recoil en los primeros 0.1 s
+
+      const sp = fl.speedH || 0;
+      const moveAmt = Math.min(1, sp / 3);
+      const turning = !fl.moving && fl.onGround && a === 'idle' && !ov && Math.abs(fl.turnRate || 0) > 0.8; // paso al girar en el lugar
+      d.phase += dt * (Math.min(16, sp * 1.6) + (turning ? 7 : 0));
+      if (fl.onGround && (fl.moving || turning)) {
+        const sgn = Math.sin(d.phase) >= 0;
+        if (sgn !== d.lastS) { d.lastS = sgn; ev('footstep', sgn ? 'L' : 'R'); }
+      }
+      const sw = Math.sin(d.phase), cw = Math.cos(d.phase);
+      const t = performance.now() / 1000;
+      let P = {};
+      let hipsY = hipsRest;
+
+      let amp = 0;
+      if (fl.onGround && fl.moving) amp = a === 'sprint' ? 0.85 : (a === 'crouch' ? 0.28 : 0.6) * moveAmt;
+      if (turning) amp = 0.3;
+      const swing = sw * amp;
+
+      let hipL = swing, hipR = -swing;
+      let kneeL = Math.max(0, -cw) * amp * 1.1, kneeR = Math.max(0, cw) * amp * 1.1;
+      let spineX = a === 'sprint' ? 0.18 : 0, headX = 0, chestX = spineX * 0.3;
+      // Guardia: manos al bajo del FOV 1P (~25° bajo el look, a ~0.6 m). fp = cámara en cabeza -> swing más amplio.
+      const am = fl.fp ? 1.0 : 0.7;
+      let shL = [-1.1 - swing * am, 0, 0], elL = -0.55 - (fl.fp ? Math.abs(swing) * 0.25 : 0);
+      let shR = fl.hasGun ? [-1.1 + Math.sin(d.phase * 2) * amp * 0.07, 0, 0] : [-1.1 + swing * am, 0, 0];
+      let elR = -0.55;
+
+      if (a === 'idle') {
+        chestX = Math.sin(t * 1.6) * 0.02;
+        if (fl.fp && !sitting && !turning) { hipL = -0.15; kneeL = 0.12; hipR = 0.08; } // stagger: pie izq. adelante, visible al mirar abajo
+      }
+      if (a === 'crouch' || sitting) {
+        hipsY = crouchHipsY; spineX = 0.35; headX = -0.3;
+        hipL = -CA + swing * 0.4; hipR = -CA - swing * 0.4;
+        kneeL = CK; kneeR = CK;
+        if (sitting) { spineX = 0.2; headX = -0.1; }
+      }
+      if (a === 'jump') {
+        hipL = -0.5; kneeL = 0.9; hipR = -0.1; kneeR = 0.3;
+        shL = [-0.3, 0, 0.5];
+        if (!fl.hasGun) shR = [-0.3, 0, -0.5];
+      }
+      if (a === 'fall') {
+        hipL = -0.2; kneeL = 0.3; hipR = 0.15; kneeR = 0.1;
+        shL = [-0.2, 0, 0.8];
+        if (!fl.hasGun) shR = [-0.2, 0, -0.8];
+      }
+
+      // bob de caminata (la cámara 1P lo hereda del joint head) + pose land
+      if (fl.onGround && fl.moving && (a === 'walk' || a === 'sprint' || a === 'crouch')) hipsY += Math.abs(sw) * (a === 'sprint' ? 0.035 : 0.022) * sy * moveAmt;
+      const lj = d.landT > 0 ? Math.sin(Math.PI * (1 - d.landT / 0.3)) * d.landAmt : 0;
+      if (lj > 0) { hipsY -= 0.14 * lj * sy; kneeL += lj; kneeR += lj; hipL -= 0.5 * lj; hipR -= 0.5 * lj; spineX += 0.15 * lj; }
+
+      // use/fire: brazo derecho apunta al look; recoil exagerado (spike) en hombro/codo/muñeca
+      const aimP = Math.max(-0.9, Math.min(1.0, fl.pitch || 0));
+      const aimX = -(Math.PI / 2 + aimP + 0.12);
+      const w = d.useW;
+      const recoil = d.kick * 0.38;
+      shR = [shR[0] * (1 - w) + aimX * w - recoil * w, shR[1] * (1 - w), shR[2] * (1 - w)];
+      elR = elR * (1 - w) + (-0.08) * w - d.kick * 0.2 * w;
+      // sway de pistola en 1P: la mano se retrasa respecto del giro del look (signo a verificar en Pose Lab)
+      d.swX += (Math.max(-0.35, Math.min(0.35, -(fl.lookYaw || 0) * 0.04)) - d.swX) * Math.min(1, dt * 7);
+      d.swP += (Math.max(-0.3, Math.min(0.3, (fl.lookPitch || 0) * 0.04)) - d.swP) * Math.min(1, dt * 7);
+      if (fl.hasGun && fl.fp) shR = [shR[0] + d.swP * (1 - w), shR[1] + d.swX * (1 - w), shR[2]];
+
+      P.hips = [0, swing * 0.12, 0];                       // contra-swing: caderas vs hombros
+      P.spine = [spineX, 0, 0];
+      P.chest = [chestX, -swing * 0.18, 0];
+      P.neck = [-(fl.pitch || 0) * 0.2, 0, 0];
+      P.head = [-(fl.pitch || 0) * 0.5 + headX, 0, 0];     // solo cabeza/cuello miran; hips/chest quedan erectos
+      P.shoulder_L = shL; P.elbow_L = [elL, 0, 0];
+      P.shoulder_R = shR; P.elbow_R = [elR, 0, 0];
+      P.wrist_R = [-d.kick * 0.35 * w, 0, 0];              // muzzle flip
+      P.hip_L = [hipL, 0, 0]; P.knee_L = [kneeL, 0, 0];
+      P.hip_R = [hipR, 0, 0]; P.knee_R = [kneeR, 0, 0];
+      P.ankle_L = [-(hipL + kneeL), 0, 0]; // pie plano sin IK
+      P.ankle_R = [-(hipR + kneeR), 0, 0];
+
+      // ---- Overlays de actuación ----
+      function mx(id, g, e) { const c = P[id] || [0, 0, 0]; P[id] = [c[0] + (g[0] - c[0]) * e, c[1] + (g[1] - c[1]) * e, c[2] + (g[2] - c[2]) * e]; }
+      function ad(id, x, y, z) { const c = P[id] || [0, 0, 0]; P[id] = [c[0] + x, c[1] + y, c[2] + z]; }
+      d.gaze += (Math.max(-1, Math.min(1, fl.gazeYaw || 0)) - d.gaze) * Math.min(1, dt * 8);
+      if (!fl.down) { ad('head', 0, d.gaze * 0.6, 0); ad('neck', 0, d.gaze * 0.4, 0); } // capa de mirada
+      if (ov && !fl.down) {
+        const e = ovE, id = ov.id;
+        if (id === 'reload') {
+          const lowW = ovp < 0.2 ? ovp / 0.2 : (ovp < 0.7 ? 1 : 1 - (ovp - 0.7) / 0.3);
+          const bump = Math.sin(Math.PI * Math.max(0, Math.min(1, (ovp - 0.15) / 0.6)));
+          const rack = (ovp > 0.72 && ovp < 0.95) ? Math.sin((ovp - 0.72) / 0.23 * Math.PI) : 0;
+          mx('shoulder_R', [-1.0, 0, 0.25], lowW); mx('elbow_R', [-0.75, 0, 0], lowW);
+          mx('wrist_R', [-0.2, 0.8, 0.4], lowW);                       // gun gira: el cargador mira a cámara
+          mx('shoulder_L', [-1.15 - rack * 0.3, 0, -0.4], bump);       // mano izq. viene a la pistola; rack = corredera
+          mx('elbow_L', [-0.7 + Math.sin(ovp * 30) * 0.08 * bump, 0, 0], bump);
+          ad('spine', 0.08 * lowW, 0, 0); ad('head', 0.12 * lowW, 0, 0);
+        } else if (id === 'holster' || id === 'draw') {
+          const wd = id === 'holster' ? Math.min(1, ovp / 0.45) : (ovp < 0.5 ? 1 : 1 - (ovp - 0.5) / 0.5);
+          mx('shoulder_R', [0.05, 0, -0.1], wd); mx('elbow_R', [-0.05, 0, 0], wd); // mano baja a la cadera
+        } else if (id === 'flinch') {
+          const j = Math.sin(Math.PI * ovp);
+          ad('spine', -0.3 * j, 0, 0); ad('chest', 0, 0, 0.18 * j); mx('head', [-0.4, 0.35, 0.2], j);
+          mx('shoulder_L', [-1.7, 0, -0.3], j); hipsY -= 0.05 * j * sy;
+        } else if (id === 'hurt') {
+          mx('shoulder_L', [-0.9, 0, -0.7], e); mx('elbow_L', [-2.0, 0, 0], e);  // mano al pecho
+          ad('spine', (0.3 + Math.sin(t * 7) * 0.03) * e, 0, 0); ad('head', 0.25 * e, 0, 0); ad('chest', 0, 0, 0.08 * e);
+          hipsY -= 0.03 * e * sy;
+        } else if (id === 'talk') {
+          mx('shoulder_R', [-0.7 + Math.sin(t * 3.1) * 0.25, 0, -0.1], e); mx('elbow_R', [-0.9 + Math.sin(t * 4.3) * 0.25, 0, 0], e);
+          mx('shoulder_L', [-0.5 + Math.sin(t * 2.3 + 1) * 0.2, 0, 0.1], e); mx('elbow_L', [-0.8 + Math.sin(t * 3.7) * 0.2, 0, 0], e);
+          ad('head', Math.sin(t * 2.2) * 0.08 * e, Math.sin(t * 1.3) * 0.15 * e, 0);
+          ad('hips', 0, 0, Math.sin(t * 0.9) * 0.03 * e); ad('chest', 0, 0, -Math.sin(t * 0.9) * 0.03 * e); // weight shift
+        } else if (id === 'wave') {
+          mx('shoulder_L', [-0.1, 0, 2.4], e); mx('elbow_L', [-0.3, 0, 0.3 + Math.sin(t * 13) * 0.45], e); ad('chest', 0, 0, -0.08 * e);
+        } else if (id === 'cheer') {
+          const b = Math.sin(t * 9);
+          mx('shoulder_L', [-0.2, 0, 2.6 + b * 0.15], e); mx('shoulder_R', [-0.2, 0, -(2.6 + Math.sin(t * 9 + 1) * 0.15)], e);
+          mx('elbow_L', [-0.2, 0, 0], e); mx('elbow_R', [-0.2, 0, 0], e);
+          ad('spine', -0.15 * e, 0, 0); hipsY += Math.abs(b) * 0.05 * e * sy;
+        } else if (id === 'point') {
+          mx('shoulder_R', [-(Math.PI / 2 + aimP + 0.05), 0, 0], e); mx('elbow_R', [-0.05, 0, 0], e); mx('shoulder_L', [-0.3, 0, 0.15], e);
+        } else if (id === 'emote_shrug') {
+          const sh = 0.7 + 0.3 * Math.sin(ovp * Math.PI * 4);
+          mx('shoulder_L', [-0.5, 0, 0.5], e); mx('shoulder_R', [-0.5, 0, -0.5], e);
+          mx('elbow_L', [-1.3 * sh, 0, 0], e); mx('elbow_R', [-1.3 * sh, 0, 0], e); ad('head', 0, 0, 0.18 * e); ad('chest', 0, 0, 0.05 * e);
+        } else if (id === 'emote_no') {
+          mx('head', [0, Math.sin(ovp * Math.PI * 6) * 0.55, 0], e);
+          mx('shoulder_L', [-1.0, 0, 0.3], e); mx('elbow_L', [-1.4, 0, Math.sin(t * 14) * 0.4], e);
+        } else if (id === 'sit') {
+          mx('shoulder_L', [-0.8, 0, 0.15], e); mx('shoulder_R', [-0.8, 0, -0.15], e);
+          mx('elbow_L', [-0.4, 0, 0], e); mx('elbow_R', [-0.4, 0, 0], e); ad('head', 0.15 * e, 0, 0);
+        } else if (id === 'reach') {
+          mx('shoulder_L', [-1.45, 0, 0.05], e); mx('elbow_L', [-0.15, 0, 0], e); ad('spine', 0.1 * e, 0, 0);
+        } else if (id === 'pickup') {
+          const j = Math.sin(Math.PI * ovp), up = Math.max(0, Math.min(1, (ovp - 0.45) / 0.4));
+          ad('spine', 0.55 * j, 0, 0); hipsY -= 0.08 * j * sy;
+          mx('shoulder_L', [-0.5, 0, 0.1], e); mx('elbow_L', [-0.2 - 1.6 * up, 0, 0], e);   // agarra y lleva la mano al pecho
+        } else if (id === 'gather') {
+          const pu = Math.sin(Math.PI * Math.min(1, ovp * 1.8));
+          mx('shoulder_L', [-1.4, 0, -0.1], e); mx('elbow_L', [-1.5 + 1.4 * pu, 0, 0], e); ad('spine', 0.12 * pu, 0, 0);
+        }
+      }
+
+      if (fl.down === 'dead') {
+        // tendido boca arriba: todo el rig rota con hips (-90° en X), pies hacia +Z apuntando arriba
+        P = {}; hipsY = 0.11 * sy;
+        P.hips = [-Math.PI / 2, 0, 0];
+        P.shoulder_L = [0, 0, 0.35]; P.shoulder_R = [0, 0, -0.35];
+        P.hip_L = [0, 0, 0.08]; P.hip_R = [0, 0, -0.08];
+      } else if (fl.down === 'limp') {
+        // desplomado de rodillas: tronco/cabeza caídos, brazos colgando
+        P = {}; hipsY = hipOff + L1 + 0.04 * sy;
+        P.spine = [0.7, 0, 0]; P.chest = [0.3, 0, 0]; P.neck = [0.2, 0, 0]; P.head = [0.5, 0, 0.15];
+        P.shoulder_L = [0.1, 0, 0.15]; P.shoulder_R = [0.1, 0, -0.15];
+        P.knee_L = [1.45, 0, 0]; P.knee_R = [1.45, 0, 0];
+        P.ankle_L = [-0.4, 0, 0]; P.ankle_R = [-0.4, 0, 0];
+      }
+      d.pose = P;
+
+      const k = d.snap ? 1 : 1 - Math.exp(-14 * dt);
+      rig.foreachJoint(function (j) {
+        const tg = P[j.id] || [0, 0, 0], r = j.node.rotation;
+        r.x += (tg[0] - r.x) * k; r.y += (tg[1] - r.y) * k; r.z += (tg[2] - r.z) * k;
+      });
+      const hn = rig.joints.hips.node;
+      hn.position.y += (hipsY - hn.position.y) * k;
+      return a;
+    };
+    return d;
+  }
+
+  // Debug: líneas de huesos + puntos de joints + wire de cápsula
+  function createDebug(rig, cap) {
+    const g = new THREE.Group(); g.visible = false; scene.add(g);
+    const bones = rig.order.filter(function (j) { return j.parent; });
+    const lpos = new Float32Array(bones.length * 6);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lpos, 3));
+    const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffee33, depthTest: false }));
+    const ppos = new Float32Array(rig.order.length * 3);
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
+    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xff3366, size: 7, sizeAttenuation: false, depthTest: false }));
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(cap.radius, cap.radius, 1, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x33ffcc, wireframe: true, depthTest: false }));
+    [lines, pts, wire].forEach(function (o) { o.frustumCulled = false; o.renderOrder = 999; o.raycast = function () {}; g.add(o); });
+    const v = new THREE.Vector3();
+    return {
+      group: g,
+      update: function (on) {
+        g.visible = on;
+        if (!on) return;
+        bones.forEach(function (j, i) {
+          rig.joints[j.parent].node.getWorldPosition(v); lpos.set([v.x, v.y, v.z], i * 6);
+          j.node.getWorldPosition(v); lpos.set([v.x, v.y, v.z], i * 6 + 3);
+        });
+        rig.order.forEach(function (j, i) { j.node.getWorldPosition(v); ppos.set([v.x, v.y, v.z], i * 3); });
+        lg.attributes.position.needsUpdate = true; pg.attributes.position.needsUpdate = true;
+        wire.scale.y = cap.h; wire.position.set(cap.x, cap.y + cap.h / 2, cap.z);
+      },
+      dispose: function () { scene.remove(g); lg.dispose(); pg.dispose(); wire.geometry.dispose(); }
+    };
+  }
+
+  // ---- Eventos del body (log para F1) + hit zones (datos) ----
+  const evLog = [];
+  function logEv(b, name, arg) {
+    if (name === 'footstep') { b.stepCount++; return; }
+    evLog.push(b.bodyTypeId + (b.mode === 'player' ? '*' : '') + ':' + name + (arg != null ? '(' + arg + ')' : ''));
+    if (evLog.length > 6) evLog.shift();
+  }
+  // Zona de impacto por fracción de la altura de la cápsula (NO hitboxes por hueso)
+  function classifyHit(cap, y) {
+    const f = (y - cap.y) / cap.h, Z = BODY.hitZones;
+    for (let i = 0; i < Z.length; i++) if (f >= Z[i].from && f <= Z[i].to) return Z[i].id;
+    return 'torso';
+  }
+
+  // ---- E) createBody: misma factory para player y NPC ----
+  function createBody(opt) {
+    const mode = opt.mode === 'player' ? 'player' : 'npc';
+    const pos = opt.position || { x: 0, z: 0 };
+    const bt = opt.bodyType || BODY.bodyTypes[opt.bodyTypeId] || {};
+    const rig = createRig(bt);
+    const palette = Object.assign({}, BODY.skin.palette, opt.palette || {});
+    const skin = createSkin(rig, mode, palette);
+    const driver = createDriver(rig);
+
+    const root = new THREE.Group();
+    root.name = 'body_' + mode;
+    root.rotation.y = opt.yaw || 0;
+    root.add(rig.root);
+    scene.add(root);
+
+    const capsule = { x: pos.x, y: 0, z: pos.z, velY: 0, onGround: true, crouched: false,
+      h: rig.params.H, hStand: rig.params.H, radius: CFG.radius, speedH: 0, downFactor: null };
+
+    // toolMount en wrist_R: +Z del mount = a lo largo del antebrazo (−Y del wrist), así el cañón sigue al brazo
+    // Sockets (Object3D vacíos en joints) desde proposedBody.sockets; el de wrist_R es toolMount.
+    const sockets = {}, markers = [];
+    BODY.sockets.forEach(function (sd) {
+      const o = new THREE.Object3D();
+      o.name = sd.name;
+      o.position.set(sd.off[0] * rig.params.sx, sd.off[1] * rig.params.sy, sd.off[2] * rig.params.sy);
+      if (sd.rotX) o.rotation.x = sd.rotX;
+      rig.getJoint(sd.joint).node.add(o);
+      const ax = new THREE.AxesHelper(0.1); ax.visible = false; ax.raycast = function () {};
+      o.add(ax); markers.push(ax);
+      sockets[sd.id] = o;
+    });
+    const toolMount = sockets.wrist_R;
+    const gm = new THREE.MeshStandardMaterial({ color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4 });
+    // Pistola stub = gunGroup (cañón + empuñadura + cargador + flash); se parenta a toolMount (wrist_R) o al socket hip_R.
+    const gunGroup = new THREE.Group();
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.22), gm);
+    barrel.position.set(0, 0, 0.11);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.10, 0.05), gm);
+    grip.position.set(0, -0.07, 0.02);
+    const magMat = new THREE.MeshStandardMaterial({ color: 0xc9a227, flatShading: true, metalness: 0.4, roughness: 0.5 });
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.08, 0.03), magMat);
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffdd66 });
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.07), flashMat);
+    muzzle.position.set(0, 0, 0.26); muzzle.visible = false;
+    [barrel, grip, mag, muzzle].forEach(function (m) { m.raycast = function () {}; gunGroup.add(m); });
+    toolMount.add(gunGroup);
+    const hipSock = sockets.hip_R, handSock = sockets.wrist_L;
+    function placeGun(drawn) {
+      (drawn ? toolMount : hipSock).add(gunGroup);
+      gunGroup.position.set(0, drawn ? 0 : -0.07 * rig.params.sy, 0);
+      gunGroup.rotation.x = drawn ? 0 : Math.PI / 2;   // holster: cañón hacia abajo, empuñadura atrás
+    }
+    function magTo(hand) {
+      if (hand) { handSock.add(mag); mag.position.set(0, -0.02, 0); }
+      else { gunGroup.add(mag); mag.position.set(0, -0.125, 0.02); }
+    }
+    magTo(false);
+    const toolBaseY = toolMount.position.y;
+
+    const debug = createDebug(rig, capsule);
+    const _dbgUpdate = debug.update;
+    debug.update = function (on) { _dbgUpdate(on); markers.forEach(function (m) { m.visible = on; }); };
+    const headJoint = rig.getJoint('head').node;
+    const listeners = {};
+    function emit(n, a) { (listeners[n] || []).forEach(function (f) { f(a, body); }); logEv(body, n, a); }
+    driver.onEvent = function (n, a) {
+      if (n === 'footstep') emit('footstep', a);
+      else if (n === 'use') { if (body.gunDrawn) emit('fired'); }
+      else if (n === 'overlay') { if (a === 'flinch') emit('flinched'); else if (a === 'hurt') emit('hurt'); }
+    };
+    driver.onPhase = function (id, name) {
+      if (id === 'reload') { if (name === 'mag_out') magTo(true); else if (name === 'bolt' || name === 'end') magTo(false); }
+      else if (id === 'holster') { if (name === 'stow' || name === 'end') { if (name === 'stow') emit('holstered'); placeGun(false); body.gunDrawn = false; } }
+      else if (id === 'draw') { if (name === 'raise' || name === 'end') { if (name === 'raise') emit('drawn'); placeGun(true); body.gunDrawn = true; } }
+    };
+
+    root.position.set(capsule.x, 0, capsule.z);
+    root.updateMatrixWorld(true);
+
+    const body = {
+      mode: mode, root: root, rig: rig, driver: driver, skin: skin,
+      toolMount: toolMount, sockets: sockets, headJoint: headJoint, capsule: capsule, debug: debug,
+      bodyTypeId: opt.bodyTypeId || 'custom',
+      emit: emit, turnRate: 0, stepCount: 0,
+      on: function (n, f) { (listeners[n] = listeners[n] || []).push(f); },
+      gunDrawn: true, gunWanted: true,   // pistola en mano (wrist_R) o enfundada (hip_R)
+      setGun: function (want) {
+        want = !!want;
+        if (body.gunWanted === want) return true;
+        if (!driver.play(want ? 'draw' : 'holster')) return false;
+        body.gunWanted = want;
+        return true;
+      },
+      down: null, // null | 'limp' | 'dead' (pose por keys; sin física)
+      setDown: function (kind) {
+        body.down = kind || null;
+        capsule.downFactor = kind === 'dead' ? 0.25 : (kind === 'limp' ? 0.6 : null);
+      },
+      setAction: function (name) { driver.setAction(name); },
+      // inp: { wishX, wishZ (dir unitaria), sprint, jump, crouch, use, facing (rot Y del root), pitch }
+      update: function (dt, inp) {
+        inp = body.down ? {} : (inp || {});
+        const wx = inp.wishX || 0, wz = inp.wishZ || 0;
+        const wasOn = capsule.onGround, vy0 = capsule.velY;
+        stepCapsule(capsule, wx, wz, !!inp.sprint, !!inp.jump, !!inp.crouch, dt);
+        if (!wasOn && capsule.onGround && -vy0 > 2.5) { driver.land(-vy0); emit('landed', +(-vy0).toFixed(1)); }
+        root.position.set(capsule.x, capsule.y, capsule.z);
+        if (inp.facing != null) {
+          let dy = inp.facing - root.rotation.y;
+          dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          body.turnRate += (dy / Math.max(dt, 1e-4) - body.turnRate) * Math.min(1, dt * 10);
+          root.rotation.y = inp.facing;
+        } else body.turnRate *= 0.8;
+        if (inp.use) driver.setAction('use');
+        driver.update(dt, {
+          moving: capsule.speedH > 0.5, onGround: capsule.onGround, crouched: capsule.crouched,
+          airborne: !capsule.onGround, using: driver.useT > 0, sprint: !!inp.sprint && !capsule.crouched,
+          velY: capsule.velY, speedH: capsule.speedH, pitch: inp.pitch || 0, hasGun: body.gunDrawn, fp: mode === 'player', down: body.down,
+          turnRate: body.turnRate, gazeYaw: inp.gaze ? inp.gaze.yaw : 0, lookYaw: inp.lookYaw || 0, lookPitch: inp.lookPitch || 0
+        });
+        toolMount.position.y = toolBaseY + driver.kick * 0.05;           // kick del arma hacia atrás
+        muzzle.visible = body.gunDrawn && driver.kick > 0.6;               // flash ~1-2 frames
+        if (driver.ended === 'reload') emit('reloaded');
+        if (driver.ended && opt.onEnd) opt.onEnd(driver.ended, body);
+        root.updateMatrixWorld(true);
+      },
+      dispose: function () {
+        scene.remove(root); debug.dispose(); skin.dispose();
+        gm.dispose(); magMat.dispose(); flashMat.dispose(); [barrel, grip, mag, muzzle].forEach(function (m) { m.geometry.dispose(); });
+      }
+    };
+    return body;
+  }
+
+  // ---- NPC director stub: patrulla + emotes + reload/holster + reacción a hits (sin HP real) ----
+  function createNpcAI(body, target, route, cfg) {
+    cfg = cfg || {};
+    const wps = route || [{ x: 0, z: -5 }, { x: 0, z: 3 }];
+    const D = body.driver;
+    const st = { mode: 'idle', t: 1.5, wi: 0, shootT: 3 + Math.random() * 2, face: 0, emT: 2 + Math.random() * 3,
+      waveCd: 0, shots: 0, hits: 0, hitT: 0, queueHurt: false };
+    function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+    return {
+      state: st,
+      // el player acertó: flinch inmediato; 3 seguidos (ventana 4 s) -> hurt
+      hit: function (zone) {
+        st.hits += zone === 'head' ? 2 : 1; st.hitT = 4;   // headshot cuenta doble
+        D.play('flinch');
+        if (st.hits >= 3) { st.queueHurt = true; st.hits = 0; return 'hurt'; }
+        return 'flinch';
+      },
+      think: function (dt) {
+        if (body.down) return {};
+        const c = body.capsule;
+        st.t -= dt; st.waveCd -= dt; st.hitT -= dt;
+        if (st.hitT <= 0) st.hits = 0;
+        const dist = Math.hypot(target.x - c.x, target.z - c.z);
+        const toP = Math.atan2(target.x - c.x, target.z - c.z);
+        let ovId = D.ov ? D.ov.id : null;
+        if (st.queueHurt && ovId !== 'flinch') { D.play('hurt'); st.queueHurt = false; ovId = 'hurt'; }
+        if (ovId === 'hurt' || ovId === 'flinch') { st.mode = 'idle'; st.t = Math.max(st.t, 0.5); }
+
+        let wx = 0, wz = 0, use = false, crouch = false, face = st.face, pitch = 0;
+        const calm = !D.blocksUse();
+        // holster/draw según "alerta" (solo NPCs con cfg.holsters)
+        if (cfg.holsters && st.mode === 'idle' && calm) {
+          const alert = dist < 9;
+          if (alert && !body.gunWanted) body.setGun(true);
+          else if (!alert && body.gunWanted && !D.ov) body.setGun(false);
+        }
+        if (st.mode === 'idle') {
+          face = toP;
+          pitch = Math.atan2((target.y + target.h * 0.9) - (c.y + c.h * 0.9), Math.max(0.5, dist));
+          if (body.gunDrawn && calm) {
+            st.shootT -= dt;
+            if (st.shootT <= 0) {
+              st.shootT = 3 + Math.random() * 3;
+              if (st.shots >= 3) { st.shots = 0; D.play('reload'); }   // tira, tira, tira, recarga
+              else { use = true; st.shots++; }
+            }
+          }
+          if (!D.ov && body.gunWanted === body.gunDrawn) {
+            if (dist < 4 && st.waveCd <= 0) { D.play('wave'); st.waveCd = 10; }
+            else {
+              st.emT -= dt;
+              if (st.emT <= 0) {
+                const r = Math.random();
+                if (r < 0.3 && dist < 14) D.play('talk');
+                else if (r < 0.45) D.play('point');
+                else if (r < 0.5) D.play('cheer');
+                else if (r < 0.7) D.play('emote_shrug');
+                else if (r < 0.8) D.play('emote_no');
+                else if (r < 0.9) D.play('sit');
+                st.emT = 2.5 + Math.random() * 4;
+              }
+            }
+          }
+          if (st.t <= 0 && !D.ov) {
+            if (Math.random() < 0.3) { st.mode = 'crouch'; st.t = 1; }
+            else { st.mode = 'walk'; st.t = 8; st.wi ^= 1; }
+          }
+        } else if (st.mode === 'crouch') {
+          crouch = true; face = toP;
+          if (st.t <= 0) { st.mode = 'idle'; st.t = 1 + Math.random() * 2; }
+        } else {
+          const wp = wps[st.wi];
+          const dx = wp.x - c.x, dz = wp.z - c.z, d = Math.hypot(dx, dz);
+          if (d < 0.4 || st.t <= 0) { st.mode = 'idle'; st.t = 1.5 + Math.random() * 2; }
+          else { wx = dx / d; wz = dz / d; face = Math.atan2(wx, wz); }
+        }
+        if (D.ov && D.ov.id === 'sit') { wx = wz = 0; crouch = false; }
+        st.face += angDiff(st.face, face) * Math.min(1, dt * 6);
+        return { wishX: wx, wishZ: wz, sprint: false, jump: false, crouch: crouch, use: use, facing: st.face, pitch: pitch,
+          gaze: { yaw: angDiff(st.face, toP) } };   // cuello/cabeza siguen al player con límites (en el driver)
+      }
+    };
+  }
+
+  // Player state
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    tool: SK.player.tool,
+    // El base declara rot=π "mirando −Z", pero con camera.rotation.y=π la cámara mira +Z (hacia la pared sur).
+    // Acá se compensa -π para que el spawn mire de verdad a −Z, donde están el portal y los NPCs.
+    yaw: (SK.level.spawn.rot || 0) - Math.PI,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null),
+    hasKey: false,
+    wood: 0,
+    ammo: 12,
+    crouchToggle: false,
+    debug: false,
+    mode: 'shoot' // shoot | build
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.2;
+  }
+
+  function setTool(id) {
+    if (!SK.tools[id]) return;
+    player.tool = id;
+    if (playerBody) playerBody.setGun(id === 'gun');
+    refreshHud();
+  }
+
+  function startReload() {
+    if (player.tool !== 'gun' || !playerBody.gunDrawn) { flash('Sacá la pistola (2)'); return; }
+    if (player.ammo >= 12) { flash('Cargador lleno'); return; }
+    if (playerBody.driver.play('reload')) { flash('Recargando…'); refreshHud(); }
+  }
+
+  // Hit stub: rayo del look vs cápsula de cada NPC (más cerca que el primer obstáculo del mundo). NO es daño real.
+  const _dir = new THREE.Vector3();
+  function npcShot(hits) {
+    camera.getWorldDirection(_dir);
+    const ox = camera.position.x, oy = camera.position.y, oz = camera.position.z;
+    let best = null, bestY = 0, bestT = hits.length ? hits[0].distance : 40;
+    npcs.forEach(function (n) {
+      if (n.body.down) return;
+      const c = n.body.capsule, R = c.radius + 0.12;
+      const dx = _dir.x, dz = _dir.z, A = dx * dx + dz * dz;
+      if (A < 1e-6) return;
+      const fx = ox - c.x, fz = oz - c.z;
+      const B = 2 * (fx * dx + fz * dz), C = fx * fx + fz * fz - R * R, disc = B * B - 4 * A * C;
+      if (disc < 0) return;
+      let t = (-B - Math.sqrt(disc)) / (2 * A);
+      if (t < 0) t = (-B + Math.sqrt(disc)) / (2 * A);
+      if (t < 0 || t >= bestT) return;
+      const y = oy + _dir.y * t;
+      if (y < c.y || y > c.y + c.h) return;
+      best = n; bestT = t; bestY = y;
+    });
+    if (!best) return false;
+    const zone = classifyHit(best.body.capsule, bestY);
+    best.body.emit('hit', zone);
+    flash('NPC ' + best.body.bodyTypeId + ': ' + best.ai.hit(zone) + ' · ' + zone);
+    return true;
+  }
+
+  function refreshHud() {
+    const door = portal.userData;
+    statsEl.innerHTML =
+      'Vida: ' + player.hp + '/' + player.maxHp + '<br>' +
+      'Madera: ' + player.wood + '<br>' +
+      'Munición: ' + player.ammo + ((playerBody && playerBody.driver.ov && playerBody.driver.ov.id === 'reload') ? ' <span class="warn">recargando…</span>' : '') + '<br>' +
+      'Llave: ' + (player.hasKey ? '<span class="ok">sí</span>' : '<span class="dim">no</span>') + '<br>' +
+      'Portal → ' + door.to + (door.locked ? ' <span class="warn">(trabado)</span>' : ' <span class="ok">(abierto)</span>');
+    const t = SK.tools[player.tool];
+    toolEl.innerHTML =
+      'Herramienta: ' + (t ? t.label : player.tool) + '<br>' +
+      'Modo: ' + (player.mode === 'build' ? 'bloque (B)' : 'usar/disparar');
+  }
+  refreshHud();
+  setTool(player.tool);
+
+  // ---- Bodies: player (1P, cámara en head) + NPC (3P) en la misma celda ----
+  playerBody = createBody({ mode: 'player', bodyTypeId: 'normie',
+    onEnd: function (id) { if (id === 'reload') { player.ammo = 12; refreshHud(); flash('Cargador listo (12)'); } }, position: { x: SK.level.spawn.x, z: SK.level.spawn.z }, yaw: player.yaw + Math.PI });
+  // NPC principal (patrulla) + 2 extra con presets/palette distintos. Misma factory.
+  const npcs = [];
+  [
+    { type: 'normie', shirt: 0xa53a3a, x: 0,    z: -1, route: null },
+    { type: 'tank',   shirt: 0x3f9a4a, x: -3.5, z: -2, route: [{ x: -3.5, z: -3.5 }, { x: -3.5, z: 0 }] },
+    { type: 'slim',   shirt: 0xd6b73a, x: 3.5,  z: -2, route: [{ x: 3.5, z: -2 }, { x: 3.5, z: -2 }], holsters: true } // idle fijo
+  ].forEach(function (n) {
+    const b = createBody({ mode: 'npc', bodyTypeId: n.type, position: { x: n.x, z: n.z }, yaw: 0, palette: { shirt: n.shirt } });
+    npcs.push({ body: b, ai: createNpcAI(b, playerBody.capsule, n.route, { holsters: n.holsters }) });
+  });
+  const npcBody = npcs[0].body;
+  // Prop visual de llave en el socket wrist_L (no es item nuevo; solo se ve cuando player.hasKey)
+  const keyProp = new THREE.Group();
+  (function () {
+    const km = new THREE.MeshStandardMaterial({ color: 0xffd23a, flatShading: true, metalness: 0.7, roughness: 0.35 });
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.012), km); shaft.position.y = -0.04;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.012), km); head.position.y = 0.01;
+    shaft.raycast = function () {}; head.raycast = function () {};
+    keyProp.add(shaft, head); keyProp.visible = false; keyProp.position.set(0, -0.04, 0.03);
+    playerBody.sockets.wrist_L.add(keyProp);
+  })(); // "principal": K/L lo afectan
+  setTool(player.tool);
+  const dbgEl = document.getElementById('dbg');
+
+  // Pointer lock
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    const locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'KeyP' && !e.repeat) { toggleLab(); return; }
+    if (lab.active) { labKey(e); return; }
+    if (e.code === 'KeyV' && !e.repeat) {
+      player.tp = !player.tp;
+      playerBody.skin.setMode(player.tp ? 'npc' : 'player');   // 3ª persona: todo visible
+      flash(player.tp ? 'Cámara 3ª persona (V)' : 'Cámara 1ª persona');
+    }
+    if (e.code === 'Digit1') setTool('hands');
+    if (e.code === 'Digit2') setTool('gun');
+    if (e.code === 'KeyB') {
+      player.mode = player.mode === 'build' ? 'shoot' : 'build';
+      flash(player.mode === 'build' ? 'Modo bloque' : 'Modo usar');
+      refreshHud();
+    }
+    if (e.code === 'KeyE') tryInteract();
+    if (e.code === 'KeyR' && !e.repeat) startReload();
+    if (e.code === 'KeyT' && !e.repeat) { playerBody.driver.play('flinch'); flash('flinch (test 1P)'); }
+    if (e.code === 'KeyK' && !e.repeat) {
+      const nxt = npcBody.down === null ? 'limp' : (npcBody.down === 'limp' ? 'dead' : null);
+      npcBody.setDown(nxt);
+      flash('NPC principal: ' + (nxt || 'revivido'));
+    }
+    if (e.code === 'KeyL' && !e.repeat && npcBody.down) { npcBody.setDown(null); flash('NPC principal: revivido'); }
+    if (e.code === 'KeyC' && !e.repeat) {
+      player.crouchToggle = !player.crouchToggle;
+      flash(player.crouchToggle ? 'Agachado (C para pararte)' : 'De pie');
+    }
+    if (e.code === 'F1' || e.code === 'KeyH') {
+      e.preventDefault();
+      if (!e.repeat) { player.debug = !player.debug; dbgEl.style.display = player.debug ? 'block' : 'none'; }
+    }
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const maxP = CFG.maxPitch;
+    if (player.pitch > maxP) player.pitch = maxP;
+    if (player.pitch < -maxP) player.pitch = -maxP;
+  });
+
+  document.addEventListener('mousedown', function (e) {
+    if (document.pointerLockElement !== canvas || lab.active) return;
+    if (e.button === 0) {
+      const D = playerBody.driver;
+      if (player.tool === 'gun' && player.mode === 'shoot') {
+        if (D.blocksUse()) { if (D.ov.id === 'reload') flash('Recargando…'); return; }
+        if (player.ammo <= 0) { startReload(); return; }
+      }
+      primaryAction(); playerBody.setAction('use');
+    }
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+  const _tmp = new THREE.Vector3();
+  const _look = new THREE.Vector3();
+  let _pyaw = null, _ppitch = 0;
+
+  function aimRay(reach) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = reach;
+    return raycaster.intersectObjects(scene.children, true);
+  }
+
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) return o;
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  function tryInteract() {
+    const hits = aimRay(CFG.interactionReach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'pickup') {
+        playerBody.driver.play('pickup');
+        if (ud.itemId === 'golden_key') {
+          player.hasKey = true; keyProp.visible = true;   // la llave se ve en wrist_L
+          flash('Agarraste golden_key');
+        } else {
+          flash('Pickup: ' + ud.itemId);
+        }
+        scene.remove(obj);
+        const idx = colliders.indexOf(obj);
+        if (idx >= 0) colliders.splice(idx, 1);
+        refreshHud();
+        return;
+      }
+      if (ud.kind === 'resourceNode') {
+        playerBody.driver.play('gather');
+        flash('Golpe con las manos (solo visual) · la pistola extrae');
+        return;
+      }
+      if (ud.kind === 'totem') {
+        playerBody.driver.play('reach');
+        flash((ud.lines || ['…']).join(' · '));
+        return;
+      }
+      if (ud.kind === 'portal') {
+        playerBody.driver.play('reach');
+        if (ud.locked && !player.hasKey) {
+          flash('Portal trabado — falta ' + (ud.key || 'llave'));
+          return;
+        }
+        if (ud.locked && player.hasKey) {
+          ud.locked = false; keyProp.visible = false;
+          portal.material.color.setHex(0x33aa66);
+          portal.material.emissive.setHex(0x115533);
+          flash('Portal abierto → ' + ud.to + ' (stub: no carga nivel real)');
+          refreshHud();
+          return;
+        }
+        flash('Portal → ' + ud.to + ' (stub sketch)');
+        return;
+      }
+    }
+    flash('Nada que usar');
+  }
+
+  function primaryAction() {
+    if (player.mode === 'build') {
+      if (player.wood < 1) { flash('Sin madera'); return; }
+      const hits = aimRay(CFG.blockReach);
+      let point = null;
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        if (obj === ground || (obj.userData && (obj.userData.kind === 'block' || obj.userData.kind === 'wall'))) {
+          point = hits[i].point.clone();
+          break;
+        }
+      }
+      if (!point) { flash('Sin superficie'); return; }
+      const gx = Math.round(point.x);
+      const gz = Math.round(point.z);
+      const gy = 0.5;
+      player.wood -= 1;
+      const mesh = addBox(1, 1, 1, gx, gy, gz, 0x8B4513, { userData: { kind: 'block', block: 'wood', hp: 3 } });
+      runtimeProps.push(mesh);
+      flash('Bloque wood +');
+      refreshHud();
+      return;
+    }
+
+    if (player.tool === 'gun') {
+      if (player.ammo <= 0) { flash('Sin munición'); return; }
+      player.ammo -= 1;
+      const hits = aimRay(40);
+      if (npcShot(hits)) { refreshHud(); return; }
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        const ud = obj.userData || {};
+        if (ud.kind === 'resourceNode') {
+          ud.hp -= 15;
+          flash('Nodo ' + ud.resource + ' hp=' + Math.max(0, ud.hp));
+          if (ud.hp <= 0) {
+            player.wood += 3;
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+            flash('+3 wood');
+          }
+          refreshHud();
+          return;
+        }
+        if (ud.kind === 'block') {
+          ud.hp -= 1;
+          flash('Bloque hp=' + ud.hp);
+          if (ud.hp <= 0) {
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+          }
+          refreshHud();
+          return;
+        }
+      }
+      refreshHud();
+      return;
+    }
+
+    // hands: melee corto al nodo
+    const hits = aimRay(2.5);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'resourceNode') {
+        ud.hp -= 8;
+        flash('Golpe nodo hp=' + Math.max(0, ud.hp));
+        if (ud.hp <= 0) {
+          player.wood += 3;
+          scene.remove(obj);
+          const idx = colliders.indexOf(obj);
+          if (idx >= 0) colliders.splice(idx, 1);
+          flash('+3 wood');
+        }
+        refreshHud();
+        return;
+      }
+    }
+  }
+
+  // LocomotionOwner: la CÁPSULA es dueña de movimiento, salto, suelo, crouch-height y colisión.
+  // Compartida por player y NPC (cambia solo quién da el input).
+  const _bb = new THREE.Box3();
+  function collideHorizontal(nextX, nextZ, cap) {
+    const r = cap.radius;
+    _bb.min.set(nextX - r, cap.y + 0.1, nextZ - r);
+    _bb.max.set(nextX + r, cap.y + cap.h, nextZ + r);
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (bb && _bb.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4) return true;
+    if (nextZ < -half - 1.2) return true;
+    return false;
+  }
+
+  // Suelo = y 0, o la cara superior de un collider bajo los pies (bloques).
+  function groundY(cap) {
+    let g = 0;
+    const r = cap.radius * 0.9;
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (!bb) continue;
+      if (cap.x + r > bb.min.x && cap.x - r < bb.max.x && cap.z + r > bb.min.z && cap.z - r < bb.max.z &&
+          bb.max.y <= cap.y + 0.35 && bb.max.y > g) g = bb.max.y;
+    }
+    return g;
+  }
+
+  function stepCapsule(cap, wx, wz, sprint, jump, crouch, dt) {
+    cap.crouched = crouch;
+    const targetH = cap.hStand * (cap.downFactor || (crouch ? CP.heightFactor : 1));
+    cap.h += (targetH - cap.h) * Math.min(1, dt * 12);
+    const speed = CFG.speed * (crouch ? CP.speedFactor : (sprint ? CFG.sprintMultiplier : 1));
+    const px = cap.x, pz = cap.z;
+    const dx = wx * speed * dt, dz = wz * speed * dt;
+    if (!collideHorizontal(cap.x + dx, cap.z, cap)) cap.x += dx;
+    if (!collideHorizontal(cap.x, cap.z + dz, cap)) cap.z += dz;
+    cap.speedH = Math.hypot(cap.x - px, cap.z - pz) / Math.max(dt, 1e-4);
+    if (cap.onGround && jump && (CP.canJump || !crouch)) { cap.velY = CFG.jumpSpeed; cap.onGround = false; }
+    cap.velY += CFG.gravity * dt;
+    cap.y += cap.velY * dt;
+    const gy = groundY(cap);
+    if (cap.y <= gy) { cap.y = gy; cap.velY = 0; cap.onGround = true; }
+    else cap.onGround = false;
+  }
+
+  const clock = new THREE.Clock();
+  // ---- Pose Lab (herramienta de DEV; no se porta): galería de todos los poseId + scrub de fase ----
+  const lab = { active: false, bodies: null, sel: 0, paused: false, scrub: 0, focus: false, az: 0.3, dist: 3.2, center: new THREE.Vector3() };
+  const LAB_O = { x: 200, z: 0 }, LAB_COLS = 7;
+  function labLabel(text) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, 256, 64);
+    g.fillStyle = '#cf8'; g.font = 'bold 30px monospace'; g.textAlign = 'center'; g.fillText(text, 128, 42);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    sp.scale.set(1.1, 0.275, 1); sp.raycast = function () {};
+    return sp;
+  }
+  function labFlags(id) {
+    const f = { moving: false, onGround: true, crouched: false, sprint: false, velY: 0, speedH: 0, pitch: 0, hasGun: true, fp: false, down: null, turnRate: 0, gazeYaw: 0 };
+    if (id === 'walk') { f.moving = true; f.speedH = 6; }
+    else if (id === 'sprint') { f.moving = true; f.sprint = true; f.speedH = 10; }
+    else if (id === 'jump') { f.onGround = false; f.velY = 3; }
+    else if (id === 'fall') { f.onGround = false; f.velY = -3; }
+    else if (id === 'crouch') { f.crouched = true; }
+    else if (id === 'crouch_walk') { f.crouched = true; f.moving = true; f.speedH = 3; }
+    else if (id === 'limp' || id === 'dead') { f.down = id; }
+    return f;
+  }
+  function labBuild() {
+    const ids = BODY.poseIds, rows = Math.ceil(ids.length / LAB_COLS);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(LAB_COLS * 1.3 + 3, rows * 1.7 + 3), new THREE.MeshStandardMaterial({ color: 0x2d3136 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(LAB_O.x, -0.01, LAB_O.z + (rows - 1) * 0.85); floor.raycast = function () {};
+    scene.add(floor);
+    lab.bodies = ids.map(function (id, i) {
+      const x = LAB_O.x + ((i % LAB_COLS) - (LAB_COLS - 1) / 2) * 1.3, z = LAB_O.z + Math.floor(i / LAB_COLS) * 1.7;
+      const b = createBody({ mode: 'npc', bodyTypeId: 'normie', position: { x: x, z: z }, yaw: 0 });
+      b.lab = { id: id, gap: 0.2 };
+      const s = labLabel(id); s.position.set(x, 2.05, z); scene.add(s);
+      return b;
+    });
+    lab.center.set(LAB_O.x, 1.0, LAB_O.z + (rows - 1) * 0.85);
+  }
+  function toggleLab() {
+    lab.active = !lab.active;
+    if (lab.active && !lab.bodies) labBuild();
+    dbgEl.style.display = (lab.active || player.debug) ? 'block' : 'none';
+    camera.rotation.z = 0;
+    flash(lab.active ? 'Pose Lab (P salir)' : 'Juego');
+  }
+  function labKey(e) {
+    const n = lab.bodies.length;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
+    if (e.code === 'ArrowRight' && !e.repeat) lab.sel = (lab.sel + 1) % n;
+    else if (e.code === 'ArrowLeft' && !e.repeat) lab.sel = (lab.sel + n - 1) % n;
+    else if (e.code === 'ArrowUp') lab.dist = Math.max(1.5, lab.dist - 0.3);
+    else if (e.code === 'ArrowDown') lab.dist = Math.min(14, lab.dist + 0.3);
+    else if (e.code === 'KeyQ') lab.az -= 0.12;
+    else if (e.code === 'KeyE') lab.az += 0.12;
+    else if (e.code === 'Enter' && !e.repeat) lab.focus = !lab.focus;
+    else if (e.code === 'Space' && !e.repeat) {
+      lab.paused = !lab.paused;
+      const d = lab.bodies[lab.sel].driver;
+      lab.scrub = d.ov ? d.ov.t / d.ov.dur : 0;
+      if (!lab.paused) d.snap = false;
+    }
+    else if (e.code === 'Comma') lab.scrub = Math.max(0, lab.scrub - 0.05);
+    else if (e.code === 'Period') lab.scrub = Math.min(0.995, lab.scrub + 0.05);
+  }
+  function labFrame(dt) {
+    const B = lab.bodies;
+    for (let i = 0; i < B.length; i++) {
+      const b = B[i], id = b.lab.id, d = b.driver, fl = labFlags(id), meta = BODY.poseMeta[id];
+      const isOv = !!meta.duration && meta.layer !== 'locomotion' && id !== 'use';
+      if (lab.paused) {
+        if (i !== lab.sel) continue;
+        d.snap = true;
+        if (isOv) { if (!d.ov) d.play(id); if (d.ov) d.ov.t = Math.min(0.995, lab.scrub) * d.ov.dur; }
+        d.update(0, fl);
+      } else {
+        d.snap = false;
+        b.lab.gap -= dt;
+        if (b.lab.gap <= 0) {
+          if (isOv && !d.ov) { d.play(id); b.lab.gap = 0.5; }
+          else if (id === 'use') { d.setAction('use'); b.lab.gap = 1.0; }
+          else if (id === 'land') { d.land(9); b.lab.gap = 1.4; }
+        }
+        d.update(dt, fl);
+        if (d.ended) b.lab.gap = 0.5;
+      }
+      b.root.updateMatrixWorld(true);
+    }
+    const sb = B[lab.sel], sd = sb.driver;
+    const tgt = lab.focus ? sb.root.position : lab.center, dist = lab.focus ? lab.dist : 9;
+    camera.position.set(tgt.x + Math.sin(lab.az) * dist, lab.focus ? 1.2 : 2.4, tgt.z + Math.cos(lab.az) * dist);
+    camera.lookAt(tgt.x, lab.focus ? 0.9 : 1.0, tgt.z);
+    dbgEl.innerHTML = '<b>POSE LAB</b> · ' + (lab.sel + 1) + '/' + B.length + ' <b>' + sb.lab.id + '</b>' +
+      (sd.ov ? ' · fase ' + Math.round(sd.ov.t / sd.ov.dur * 100) + '% (' + (sd.phaseName || '-') + ')' : '') +
+      (lab.paused ? ' · PAUSA scrub ' + Math.round(lab.scrub * 100) + '%' : '') +
+      '<br>←/→ pose · ↑/↓ zoom · Q/E orbitar · Enter foco/panorama · Espacio pausa · , . scrub · P salir';
+  }
+
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+
+    // Bob pickups
+    runtimeProps.forEach(function (m) {
+      if (m.userData && m.userData.bob) {
+        m.position.y = m.userData.baseY + Math.sin(t * 2.5) * 0.08;
+        m.rotation.y += dt * 1.5;
+      }
+    });
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    if (lab.active) { labFrame(dt); renderer.render(scene, camera); requestAnimationFrame(frame); return; }
+
+    // yaw/pitch = única fuente de verdad del look (la cámara se ubica después en el joint head)
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+    camera.rotation.z = 0;
+
+    // Frame de movimiento camera-relative (forward × up = right)
+    _fwd.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const ctrl = !!(player.keys['ControlLeft'] || player.keys['ControlRight']);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize();
+    }
+
+    // El body sigue a la cápsula. Facing = yaw del look (+π: el rig mira +Z, la cámara −Z).
+    playerBody.update(dt, {
+      wishX: _wish.x, wishZ: _wish.z, sprint: sprint,
+      jump: !!(player.keys['Space'] || player.keys['Numpad0']),
+      crouch: player.crouchToggle || ctrl,
+      facing: player.yaw + Math.PI, pitch: player.pitch,
+      lookYaw: _pyaw === null ? 0 : (player.yaw - _pyaw) / Math.max(dt, 1e-3),
+      lookPitch: _pyaw === null ? 0 : (player.pitch - _ppitch) / Math.max(dt, 1e-3)
+    });
+    _pyaw = player.yaw; _ppitch = player.pitch;
+    npcs.forEach(function (n) { n.body.update(dt, n.ai.think(dt)); });
+
+    // Cámara = joint head (+ pequeño offset forward para no clippear)
+    playerBody.headJoint.getWorldPosition(_tmp);
+    camera.position.copy(_tmp).addScaledVector(_fwd, 0.16);
+    if (player.tp) {   // 3ª persona: cámara detrás de la cabeza siguiendo el look
+      _look.set(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
+      camera.position.copy(_tmp).addScaledVector(_look, -2.4);
+      const lim = half - 0.3;
+      camera.position.set(Math.max(-lim, Math.min(lim, camera.position.x)), Math.max(0.3, camera.position.y), Math.max(-lim, Math.min(lim, camera.position.z)));
+    }
+    camera.updateMatrixWorld();
+    if (document.documentElement.dataset.sketchPose !== playerBody.driver.poseId) document.documentElement.dataset.sketchPose = playerBody.driver.poseId;
+
+    playerBody.debug.update(player.debug);
+    npcs.forEach(function (n) { n.body.debug.update(player.debug); });
+    if (player.debug) {
+      dbgEl.innerHTML =
+        'JUGADOR [' + playerBody.bodyTypeId + '] poseId: <b>' + playerBody.driver.poseId + '</b> · h=' + playerBody.capsule.h.toFixed(2) + ' · suelo=' + playerBody.capsule.onGround + '<br>' +
+        'NPCs: ' + npcs.map(function (n) { return n.body.bodyTypeId + ':<b>' + n.body.driver.poseId + '</b>'; }).join(' · ') + '<br>' +
+        'eventos: ' + (evLog.join(' · ') || '—') + ' · pasos: ' + playerBody.stepCount;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check de contrato (dev): IDs del level door/key existen en frozen
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const issues = [];
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+    if (d && d.key && fr.items.indexOf(d.key) < 0) issues.push('door.key not frozen: ' + d.key);
+    SK.world.props.forEach(function (p, i) {
+      if (p.resource && fr.resources.indexOf(p.resource) < 0) issues.push('prop[' + i + '] resource');
+      if (p.itemId && fr.items.indexOf(p.itemId) < 0) issues.push('prop[' + i + '] itemId');
+      if (p.block && fr.blocks.indexOf(p.block) < 0) issues.push('prop[' + i + '] block');
+    });
+    if (issues.length) console.warn('[SKETCH FPS] contract issues:', issues);
+    else console.log('[SKETCH FPS] contract self-check ok');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  // Self-check del body
+  (function bodySelfCheck() {
+    let ok = true;
+    const pj = playerBody.rig, nj = npcBody.rig;
+    [pj, nj].forEach(function (rig) {
+      rig.foreachJoint(function (j) {
+        if (j.parent) {
+          const okH = j.node.parent === rig.getJoint(j.parent).node;
+          console.assert(okH, '[SKETCH BODY] jerarquía rota: ' + j.id + ' -> ' + j.parent);
+          if (!okH) ok = false;
+        }
+      });
+    });
+    const wr = pj.getJoint('wrist_R');
+    if (!wr || playerBody.toolMount.parent !== wr.node || npcBody.toolMount.parent !== nj.getJoint('wrist_R').node) ok = false;
+    const bp = SK.proposedBody;
+    if (!bp.axes || bp.axes.anatomicalRight !== '-X') ok = false;
+    if (bp.poseIds.indexOf(playerBody.driver.poseId) < 0 || bp.poseIds.indexOf(npcBody.driver.poseId) < 0) ok = false;
+    bp.sockets.forEach(function (sd) { if (!playerBody.sockets[sd.id] || !npcBody.sockets[sd.id]) ok = false; });
+    pj.foreachJoint(function (j) { if (j.id.slice(-2) === '_R' && j.restLocal.x > 0) ok = false; });
+    document.documentElement.dataset.sketchPose = playerBody.driver.poseId;
+    document.documentElement.dataset.sketchAnims = String(bp.poseIds.length);
+    document.documentElement.dataset.sketchEvents = String(bp.events.length);
+    ['land', 'reach', 'pickup', 'gather'].forEach(function (id) { if (bp.poseIds.indexOf(id) < 0) ok = false; });
+    (function () {
+      const Z = bp.hitZones; let good = Z.length > 0 && Z[0].from === 0 && Z[Z.length - 1].to === 1;
+      for (let i = 1; i < Z.length; i++) if (Z[i].from !== Z[i - 1].to) good = false;
+      console.assert(good, '[SKETCH BODY] hitZones no cubren 0..1 de forma contigua');
+      if (!good) ok = false;
+    })();
+    ['reload', 'holster', 'talk', 'wave', 'flinch'].forEach(function (id) {
+      console.assert(bp.poseIds.indexOf(id) >= 0, '[SKETCH BODY] falta poseId ' + id);
+      if (bp.poseIds.indexOf(id) < 0) ok = false;
+    });
+    bp.poseIds.forEach(function (id) { if (!bp.poseMeta[id]) ok = false; });
+    if (bp.poseIds.length <= 10) ok = false;
+    const pn = bp.portNotes, btKeys = Object.keys(bp.bodyTypes || {});
+    const portOk = !!(pn && pn.targetFiles && pn.targetFiles.length && pn.doNotPort && pn.doNotPort.length && pn.mapLayers && pn.mapLayers.length);
+    document.documentElement.dataset.sketchPort = portOk ? 'ok' : 'warn';
+    document.documentElement.dataset.sketchBodyTypes = String(btKeys.length);
+    if (!portOk || btKeys.length < 3 || npcs.length < 3) ok = false;
+    btKeys.forEach(function (k) { const b = bp.bodyTypes[k]; if (!(b.height > 0 && b.width > 0 && b.fat > 0)) ok = false; });
+    ['limp', 'dead'].forEach(function (id) { if (bp.poseIds.indexOf(id) < 0) ok = false; });
+    const ids = SK.proposed.filter(function (p) { return p.id === 'body-rig-v1'; })[0].jointIds;
+    if (ids.length !== SK.proposedBody.joints.length || ids.some(function (id) { return !pj.getJoint(id); })) ok = false;
+    document.documentElement.dataset.sketchBody = ok ? 'ok' : 'warn';
+    document.documentElement.dataset.sketchBodyJoints = String(SK.proposedBody.joints.length);
+    console.log(ok ? '[SKETCH BODY] ok' : '[SKETCH BODY] warn');
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

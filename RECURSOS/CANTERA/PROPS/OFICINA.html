@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SKETCH PROPS — trámite</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0c0a;color:#9f9;font:13px Consolas,"Courier New",monospace}
+#game{display:block;width:100%;height:100%}
+.hud{position:fixed;background:rgba(0,0,0,.6);border:1px solid #2a4a2a;padding:7px 10px;pointer-events:none;line-height:1.45}
+#info{left:12px;top:12px}#hint{left:50%;bottom:12px;transform:translateX(-50%);color:#8a8;text-align:center;max-width:92vw}
+#cross{left:50%;top:50%;transform:translate(-50%,-50%);border:0;background:none;color:#cfc;padding:0}
+#read{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.75);pointer-events:none}
+#read div{background:#eee6cf;color:#222;padding:26px 38px;max-width:520px;font-size:17px;line-height:1.6;text-align:center;border:3px solid #7a5230}
+#read b{display:block;font-size:21px}
+#lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);cursor:pointer}
+#lock .box{border:1px solid #3a5a3a;background:#101610;padding:20px 28px;text-align:center;max-width:430px;font-size:12px;line-height:1.6;color:#8a8}
+#lock h1{margin:0 0 8px;font-size:16px;font-weight:400;color:#b6f5b6}.ok{color:#7d7}
+</style></head><body>
+<!--
+  SKETCH PROPS — copia del base (contrato FPS_SKETCH).
+  PURPOSE: catálogo de props simples/simbólicos para escena de trámite burocrático.
+  EXTENDS: props. PROPOSED_SURFACE: FPS_SKETCH.proposed (todos los IDs son status:"proposed").
+  Meshes = box/cylinder + planos con CanvasTexture. Unidades = metros, y-up, build a escala real.
+  `sc` = multiplicador solo de vitrina (showroom). Origen de cada prop = centro de la base.
+-->
+<canvas id="game"></canvas>
+<div class="hud" id="info"></div>
+<div class="hud" id="cross">+</div>
+<div class="hud" id="hint">WASD mover · mouse mirar · Shift correr · <span class="ok">Tab</span> showroom/ciclado · <span class="ok">O</span> oficina · <span class="ok">←/→</span> prop (ciclado) · <span class="ok">E</span> leer</div>
+<div id="read"><div></div></div>
+<div id="lock"><div class="box"><h1>SKETCH PROPS — trámite</h1>35 props simples y simbólicos.<br>Showroom caminable + ciclado giratorio.<br><br>▶ Click para jugar</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){'use strict';
+const HP=Math.PI/2;
+const PA=0xeee6cf,MA=0xd8b878,RD=0xb02a2a,GR=0x2f6f4a,BL=0x2a4a7a,GY=0x8a8f94,DK=0x2b2d33,WD=0x7a5230,GD=0xd4af37,LB=0x8fc4e8;
+const CATS={id:'Identificación',pap:'Papeles y trámites',lec:'Lectura',map:'Mapa y orientación',ofi:'Oficina'};
+window.FPS_SKETCH={meta:{version:1,kind:'props',target:'FPS/',title:'SKETCH PROPS'},
+ contract:{allowedExtensions:['props'],note:'IDs nuevos solo en proposed[]'},proposed:[]};
+
+// ---------- helpers (y = base del volumen) ----------
+let G,WN=3;const mats={};
+const M=c=>mats[c]||(mats[c]=new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.85,metalness:.05}));
+const GL=new THREE.MeshStandardMaterial({color:0x99ccdd,transparent:true,opacity:.3,flatShading:true});
+function B(w,h,d,x,y,z,c,ry){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y+h/2,z);if(ry)m.rotation.y=ry;G.add(m);return m}
+function C(r,h,x,y,z,c,s,rt){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt==null?r:rt,r,h,s||8),M(c));m.position.set(x,y+h/2,z);G.add(m);return m}
+function T(w,h,x,y,z,bg,fg,L,rx,ry){
+ const W=256,H=Math.round(256*h/w),cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
+ c.fillStyle=bg;c.fillRect(0,0,W,H);
+ if(typeof L=='function')L(c,W,H);else{
+  c.fillStyle=fg;c.textAlign='center';c.textBaseline='middle';const ls=H/(L.length+1);
+  L.forEach((s,i)=>{const big=s[0]=='#';if(big)s=s.slice(1);let f=Math.min(ls*(big?1:.75),big?44:26);const fn=()=>c.font=(big?'bold ':'')+f+'px monospace';fn();
+   while(c.measureText(s).width>W*.92&&f>6){f--;fn()}c.fillText(s,W/2,ls*(i+1))});
+  (G.userData.txt=G.userData.txt||[]).push(...L)}
+ const t=new THREE.CanvasTexture(cv);t.anisotropy=4;
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t}));
+ m.position.set(x,y,z);m.rotation.set(rx||0,ry||0,0);G.add(m);return m}
+
+// ---------- catálogo ----------
+const DEFS=[];const P=(cat,id,name,hero,fn,sc)=>DEFS.push({cat,id,name,hero,fn,sc:sc||1});
+const stamp=c=>()=>{B(.07,.008,.05,0,0,0,c);B(.07,.012,.05,0,.008,0,DK);C(.012,.06,0,.02,0,WD,8);C(.02,.015,0,.08,0,WD,8)};
+
+// Identificación
+P('id','dni_card','DNI',1,()=>{B(.086,.002,.054,0,0,0,LB);T(.086,.054,0,.0021,0,'#8fc4e8','#123',['#DNI','APELLIDO, Nombre','Nº 00.000.000'],-HP);B(.025,.0006,.03,-.026,.002,.002,0x8a7a6a);B(.012,.0006,.009,.026,.002,-.015,GD)},6);
+P('id','passport','Pasaporte',0,()=>{B(.088,.012,.125,0,0,0,BL);C(.02,.001,0,.012,0,GD,6);T(.07,.03,0,.0132,.04,'#2a4a7a','#d4af37',['#PASAPORTE'],-HP)},6);
+P('id','fingerprint_pad','Almohadilla de huella',1,()=>{B(.09,.012,.06,0,0,0,DK);B(.07,.002,.04,0,.012,0,0x223355);C(.012,.0008,0,.014,0,0x0a0a14,10);B(.09,.001,.06,0,0,.07,PA);T(.09,.06,0,.0011,.07,'#eee6cf','#222',['#HUELLA','(índice derecho)'],-HP)},5);
+
+// Papeles
+P('pap','form_blank','Formulario',0,()=>{B(.21,.001,.297,0,0,0,PA);T(.2,.28,0,.0011,0,'#eee6cf','#223',['#FORMULARIO 27-B','Apellido: ________','Nombre: ________','Domicilio: ______','Firma: _______','(por duplicado)'],-HP)},3);
+P('pap','form_stack','Pila de formularios',0,()=>{for(let i=0;i<8;i++)B(.21,.003,.297,Math.sin(i*2.1)*.008,i*.003,Math.cos(i*1.7)*.006,PA,Math.sin(i)*.05);T(.2,.28,0,.0245,0,'#eee6cf','#223',['#FORMULARIO 27-B','Apellido: ________'],-HP)},3);
+P('pap','folder_manila','Carpeta manila',0,()=>{B(.24,.004,.33,0,0,0,MA);B(.08,.004,.03,.06,0,-.18,MA);T(.07,.02,.06,.0041,-.18,'#d8b878','#222',['EXP. 4471/B'],-HP)},3);
+P('pap','file_tower','Torre de expedientes',1,()=>{for(let i=0;i<14;i++)B(.4+.05*Math.sin(i*1.7),.12,.3,Math.sin(i*2.3)*.07,i*.12,Math.cos(i*1.3)*.05,[MA,BL,GR,MA][i%4],Math.sin(i)*.15);B(.3,.01,.2,0,1.68,0,PA)});
+P('pap','stamp_approved','Sello APROBADO',1,stamp(GR),4);
+P('pap','stamp_rejected','Sello RECHAZADO',1,stamp(RD),4);
+P('pap','ticket_number','Ticket de turno',1,()=>{B(.06,.002,.1,0,0,0,0xfff3c0);T(.058,.098,0,.0021,0,'#fff3c0','#222',['#N°','#147','TURNO'],-HP)},6);
+P('pap','payment_slip','Boleta de tasa',0,()=>{B(.2,.001,.1,0,0,0,PA);T(.19,.06,0,.0011,-.015,'#eee6cf','#222',['#TASA MUNICIPAL','Monto: $12.345','Vence: ayer'],-HP);for(let i=0;i<14;i++)B(.003+(i%3)*.002,.0006,.015,-.08+i*.0125,.001,.04,DK)},4);
+
+// Lectura
+P('lec','newspaper_open','Diario abierto',1,()=>{B(.58,.002,.4,0,0,0,0xd9d2bd);T(.28,.38,-.145,.0021,0,'#d9d2bd','#222',['#EL DIARIO DEL DÍA','','#“HOY SÍ”: PROMETEN','#TRÁMITE EN 5 MINUTOS','Fuentes dudan del plazo','Cola recorre tres cuadras','Cierre: ventanilla única'],-HP);T(.28,.38,.145,.0021,0,'#d9d2bd','#222',['#CLASIFICADOS','Vendo sello usado','Busco turno 2019','Pierdo expediente','Cambio DNI por paz','Se alquila fila'],-HP)},2.5);
+P('lec','newspaper_folded','Diario doblado',0,()=>{B(.28,.008,.4,0,0,0,0xd9d2bd);T(.27,.2,0,.0081,-.08,'#d9d2bd','#222',['#EL DIARIO DEL DÍA','#VUELVA MAÑANA','Edición Nº 9.999'],-HP)},3);
+P('lec','book_open','Libro abierto',0,()=>{B(.3,.012,.22,0,0,0,0x7a2a2a);B(.28,.012,.2,0,.012,0,PA);T(.135,.19,-.07,.0241,0,'#eee6cf','#222',['#ART. 14','Todo trámite requerirá','constancia previa de','otra constancia previa.'],-HP);T(.135,.19,.07,.0241,0,'#eee6cf','#222',['#ART. 15','Ver Art. 14.'],-HP)},4);
+P('lec','requirements_poster','Cartel de requisitos',1,()=>{B(.06,1.9,.06,-.5,0,0,DK);B(.06,1.9,.06,.5,0,0,DK);B(1.1,1.2,.04,0,.5,0,WD);T(1.0,1.1,0,1.1,.032,'#eee6cf','#222',['#REQUISITOS','1. DNI original y copia','2. Fotocopia por duplicado','3. Constancia de domicilio','4. Libre deuda','5. Foto 4x4 fondo celeste','6. Sellado previo','#NO SE ACEPTAN SEGUROS'])});
+P('lec','notice_board','Cartelera con avisos',0,()=>{B(.05,1.5,.05,-.7,0,0,DK);B(.05,1.5,.05,.7,0,0,DK);B(1.5,1.0,.05,0,.8,0,WD);B(1.4,.9,.02,0,.85,.025,0xc08a50);T(.3,.22,-.4,1.35,.037,'#fff3a0','#222',['#SE BUSCA','testigo','para trámite']);T(.3,.22,.1,1.2,.037,'#ffb0b0','#222',['#ATENCIÓN','cerrado por','duelo (desde 2019)']);T(.3,.22,.45,1.4,.037,'#b0e0ff','#222',['#TURNOS','solo con','turno previo'])});
+
+// Mapa
+P('map','floor_plan_wall','Plano “usted está aquí”',1,()=>{B(.06,1.5,.06,-.7,0,0,DK);B(.06,1.5,.06,.7,0,0,DK);B(1.6,1.1,.05,0,.7,0,DK);
+ T(1.5,1.0,0,1.25,.032,'','',(c,W,H)=>{c.fillStyle='#e8e0c8';c.fillRect(0,0,W,H);c.strokeStyle='#223';c.lineWidth=3;c.strokeRect(10,10,W-20,H-20);c.strokeRect(10,10,100,H*.5);c.strokeRect(110,10,70,H*.5);c.strokeRect(10,H*.5+10,W*.55,H*.5-20);c.fillStyle='#223';c.font='11px monospace';c.textAlign='left';c.fillText('MESA ENTR.',20,40);c.fillText('V.3',130,40);c.fillText('ARCHIVO',20,H*.5+40);c.fillStyle='#c22';c.beginPath();c.arc(200,H-45,9,0,7);c.fill();c.fillText('USTED ESTÁ AQUÍ',150,H-20)});G.userData.txt=['USTED ESTÁ AQUÍ']});
+P('map','directory_sign','Directorio',0,()=>{B(.06,1.7,.06,0,0,0,DK);B(.9,1.0,.05,0,1.0,0,DK);T(.85,.95,0,1.5,.032,'#223','#cfc',['#DIRECTORIO','PB  Mesa de Entradas','1°  Ventanilla 3','2°  Archivo','3°  (no existe)'])});
+P('map','directional_sign','Cartel de flechas',0,()=>{C(.04,2.2,0,0,0,GY,6);B(.9,.25,.04,.4,1.8,.06,GR);T(.88,.23,.4,1.925,.081,'#2f6f4a','#fff',['#→ Ventanilla 3']);B(.9,.25,.04,-.4,1.45,.06,RD);T(.88,.23,-.4,1.575,.081,'#b02a2a','#fff',['#← Baños (cerrados)'])});
+P('map','pushpin_big','Chinche gigante',1,()=>{C(.014,.004,0,0,0,RD,8);C(.008,.014,0,.004,0,RD,8);C(.0012,.02,0,.018,0,GY,5)},8);
+
+// Oficina
+P('ofi','counter_window','Ventanilla',1,()=>{B(2.5,1.05,.7,0,0,0,GY);B(2.5,.05,.8,0,1.05,0,WD);B(.95,.95,.03,-.675,1.1,-.25,GD).material=GL;B(.95,.95,.03,.675,1.1,-.25,GD).material=GL;B(2.5,.1,.1,0,2.05,-.25,DK);B(.1,1.0,.1,-1.2,1.1,-.25,DK);B(.1,1.0,.1,1.2,1.1,-.25,DK);T(1.2,.28,0,2.3,-.19,'#2f6f4a','#fff',['#VENTANILLA '+WN])});
+P('ofi','closed_sign','Cartel VUELVA MAÑANA',1,()=>{B(.4,.04,.4,0,0,0,DK);C(.03,1.3,0,.04,0,GY,6);B(.9,.5,.04,0,1.3,0,0xeeeeee);T(.9,.5,0,1.55,.021,'#b02a2a','#fff',['#VUELVA','#MAÑANA'])});
+P('ofi','number_display','Display de turno',1,()=>{B(.4,.04,.4,0,0,0,DK);C(.04,1.6,0,.04,0,GY,6);B(1.0,.5,.15,0,1.6,0,DK);T(.9,.4,0,1.85,.076,'#100','#f33',['#N° 147','VENTANILLA 3'])});
+P('ofi','ticket_dispenser','Expendedora de turnos',0,()=>{B(.3,1.2,.25,0,0,0,RD);B(.2,.1,.02,0,.85,.125,DK);B(.08,.001,.12,0,.88,.2,0xfff3c0);T(.2,.14,0,1.05,.126,'#222','#ff6',['#TOME SU','#TURNO'])});
+P('ofi','desk_clerk','Escritorio de empleado',0,()=>{B(1.4,.04,.7,0,.72,0,WD);[[-.65,-.3],[.65,-.3],[-.65,.3],[.65,.3]].forEach(p=>B(.05,.72,.05,p[0],0,p[1],DK));B(.3,.05,.2,-.5,.76,-.1,GY);B(.28,.12,.18,-.5,.81,-.1,PA);B(.28,.1,.18,-.2,.76,-.15,MA);T(.3,.07,.2,.8,.3,'#222','#ff6',['EMPLEADO'])});
+P('ofi','office_chair','Silla de oficina',0,()=>{B(.45,.06,.45,0,.45,0,DK);B(.45,.5,.06,0,.51,-.2,DK);C(.03,.4,0,.05,0,GY,6);B(.5,.04,.06,0,.02,0,DK);B(.5,.04,.06,0,.02,0,DK,HP)});
+P('ofi','waiting_bench','Banco de espera',1,()=>{B(1.8,.06,.45,0,.45,0,BL);B(1.8,.4,.05,0,.51,-.2,BL);[-.8,.8].forEach(x=>{B(.05,.45,.4,x,0,0,DK)})});
+P('ofi','queue_stanchion','Poste de fila',1,()=>{C(.18,.03,0,0,0,DK,8);C(.02,1.0,0,.03,0,GY,6);C(.04,.04,0,1.03,0,GD,8);B(.7,.04,.01,.37,.9,0,RD)});
+P('ofi','filing_cabinet','Archivero',0,()=>{B(.45,1.3,.6,0,0,0,GY);for(let i=0;i<4;i++){B(.4,.28,.01,0,.04+i*.32,.305,0x6a6f74);B(.12,.03,.02,0,.2+i*.32,.32,DK)}});
+P('ofi','file_shelves','Estantería de biblioratos',0,()=>{B(.04,2,.35,-.6,0,0,DK);B(.04,2,.35,.6,0,0,DK);for(let s=0;s<4;s++){B(1.2,.04,.35,0,.1+s*.5,0,DK);for(let i=0;i<8;i++)B(.1,.34,.28,-.5+i*.14,.14+s*.5,0,[BL,GR,RD,MA][(i+s)%4])}});
+P('ofi','wall_clock_stuck','Reloj clavado 2:47',0,()=>{B(.04,1.7,.04,0,0,0,DK);B(.6,.6,.05,0,1.7,0,DK);T(.52,.52,0,2.0,.026,'','',(c,W,H)=>{c.fillStyle='#eee';c.fillRect(0,0,W,H);c.strokeStyle='#111';const h=(a,L,w)=>{c.lineWidth=w;c.beginPath();c.moveTo(W/2,H/2);c.lineTo(W/2+Math.sin(a)*L,H/2-Math.cos(a)*L);c.stroke()};for(let i=0;i<12;i++){const a=i*Math.PI/6;c.lineWidth=i%3?3:7;c.beginPath();c.moveTo(W/2+Math.sin(a)*100,H/2-Math.cos(a)*100);c.lineTo(W/2+Math.sin(a)*118,H/2-Math.cos(a)*118);c.stroke()}h(1.457,70,9);h(4.92,100,5)});G.userData.txt=['2:47']});
+P('ofi','flag_stand','Mástil con bandera',0,()=>{C(.2,.05,0,0,0,DK,8);C(.015,2.4,0,.05,0,GY,6);B(.9,.6,.02,.46,1.75,0,LB);B(.9,.2,.025,.46,1.95,0,0xffffff)});
+P('ofi','crt_computer','PC con monitor CRT',0,()=>{B(.2,.4,.4,.35,0,0,0xcfc8b0);B(.4,.34,.38,-.1,.02,0,0xcfc8b0);B(.4,.02,.14,-.1,0,.3,0xcfc8b0);T(.3,.22,-.1,.2,.192,'#031','#4f4',['> TRÁMITE PENDIENTE','> CARGANDO...','_'])});
+P('ofi','desk_bell','Timbre de mostrador',0,()=>{C(.05,.02,0,0,0,GD,8);C(.045,.04,0,.02,0,GD,8,.012);C(.01,.015,0,.06,0,GD,6)},5);
+P('ofi','sad_plant','Planta mustia',0,()=>{C(.1,.22,0,0,0,0xa0522d,8,.13);C(.01,.3,0,.22,0,0x5a6a2a,5);B(.15,.01,.06,.08,.42,0,0x7a8a3a,.4);B(.15,.01,.06,-.08,.38,0,0x7a8a3a,-.4)});
+
+// ---------- escena ----------
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight);renderer.setClearColor(0x1a1d22);
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x1a1d22,40,100);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.02,300);
+scene.add(new THREE.HemisphereLight(0xddeeff,0x444444,.95));const sun=new THREE.DirectionalLight(0xfff2dd,.7);sun.position.set(10,30,20);scene.add(sun);
+const room=new THREE.Group(),stage=new THREE.Group();scene.add(room,stage);
+const SX=300,SZ=300;
+G=room;const fl=new THREE.Mesh(new THREE.PlaneGeometry(200,200),M(0x30353a));fl.rotation.x=-HP;fl.position.set(40,0,-20);room.add(fl);
+{const gh=new THREE.GridHelper(200,100,0x444455,0x2a2d32);gh.position.set(40,.01,-20);room.add(gh)}
+G=stage;C(1.1,.1,SX,.2,SZ,0x555a5e,16);
+
+const items=[];const row={};
+DEFS.forEach(d=>{
+ G=new THREE.Group();d.fn();const g=G;let tris=0;g.traverse(o=>{if(o.isMesh)tris+=o.geometry.index.count/3});
+ const bb=new THREE.Box3().setFromObject(g),sz=bb.getSize(new THREE.Vector3()),ct=bb.getCenter(new THREE.Vector3());
+ const ci=Object.keys(CATS).indexOf(d.cat),ii=row[d.cat]=(row[d.cat]==null?0:row[d.cat]+1);
+ const x=ii*3.4,z=-ci*5.5,root=new THREE.Group();root.add(g);scene.add(root);
+ const it={d,g,root,x,z,tris,ct,fit:Math.min(8,1.5/Math.max(sz.x,sz.y,sz.z)),txt:g.userData.txt};items.push(it);
+ G=room;B(1.4,.3,1.4,x,0,z,0x555a5e);T(1.3,.22,x,.15,z+.71,'#222','#cfc',[d.name+' · '+tris+'△']);
+ if(ii==0)T(2.4,.5,x-2.2,1.6,z,'#223','#9f9',['#'+CATS[d.cat]]);
+ window.FPS_SKETCH.proposed.push({id:d.id,name:d.name,category:d.cat,status:'proposed',tris:tris,hero:!!d.hero,scale:d.sc});
+});
+
+// ---------- oficina gubernamental (solo escenario, sin mecánica; tecla O) ----------
+const office=new THREE.Group();office.visible=false;scene.add(office);const oprops=[];
+const mk=(id,x,z,ry,y,s)=>{const d=DEFS.find(o=>o.id==id);G=new THREE.Group();d.fn();const g=G;g.position.set(x,y||0,z);g.rotation.y=ry||0;if(s)g.scale.setScalar(s);office.add(g);oprops.push({d,x,z,txt:g.userData.txt,tris:items.find(i=>i.d.id==id).tris});return g};
+G=office;const WC=0xc9c2a6;
+T(18,16,0,.001,-6,'','',(c,W,H)=>{for(let i=0;i<18;i++)for(let j=0;j<16;j++){c.fillStyle=(i+j)%2?'#7a7f78':'#6e736c';c.fillRect(i*W/18,j*H/16,W/18+1,H/16+1)}},-HP);
+[[0,-14.15,18.6,.3],[-9.15,-6,.3,16.6],[9.15,-6,.3,16.6],[-5.4,2.15,7.8,.3],[5.4,2.15,7.8,.3]].forEach(w=>{B(w[2],3.2,w[3],w[0],0,w[1],WC);B(w[2]<1?w[2]+.04:w[2],1,w[3]<1?w[3]+.04:w[3],w[0],0,w[1],GR)});
+B(3,.6,.3,0,2.6,2.15,WC);T(.8,.2,0,2.9,1.99,'#0a5a2a','#fff',['#SALIDA'],0,Math.PI);
+B(18.6,.1,16.6,0,3.2,-6,0xcfcfc4);const LP=new THREE.MeshBasicMaterial({color:0xf6fff0});
+for(let i=-2;i<=2;i+=2)for(let j=0;j<4;j++)B(1.4,.04,.25,i*3.5,3.16,-1-j*3.5,0).material=LP;
+// mostrador + ventanillas
+B(5.25,1.05,.7,-6.375,0,-8,GY);B(5.25,.05,.8,-6.375,1.05,-8,WD);B(5.25,1.05,.7,6.375,0,-8,GY);B(5.25,.05,.8,6.375,1.05,-8,WD);
+[-2.5,0,2.5].forEach((x,i)=>{WN=i+1;mk('counter_window',x,-8);mk('desk_clerk',x,-10.5);mk('office_chair',x,-11.35);mk('crt_computer',x+.38,-10.45,Math.PI,.76)});WN=3;
+mk('closed_sign',2.5,-7.1);mk('number_display',-6.5,-6.6);mk('flag_stand',7.2,-6.8);mk('wall_clock_stuck',-8.2,-6.8);
+// sobre el mostrador
+mk('dni_card',-2.8,-7.85,.3,1.1,3);mk('passport',-2.2,-7.85,-.4,1.1,2.5);mk('fingerprint_pad',-.8,-8.1,0,1.1,3);mk('ticket_number',.7,-7.95,.2,1.1,4);
+mk('desk_bell',0,-7.8,0,1.1,2);
+mk('payment_slip',-4.6,-7.95,.2,1.1,3);mk('form_stack',-5.9,-8,0,1.1,2.2);mk('stamp_approved',-7.1,-7.9,0,1.1,2.5);mk('stamp_rejected',-7.8,-7.9,0,1.1,2.5);
+mk('folder_manila',4.9,-8,.3,1.1,1.8);mk('form_blank',6.2,-7.95,.2,1.1,1.8);
+// archivo al fondo
+for(let i=0;i<5;i++)mk('filing_cabinet',-.9+i*.45,-13.65);
+[-4.8,-3.6,3.6,4.8].forEach(x=>mk('file_shelves',x,-13.78));mk('file_tower',-8.3,-13.5);mk('file_tower',8.3,-13.5);
+// espera + cola
+[[-4.8,-2],[-4.8,-4],[4.8,-2],[4.8,-4]].forEach(p=>mk('waiting_bench',p[0],p[1],Math.PI));
+mk('newspaper_open',-4.4,-2,.15,.51,1);mk('newspaper_folded',4.6,-4,-.3,.51,1);
+[-1,1].forEach(x=>{for(let i=0;i<6;i++){const g=mk('queue_stanchion',x,-2-i*.7,HP);if(i==5)g.remove(g.children[g.children.length-1])}});
+mk('ticket_dispenser',-3.2,1.86,Math.PI);
+// cartelería en paredes + plantas
+mk('notice_board',-8.9,-4.5,HP);mk('requirements_poster',-8.9,-.5,HP);mk('floor_plan_wall',8.9,-3.5,-HP);mk('directory_sign',8.9,0,-HP);mk('directional_sign',6.8,-.2);
+mk('sad_plant',-8.4,1.3);mk('sad_plant',8.4,1.3);mk('sad_plant',-8.4,-12.8);mk('sad_plant',3.2,-5.2);
+window.FPS_SKETCH.proposed.push({id:'oficina-gubernamental',kind:'levelLayout',status:'proposed',props:oprops.length,note:'solo escenario, sin mecánica'});
+
+// ---------- estado / modos ----------
+let mode='show',cur=0,yaw=0,pitch=0;const keys={};
+camera.position.set(3,1.6,5);
+const infoEl=document.getElementById('info'),readEl=document.getElementById('read'),rd=readEl.firstChild;
+function place(){items.forEach((it,i)=>{const r=it.root;r.visible=mode=='show'||(mode=='cyc'&&i==cur);r.rotation.y=0;
+ if(mode=='show'){r.position.set(it.x,.3,it.z);r.scale.setScalar(it.d.sc);it.g.position.set(0,0,0)}
+ else if(mode=='cyc'&&i==cur){r.position.set(SX,1.1,SZ);r.scale.setScalar(it.fit);it.g.position.copy(it.ct).negate()}})}
+let saved={};
+function setMode(m){if(m==mode)return;if(mode=='show')saved={x:camera.position.x,z:camera.position.z,yaw,pitch};
+ mode=m;room.visible=m=='show';stage.visible=m=='cyc';office.visible=m=='off';scene.fog.far=m=='cyc'?1e4:100;scene.fog.near=m=='cyc'?1e4:40;
+ if(m=='cyc'){camera.position.set(SX,1.1,SZ+3);yaw=0;pitch=0}else if(m=='off'){camera.position.set(0,1.6,.8);yaw=0;pitch=0}else{camera.position.set(saved.x,1.6,saved.z);yaw=saved.yaw;pitch=saved.pitch}
+ place();showRead(false)}
+setMode('cyc');setMode('show');place();
+function nearest(){if(mode=='cyc')return items[cur];let b=null,bd=3.2;(mode=='off'?oprops:items).forEach(it=>{const d=Math.hypot(it.x-camera.position.x,it.z-camera.position.z);if(d<bd){bd=d;b=it}});return b}
+function showRead(on){if(!on){readEl.style.display='none';return}const it=nearest();if(!it||!it.txt)return;
+ rd.innerHTML=it.txt.map(s=>s[0]=='#'?'<b>'+s.slice(1)+'</b>':(s||'&nbsp;')).join('<br>');readEl.style.display='flex'}
+function step(n){cur=(cur+n+items.length)%items.length;place()}
+
+// ---------- input ----------
+const lockEl=document.getElementById('lock');
+lockEl.addEventListener('click',()=>canvas.requestPointerLock());
+document.addEventListener('pointerlockchange',()=>{lockEl.style.display=document.pointerLockElement===canvas?'none':'flex'});
+document.addEventListener('keydown',e=>{keys[e.code]=true;
+ if(e.code=='Tab'){e.preventDefault();setMode(mode=='show'?'cyc':'show')}
+ if(mode=='cyc'){if(e.code=='ArrowRight')step(1);if(e.code=='ArrowLeft')step(-1)}
+ if(e.code=='KeyO'){if(mode=='off')setMode('show');else{setMode('show');setMode('off')}}
+ if(e.code=='KeyE')showRead(readEl.style.display!='flex')});
+document.addEventListener('keyup',e=>{keys[e.code]=false});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement!==canvas||mode=='cyc')return;yaw-=e.movementX*.002;pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*.002))});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+const clock=new THREE.Clock();
+(function frame(){const dt=Math.min(.05,clock.getDelta());
+ camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+ if(mode!='cyc'){const f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0),v=7*(keys.ShiftLeft?1.8:1)*dt,l=Math.hypot(f,s)||1;
+  camera.position.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*s)/l*v;camera.position.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*s)/l*v;if(mode=='off'){camera.position.x=Math.max(-8.5,Math.min(8.5,camera.position.x));camera.position.z=Math.max(-6.35,Math.min(1.6,camera.position.z))}}
+ else items[cur].root.rotation.y+=dt*.8;
+ const n=nearest();
+ infoEl.innerHTML=(mode=='show'?'SHOWROOM':mode=='off'?'OFICINA (solo escenario)':'CICLADO '+(cur+1)+'/'+items.length)+(n?'<br><span class="ok">'+n.d.name+'</span> · '+n.d.id+'<br>'+CATS[n.d.cat]+' · '+n.tris+' tris'+(mode!='off'&&n.d.sc>1?' · vitrina ×'+n.d.sc:'')+(n.txt?'<br>[E] leer':''):'<br>acercate a un prop');
+ renderer.render(scene,camera);requestAnimationFrame(frame)})();
+console.log('[SKETCH PROPS]',items.length,'props',items.reduce((a,i)=>a+i.tris,0),'tris');
+})();
+</script></body></html>

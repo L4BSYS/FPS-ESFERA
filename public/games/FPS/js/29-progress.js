@@ -254,8 +254,24 @@
     };
   }
 
+  function isLocalDevAuth() {
+    try {
+      if (typeof location !== 'undefined' && location.search &&
+          /(?:^|[?&])devAuth=1(?:&|$)/.test(location.search)) return true;
+    } catch (e) {}
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('lagrieta-dev-auth') === '1') return true;
+    } catch (e2) {}
+    try {
+      if (state.uid && String(state.uid).indexOf('dev-local-') === 0) return true;
+    } catch (e3) {}
+    return false;
+  }
+
   function unlocked(feature) {
     if (!feature || !(feature in UNLOCKS)) return true;
+    // Local / ?devAuth=1: sin gate de minutos (iteración art/LOOK, etc.).
+    if (isLocalDevAuth()) return true;
     return (state.totalSeconds / 60) >= UNLOCKS[feature];
   }
 

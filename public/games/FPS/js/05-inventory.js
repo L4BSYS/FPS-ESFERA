@@ -868,7 +868,14 @@ class Inventory {
             const icon = document.createElement('div');
             icon.className = 'quick-slot-icon';
             if (item) {
-                icon.textContent = (typeof itemIcon === 'function') ? itemIcon(item) : '❔';
+                if (typeof fillIconElement === 'function') {
+                    fillIconElement(icon, item.id || item.defKey || item.resourceKey, {
+                        size: 28,
+                        fallback: (typeof itemIcon === 'function') ? itemIcon(item) : '❔'
+                    });
+                } else {
+                    icon.textContent = (typeof itemIcon === 'function') ? itemIcon(item) : '❔';
+                }
                 el.setAttribute('title', item.name + (item.quantity > 1 ? ' x' + item.quantity : ''));
                 if (item.stackable && (item.quantity || 1) > 1) {
                     const q = document.createElement('span');

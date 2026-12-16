@@ -33,6 +33,8 @@
     pebble: { id: 'pebble', nameES: 'Piedra suelta', class: 'recurso', glyph: '🪨', glyphFuture: null, colorToken: 'res-stone' },
     scrap: { id: 'scrap', nameES: 'Chatarra', class: 'recurso', glyph: '⚙️', glyphFuture: null, colorToken: 'res-metal' },
     'node:wood': { id: 'node:wood', nameES: 'Árbol / tocón', class: 'nodo', glyph: '🪵', glyphFuture: null, colorToken: 'res-wood' },
+    // Decor LOOK (§15) — silueta pixel; no es nodo mineable
+    'decor:tree': { id: 'decor:tree', nameES: 'Árbol pixel', class: 'decor', glyph: '🌳', glyphFuture: null, colorToken: ['res-wood', 'flora-leaf'], aliases: ['pixel_tree'] },
     'node:stone': { id: 'node:stone', nameES: 'Roca mineable', class: 'nodo', glyph: '🪨', glyphFuture: null, colorToken: 'res-stone' },
     'node:metal': { id: 'node:metal', nameES: 'Mineral', class: 'nodo', glyph: '⚙️', glyphFuture: null, colorToken: 'res-metal' },
 
@@ -52,6 +54,17 @@
     'block:metal': { id: 'block:metal', nameES: 'Bloque metal', class: 'bloque', glyph: '⬛', glyphFuture: null, colorToken: 'res-metal' },
     cartel: { id: 'cartel', nameES: 'Cartel', class: 'prop-base', glyph: '', glyphFuture: null, colorToken: 'paper-sign' },
     totem: { id: 'totem', nameES: 'Tótem', class: 'prop-base', glyph: '', glyphFuture: null, colorToken: 'faction-red-world' },
+    // Exterior municipal (CANTERA MUNICIPIOS). Variants: middle|luxury|ruined — ver GOV_BUILDING_*.
+    // Mesh/factory de porteo pendiente; IDENTITY primero para ids + mapa capital.
+    gov_building: {
+      id: 'gov_building',
+      nameES: 'Edificio municipal',
+      class: 'prop-base',
+      glyph: '🏛',
+      glyphFuture: null,
+      colorToken: ['struct-neutral', 'paper-cream', 'paper-sign', 'gold-key', 'res-stone', 'accent-red'],
+      aliases: ['struct:gov_building', 'struct:municipio', 'municipio', 'tramites', 'cerrado']
+    },
     'enemy:spawn': { id: 'enemy:spawn', nameES: 'Spawn enemigo', class: 'ui-meta', glyph: '👾', glyphFuture: null, colorToken: 'zone-spawn' },
     'erase:erase': { id: 'erase:erase', nameES: 'Sacar', class: 'ui-meta', glyph: '❌', glyphFuture: null, colorToken: 'zone-damage' },
 
@@ -70,6 +83,49 @@
     claim_ring: { id: 'claim_ring', nameES: 'Área de base', class: 'zona', glyph: '', glyphFuture: null, colorToken: 'claim-amber' },
     'fauna:neural': { id: 'fauna:neural', nameES: 'Fauna neural', class: 'criatura', glyph: '', glyphFuture: null, colorToken: 'fauna' }
   };
+
+  /**
+   * Contrato capitales (CANTERA/PROPS/CONTRATO-gov-capitales.md):
+   * Lujania/Peronia → middle/municipio
+   * Cheto Hills/Chetos → luxury/trámites
+   * Villa Esperanza/Franja → ruined/cerrado
+   */
+  var GOV_BUILDING_VARIANT_BY_PLACE = {
+    lujania: 'middle',
+    chetohills: 'luxury',
+    esperanza: 'ruined'
+  };
+  var GOV_BUILDING_ROLE_BY_VARIANT = {
+    middle: 'municipio',
+    luxury: 'tramites',
+    ruined: 'cerrado'
+  };
+  var GOV_BUILDING_VARIANT_BY_FACTION = {
+    peronia: 'middle',
+    red: 'middle',
+    chetoslovakia: 'luxury',
+    blue: 'luxury',
+    franjaDegrassa: 'ruined',
+    franjadegrassa: 'ruined',
+    yellow: 'ruined'
+  };
+
+  function govBuildingVariantForPlace(placeId) {
+    if (!placeId) return null;
+    var k = String(placeId).trim().toLowerCase();
+    return GOV_BUILDING_VARIANT_BY_PLACE[k] || null;
+  }
+
+  function govBuildingVariantForFaction(factionKey) {
+    if (!factionKey) return null;
+    var k = String(factionKey).trim().toLowerCase();
+    return GOV_BUILDING_VARIANT_BY_FACTION[k] || null;
+  }
+
+  function govBuildingRoleForVariant(variant) {
+    if (!variant) return null;
+    return GOV_BUILDING_ROLE_BY_VARIANT[variant] || null;
+  }
 
   var _aliasIndex = null;
 
@@ -344,6 +400,12 @@
   global.IDENTITY = IDENTITY;
   global.COLOR = COLOR;
   global.MATERIAL_SPEC = MATERIAL_SPEC;
+  global.GOV_BUILDING_VARIANT_BY_PLACE = GOV_BUILDING_VARIANT_BY_PLACE;
+  global.GOV_BUILDING_ROLE_BY_VARIANT = GOV_BUILDING_ROLE_BY_VARIANT;
+  global.GOV_BUILDING_VARIANT_BY_FACTION = GOV_BUILDING_VARIANT_BY_FACTION;
+  global.govBuildingVariantForPlace = govBuildingVariantForPlace;
+  global.govBuildingVariantForFaction = govBuildingVariantForFaction;
+  global.govBuildingRoleForVariant = govBuildingRoleForVariant;
   global.identityGet = identityGet;
   global.identityGlyph = identityGlyph;
   global.identityNameES = identityNameES;

@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — mercado (props)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 92vw; text-align: center; color: #8a8;
+  }
+  #propInfo { position: absolute; left: 12px; top: 12px; background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45; font-size: 12px; }
+  #msg {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 420px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  PURPOSE: puestos de mercado en 3 estados (rico / clase media / pobre). Solo decoración/simbolización, sin funcionalidad.
+  EXTENDS: props
+  PROPOSED_SURFACE: FPS_SKETCH.proposed[] (kind 'decorProp', ids market_stall_*). Mesh = box/cylinder fusionados
+    en 2 draw calls por puesto (lit + glow). Tecla T = wireframe para ver el costo en polígonos.
+-->
+<!--
+  SKETCH FPS — BASE (sagrado)
+  ===========================
+  Celda jugable mínima del FPS La Grieta (`FPS/`), para sketchear sin tocar el juego real.
+
+  CÓMO USAR LA FÁBRICA
+  1. NO edites este archivo “en vivo” para un experimento.
+  2. Copiá este HTML → `sketch-<tema>.html` (ej. sketch-player.html, sketch-props.html).
+  3. En la copia: declarás PURPOSE / EXTENDS / PROPOSED_SURFACE arriba y solo escribís
+     en `FPS_SKETCH.proposed` + la sección abierta del minicontrato.
+  4. Si gusta → se porta al FPS real mapeando IDs 1:1. Si no → se tira la copia.
+
+  CONTRATO DE PORTABILIDAD (anti-alucinación)
+  - Target de portado: `FPS/` (mundo plano por celdas). NO esfera-static.
+  - Vocabulario congelado = IDs que ya existen en el FPS. Renombrar = prohibido.
+  - Agregar algo nuevo solo con `status: "proposed"` en `FPS_SKETCH.proposed`.
+  - Mesh del sketch = primitiva box/cylinder. El look final vive en createModel / builders del FPS.
+  - Sin Firebase, auth, online, ES modules, bundler, ni servidor. Doble click / file://.
+  - Inventario del FPS real: belt 5 + bag tiers. Este base solo modela tool equipada + 1 pickup.
+  - Movimiento: y-up, right-handed, camera-relative (forward × up = right). Local forward cámara = −Z.
+
+  CAPA DE DATOS
+  Toda la lógica de contenido lee `window.FPS_SKETCH`. Chrome de UI (Click para jugar, etc.) puede hardcodearse.
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">SKETCH BASE · WASD mover · mouse mirar · Space saltar · E interactuar · click disparar/usar · 1 manos · 2 pistola · B bloque · M modo touch</div>
+  <div id="crosshair">+</div>
+  <div id="propInfo"></div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — mercado</h1>
+    <p>Representación ultra minimalista del FPS actual.<br>Contrato de portabilidad embebido en <span class="ok">FPS_SKETCH</span>.</p>
+    <p class="dim">Click para capturar el mouse y jugar la celda.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 1,
+      kind: 'props',
+      target: 'FPS/',
+      title: 'SKETCH FPS — mercado (props)',
+      note: 'Copia este archivo para miniprotos. No ensucies el base.',
+      portNotes: [
+        'IDs congelados mapean 1:1 a TOOLS / ITEM_DEFINITIONS / registerLevel / BLOCK_MATERIALS.',
+        'proposed[] es lo único que una copia puede inventar; el porteador decide aceptar o tirar.',
+        'No portar física/ejes distintos. Este sketch es plano (y-up), como FPS/, no esfera.'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      playerConfigMirror: {
+        // Espejo numérico de PLAYER_CONFIG en js/03-worlddata.js (subset sketch).
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: ['props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog'],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos → proposed[] con status:"proposed" y campos espejo del schema real.',
+        'createModel del sketch = stub primitivo; el FPS real tiene la malla final.',
+        'Puertas: sides north/south/east/west; destino por id de level congelado o proposed.'
+      ]
+    },
+
+    // Nivel mínimo de este base (no es un level id de campaña; es la celda del sketch).
+    level: {
+      id: 'sketch-cell',
+      name: 'Celda sketch',
+      kind: 'sketch',
+      size: 40,
+      spawn: { x: 0, z: 8, rot: Math.PI }, // mirando −Z hacia el portal sur conceptual
+      env: 'day',
+      resourceLevel: 'low',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only',
+      note: 'id sketch-cell NO existe en FPS. Al portar layout, mapear a un level id real o proposed.'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'gun',
+      // Subset jugable del base; el minicontrato player podrá extender proposed.playerFeel
+      config: null // se rellena abajo desde contract.playerConfigMirror
+    },
+
+    tools: {
+      hands: { id: 'hands', label: 'Manos', key: '1' },
+      gun: { id: 'gun', label: 'Pistola', key: '2', itemId: 'pistol', ammoType: 'pistol', damage: 15 }
+    },
+
+    items: {
+      pistol: { id: 'pistol', name: 'Pistola', type: 'weapon', toolType: 'gun', status: 'frozen' },
+      golden_key: { id: 'golden_key', name: 'Llave dorada', type: 'key', status: 'frozen' },
+      wood: { id: 'wood', name: 'Madera', type: 'resource', status: 'frozen' }
+    },
+
+    world: {
+      groundColor: 0x3a5a3a,
+      wallColor: 0x8a8a8a,
+      props: [
+        // Stubs mínimos: un nodo, un pickup, un bloque fantasma de referencia
+        { kind: 'resourceNode', resource: 'wood', x: -6, z: -4, hp: 50 },
+        { kind: 'pickup', itemId: 'golden_key', x: 5, z: -3, y: 0.4 },
+        { kind: 'block', block: 'wood', x: 3, z: 2, y: 0.5 }
+      ]
+    },
+
+    hud: {
+      slots: ['hp', 'tool', 'crosshair', 'hint', 'msg']
+    },
+
+    // Solo las COPIAS escriben acá. El base deja el array vacío a propósito.
+    proposed: [
+      { id: 'market_stall_rich', status: 'proposed', kind: 'decorProp', extends: 'props', tier: 'rich', x: 10, z: -6, rot: -0.2,
+        footprint: { w: 4.6, d: 3 }, solids: [[-1.7, 0.4, 1.7, 1.1], [-1.9, -1.16, 1.9, -1.04]],
+        note: 'Silueta alta y simétrica: toldo rojo/marfil con flecos de diamante, pilares dorados, moneda $ emblema, gemas brillantes.',
+        palette: { awnA: 0xb3172b, awnB: 0xf6efdc, gold: 0xe6b422, goldDk: 0xc99a18, marble: 0xf2efe6, rug: 0x8a1c2b, velvet: 0x7a1226, velvetDk: 0x4a0f1e, coin: 0xffd23a, coinIn: 0xf0b020, sym: 0x7a4a05, lamp: 0xffe08a } },
+      { id: 'market_stall_middle', status: 'proposed', kind: 'decorProp', extends: 'props', tier: 'middle', x: 0, z: -6, rot: 0,
+        footprint: { w: 4.4, d: 2.8 }, solids: [[-1.7, 0.4, 1.7, 1.1], [-1.85, -1.15, 1.85, -1.05]],
+        note: 'Almacén prolijo: toldo verde/crema recto, mostrador de madera, cajones de fruta de colores, balanza, cartel con manzana.',
+        palette: { awnA: 0x3f9b4a, awnB: 0xf3ecd2, wood: 0x8f5f2e, woodLt: 0xc08a4a, woodDk: 0x6b4524, ground: 0xb9a47a, metal: 0x9aa0a8, sack: 0xcdb67c, sackDk: 0xa38a50, lamp: 0xffd36a } },
+      { id: 'market_stall_poor', status: 'proposed', kind: 'decorProp', extends: 'props', tier: 'poor', x: -10, z: -6, rot: 0.2,
+        footprint: { w: 4, d: 2.6 }, solids: [[-1.4, 0.4, 1.4, 1.1]],
+        note: 'Puesto precario: postes torcidos, lona parcheada y rota, cajones como mostrador, poca mercadería, tacho con fuego.',
+        palette: { mud: 0x4a3b2b, puddle: 0x3a4a52, wood: 0x6b5a45, woodDk: 0x4d3e2e, woodLt: 0x8a7355, tarpA: 0x66705a, tarpB: 0x4f6f85, tarpC: 0x7b5a3a, can: 0x9a9a92, greens: 0x6a7a3a, fish: 0x8a9aa0, rag: 0x7a7468, rag2: 0x5c6a73, card: 0xb09a6a, ink: 0x3a2f20, rust: 0x6b3a22, bucket: 0x5a6068 } }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // RUNTIME — celda jugable mínima
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 28, 70);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 120);
+  // Eye cam: height is full body; eye ≈ height (FPS real pone cam en container a height*0.5 sobre centro).
+  // Acá el "player" es un punto a altura de ojos para simplicidad del sketch.
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.85));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.65);
+  sun.position.set(20, 30, 10);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      flatShading: true,
+      roughness: 0.85,
+      metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso (sin collider AABB de caja: usamos y=0 plano).
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = false;
+  scene.add(ground);
+
+  // Muros de la celda + hueco norte (portal)
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  // Sur, este, oeste cerrados; norte con portal
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'east' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+  }
+
+  // Portal norte (stub visual + trigger)
+  const doorSpec = SK.level.doors.north;
+  const portal = addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x224466, {
+    collide: false,
+    userData: { kind: 'portal', side: 'north', to: doorSpec.to, locked: !!doorSpec.locked, key: doorSpec.key || null }
+  });
+  portal.material.emissive = new THREE.Color(0x113355);
+  portal.material.emissiveIntensity = 0.6;
+
+  // Marco del portal (collide)
+  addBox(0.4, wallH, wallT + 0.2, -gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+  addBox(0.4, wallH, wallT + 0.2, gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+
+  // Totem stub (info)
+  const totem = addBox(0.7, 1.8, 0.7, -3, 0.9, 4, 0x6a4a2a, {
+    userData: { kind: 'totem', lines: ['SKETCH BASE', 'Contrato FPS_SKETCH', 'E = interactuar'] }
+  });
+
+  // Props desde data
+  const runtimeProps = [];
+  SK.world.props.forEach(function (p) {
+    let mesh = null;
+    if (p.kind === 'resourceNode') {
+      mesh = addBox(1.2, 1.2, 1.2, p.x, 0.6, p.z, 0x5a3a1a, {
+        userData: { kind: 'resourceNode', resource: p.resource, hp: p.hp || 50 }
+      });
+    } else if (p.kind === 'pickup') {
+      const col = p.itemId === 'golden_key' ? 0xd4af37 : 0x88cc88;
+      mesh = addBox(0.45, 0.25, 0.15, p.x, p.y || 0.4, p.z, col, {
+        collide: false,
+        userData: { kind: 'pickup', itemId: p.itemId }
+      });
+      mesh.userData.bob = true;
+      mesh.userData.baseY = p.y || 0.4;
+    } else if (p.kind === 'block') {
+      const colors = { wood: 0x8B4513, stone: 0xC0C0C0, metal: 0x808080 };
+      mesh = addBox(1, 1, 1, p.x, p.y || 0.5, p.z, colors[p.block] || 0x888888, {
+        userData: { kind: 'block', block: p.block, hp: 3 }
+      });
+    }
+    if (mesh) runtimeProps.push(mesh);
+  });
+
+  // =====================================================================
+  // MERCADO — puestos rico / clase media / pobre (props decorativos)
+  // Cada puesto = geometría fusionada con vertex colors: 1 mesh lit + 1 mesh glow (unlit).
+  // Frame local: +Z = frente del puesto (mostrador), y-up.
+  // =====================================================================
+  const _bm = new THREE.Matrix4(), _lm = new THREE.Matrix4(), _nm = new THREE.Matrix3();
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _c = new THREE.Color(), _one = new THREE.Vector3(1, 1, 1);
+  function Batch() { this.p = []; this.n = []; this.c = []; this.base = new THREE.Matrix4(); }
+  Batch.prototype.add = function (g, col, x, y, z, rx, ry, rz) {
+    g = g.toNonIndexed();
+    _e.set(rx || 0, ry || 0, rz || 0, 'YXZ');
+    _lm.compose(_v.set(x, y, z), _q.setFromEuler(_e), _one);
+    _bm.multiplyMatrices(this.base, _lm);
+    _nm.getNormalMatrix(_bm);
+    _c.setHex(col);
+    const P = g.attributes.position, N = g.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      _v.fromBufferAttribute(P, i).applyMatrix4(_bm); this.p.push(_v.x, _v.y, _v.z);
+      _v.fromBufferAttribute(N, i).applyMatrix3(_nm).normalize(); this.n.push(_v.x, _v.y, _v.z);
+      this.c.push(_c.r, _c.g, _c.b);
+    }
+  };
+  Batch.prototype.box = function (w, h, d, x, y, z, col, rx, ry, rz) { this.add(new THREE.BoxGeometry(w, h, d), col, x, y, z, rx, ry, rz); };
+  Batch.prototype.cyl = function (rt, rb, h, seg, x, y, z, col, rx, ry, rz) { this.add(new THREE.CylinderGeometry(rt, rb, h, seg, 1), col, x, y, z, rx, ry, rz); };
+  Batch.prototype.grp = function (x, y, z, rx, ry, rz, fn) {
+    const save = this.base.clone();
+    _e.set(rx || 0, ry || 0, rz || 0, 'YXZ');
+    _lm.compose(_v.set(x, y, z), _q.setFromEuler(_e), _one);
+    this.base.multiply(_lm); fn(); this.base.copy(save);
+  };
+  Batch.prototype.mesh = function (mat) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    return new THREE.Mesh(g, mat);
+  };
+
+  // S = lit, G = glow (unlit, brilla), p = paleta (viene de FPS_SKETCH.proposed)
+  function buildRich(S, G, p) {
+    const PI4 = Math.PI / 4;
+    S.box(4.6, .14, 3, 0, .07, 0, p.marble); S.box(4.2, .03, 2.6, 0, .155, 0, p.rug); S.box(4.64, .04, .06, 0, .12, 1.5, p.gold);
+    [[-2, -1.2], [2, -1.2], [-2, 1.2], [2, 1.2]].forEach(function (c) {
+      const top = c[1] < 0 ? 3.3 : 2.92;
+      S.cyl(.11, .13, top - .14, 6, c[0], .14 + (top - .14) / 2, c[1], p.goldDk); S.box(.34, .1, .34, c[0], top - .03, c[1], p.gold);
+    });
+    for (let i = 0; i < 8; i++) {
+      const x = -1.925 + i * .55;
+      S.box(.55, .06, 3.24, x, 3.15, .1, i % 2 ? p.awnB : p.awnA, .155);
+      S.box(.3, .3, .05, x, 2.78, 1.72, p.gold, 0, 0, PI4); // fleco diamante
+    }
+    // emblema: moneda con $
+    S.box(.1, .42, .1, 0, 3.5, -.6, p.gold);
+    G.cyl(.5, .5, .1, 10, 0, 4, -.6, p.coin, Math.PI / 2); G.cyl(.37, .37, .12, 10, 0, 4, -.6, p.coinIn, Math.PI / 2);
+    [[0, .2, .3, .06], [0, 0, .3, .06], [0, -.2, .3, .06], [-.12, .1, .06, .2], [.12, -.1, .06, .2], [0, 0, .04, .62]].forEach(function (b) {
+      G.box(b[2], b[3], .03, b[0], 4 + b[1], -.53, p.sym);
+    });
+    // mostrador + joyas
+    S.box(3.4, .9, .7, 0, .59, .75, p.marble); S.box(3.5, .06, .8, 0, 1.07, .75, p.gold); S.box(3, .55, .03, 0, .55, 1.115, p.velvet);
+    [[-1, 0x4df0ff], [0, 0xff4fd8], [1, 0x5dff8a]].forEach(function (g) {
+      S.cyl(.2, .22, .2, 6, g[0], 1.2, .75, p.velvet);
+      G.cyl(.13, 0, .14, 6, g[0], 1.33, .75, g[1]); G.cyl(.13, .13, .05, 6, g[0], 1.42, .75, g[1]);
+    });
+    [[-1.6, .25], [-1.38, .4], [1.5, .18], [1.72, .3]].forEach(function (k) { S.cyl(.14, .14, k[1], 6, k[0], 1.1 + k[1] / 2, .8, p.gold); });
+    // fondo con repisas
+    S.box(3.8, 2.5, .12, 0, 1.39, -1.1, p.velvetDk); S.box(3.5, .05, .35, 0, 1.5, -.95, p.gold); S.box(3.5, .05, .35, 0, 2.15, -.95, p.gold);
+    for (let i = -1; i <= 1; i++) {
+      S.cyl(.08, .14, .3, 6, i * 1.1, 2.34, -.95, p.gold);
+      S.cyl(.09, .11, .3, 6, i * 1.1, 1.67, -.95, [0xb04dff, 0x4dc8ff, 0xff6a8a][i + 1]);
+    }
+    [-1.95, 1.95].forEach(function (x) { S.box(.03, .36, .03, x, 2.72, 1.3, p.gold); S.cyl(0, .16, .1, 6, x, 2.5, 1.3, p.gold); G.cyl(.13, .13, .28, 6, x, 2.31, 1.3, p.lamp); });
+  }
+
+  function buildMiddle(S, G, p) {
+    S.box(4.4, .02, 2.8, 0, .01, 0, p.ground);
+    [[-1.9, -1.1, 2.95], [1.9, -1.1, 2.95], [-1.9, 1.1, 2.5], [1.9, 1.1, 2.5]].forEach(function (c) { S.box(.12, c[2], .12, c[0], c[2] / 2, c[1], p.wood); });
+    for (let i = 0; i < 6; i++) {
+      const x = -1.75 + i * .7, col = i % 2 ? p.awnB : p.awnA;
+      S.box(.7, .06, 3.25, x, 2.78, .1, col, .14); S.box(.7, .22, .04, x, 2.44, 1.72, col); // toldo + volado recto
+    }
+    S.box(.03, .3, .03, -.5, 2.4, 1.5, p.wood); S.box(.03, .3, .03, .5, 2.4, 1.5, p.wood); S.box(1.3, .4, .06, 0, 2.1, 1.5, p.woodLt);
+    S.cyl(.14, .12, .18, 8, 0, 2.1, 1.55, 0xd33a2c); S.box(.03, .07, .03, 0, 2.22, 1.55, p.wood); S.box(.1, .03, .06, .07, 2.24, 1.55, 0x5fae3a); // manzana
+    S.box(3.4, .85, .7, 0, .425, .75, p.wood); S.box(3.5, .06, .8, 0, .88, .75, p.woodLt);
+    S.box(3.3, .04, .02, 0, .3, 1.11, p.woodDk); S.box(3.3, .04, .02, 0, .58, 1.11, p.woodDk);
+    [[-1.15, 0xd33a2c], [-.25, 0xf09a2a], [.65, 0x7ac143]].forEach(function (c) {
+      S.box(.8, .22, .5, c[0], 1.02, .75, p.woodDk);
+      for (let j = 0; j < 4; j++) S.box(.24, .24, .24, c[0] + (j % 2 ? .17 : -.17), 1.2, .75 + (j < 2 ? -.1 : .1), c[1], 0, j * .5, 0);
+    });
+    // balanza
+    S.box(.25, .06, .2, 1.35, .94, .75, p.woodDk); S.box(.05, .4, .05, 1.35, 1.17, .75, p.woodDk); S.box(.5, .03, .04, 1.35, 1.38, .75, p.woodDk);
+    [1.13, 1.57].forEach(function (x) { S.box(.015, .18, .015, x, 1.29, .75, p.metal); S.cyl(.1, .1, .02, 6, x, 1.2, .75, p.metal); });
+    [[2.35, .9], [2.7, .45]].forEach(function (c) { S.cyl(.14, .28, .55, 5, c[0], .275, c[1], p.sack); S.box(.2, .08, .2, c[0], .58, c[1], p.sackDk); });
+    S.cyl(.3, .3, .7, 6, -2.4, .35, .8, p.wood); S.cyl(.31, .31, .06, 6, -2.4, .15, .8, p.metal); S.cyl(.31, .31, .06, 6, -2.4, .55, .8, p.metal);
+    S.box(3.7, 1.8, .1, 0, 1.5, -1.1, p.woodDk); S.box(3.4, .05, .3, 0, 1.45, -.95, p.woodLt);
+    for (let i = -1; i <= 1; i++) S.cyl(.09, .09, .2, 6, i, 1.58, -.95, [0xf09a2a, 0xf3ecd2, 0xd33a2c][i + 1]);
+    S.box(.03, .3, .03, -1.9, 2.38, 1.25, p.wood); G.cyl(.1, .1, .22, 6, -1.9, 2.12, 1.25, p.lamp);
+  }
+
+  function buildPoor(S, G, p) {
+    S.box(4, .02, 2.6, 0, .01, 0, p.mud, 0, .08, 0); S.box(1, .015, .7, .6, .02, 1.5, p.puddle);
+    S.box(.1, 2.3, .1, -1.8, 1.15, -.9, p.wood, 0, 0, .05); S.box(.1, 2, .1, 1.8, 1, -.9, p.wood, 0, 0, -.07);
+    S.box(.1, 1.7, .1, -1.9, .85, 1, p.wood, 0, 0, .1); S.box(.1, .7, .1, 1.9, .3, 1, p.woodDk, 0, 0, -.2); // poste roto
+    S.box(2.4, .05, 2.6, -.8, 1.95, 0, p.tarpA, .22, 0, .06);
+    S.grp(-.8, 1.95, 0, .22, 0, .06, function () { S.box(.8, .06, .8, -.4, .07, -.3, p.tarpC, 0, .3, 0); }); // parche
+    S.box(1.7, .05, 2.2, 1.2, 1.65, .2, p.tarpB, .28, 0, -.14);
+    [[-1.7, .5, p.tarpA], [-1.1, .35, p.tarpA], [-.5, .55, p.tarpB], [.2, .3, p.tarpA]].forEach(function (t, i) {
+      S.box(.14, t[1], .03, t[0], 1.67 - t[1] / 2, 1.3, t[2], 0, 0, (i - 1.5) * .08); // flecos rotos
+    });
+    [[-1.3, 1.6, .05], [-.55, 1.35, -.04], [.35, 1.5, .03], [1.2, 1.2, -.08]].forEach(function (b) { S.box(.6, b[1], .05, b[0], b[1] / 2, -1.05, p.woodDk, 0, 0, b[2]); });
+    S.box(.9, .7, .7, -.9, .35, .75, p.wood, 0, .1, 0); S.box(.9, .55, .7, .9, .275, .8, p.wood, 0, -.12, 0);
+    S.box(2.8, .06, .65, 0, .655, .75, p.woodLt, 0, 0, -.085); S.box(.5, .4, .5, -2.2, .2, 1.5, p.woodDk, 0, .6, .4);
+    [-.25, 0, .25].forEach(function (x) { S.cyl(.07, .07, .1, 5, x, .735 - .085 * x, .8, p.can); });
+    S.box(.18, .08, .14, -.8, .79, .7, p.greens, 0, .4, 0); S.box(.14, .06, .12, -.55, .765, .85, p.greens, 0, -.3, 0);
+    S.box(.32, .06, .1, .6, .67, .75, p.fish, 0, .3, 0); S.box(.09, .09, .02, .78, .67, .72, p.fish, 0, .3, Math.PI / 4);
+    S.box(.5, .1, .35, 1, .65, .8, p.rag, 0, .2, 0); S.box(.3, .08, .25, 1.05, .72, .78, p.rag2, 0, .5, 0);
+    S.grp(.1, .28, 1.3, -.2, 0, 0, function () { // cartel de cartón garabateado
+      S.box(.9, .55, .03, 0, 0, 0, p.card);
+      [[.12, .55], [0, .4], [-.12, .5]].forEach(function (l) { S.box(l[1], .05, .02, 0, l[0], .02, p.ink); });
+    });
+    S.cyl(.28, .3, .8, 6, 2.6, .4, .6, p.rust); G.cyl(.24, .24, .04, 6, 2.6, .8, .6, 0xc84a10); // tacho con fuego
+    G.cyl(0, .13, .42, 5, 2.6, 1.02, .6, 0xffa63a); G.cyl(0, .08, .3, 5, 2.68, .98, .55, 0xffd24a); G.cyl(0, .08, .26, 5, 2.52, .96, .66, 0xff7a1a);
+    S.cyl(.14, .11, .25, 6, -2.3, .125, .9, p.bucket);
+  }
+
+  const MARKET_BUILDERS = { rich: buildRich, middle: buildMiddle, poor: buildPoor };
+  const litMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.05 });
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const propInfoEl = document.getElementById('propInfo');
+  let propInfoHtml = 'MERCADO · props decorativos<br>';
+  SK.proposed.forEach(function (d) {
+    const fn = MARKET_BUILDERS[d.tier];
+    if (d.kind !== 'decorProp' || !fn) return;
+    if (SK.contract.frozenIds.items.indexOf(d.id) >= 0) console.warn('[SKETCH FPS] proposed id colisiona con frozen:', d.id);
+    const S = new Batch(), G = new Batch();
+    fn(S, G, d.palette);
+    const grp = new THREE.Group();
+    grp.position.set(d.x, 0, d.z); grp.rotation.y = d.rot || 0;
+    grp.userData = { kind: 'marketStall', tier: d.tier, id: d.id };
+    grp.add(S.mesh(litMat), G.mesh(glowMat));
+    scene.add(grp);
+    grp.updateMatrixWorld(true);
+    d.solids.forEach(function (s) { // colisión solo del mostrador/fondo (Object3D vacío: no bloquea balas ni raycast)
+      const c = new THREE.Object3D();
+      scene.add(c);
+      c.userData.worldBoundingBox = new THREE.Box3(new THREE.Vector3(s[0], 0, s[1]), new THREE.Vector3(s[2], 3, s[3])).applyMatrix4(grp.matrixWorld);
+      colliders.push(c);
+    });
+    propInfoHtml += d.tier + ': <span class="ok">' + Math.round((S.p.length + G.p.length) / 9) + ' tris</span> · 2 draw calls<br>';
+  });
+  propInfoEl.innerHTML = propInfoHtml + '<span class="dim">T = wireframe</span>';
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'KeyT') { litMat.wireframe = glowMat.wireframe = !litMat.wireframe; }
+  });
+
+  // Viewmodel stub (pistola box)
+  const viewRoot = new THREE.Group();
+  camera.add(viewRoot);
+  const gunMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.12, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4 })
+  );
+  gunMesh.position.set(0.22, -0.18, -0.45);
+  viewRoot.add(gunMesh);
+
+  // Player state
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    tool: SK.player.tool,
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null),
+    hasKey: false,
+    wood: 0,
+    ammo: 12,
+    mode: 'shoot' // shoot | build
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.2;
+  }
+
+  function setTool(id) {
+    if (!SK.tools[id]) return;
+    player.tool = id;
+    gunMesh.visible = id === 'gun';
+    refreshHud();
+  }
+
+  function refreshHud() {
+    const door = portal.userData;
+    statsEl.innerHTML =
+      'Vida: ' + player.hp + '/' + player.maxHp + '<br>' +
+      'Madera: ' + player.wood + '<br>' +
+      'Munición: ' + player.ammo + '<br>' +
+      'Llave: ' + (player.hasKey ? '<span class="ok">sí</span>' : '<span class="dim">no</span>') + '<br>' +
+      'Portal → ' + door.to + (door.locked ? ' <span class="warn">(trabado)</span>' : ' <span class="ok">(abierto)</span>');
+    const t = SK.tools[player.tool];
+    toolEl.innerHTML =
+      'Herramienta: ' + (t ? t.label : player.tool) + '<br>' +
+      'Modo: ' + (player.mode === 'build' ? 'bloque (B)' : 'usar/disparar');
+  }
+  refreshHud();
+  setTool(player.tool);
+
+  // Pointer lock
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    const locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'Digit1') setTool('hands');
+    if (e.code === 'Digit2') setTool('gun');
+    if (e.code === 'KeyB') {
+      player.mode = player.mode === 'build' ? 'shoot' : 'build';
+      flash(player.mode === 'build' ? 'Modo bloque' : 'Modo usar');
+      refreshHud();
+    }
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const maxP = CFG.maxPitch;
+    if (player.pitch > maxP) player.pitch = maxP;
+    if (player.pitch < -maxP) player.pitch = -maxP;
+  });
+
+  document.addEventListener('mousedown', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    if (e.button === 0) primaryAction();
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+  const _tmp = new THREE.Vector3();
+
+  function aimRay(reach) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = reach;
+    return raycaster.intersectObjects(scene.children, true);
+  }
+
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) return o;
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  function tryInteract() {
+    const hits = aimRay(CFG.interactionReach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'pickup') {
+        if (ud.itemId === 'golden_key') {
+          player.hasKey = true;
+          flash('Agarraste golden_key');
+        } else {
+          flash('Pickup: ' + ud.itemId);
+        }
+        scene.remove(obj);
+        const idx = colliders.indexOf(obj);
+        if (idx >= 0) colliders.splice(idx, 1);
+        refreshHud();
+        return;
+      }
+      if (ud.kind === 'totem') {
+        flash((ud.lines || ['…']).join(' · '));
+        return;
+      }
+      if (ud.kind === 'portal') {
+        if (ud.locked && !player.hasKey) {
+          flash('Portal trabado — falta ' + (ud.key || 'llave'));
+          return;
+        }
+        if (ud.locked && player.hasKey) {
+          ud.locked = false;
+          portal.material.color.setHex(0x33aa66);
+          portal.material.emissive.setHex(0x115533);
+          flash('Portal abierto → ' + ud.to + ' (stub: no carga nivel real)');
+          refreshHud();
+          return;
+        }
+        flash('Portal → ' + ud.to + ' (stub sketch)');
+        return;
+      }
+    }
+    flash('Nada que usar');
+  }
+
+  function primaryAction() {
+    if (player.mode === 'build') {
+      if (player.wood < 1) { flash('Sin madera'); return; }
+      const hits = aimRay(CFG.blockReach);
+      let point = null;
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        if (obj === ground || (obj.userData && (obj.userData.kind === 'block' || obj.userData.kind === 'wall'))) {
+          point = hits[i].point.clone();
+          break;
+        }
+      }
+      if (!point) { flash('Sin superficie'); return; }
+      const gx = Math.round(point.x);
+      const gz = Math.round(point.z);
+      const gy = 0.5;
+      player.wood -= 1;
+      const mesh = addBox(1, 1, 1, gx, gy, gz, 0x8B4513, { userData: { kind: 'block', block: 'wood', hp: 3 } });
+      runtimeProps.push(mesh);
+      flash('Bloque wood +');
+      refreshHud();
+      return;
+    }
+
+    if (player.tool === 'gun') {
+      if (player.ammo <= 0) { flash('Sin munición'); return; }
+      player.ammo -= 1;
+      const hits = aimRay(40);
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        const ud = obj.userData || {};
+        if (ud.kind === 'resourceNode') {
+          ud.hp -= 15;
+          flash('Nodo ' + ud.resource + ' hp=' + Math.max(0, ud.hp));
+          if (ud.hp <= 0) {
+            player.wood += 3;
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+            flash('+3 wood');
+          }
+          refreshHud();
+          return;
+        }
+        if (ud.kind === 'block') {
+          ud.hp -= 1;
+          flash('Bloque hp=' + ud.hp);
+          if (ud.hp <= 0) {
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+          }
+          refreshHud();
+          return;
+        }
+      }
+      refreshHud();
+      return;
+    }
+
+    // hands: melee corto al nodo
+    const hits = aimRay(2.5);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'resourceNode') {
+        ud.hp -= 8;
+        flash('Golpe nodo hp=' + Math.max(0, ud.hp));
+        if (ud.hp <= 0) {
+          player.wood += 3;
+          scene.remove(obj);
+          const idx = colliders.indexOf(obj);
+          if (idx >= 0) colliders.splice(idx, 1);
+          flash('+3 wood');
+        }
+        refreshHud();
+        return;
+      }
+    }
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const eye = CFG.height;
+    const bodyMin = new THREE.Vector3(nextX - r, 0.1, nextZ - r);
+    const bodyMax = new THREE.Vector3(nextX + r, eye, nextZ + r);
+    const body = new THREE.Box3(bodyMin, bodyMax);
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (!bb) continue;
+      if (body.intersectsBox(bb)) return true;
+    }
+    // límites blandos de la celda
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4) return true;
+    if (nextZ < -half - 1.2) return true; // un poco más allá del portal
+    return false;
+  }
+
+  const clock = new THREE.Clock();
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+
+    // Bob pickups
+    runtimeProps.forEach(function (m) {
+      if (m.userData && m.userData.bob) {
+        m.position.y = m.userData.baseY + Math.sin(t * 2.5) * 0.08;
+        m.rotation.y += dt * 1.5;
+      }
+    });
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    // Camera orientation from yaw/pitch (one source of truth)
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    // Movement frame from camera (Rule 1)
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize(); // forward × up = right
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    let nx = camera.position.x + _wish.x;
+    let nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    // Jump / gravity
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check de contrato (dev): IDs del level door/key existen en frozen
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const issues = [];
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+    if (d && d.key && fr.items.indexOf(d.key) < 0) issues.push('door.key not frozen: ' + d.key);
+    SK.world.props.forEach(function (p, i) {
+      if (p.resource && fr.resources.indexOf(p.resource) < 0) issues.push('prop[' + i + '] resource');
+      if (p.itemId && fr.items.indexOf(p.itemId) < 0) issues.push('prop[' + i + '] itemId');
+      if (p.block && fr.blocks.indexOf(p.block) < 0) issues.push('prop[' + i + '] block');
+    });
+    if (issues.length) console.warn('[SKETCH FPS] contract issues:', issues);
+    else console.log('[SKETCH FPS] contract self-check ok');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  // =====================================================================
+  // CONTROLES TÁCTILES + PC — auto-detecta (touch si no hay mouse); M alterna; PC = WASD/mouse como el base
+  // Izq: joystick flotante (empujar al borde = correr) · Der: arrastrar = mirar · botones: ● usar/disparar, E, salto, 1, 2, B
+  // =====================================================================
+  (function touchControls() {
+    const origLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    let touchMode = false, started = false;
+    const st = document.createElement('style'); st.textContent = '#modeBtn{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:9;font:11px monospace;color:#9c9;background:rgba(0,0,0,.5);border:1px solid #2a4a2a;border-radius:10px;padding:3px 10px;opacity:.75;-webkit-tap-highlight-color:transparent}.touch{touch-action:none}.touch #hint,.touch #toolHud,.touch #crosshair{}.touch #hint,.touch #toolHud{display:none}.touch #stats{left:auto;right:10px;top:10px;bottom:auto;font-size:10px;padding:5px 7px}.touch #propInfo{left:10px;top:10px;font-size:10px;padding:5px 7px}#touch{position:fixed;inset:0;z-index:6;touch-action:none;pointer-events:none}#tbtns{position:fixed;inset:0;z-index:7;pointer-events:none;display:none}.tj-base{display:none;position:absolute;width:110px;height:110px;border-radius:50%;border:2px solid rgba(160,255,160,.4);background:rgba(0,0,0,.25)}.tj-knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(160,255,160,.45)}.tbtn{position:fixed;pointer-events:auto;border-radius:50%;border:1px solid #4a8a4a;background:rgba(0,0,0,.45);color:#cfc;font:bold 16px monospace;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}.tbtn.on{background:rgba(80,160,80,.65)}.fire{right:26px;bottom:30px;width:84px;height:84px;font-size:28px}.use{right:122px;bottom:30px;width:60px;height:60px}.jump{right:36px;bottom:128px;width:60px;height:60px}.k1,.k2,.kb,.kt{top:8px;width:44px;height:44px;font-size:14px}.k1{left:calc(50% - 98px)}.k2{left:calc(50% - 48px)}.kb{left:calc(50% + 2px)}.kt{left:calc(50% + 52px)}'; document.head.appendChild(st);
+    const go = lockEl.querySelector('.go');
+    const layer = document.createElement('div'); layer.id = 'touch';
+    const jbase = document.createElement('div'); jbase.className = 'tj-base';
+    const knob = document.createElement('div'); knob.className = 'tj-knob'; jbase.appendChild(knob); layer.appendChild(jbase);
+    const bt = document.createElement('div'); bt.id = 'tbtns';
+    document.body.appendChild(layer); document.body.appendChild(bt);
+    lockEl.addEventListener('click', function () {
+      started = true; if (!touchMode) return; // en modo PC lo maneja el pointer lock del base
+      lockEl.style.display = 'none'; layer.style.pointerEvents = 'auto'; bt.style.display = 'block';
+      try { const rf = document.documentElement.requestFullscreen; if (rf) rf.call(document.documentElement).catch(function () {}); } catch (e) {}
+    });
+    const R = 55, LOOK = 0.0035, held = {};
+    function press(code, down) { document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: code })); }
+    function hold(code, down) { if (!!held[code] === down) return; held[code] = down; press(code, down); }
+    function stick(dx, dy) {
+      const m = Math.hypot(dx, dy) || 1, c = Math.min(m, R), ox = dx / m * c, oy = dy / m * c, nx = ox / R, ny = -oy / R, dz = 0.25;
+      knob.style.transform = 'translate(' + ox + 'px,' + oy + 'px)';
+      hold('KeyW', ny > dz); hold('KeyS', ny < -dz); hold('KeyD', nx > dz); hold('KeyA', nx < -dz); hold('ShiftLeft', Math.hypot(nx, ny) > 0.95);
+    }
+    let jId = null, jx = 0, jy = 0, lId = null, lx = 0, ly = 0;
+    const each = function (e, fn) { Array.prototype.forEach.call(e.changedTouches, fn); };
+    layer.addEventListener('touchstart', function (e) {
+      e.preventDefault();
+      each(e, function (t) {
+        if (jId === null && t.clientX < window.innerWidth * 0.45) {
+          jId = t.identifier; jx = t.clientX; jy = t.clientY;
+          jbase.style.display = 'block'; jbase.style.left = (jx - R) + 'px'; jbase.style.top = (jy - R) + 'px'; stick(0, 0);
+        } else if (lId === null) { lId = t.identifier; lx = t.clientX; ly = t.clientY; }
+      });
+    }, { passive: false });
+    layer.addEventListener('touchmove', function (e) {
+      e.preventDefault();
+      each(e, function (t) {
+        if (t.identifier === jId) stick(t.clientX - jx, t.clientY - jy);
+        else if (t.identifier === lId) {
+          player.yaw -= (t.clientX - lx) * LOOK; player.pitch -= (t.clientY - ly) * LOOK;
+          player.pitch = Math.max(-CFG.maxPitch, Math.min(CFG.maxPitch, player.pitch)); lx = t.clientX; ly = t.clientY;
+        }
+      });
+    }, { passive: false });
+    function endT(e) {
+      each(e, function (t) {
+        if (t.identifier === jId) { jId = null; jbase.style.display = 'none'; stick(0, 0); }
+        if (t.identifier === lId) lId = null;
+      });
+    }
+    layer.addEventListener('touchend', endT); layer.addEventListener('touchcancel', endT);
+    function btn(label, cls, down, up) {
+      const b = document.createElement('button'); b.textContent = label; b.className = 'tbtn ' + cls;
+      b.addEventListener('touchstart', function (e) { e.preventDefault(); b.classList.add('on'); down(); }, { passive: false });
+      const end = function (e) { e.preventDefault(); b.classList.remove('on'); if (up) up(); };
+      b.addEventListener('touchend', end); b.addEventListener('touchcancel', end);
+      bt.appendChild(b);
+    }
+    const tap = function (code) { return function () { press(code, true); press(code, false); }; };
+    btn('●', 'fire', primaryAction); btn('E', 'use', tap('KeyE'));
+    btn('⤒', 'jump', function () { press('Space', true); }, function () { press('Space', false); });
+    btn('1', 'k1', tap('Digit1')); btn('2', 'k2', tap('Digit2')); btn('B', 'kb', tap('KeyB'));
+    if (document.getElementById('propInfo')) btn('T', 'kt', tap('KeyT'));
+
+    // --- selector de modo: PC (mouse+teclado) / touch. Auto: touch solo si no hay mouse/trackpad. Tecla M o botón inferior. ?touch=1 / ?pc=1 fuerzan.
+    const modeBtn = document.createElement('button'); modeBtn.id = 'modeBtn'; document.body.appendChild(modeBtn);
+    function setMode(on) {
+      touchMode = on;
+      document.documentElement.classList.toggle('touch', on);
+      canvas.requestPointerLock = on ? function () {} : origLock;
+      layer.style.pointerEvents = on && started ? 'auto' : 'none';
+      bt.style.display = on && started ? 'block' : 'none';
+      if (go) go.textContent = on ? '▶ Tocá para jugar' : '▶ Click para jugar';
+      modeBtn.textContent = on ? '⌨ Modo PC (M)' : '👆 Modo touch (M)';
+      if (!on) { jId = null; lId = null; jbase.style.display = 'none'; stick(0, 0); }
+      if (on) { if (document.pointerLockElement) document.exitPointerLock(); if (started) lockEl.style.display = 'none'; }
+      else if (started) lockEl.style.display = 'flex';
+    }
+    modeBtn.addEventListener('click', function () { setMode(!touchMode); });
+    document.addEventListener('keydown', function (e) { if (e.code === 'KeyM') setMode(!touchMode); });
+    lockEl.addEventListener('touchstart', function () { if (!touchMode) setMode(true); }, { passive: true }); // un dedo sobre el cartel => touch
+    document.addEventListener('pointerlockchange', function () { if (touchMode && started) lockEl.style.display = 'none'; });
+    const q = location.search, fine = window.matchMedia && window.matchMedia('(any-pointer: fine)').matches;
+    setMode(/[?&]touch=1/.test(q) ? true : /[?&]pc=1/.test(q) ? false : !fine);
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!--
+  BIBLIA LA GRIETA — FRAGMENTO EMBED (solo shell + placeholders)
+  ARCHIVOS: biblia.css, biblia.js, biblia-data.js, biblia-brutos.js junto a este fragmento. Rutas relativas a la página que carga.
+  Lectura pública: biblia-data.js. Taller bruto: biblia-brutos.js (regenerar desde los .md si cambian).
+  EMBEBER en jugandoenlagrieta.web.app (jQuery):
+    loadBiblia: $.ajax('biblia-embed.html').done(function(output){
+      $('#content').html(output);   // ojo: jQuery .html() ejecuta los scripts del fragmento
+      LaGrietaBiblia.init(document.getElementById('lagrieta-biblia-root'));
+    });
+  Si el sitio sale de la vista, llamá LaGrietaBiblia.destroy().
+  CSS scopiado bajo .lagrieta-biblia; JS vanilla, namespace window.LaGrietaBiblia.
+-->
+<link rel="stylesheet" href="biblia.css">
+<div id="lagrieta-biblia-root" class="lagrieta-biblia">
+  <nav class="lgb-nav" aria-label="Navegación principal">
+    <a href="#brochure" data-v="brochure">Brochure</a>
+    <a href="#pasillo" data-v="pasillo">Pasillo</a>
+    <a href="#contrato/nucleo" data-v="contrato">Leer</a>
+    <a href="#loco" data-v="loco">El Loco</a>
+    <a href="#mas" data-v="mas">Leer más…</a>
+  </nav>
+  <section class="lgb-view" data-view="brochure"></section>
+  <section class="lgb-view" data-view="pasillo"></section>
+  <section class="lgb-view" data-view="contrato"></section>
+  <section class="lgb-view" data-view="mas"></section>
+  <aside class="lgb-drawer" role="dialog" aria-modal="true" aria-label="Detalle del nudo" tabindex="-1"></aside>
+  <div class="lgb-loco" role="dialog" aria-modal="true" aria-label="El Loco"></div>
+  <footer class="lgb-foot" data-slot="footer"></footer>
+</div>
+<script src="biblia-data.js"></script>
+<script src="biblia-brutos.js"></script>
+<script src="biblia.js"></script>

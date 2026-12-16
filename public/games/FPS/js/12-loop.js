@@ -265,6 +265,11 @@
       try { updateObjectiveHUD(); } catch (e) {}
       try { refreshBuildBarVisibility(); } catch (e) {}
 
+      // LOOK billboards (decor:tree usa cross2d; lista lista para billboard2d)
+      try {
+        if (typeof updateLookBillboards === 'function' && camera) updateLookBillboards(camera);
+      } catch (e) {}
+
       // --- Always Render ---
       // Ensure camera has a position even if player hasn't updated (e.g., first frame)
       if (camera && scene) {

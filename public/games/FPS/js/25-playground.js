@@ -45,6 +45,45 @@ function buildPlaygroundLevel() {
     );
   } catch (e) { console.warn('playground cartel controles', e); }
 
+  // --- LOOK prototype (§15): 1 árbol pixel (CANTERA → cross2d) frente-derecha del spawn ---
+  try {
+    if (typeof placeLookProp === 'function') {
+      placeLookProp('decor:tree', 4.2, 6.5, { collide: true });
+      placeCartel(
+        ['LOOK + ICON', 'árbol 1:1', 'mundo = HUD'],
+        {
+          x: 4.2, z: 5.2, rotY: Math.PI, width: 1.6, height: 0.9, style: 'poste',
+          detail: [
+            'Prop LOOK (decor:tree) + iconFromLook.',
+            'Misma silueta/grid en mundo y chip HUD.',
+            'Slots de mochila/cinturón ya usan fillIconElement.',
+            'No mineable — demo de pipeline.'
+          ]
+        }
+      );
+      // Chip HUD: mismo raster que el prop 3D (controlador de iconos).
+      try {
+        var hud = document.getElementById('hud');
+        if (hud && typeof fillIconElement === 'function') {
+          var old = document.getElementById('lookIconDemo');
+          if (old && old.parentNode) old.parentNode.removeChild(old);
+          var chip = document.createElement('div');
+          chip.id = 'lookIconDemo';
+          chip.title = 'decor:tree · icon = LOOK.grid';
+          var label = document.createElement('span');
+          label.className = 'look-icon-demo-label';
+          label.textContent = 'ICON';
+          var ico = document.createElement('span');
+          ico.className = 'look-icon-demo-ico';
+          fillIconElement(ico, 'decor:tree', { size: 48, fallback: '🌳' });
+          chip.appendChild(label);
+          chip.appendChild(ico);
+          hud.appendChild(chip);
+        }
+      } catch (eHud) {}
+    }
+  } catch (e) { console.warn('playground LOOK tree', e); }
+
   // --- Oeste (−X): Herramientas ---
   try {
     placeCartel(

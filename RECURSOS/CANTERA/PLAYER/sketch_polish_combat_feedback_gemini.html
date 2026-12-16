@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — vfx combat catalog</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 12px; letter-spacing: 0.03em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(8,12,8,0.78); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(8,12,8,0.78); border: 1px solid #2a4a2a; padding: 8px 10px; text-align: right;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    background: rgba(8,12,8,0.82); border: 1px solid #2a4a2a; padding: 6px 12px;
+    max-width: 94vw; text-align: center; color: #8a8;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 44px; transform: translateX(-50%);
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+    background: rgba(0,0,0,0.55); padding: 3px 8px; border: 1px solid #3a4a2a;
+  }
+  #vfxBar {
+    position: absolute; left: 12px; top: 54px; width: 250px;
+    background: rgba(8,12,8,0.82); border: 1px solid #2a4a2a; padding: 8px;
+    pointer-events: auto;
+  }
+  #vfxBar h2 {
+    margin: 0 0 6px; font-size: 12px; color: #b6f5b6; font-weight: normal;
+    border-bottom: 1px solid #233a23; padding-bottom: 4px; display: flex; justify-content: space-between;
+  }
+  .vfx-btn {
+    display: flex; justify-content: space-between; align-items: center; width: 100%;
+    margin: 3px 0; padding: 4px 6px; background: #111811; color: #9f9;
+    border: 1px solid #284228; font-family: inherit; font-size: 11px; cursor: pointer; text-align: left;
+  }
+  .vfx-btn:hover { background: #182518; border-color: #4d7c4d; }
+  .vfx-btn.active { background: #1d2e1d; border-color: #79b879; color: #dfd; }
+  .vfx-btn .meta { color: #6e8e6e; font-size: 10px; }
+  .bar-actions { display: flex; gap: 4px; margin-top: 6px; }
+  .bar-actions button {
+    flex: 1; padding: 5px; background: #142014; color: #cfc; border: 1px solid #355835;
+    font-family: inherit; font-size: 11px; cursor: pointer;
+  }
+  .bar-actions button:hover { background: #1f331f; }
+
+  #storyboardDrawer {
+    position: absolute; right: 12px; top: 54px; bottom: 72px; width: min(560px, 56vw);
+    background: rgba(8,12,8,0.92); border: 1px solid #355835; padding: 10px 12px;
+    overflow-y: auto; pointer-events: auto; display: none;
+  }
+  #storyboardDrawer.open { display: block; }
+  #storyboardDrawer h2 { margin: 0 0 8px; font-size: 13px; color: #b6f5b6; font-weight: normal; border-bottom: 1px solid #2a4a2a; padding-bottom: 4px; }
+  .sb-card { border: 1px solid #253d25; background: #0e140e; padding: 8px; margin-bottom: 8px; }
+  .sb-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; color: #cfc; }
+  .sb-swatches { display: inline-flex; gap: 4px; vertical-align: middle; }
+  .swatch { width: 12px; height: 12px; border: 1px solid #555; display: inline-block; }
+  .sb-meta { color: #7e9e7e; font-size: 11px; margin-bottom: 5px; line-height: 1.35; }
+  .sb-frames { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 6px 0; }
+  .sb-frame { border: 1px solid #243824; background: #090d09; padding: 5px; font-size: 10px; line-height: 1.3; }
+  .sb-frame .ph { color: #b6f5b6; border-bottom: 1px solid #1c2d1c; margin-bottom: 3px; padding-bottom: 2px; display: flex; justify-content: space-between; }
+  .sb-anti { color: #c98; font-size: 10px; margin-top: 4px; }
+  table.matrix { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
+  table.matrix th, table.matrix td { border: 1px solid #263e26; padding: 4px 6px; text-align: left; }
+  table.matrix th { background: #131d13; color: #b6f5b6; font-weight: normal; }
+
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.74); pointer-events: auto; z-index: 20;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 20px 24px; text-align: center; max-width: 460px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .btns { display: flex; gap: 8px; margin-top: 14px; border-top: 1px solid #2a4a2a; padding-top: 12px; }
+  #lock button {
+    flex: 1; padding: 9px 10px; background: #172617; color: #cfc; border: 1px solid #3d633d;
+    font-family: inherit; font-size: 12px; cursor: pointer;
+  }
+  #lock button:hover { background: #213721; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  SKETCH FPS — VFX COMBAT CATALOG
+  ===============================
+  PURPOSE:
+    Catálogo visual y contrato de datos (FPS_SKETCH.proposed) para VFX procedurales de combate
+    destinados a portar al FPS real (`FPS/`), reemplazando las esferas amarillas genéricas
+    (`createHarvestEffect`) y los fuegos artificiales de muerte (`createDeathEffect`).
+
+  EXTENDS:
+    sketch-fps-base.html (version 1, target: FPS/, mundo plano y-up, Three.js r128 clásico)
+
+  PROPOSED_SURFACE:
+    - FPS_SKETCH.proposed[] (7 recetas VFX con status: "proposed", kind: "vfx")
+    - Escena de prueba en celda: dummy carne, dummy robot, bloque duro, pedestal 3D storyboard 4 etapas
+    - HUD catálogo + Storyboard interactivo + Decision Matrix
+
+  DECISION MATRIX (referencia de portado a FPS/)
+  =============================================
+  Game event                      -> proposed VFX id(s)
+  ---------------------------------------------------------------------------
+  Fist / melee hit character      -> vfx_hit_flesh (si robot/mech -> vfx_hit_robot)
+  Bullet hit character            -> vfx_hit_flesh (o vfx_hit_robot + vfx_hit_spark)
+  Harvest / tool hit resource     -> vfx_hit_hard (tint madera/piedra/metal)
+  Bullet hit block / wall         -> vfx_hit_hard + vfx_hit_spark (en piedra/metal)
+  NPC die (after crumple)         -> vfx_death_puff -> (+350ms) vfx_death_residual
+  Player shoot (muzzle)           -> vfx_muzzle_puff
+  Collectible pickup (optional)   -> NO reutilizar burst de combate; mantener pulso suave o sin VFX
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">VFX CATALOG · 3-9 disparar VFX · 0 secuencia combate · Click disparar/golpear blancos · M/Tab Storyboard &amp; Matriz · Click canvas = FPS lock</div>
+  <div id="crosshair">+</div>
+  <div id="vfxBar">
+    <h2><span>VFX CATALOG</span><span class="dim" id="activeVfxLabel">vfx_hit_flesh</span></h2>
+    <div id="vfxButtons"></div>
+    <div class="bar-actions">
+      <button id="btnSeq" type="button">[0] Secuencia</button>
+      <button id="btnMatrix" type="button">[M] Storyboard</button>
+      <button id="btnFps" type="button">FPS Lock</button>
+    </div>
+  </div>
+  <div id="storyboardDrawer"></div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — combat VFX catalog</h1>
+    <p>Celda jugable con blancos de prueba (carne, robot, bloque duro) + pedestal 3D de storyboard (4 etapas) y contrato en <span class="ok">FPS_SKETCH.proposed</span>.</p>
+    <p class="dim">Elegí modo FPS (mouse lock) o Modo Catálogo (clicks directos en botones).</p>
+    <div class="btns">
+      <button id="btnStartFps" type="button">▶ Jugar FPS (Lock)</button>
+      <button id="btnStartCatalog" type="button">☷ Modo Catálogo (Libre)</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 1,
+      kind: 'extension',
+      extends: 'sketch-fps-base.html',
+      target: 'FPS/',
+      title: 'SKETCH FPS — vfx combat catalog',
+      note: 'Catálogo procedural de VFX de combate. Solo inventa en proposed[].',
+      portNotes: [
+        'IDs congelados mapean 1:1 a TOOLS / ITEM_DEFINITIONS / registerLevel / BLOCK_MATERIALS.',
+        'proposed[] contiene 7 recetas vfx_* listas para mapear a createHarvestEffect / createDeathEffect / muzzle.',
+        'No portar física/ejes distintos. Plano y-up.'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      playerConfigMirror: {
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: ['props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog', 'vfxCatalog'],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos -> proposed[] con status:"proposed".',
+        'Preferir 4-12 primitivas por efecto; evitar explosiones de 30+ esferas.',
+        'Sangre oscura (#8A0303), robot cian apagado/gris (#4A7C82/#5A6268), sin bola #ffff00 genérica.'
+      ]
+    },
+
+    level: {
+      id: 'sketch-cell',
+      name: 'Celda VFX Combate',
+      kind: 'sketch',
+      size: 40,
+      spawn: { x: 0, z: 5.5, rot: 0 }, // mirando -Z hacia la galería de blancos
+      env: 'day',
+      resourceLevel: 'low',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'gun',
+      config: null
+    },
+
+    tools: {
+      hands: { id: 'hands', label: 'Manos', key: '1' },
+      gun: { id: 'gun', label: 'Pistola', key: '2', itemId: 'pistol', ammoType: 'pistol', damage: 15 }
+    },
+
+    items: {
+      pistol: { id: 'pistol', name: 'Pistola', type: 'weapon', toolType: 'gun', status: 'frozen' },
+      golden_key: { id: 'golden_key', name: 'Llave dorada', type: 'key', status: 'frozen' },
+      wood: { id: 'wood', name: 'Madera', type: 'resource', status: 'frozen' }
+    },
+
+    world: {
+      groundColor: 0x263226,
+      wallColor: 0x5c605c,
+      props: [
+        { kind: 'resourceNode', resource: 'wood', x: -10, z: -2, hp: 50 },
+        { kind: 'pickup', itemId: 'golden_key', x: 10, z: -1, y: 0.4 },
+        { kind: 'block', block: 'wood', x: 7, z: -4, y: 0.5 }
+      ],
+      testTargets: [
+        { id: 'dummy_flesh', label: 'CARNE (Flesh)', type: 'flesh', x: -3.5, z: -4.5 },
+        { id: 'dummy_robot', label: 'ROBOT (Servo)', type: 'robot', x: 0, z: -4.5 },
+        { id: 'dummy_hard', label: 'DURO (Stone/Wood)', type: 'hard', x: 3.5, z: -4.5 }
+      ]
+    },
+
+    hud: {
+      slots: ['hp', 'tool', 'crosshair', 'hint', 'msg', 'vfxBar', 'storyboardDrawer']
+    },
+
+    // ===================================================================
+    // PROPOSED CATALOG — Combat VFX + Decision Matrix
+    // ===================================================================
+    proposed: [
+      {
+        id: 'vfx_hit_flesh',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit3',
+        keyLabel: '3',
+        defaultTarget: 'dummy_flesh',
+        surface: 'character torso / world hit point along surface normal',
+        triggers: ['bullet hit flesh character', 'fist / melee hit flesh character'],
+        palette: ['#8A0303', '#520202', '#2B0404'],
+        durationMs: 260,
+        scaleHint: '0.15–0.45 m',
+        recipe: '5 dark-crimson elongated droplets (SphereGeometry scaled 0.03x0.05m) ejected in narrow normal cone with -9.8 m/s2 gravity + 2 camera-facing dark mist discs (CircleGeometry 0.09->0.22m, opacity 0.55->0).',
+        antiPatterns: ['no neon #ff0000', 'no #ffff00 sphere', 'no 25-sphere gore fountain'],
+        portTarget: 'createHarvestEffect (split flesh branch -> spawnFleshHitVfx)',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: 'tight cluster + 2 tiny mist discs at hit point', scale: '0.10 m' },
+          { phase: 'peak', pct: '35%', visual: 'droplets fan out 0.25m, mist expands', scale: '0.32 m' },
+          { phase: 'decay', pct: '75%', visual: 'droplets drop toward floor, mist opacity 0.15', scale: '0.42 m' },
+          { phase: 'gone', pct: '100%', visual: 'disposed cleanly at 260ms, no clutter', scale: '0.00 m' }
+        ]
+      },
+      {
+        id: 'vfx_hit_hard',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit4',
+        keyLabel: '4',
+        defaultTarget: 'dummy_hard',
+        surface: 'world hit point on resourceNode / block / wall',
+        triggers: ['harvest / tool hit resource (wood/stone/metal)', 'bullet hit block or wall'],
+        palette: ['#8B6B4A', '#8D9094', '#4E5052'],
+        durationMs: 320,
+        scaleHint: '0.20–0.55 m',
+        recipe: '4 angular chip shards (BoxGeometry 0.03x0.08x0.02m, material-tinted) with tumble + gravity, plus 3 billboarded dust discs (CircleGeometry 0.08->0.28m, opacity 0.48->0).',
+        antiPatterns: ['no blood', 'no bouncy yellow spheres', 'no thick lingering smoke blocking aim'],
+        portTarget: 'createHarvestEffect (resource / block / wall branch)',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: 'shards + tight dust puff at surface normal', scale: '0.14 m' },
+          { phase: 'peak', pct: '30%', visual: '4 tumbling chips clear surface, dust 0.22m', scale: '0.38 m' },
+          { phase: 'decay', pct: '75%', visual: 'chips fall, dust fades to 0.12 opacity', scale: '0.52 m' },
+          { phase: 'gone', pct: '100%', visual: 'all shards & dust removed at 320ms', scale: '0.00 m' }
+        ]
+      },
+      {
+        id: 'vfx_hit_spark',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit5',
+        keyLabel: '5',
+        defaultTarget: 'dummy_hard',
+        surface: 'world hit point on stone / metal / armor graze',
+        triggers: ['bullet ricochet on stone/metal', 'tool/melee graze on metal'],
+        palette: ['#D9A760', '#A87438', '#6B7278'],
+        durationMs: 160,
+        scaleHint: '0.10–0.30 m',
+        recipe: '5 short oriented streaks (BoxGeometry 0.014x0.014x0.13m aligned along velocity) darting out at 3.5-5.5 m/s with drag + 1 brief PointLight (intensity 1.1->0, 60ms).',
+        antiPatterns: ['no pure #ffff00 ball', 'no 20+ sparks', 'no star sprite'],
+        portTarget: 'createHarvestEffect (metal glint) / bullet hit spark helper',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: '5 short streaks + brief 1.1 PointLight', scale: '0.08 m' },
+          { phase: 'peak', pct: '35%', visual: 'streaks shoot outward, light dims', scale: '0.26 m' },
+          { phase: 'decay', pct: '75%', visual: 'streaks shrink in length & fade', scale: '0.30 m' },
+          { phase: 'gone', pct: '100%', visual: 'extinguished cleanly at 160ms', scale: '0.00 m' }
+        ]
+      },
+      {
+        id: 'vfx_muzzle_puff',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit6',
+        keyLabel: '6',
+        defaultTarget: 'muzzle',
+        surface: 'weapon muzzle tip (viewModel / character barrel)',
+        triggers: ['player shoot (pistol/rifle/shotgun)', 'enemy shoot cue'],
+        palette: ['#D8A657', '#6E7378', '#3B3E42'],
+        durationMs: 110,
+        scaleHint: '0.12–0.28 m',
+        recipe: '1 short forward tapered flash cone (CylinderGeometry 0.01->0.055m x 0.14m, fades in 50ms) + 2 small grey gas discs drifting forward/up (0.06->0.17m) + micro PointLight (0.9->0, 50ms).',
+        antiPatterns: ['no screen-blocking flash', 'no cartoon star mesh', 'no long flame'],
+        portTarget: 'shoot() / viewModel muzzle flash (spawnMuzzlePuff)',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: 'tight warm-amber cone + 2 gas discs', scale: '0.12 m' },
+          { phase: 'peak', pct: '40%', visual: 'cone disappears, smoke expands slightly', scale: '0.20 m' },
+          { phase: 'decay', pct: '75%', visual: 'faint grey wisp drifts upward', scale: '0.26 m' },
+          { phase: 'gone', pct: '100%', visual: 'clear sightline restored at 110ms', scale: '0.00 m' }
+        ]
+      },
+      {
+        id: 'vfx_death_puff',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit7',
+        keyLabel: '7',
+        defaultTarget: 'dummy_robot',
+        surface: 'character torso / crumple center',
+        triggers: ['NPC die (immediately on fatal blow / crumple beat)'],
+        palette: ['#464A4D', '#2D3033', '#6E7378', '#5A1A1A'],
+        durationMs: 550,
+        scaleHint: '0.45–1.10 m',
+        recipe: '5 staggered billboarded dust/smoke discs rising slowly (0.16->0.52m, opacity 0.5->0) + 5 low-arc matte debris/armor boxes settling to ground (y=0.04) + 1 flat ground dust ring (0.20->0.85m).',
+        antiPatterns: ['no 30 colored spheres firework', 'no arcade boom fireball', 'no screen shake spam'],
+        portTarget: 'createDeathEffect (primary replacement)',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: 'core puff + ground dust ring + 5 shards launch', scale: '0.35 m' },
+          { phase: 'peak', pct: '35%', visual: 'smoke discs widen, shards arc low', scale: '0.82 m' },
+          { phase: 'decay', pct: '75%', visual: 'shards rest on floor, smoke opacity 0.14', scale: '1.05 m' },
+          { phase: 'gone', pct: '100%', visual: 'smoke & ring cleared at 550ms', scale: '0.00 m' }
+        ]
+      },
+      {
+        id: 'vfx_death_residual',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit8',
+        keyLabel: '8',
+        defaultTarget: 'dummy_robot',
+        surface: 'downed body / ground resting spot',
+        triggers: ['optional second beat 350ms after vfx_death_puff'],
+        palette: ['#3C4245', '#4A7C82', '#26292B'],
+        durationMs: 1200,
+        scaleHint: '0.30–0.75 m',
+        recipe: '3 slow-rising thin ash/dust motes (CircleGeometry 0.04->0.09m, upward drift 0.35 m/s, opacity 0.30->0) + 2 quiet staggered micro-arc ticks (muted cyan #4A7C82 short streaks at 250ms & 700ms).',
+        antiPatterns: ['no #00ffff neon strobe', 'no infinite emitter', 'no loud firework'],
+        portTarget: 'createDeathEffect (optional delayed residual beat)',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: '3 quiet dust motes lift off downed silhouette', scale: '0.25 m' },
+          { phase: 'peak', pct: '30%', visual: '1st tiny muted-cyan servo tick + drift up', scale: '0.45 m' },
+          { phase: 'decay', pct: '70%', visual: '2nd quiet tick, motes fading high', scale: '0.68 m' },
+          { phase: 'gone', pct: '100%', visual: 'completely quiet at 1200ms', scale: '0.00 m' }
+        ]
+      },
+      {
+        id: 'vfx_hit_robot',
+        status: 'proposed',
+        kind: 'vfx',
+        key: 'Digit9',
+        keyLabel: '9',
+        defaultTarget: 'dummy_robot',
+        surface: 'robot torso / chassis hit point',
+        triggers: ['bullet hit robot/mech NPC', 'melee hit robot'],
+        palette: ['#4A7C82', '#5A6268', '#98B4B8'],
+        durationMs: 240,
+        scaleHint: '0.15–0.40 m',
+        recipe: '4 gunmetal chassis chips (BoxGeometry 0.03x0.04x0.015m) + 3 muted-cyan short micro-arc streaks (#4A7C82/#98B4B8) + 1 small grey-blue smoke disc (0.08->0.20m).',
+        antiPatterns: ['no blood on robots', 'no #00ffff laser burst', 'no generic yellow sphere'],
+        portTarget: 'createHarvestEffect / spawnRobotHitVfx',
+        storyboard: [
+          { phase: 'spawn', pct: '0%', visual: 'chassis chips + 3 short muted-cyan arcs', scale: '0.12 m' },
+          { phase: 'peak', pct: '35%', visual: 'chips scatter, smoke disc 0.16m', scale: '0.32 m' },
+          { phase: 'decay', pct: '75%', visual: 'arcs vanish, chips fall, smoke fades', scale: '0.38 m' },
+          { phase: 'gone', pct: '100%', visual: 'clean finish at 240ms', scale: '0.00 m' }
+        ]
+      }
+    ],
+
+    decisionMatrix: [
+      { event: 'Fist / melee hit character', vfx: 'vfx_hit_flesh (o vfx_hit_robot si es mech)' },
+      { event: 'Bullet hit character', vfx: 'vfx_hit_flesh (o vfx_hit_robot + vfx_hit_spark)' },
+      { event: 'Harvest / tool hit resource', vfx: 'vfx_hit_hard (tint wood / stone / metal)' },
+      { event: 'Bullet hit block / wall', vfx: 'vfx_hit_hard + vfx_hit_spark (en stone/metal)' },
+      { event: 'NPC die (after crumple)', vfx: 'vfx_death_puff -> (+350ms) vfx_death_residual' },
+      { event: 'Player shoot (muzzle)', vfx: 'vfx_muzzle_puff' },
+      { event: 'Collectible pickup (optional)', vfx: 'NO usar VFX de combate; pulso suave o sin partículas' }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // RUNTIME — celda jugable + galería de VFX + pedestal storyboard 3D
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+  const vfxButtonsEl = document.getElementById('vfxButtons');
+  const activeVfxLabel = document.getElementById('activeVfxLabel');
+  const drawerEl = document.getElementById('storyboardDrawer');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x182022);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x182022, 22, 65);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 120);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xc8d8d0, 0x202820, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff0dd, 0.7);
+  sun.position.set(16, 28, 12);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      flatShading: true,
+      roughness: opts.roughness != null ? opts.roughness : 0.85,
+      metalness: opts.metalness != null ? opts.metalness : 0.08
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso + grilla sutil
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+  const grid = new THREE.GridHelper(SK.level.size, 20, 0x354835, 0x2a382a);
+  grid.position.y = 0.01;
+  scene.add(grid);
+
+  // Muros de la celda + portal norte
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'east' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+  }
+  const doorSpec = SK.level.doors.north;
+  const portal = addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x224466, {
+    collide: false,
+    userData: { kind: 'portal', side: 'north', to: doorSpec.to, locked: !!doorSpec.locked, key: doorSpec.key || null }
+  });
+  portal.material.emissive = new THREE.Color(0x113355);
+  portal.material.emissiveIntensity = 0.6;
+  addBox(0.4, wallH, wallT + 0.2, -gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+  addBox(0.4, wallH, wallT + 0.2, gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+
+  // Totem info
+  addBox(0.7, 1.8, 0.7, -8, 0.9, 2, 0x6a4a2a, {
+    userData: { kind: 'totem', lines: ['VFX COMBAT CATALOG', 'Teclas 3-9 = VFX · 0 = Secuencia', 'M/Tab = Storyboard + Matriz'] }
+  });
+
+  // Props base
+  const runtimeProps = [];
+  SK.world.props.forEach(function (p) {
+    let mesh = null;
+    if (p.kind === 'resourceNode') {
+      mesh = addBox(1.2, 1.2, 1.2, p.x, 0.6, p.z, 0x5a3a1a, {
+        userData: { kind: 'resourceNode', resource: p.resource, hp: p.hp || 50, tint: 0x8B6B4A }
+      });
+    } else if (p.kind === 'pickup') {
+      mesh = addBox(0.45, 0.25, 0.15, p.x, p.y || 0.4, p.z, 0xd4af37, {
+        collide: false,
+        userData: { kind: 'pickup', itemId: p.itemId }
+      });
+      mesh.userData.bob = true;
+      mesh.userData.baseY = p.y || 0.4;
+    } else if (p.kind === 'block') {
+      mesh = addBox(1, 1, 1, p.x, p.y || 0.5, p.z, 0x8B4513, {
+        userData: { kind: 'block', block: p.block, hp: 3, tint: 0x8B6B4A }
+      });
+    }
+    if (mesh) runtimeProps.push(mesh);
+  });
+
+  // =====================================================================
+  // TEST TARGETS (Dummy Carne, Dummy Robot, Bloque Duro)
+  // =====================================================================
+  const targetMap = Object.create(null);
+
+  function createDummy(spec) {
+    const group = new THREE.Group();
+    group.position.set(spec.x, 0, spec.z);
+    scene.add(group);
+
+    // Base marker pad
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 1.0, 0.06, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1b231b, roughness: 0.95 })
+    );
+    pad.position.y = 0.03;
+    group.add(pad);
+
+    let bodyColor = 0x7c5448;
+    let headColor = 0xa87c6c;
+    let metalness = 0.08;
+    if (spec.type === 'robot') {
+      bodyColor = 0x4b5359;
+      headColor = 0x67727a;
+      metalness = 0.45;
+    }
+
+    if (spec.type === 'hard') {
+      // Bloque compuesto: madera + piedra + acero
+      const stone = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.1, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x7a7e82, flatShading: true, roughness: 0.9 })
+      );
+      stone.position.set(0, 0.58, 0);
+      stone.userData = { kind: 'dummy', targetId: spec.id, targetType: 'hard', tint: 0x8D9094 };
+      group.add(stone);
+
+      const plate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.35, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x4c545c, flatShading: true, metalness: 0.55, roughness: 0.45 })
+      );
+      plate.position.set(0, 0.72, 0.52);
+      plate.userData = { kind: 'dummy', targetId: spec.id, targetType: 'hard', isMetal: true, tint: 0x6B7278 };
+      group.add(plate);
+
+      group.userData = { kind: 'dummy', targetId: spec.id, targetType: 'hard', hitY: 0.72, hitZ: 0.58, tint: 0x8D9094 };
+      group.updateMatrixWorld(true);
+      stone.userData.worldBoundingBox = new THREE.Box3().setFromObject(stone);
+      colliders.push(stone);
+    } else {
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.85, 0.34),
+        new THREE.MeshStandardMaterial({ color: bodyColor, flatShading: true, roughness: 0.75, metalness: metalness })
+      );
+      torso.position.y = 1.05;
+      torso.userData = { kind: 'dummy', targetId: spec.id, targetType: spec.type };
+      group.add(torso);
+
+      const legs = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.6, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x2d3230, flatShading: true, roughness: 0.9 })
+      );
+      legs.position.y = 0.33;
+      legs.userData = { kind: 'dummy', targetId: spec.id, targetType: spec.type };
+      group.add(legs);
+
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.34, 0.34, 0.34),
+        new THREE.MeshStandardMaterial({ color: headColor, flatShading: true, roughness: 0.7, metalness: metalness })
+      );
+      head.position.y = 1.68;
+      head.userData = { kind: 'dummy', targetId: spec.id, targetType: spec.type };
+      group.add(head);
+
+      if (spec.type === 'robot') {
+        const visor = new THREE.Mesh(
+          new THREE.BoxGeometry(0.26, 0.08, 0.06),
+          new THREE.MeshBasicMaterial({ color: 0x4A7C82 })
+        );
+        visor.position.set(0, 1.7, 0.16);
+        group.add(visor);
+      }
+
+      group.userData = { kind: 'dummy', targetId: spec.id, targetType: spec.type, hitY: 1.12, hitZ: 0.22 };
+      group.updateMatrixWorld(true);
+      torso.userData.worldBoundingBox = new THREE.Box3().setFromObject(group);
+      colliders.push(torso);
+    }
+
+    targetMap[spec.id] = {
+      spec: spec,
+      group: group,
+      hitPoint: new THREE.Vector3(spec.x, group.userData.hitY, spec.z + (group.userData.hitZ || 0.2)),
+      basePoint: new THREE.Vector3(spec.x, 0.05, spec.z),
+      flashTimer: 0
+    };
+  }
+
+  SK.world.testTargets.forEach(createDummy);
+
+  // =====================================================================
+  // IN-WORLD 3D STORYBOARD PEDESTAL (4 etapas del VFX seleccionado)
+  // =====================================================================
+  const pedestalGroup = new THREE.Group();
+  pedestalGroup.position.set(0, 0, -9.2);
+  scene.add(pedestalGroup);
+
+  const stageSpacing = 2.2;
+  const stageAnchors = [];
+  for (let i = 0; i < 4; i++) {
+    const sx = (i - 1.5) * stageSpacing;
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.22, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x1d261d, flatShading: true, roughness: 0.9 })
+    );
+    plinth.position.set(sx, 0.11, 0);
+    pedestalGroup.add(plinth);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.62, 20),
+      new THREE.MeshBasicMaterial({ color: 0x3b5c3b, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(sx, 0.23, 0);
+    pedestalGroup.add(ring);
+
+    const content = new THREE.Group();
+    content.position.set(sx, 0.85, 0);
+    pedestalGroup.add(content);
+    stageAnchors.push(content);
+  }
+
+  function rebuild3DStoryboard(vfxId) {
+    // Limpia contenidos previos del pedestal 3D y crea 4 instantáneas de primitivas (0%, 35%, 75%, 100%)
+    const fractions = [0.05, 0.35, 0.75, 1.0];
+    const entry = SK.proposed.find(function (p) { return p.id === vfxId; });
+    if (!entry) return;
+    const pal = entry.palette.map(function (c) { return new THREE.Color(c); });
+
+    stageAnchors.forEach(function (anchor, idx) {
+      while (anchor.children.length) {
+        const ch = anchor.children.pop();
+        if (ch.geometry) ch.geometry.dispose();
+        if (ch.material) ch.material.dispose();
+      }
+      const f = fractions[idx];
+      if (f >= 0.99) {
+        // Etapa gone: solo marcador sutil vacío
+        const dot = new THREE.Mesh(
+          new THREE.RingGeometry(0.08, 0.11, 12),
+          new THREE.MeshBasicMaterial({ color: 0x3b5c3b, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+        );
+        dot.rotation.x = -Math.PI / 2;
+        dot.position.y = -0.58;
+        anchor.add(dot);
+        return;
+      }
+
+      const opacity = idx === 0 ? 0.9 : (idx === 1 ? 0.72 : 0.26);
+      const spread = 0.08 + f * 0.42;
+
+      if (vfxId === 'vfx_hit_flesh' || vfxId === 'vfx_hit_robot') {
+        const count = 4;
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2 + 0.3;
+          const m = new THREE.Mesh(
+            vfxId === 'vfx_hit_flesh'
+              ? new THREE.SphereGeometry(0.045, 6, 6)
+              : new THREE.BoxGeometry(0.05, 0.05, 0.025),
+            new THREE.MeshBasicMaterial({ color: pal[i % pal.length], transparent: true, opacity: opacity })
+          );
+          m.position.set(Math.cos(ang) * spread * 0.7, (1 - f) * 0.12 - f * 0.22, Math.sin(ang) * spread * 0.4);
+          anchor.add(m);
+        }
+        const disc = new THREE.Mesh(
+          new THREE.CircleGeometry(0.10 + f * 0.16, 12),
+          new THREE.MeshBasicMaterial({ color: pal[0], transparent: true, opacity: opacity * 0.55, side: THREE.DoubleSide })
+        );
+        anchor.add(disc);
+      } else if (vfxId === 'vfx_hit_hard') {
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2;
+          const chip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.04, 0.09, 0.025),
+            new THREE.MeshBasicMaterial({ color: pal[0], transparent: true, opacity: opacity })
+          );
+          chip.position.set(Math.cos(ang) * spread * 0.65, -f * 0.25 + 0.1, Math.sin(ang) * 0.15);
+          chip.rotation.z = ang + f * 2;
+          anchor.add(chip);
+        }
+        const dust = new THREE.Mesh(
+          new THREE.CircleGeometry(0.11 + f * 0.20, 12),
+          new THREE.MeshBasicMaterial({ color: pal[1], transparent: true, opacity: opacity * 0.45, side: THREE.DoubleSide })
+        );
+        anchor.add(dust);
+      } else if (vfxId === 'vfx_hit_spark' || vfxId === 'vfx_muzzle_puff') {
+        for (let i = 0; i < 4; i++) {
+          const ang = (i - 1.5) * 0.45;
+          const streak = new THREE.Mesh(
+            new THREE.BoxGeometry(0.02, 0.02, 0.14 * (1 - f * 0.4)),
+            new THREE.MeshBasicMaterial({ color: pal[i % 2], transparent: true, opacity: opacity })
+          );
+          streak.position.set(Math.sin(ang) * spread * 0.6, Math.cos(ang) * 0.1, spread * 0.3);
+          streak.rotation.y = ang;
+          anchor.add(streak);
+        }
+      } else {
+        // death puff / residual
+        for (let i = 0; i < 3; i++) {
+          const disc = new THREE.Mesh(
+            new THREE.CircleGeometry(0.14 + f * 0.28, 12),
+            new THREE.MeshBasicMaterial({ color: pal[i % pal.length], transparent: true, opacity: opacity * 0.5, side: THREE.DoubleSide })
+          );
+          disc.position.set((i - 1) * 0.16, f * 0.28 + i * 0.06 - 0.1, 0);
+          anchor.add(disc);
+        }
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.15 + f * 0.35, 0.20 + f * 0.38, 16),
+          new THREE.MeshBasicMaterial({ color: pal[1] || pal[0], transparent: true, opacity: opacity * 0.45, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = -0.58;
+        anchor.add(ring);
+      }
+    });
+  }
+
+  // =====================================================================
+  // PROCEDURAL VFX ENGINE (shared geometries, clean material disposal)
+  // =====================================================================
+  const vfxGroup = new THREE.Group();
+  vfxGroup.userData.noRaycast = true;
+  scene.add(vfxGroup);
+
+  const GEO_SPHERE = new THREE.SphereGeometry(1, 7, 6);
+  const GEO_BOX = new THREE.BoxGeometry(1, 1, 1);
+  const GEO_DISC = new THREE.CircleGeometry(1, 12);
+  const GEO_RING = new THREE.RingGeometry(0.75, 1.0, 18);
+  const GEO_CONE = new THREE.CylinderGeometry(0.25, 1.0, 1, 8, 1, true);
+
+  const activeParticles = [];
+  const activeLights = [];
+  const pendingTimers = [];
+
+  function spawnParticle(opts) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: opts.color,
+      transparent: true,
+      opacity: opts.opacity != null ? opts.opacity : 0.9,
+      depthWrite: opts.depthWrite != null ? opts.depthWrite : false,
+      side: opts.billboard || opts.flatGround ? THREE.DoubleSide : THREE.FrontSide
+    });
+    const mesh = new THREE.Mesh(opts.geo, mat);
+    mesh.position.copy(opts.pos);
+    mesh.scale.copy(opts.scaleStart || new THREE.Vector3(0.05, 0.05, 0.05));
+    if (opts.flatGround) mesh.rotation.x = -Math.PI / 2;
+    if (opts.lookDir) {
+      const target = opts.pos.clone().add(opts.lookDir);
+      mesh.lookAt(target);
+    }
+    vfxGroup.add(mesh);
+
+    activeParticles.push({
+      mesh: mesh,
+      mat: mat,
+      age: 0,
+      delay: opts.delay || 0,
+      life: opts.life || 0.3,
+      vel: opts.vel ? opts.vel.clone() : new THREE.Vector3(),
+      gravity: opts.gravity || 0,
+      drag: opts.drag || 0,
+      spin: opts.spin ? opts.spin.clone() : null,
+      billboard: !!opts.billboard,
+      floorY: opts.floorY != null ? opts.floorY : null,
+      scaleStart: opts.scaleStart ? opts.scaleStart.clone() : new THREE.Vector3(0.05, 0.05, 0.05),
+      scaleEnd: opts.scaleEnd ? opts.scaleEnd.clone() : new THREE.Vector3(0.05, 0.05, 0.05),
+      opacityStart: opts.opacity != null ? opts.opacity : 0.9,
+      opacityEnd: opts.opacityEnd != null ? opts.opacityEnd : 0,
+      alignToVel: !!opts.alignToVel
+    });
+    if (opts.delay && opts.delay > 0) mesh.visible = false;
+  }
+
+  function spawnTransientLight(pos, color, intensity, distance, lifeSec) {
+    const light = new THREE.PointLight(color, intensity, distance);
+    light.position.copy(pos);
+    vfxGroup.add(light);
+    activeLights.push({ light: light, age: 0, life: lifeSec, maxIntensity: intensity });
+  }
+
+  function triggerVfx(vfxId, pos, normal, opts) {
+    opts = opts || {};
+    const entry = SK.proposed.find(function (p) { return p.id === vfxId; });
+    if (!entry) return;
+
+    // Selecciona visualmente en HUD + Pedestal 3D
+    setSelectedVfx(vfxId);
+
+    const n = (normal ? normal.clone() : new THREE.Vector3(0, 0.25, 1)).normalize();
+    const p = pos.clone();
+
+    if (vfxId === 'vfx_hit_flesh') {
+      // 5 dark-crimson droplets + 2 dark mist discs
+      const dropCols = [0x8A0303, 0x520202, 0x6A0404];
+      for (let i = 0; i < 5; i++) {
+        const vel = n.clone().multiplyScalar(1.4 + Math.random() * 1.6);
+        vel.x += (Math.random() - 0.5) * 1.6;
+        vel.y += Math.random() * 1.3;
+        vel.z += (Math.random() - 0.5) * 1.6;
+        spawnParticle({
+          geo: GEO_SPHERE,
+          color: dropCols[i % dropCols.length],
+          pos: p.clone(),
+          vel: vel,
+          gravity: -9.8,
+          floorY: 0.03,
+          life: 0.20 + Math.random() * 0.06,
+          scaleStart: new THREE.Vector3(0.028, 0.045, 0.028),
+          scaleEnd: new THREE.Vector3(0.014, 0.022, 0.014),
+          opacity: 0.92,
+          opacityEnd: 0.1
+        });
+      }
+      for (let j = 0; j < 2; j++) {
+        spawnParticle({
+          geo: GEO_DISC,
+          color: j === 0 ? 0x520202 : 0x2B0404,
+          pos: p.clone().addScaledVector(n, 0.04),
+          vel: n.clone().multiplyScalar(0.35 + j * 0.2),
+          billboard: true,
+          life: 0.22 + j * 0.04,
+          scaleStart: new THREE.Vector3(0.09, 0.09, 1),
+          scaleEnd: new THREE.Vector3(0.22, 0.22, 1),
+          opacity: 0.55,
+          opacityEnd: 0
+        });
+      }
+    } else if (vfxId === 'vfx_hit_hard') {
+      const tint = opts.tint || 0x8B6B4A;
+      // 4 angular shards
+      for (let i = 0; i < 4; i++) {
+        const vel = n.clone().multiplyScalar(1.6 + Math.random() * 1.8);
+        vel.x += (Math.random() - 0.5) * 2.0;
+        vel.y += 0.6 + Math.random() * 1.4;
+        vel.z += (Math.random() - 0.5) * 2.0;
+        spawnParticle({
+          geo: GEO_BOX,
+          color: tint,
+          pos: p.clone(),
+          vel: vel,
+          gravity: -9.8,
+          floorY: 0.03,
+          spin: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+          life: 0.26 + Math.random() * 0.06,
+          scaleStart: new THREE.Vector3(0.03, 0.08, 0.02),
+          scaleEnd: new THREE.Vector3(0.022, 0.055, 0.016),
+          opacity: 0.95,
+          opacityEnd: 0.2
+        });
+      }
+      // 3 dust discs
+      const dustCols = [0x8D9094, 0x4E5052, 0x7A7D80];
+      for (let j = 0; j < 3; j++) {
+        spawnParticle({
+          geo: GEO_DISC,
+          color: dustCols[j],
+          pos: p.clone().addScaledVector(n, 0.05),
+          vel: n.clone().multiplyScalar(0.35 + j * 0.18).add(new THREE.Vector3(0, 0.22, 0)),
+          billboard: true,
+          life: 0.25 + j * 0.03,
+          scaleStart: new THREE.Vector3(0.08, 0.08, 1),
+          scaleEnd: new THREE.Vector3(0.28, 0.28, 1),
+          opacity: 0.48,
+          opacityEnd: 0
+        });
+      }
+    } else if (vfxId === 'vfx_hit_spark') {
+      const sparkCols = [0xD9A760, 0xA87438, 0x6B7278];
+      for (let i = 0; i < 5; i++) {
+        const vel = n.clone().multiplyScalar(3.2 + Math.random() * 2.4);
+        vel.x += (Math.random() - 0.5) * 2.8;
+        vel.y += (Math.random() - 0.2) * 2.4;
+        vel.z += (Math.random() - 0.5) * 2.8;
+        spawnParticle({
+          geo: GEO_BOX,
+          color: sparkCols[i % sparkCols.length],
+          pos: p.clone(),
+          vel: vel,
+          drag: 4.5,
+          alignToVel: true,
+          lookDir: vel,
+          life: 0.12 + Math.random() * 0.04,
+          scaleStart: new THREE.Vector3(0.014, 0.014, 0.13),
+          scaleEnd: new THREE.Vector3(0.008, 0.008, 0.03),
+          opacity: 0.95,
+          opacityEnd: 0
+        });
+      }
+      spawnTransientLight(p.clone().addScaledVector(n, 0.1), 0xD9A760, 1.1, 2.4, 0.06);
+    } else if (vfxId === 'vfx_muzzle_puff') {
+      // Short forward flash cone + 2 grey gas discs + micro light
+      const fwd = n.clone();
+      const conePos = p.clone().addScaledVector(fwd, 0.07);
+      spawnParticle({
+        geo: GEO_CONE,
+        color: 0xD8A657,
+        pos: conePos,
+        vel: fwd.clone().multiplyScalar(0.35),
+        lookDir: fwd,
+        life: 0.055,
+        scaleStart: new THREE.Vector3(0.05, 0.14, 0.05),
+        scaleEnd: new THREE.Vector3(0.02, 0.06, 0.02),
+        opacity: 0.85,
+        opacityEnd: 0
+      });
+      for (let j = 0; j < 2; j++) {
+        spawnParticle({
+          geo: GEO_DISC,
+          color: j === 0 ? 0x6E7378 : 0x3B3E42,
+          pos: p.clone().addScaledVector(fwd, 0.04),
+          vel: fwd.clone().multiplyScalar(0.8 + j * 0.35).add(new THREE.Vector3(0, 0.28, 0)),
+          billboard: true,
+          life: 0.09 + j * 0.02,
+          scaleStart: new THREE.Vector3(0.06, 0.06, 1),
+          scaleEnd: new THREE.Vector3(0.17, 0.17, 1),
+          opacity: 0.42,
+          opacityEnd: 0
+        });
+      }
+      spawnTransientLight(p, 0xD8A657, 0.9, 2.5, 0.05);
+    } else if (vfxId === 'vfx_death_puff') {
+      const smokeCols = [0x464A4D, 0x2D3033, 0x6E7378];
+      for (let i = 0; i < 5; i++) {
+        spawnParticle({
+          geo: GEO_DISC,
+          color: smokeCols[i % smokeCols.length],
+          pos: p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.2) * 0.2, (Math.random() - 0.5) * 0.25)),
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.45 + Math.random() * 0.35, (Math.random() - 0.5) * 0.35),
+          billboard: true,
+          delay: i * 0.035,
+          life: 0.45 + Math.random() * 0.1,
+          scaleStart: new THREE.Vector3(0.16, 0.16, 1),
+          scaleEnd: new THREE.Vector3(0.52, 0.52, 1),
+          opacity: 0.5,
+          opacityEnd: 0
+        });
+      }
+      const shardCols = [0x464A4D, 0x2D3033, 0x5A1A1A];
+      for (let k = 0; k < 5; k++) {
+        const ang = (k / 5) * Math.PI * 2 + Math.random() * 0.4;
+        const vel = new THREE.Vector3(Math.cos(ang) * 1.4, 1.4 + Math.random() * 0.8, Math.sin(ang) * 1.4);
+        spawnParticle({
+          geo: GEO_BOX,
+          color: shardCols[k % shardCols.length],
+          pos: p.clone(),
+          vel: vel,
+          gravity: -9.8,
+          floorY: 0.04,
+          spin: new THREE.Vector3(5, 6, 4),
+          life: 0.52,
+          scaleStart: new THREE.Vector3(0.06, 0.05, 0.08),
+          scaleEnd: new THREE.Vector3(0.05, 0.04, 0.07),
+          opacity: 0.92,
+          opacityEnd: 0
+        });
+      }
+      spawnParticle({
+        geo: GEO_RING,
+        color: 0x3A3F42,
+        pos: new THREE.Vector3(p.x, 0.04, p.z),
+        flatGround: true,
+        life: 0.48,
+        scaleStart: new THREE.Vector3(0.20, 0.20, 1),
+        scaleEnd: new THREE.Vector3(0.85, 0.85, 1),
+        opacity: 0.38,
+        opacityEnd: 0
+      });
+    } else if (vfxId === 'vfx_death_residual') {
+      // 3 slow dust motes + 2 staggered muted-cyan servo micro-arcs
+      for (let i = 0; i < 3; i++) {
+        spawnParticle({
+          geo: GEO_DISC,
+          color: i % 2 === 0 ? 0x3C4245 : 0x26292B,
+          pos: new THREE.Vector3(p.x + (Math.random() - 0.5) * 0.4, 0.14, p.z + (Math.random() - 0.5) * 0.4),
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.08, 0.32 + Math.random() * 0.12, (Math.random() - 0.5) * 0.08),
+          billboard: true,
+          delay: i * 0.12,
+          life: 0.95,
+          scaleStart: new THREE.Vector3(0.045, 0.045, 1),
+          scaleEnd: new THREE.Vector3(0.11, 0.11, 1),
+          opacity: 0.30,
+          opacityEnd: 0
+        });
+      }
+      [0.25, 0.70].forEach(function (delaySec) {
+        for (let s = 0; s < 2; s++) {
+          const vel = new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 1.4);
+          spawnParticle({
+            geo: GEO_BOX,
+            color: 0x4A7C82,
+            pos: new THREE.Vector3(p.x, 0.18, p.z),
+            vel: vel,
+            alignToVel: true,
+            lookDir: vel,
+            delay: delaySec,
+            life: 0.09,
+            scaleStart: new THREE.Vector3(0.012, 0.012, 0.11),
+            scaleEnd: new THREE.Vector3(0.008, 0.008, 0.04),
+            opacity: 0.85,
+            opacityEnd: 0
+          });
+        }
+      });
+    } else if (vfxId === 'vfx_hit_robot') {
+      // 4 gunmetal chips + 3 muted cyan micro-arcs + 1 grey-blue smoke disc
+      for (let i = 0; i < 4; i++) {
+        const vel = n.clone().multiplyScalar(1.5 + Math.random() * 1.4);
+        vel.x += (Math.random() - 0.5) * 1.7;
+        vel.y += 0.4 + Math.random() * 1.1;
+        vel.z += (Math.random() - 0.5) * 1.7;
+        spawnParticle({
+          geo: GEO_BOX,
+          color: 0x5A6268,
+          pos: p.clone(),
+          vel: vel,
+          gravity: -9.8,
+          floorY: 0.03,
+          spin: new THREE.Vector3(10, 8, 9),
+          life: 0.22,
+          scaleStart: new THREE.Vector3(0.03, 0.04, 0.015),
+          scaleEnd: new THREE.Vector3(0.02, 0.025, 0.01),
+          opacity: 0.95,
+          opacityEnd: 0.1
+        });
+      }
+      for (let a = 0; a < 3; a++) {
+        const vel = n.clone().multiplyScalar(2.4 + Math.random() * 1.6);
+        vel.x += (Math.random() - 0.5) * 2.2;
+        vel.y += (Math.random() - 0.2) * 1.8;
+        vel.z += (Math.random() - 0.5) * 2.2;
+        spawnParticle({
+          geo: GEO_BOX,
+          color: a === 0 ? 0x98B4B8 : 0x4A7C82,
+          pos: p.clone(),
+          vel: vel,
+          alignToVel: true,
+          lookDir: vel,
+          life: 0.11,
+          scaleStart: new THREE.Vector3(0.012, 0.012, 0.12),
+          scaleEnd: new THREE.Vector3(0.008, 0.008, 0.04),
+          opacity: 0.9,
+          opacityEnd: 0
+        });
+      }
+      spawnParticle({
+        geo: GEO_DISC,
+        color: 0x5A6268,
+        pos: p.clone().addScaledVector(n, 0.04),
+        vel: n.clone().multiplyScalar(0.3).add(new THREE.Vector3(0, 0.2, 0)),
+        billboard: true,
+        life: 0.22,
+        scaleStart: new THREE.Vector3(0.08, 0.08, 1),
+        scaleEnd: new THREE.Vector3(0.20, 0.20, 1),
+        opacity: 0.42,
+        opacityEnd: 0
+      });
+    }
+  }
+
+  function triggerVfxByEntry(entry) {
+    if (!entry) return;
+    if (entry.defaultTarget === 'muzzle') {
+      const mPos = getMuzzleWorldPos();
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      triggerVfx(entry.id, mPos, fwd);
+      flash(entry.id + ' (muzzle)');
+      return;
+    }
+    const tgt = targetMap[entry.defaultTarget] || targetMap.dummy_robot;
+    const pos = entry.id.indexOf('death') >= 0 ? tgt.basePoint.clone().add(new THREE.Vector3(0, 0.55, 0)) : tgt.hitPoint.clone();
+    const norm = new THREE.Vector3(0, 0.25, 1);
+    triggerVfx(entry.id, pos, norm, { tint: tgt.group.userData.tint });
+    flash(entry.id + ' @ ' + entry.defaultTarget);
+  }
+
+  function playCombatSequence() {
+    flash('Secuencia: muzzle -> hit_robot -> death_puff -> death_residual');
+    const mPos = getMuzzleWorldPos();
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    triggerVfx('vfx_muzzle_puff', mPos, fwd);
+
+    const tgt = targetMap.dummy_robot;
+    pendingTimers.push(setTimeout(function () {
+      triggerVfx('vfx_hit_robot', tgt.hitPoint, new THREE.Vector3(0, 0.2, 1));
+    }, 120));
+    pendingTimers.push(setTimeout(function () {
+      triggerVfx('vfx_death_puff', tgt.basePoint.clone().add(new THREE.Vector3(0, 0.7, 0)), new THREE.Vector3(0, 1, 0));
+    }, 380));
+    pendingTimers.push(setTimeout(function () {
+      triggerVfx('vfx_death_residual', tgt.basePoint.clone(), new THREE.Vector3(0, 1, 0));
+    }, 730));
+  }
+
+  // =====================================================================
+  // VIEWMODEL & PLAYER STATE
+  // =====================================================================
+  const viewRoot = new THREE.Group();
+  camera.add(viewRoot);
+  scene.add(camera);
+
+  const gunMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.11, 0.38),
+    new THREE.MeshStandardMaterial({ color: 0x2b2d33, flatShading: true, metalness: 0.6, roughness: 0.4 })
+  );
+  gunMesh.position.set(0.22, -0.18, -0.45);
+  viewRoot.add(gunMesh);
+
+  const muzzleAnchor = new THREE.Object3D();
+  muzzleAnchor.position.set(0, 0.02, -0.22);
+  gunMesh.add(muzzleAnchor);
+
+  function getMuzzleWorldPos() {
+    camera.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    muzzleAnchor.getWorldPosition(v);
+    return v;
+  }
+
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    tool: SK.player.tool,
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null),
+    hasKey: false,
+    wood: 2,
+    ammo: 99,
+    mode: 'shoot',
+    selectedVfx: SK.proposed[0].id
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.2;
+  }
+
+  function setTool(id) {
+    if (!SK.tools[id]) return;
+    player.tool = id;
+    gunMesh.visible = id === 'gun';
+    refreshHud();
+  }
+
+  function refreshHud() {
+    const door = portal.userData;
+    statsEl.innerHTML =
+      'Vida: ' + player.hp + '/' + player.maxHp + '<br>' +
+      'Madera: ' + player.wood + '<br>' +
+      'Munición: ' + player.ammo + '<br>' +
+      'Llave: ' + (player.hasKey ? '<span class="ok">sí</span>' : '<span class="dim">no</span>') + '<br>' +
+      'Portal → ' + door.to + (door.locked ? ' <span class="warn">(trabado)</span>' : ' <span class="ok">(abierto)</span>');
+    const t = SK.tools[player.tool];
+    toolEl.innerHTML =
+      'Herramienta: ' + (t ? t.label : player.tool) + '<br>' +
+      'Modo: ' + (player.mode === 'build' ? 'bloque (B)' : 'disparar/usar');
+  }
+
+  // =====================================================================
+  // CATALOG UI + STORYBOARD DRAWER (100% desde FPS_SKETCH)
+  // =====================================================================
+  function setSelectedVfx(vfxId) {
+    player.selectedVfx = vfxId;
+    activeVfxLabel.textContent = vfxId;
+    const btns = vfxButtonsEl.querySelectorAll('.vfx-btn');
+    btns.forEach(function (b) {
+      b.classList.toggle('active', b.dataset.vfxId === vfxId);
+    });
+    rebuild3DStoryboard(vfxId);
+  }
+
+  function buildCatalogUi() {
+    vfxButtonsEl.innerHTML = '';
+    SK.proposed.forEach(function (entry) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'vfx-btn' + (entry.id === player.selectedVfx ? ' active' : '');
+      btn.dataset.vfxId = entry.id;
+      btn.innerHTML = '<span>[' + entry.keyLabel + '] ' + entry.id + '</span><span class="meta">' + entry.durationMs + 'ms</span>';
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        triggerVfxByEntry(entry);
+      });
+      vfxButtonsEl.appendChild(btn);
+    });
+
+    // Build Storyboard + Decision Matrix Drawer
+    let html = '<h2>STORYBOARD PROCEDURAL &amp; MATRIZ DE DECISIÓN (' + SK.proposed.length + ' propuestas)</h2>';
+    SK.proposed.forEach(function (entry) {
+      const swatches = entry.palette.map(function (c) {
+        return '<span class="swatch" style="background:' + c + '" title="' + c + '"></span>';
+      }).join('');
+      const frames = entry.storyboard.map(function (fr) {
+        return '<div class="sb-frame"><div class="ph"><span>' + fr.phase + '</span><span>' + fr.pct + '</span></div>' +
+          '<div>' + fr.visual + '</div><div class="dim">scale: ' + fr.scale + '</div></div>';
+      }).join('');
+      html += '<div class="sb-card">' +
+        '<div class="sb-head"><strong>[' + entry.keyLabel + '] ' + entry.id + ' (' + entry.durationMs + 'ms · ' + entry.scaleHint + ')</strong>' +
+        '<span class="sb-swatches">' + swatches + '</span></div>' +
+        '<div class="sb-meta"><strong>Surface:</strong> ' + entry.surface + '<br>' +
+        '<strong>Triggers:</strong> ' + entry.triggers.join(' | ') + '<br>' +
+        '<strong>Recipe:</strong> ' + entry.recipe + '<br>' +
+        '<strong>Port target:</strong> ' + entry.portTarget + '</div>' +
+        '<div class="sb-frames">' + frames + '</div>' +
+        '<div class="sb-anti"><strong>Anti-patterns:</strong> ' + entry.antiPatterns.join(' · ') + '</div>' +
+        '</div>';
+    });
+
+    html += '<h2>DECISION MATRIX (Game Event → Proposed VFX)</h2>' +
+      '<table class="matrix"><thead><tr><th>Game Event</th><th>Proposed VFX id(s)</th></tr></thead><tbody>';
+    SK.decisionMatrix.forEach(function (row) {
+      html += '<tr><td>' + row.event + '</td><td>' + row.vfx + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    drawerEl.innerHTML = html;
+  }
+
+  function toggleDrawer(force) {
+    const next = force != null ? force : !drawerEl.classList.contains('open');
+    drawerEl.classList.toggle('open', next);
+    if (next && document.pointerLockElement === canvas && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+  }
+
+  buildCatalogUi();
+  setSelectedVfx(player.selectedVfx);
+  refreshHud();
+  setTool(player.tool);
+
+  // =====================================================================
+  // INPUT & POINTER LOCK (FPS mode vs Catalog mode)
+  // =====================================================================
+  function requestFpsLock() {
+    lockEl.style.display = 'none';
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    if (canvas.requestPointerLock) canvas.requestPointerLock();
+  }
+
+  document.getElementById('btnStartFps').addEventListener('click', function () {
+    requestFpsLock();
+  });
+  document.getElementById('btnStartCatalog').addEventListener('click', function () {
+    lockEl.style.display = 'none';
+    toggleDrawer(true);
+  });
+  document.getElementById('btnSeq').addEventListener('click', function (e) {
+    e.stopPropagation();
+    playCombatSequence();
+  });
+  document.getElementById('btnMatrix').addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleDrawer();
+  });
+  document.getElementById('btnFps').addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleDrawer(false);
+    requestFpsLock();
+  });
+
+  canvas.addEventListener('click', function () {
+    if (document.pointerLockElement !== canvas) {
+      toggleDrawer(false);
+      requestFpsLock();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'Digit1') setTool('hands');
+    if (e.code === 'Digit2') setTool('gun');
+    if (e.code === 'KeyB') {
+      player.mode = player.mode === 'build' ? 'shoot' : 'build';
+      flash(player.mode === 'build' ? 'Modo bloque' : 'Modo disparar');
+      refreshHud();
+    }
+    if (e.code === 'KeyE') tryInteract();
+    if (e.code === 'Digit0') playCombatSequence();
+    if (e.code === 'KeyM' || e.code === 'Tab') {
+      e.preventDefault();
+      toggleDrawer();
+    }
+    // Keys 3..9 -> fire proposed VFX
+    const match = SK.proposed.find(function (p) { return p.key === e.code; });
+    if (match) triggerVfxByEntry(match);
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    if (player.pitch > CFG.maxPitch) player.pitch = CFG.maxPitch;
+    if (player.pitch < -CFG.maxPitch) player.pitch = -CFG.maxPitch;
+  });
+
+  document.addEventListener('mousedown', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    if (e.button === 0) primaryAction();
+  });
+
+  // =====================================================================
+  // RAYCAST & ACTIONS
+  // =====================================================================
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+
+  function aimRay(reach) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = reach;
+    const targets = scene.children.filter(function (ch) {
+      return !ch.userData || !ch.userData.noRaycast;
+    });
+    return raycaster.intersectObjects(targets, true);
+  }
+
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) return o;
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  function tryInteract() {
+    const hits = aimRay(CFG.interactionReach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'pickup') {
+        if (ud.itemId === 'golden_key') player.hasKey = true;
+        flash('Pickup: ' + ud.itemId + ' (sin burst de combate)');
+        scene.remove(obj);
+        refreshHud();
+        return;
+      }
+      if (ud.kind === 'totem') {
+        flash((ud.lines || ['...']).join(' · '));
+        return;
+      }
+      if (ud.kind === 'portal') {
+        if (ud.locked && !player.hasKey) {
+          flash('Portal trabado — falta ' + (ud.key || 'llave'));
+          return;
+        }
+        if (ud.locked && player.hasKey) {
+          ud.locked = false;
+          portal.material.color.setHex(0x33aa66);
+          flash('Portal abierto -> ' + ud.to + ' (stub)');
+          refreshHud();
+          return;
+        }
+        flash('Portal -> ' + ud.to + ' (stub)');
+        return;
+      }
+    }
+    flash('Nada que usar');
+  }
+
+  function primaryAction() {
+    if (player.mode === 'build') {
+      if (player.wood < 1) { flash('Sin madera'); return; }
+      const hits = aimRay(CFG.blockReach);
+      let point = null;
+      for (let i = 0; i < hits.length; i++) {
+        const obj = resolveUserData(hits[i]);
+        if (obj === ground || (obj.userData && (obj.userData.kind === 'block' || obj.userData.kind === 'wall'))) {
+          point = hits[i].point.clone();
+          break;
+        }
+      }
+      if (!point) return;
+      player.wood -= 1;
+      const mesh = addBox(1, 1, 1, Math.round(point.x), 0.5, Math.round(point.z), 0x8B4513, {
+        userData: { kind: 'block', block: 'wood', hp: 3, tint: 0x8B6B4A }
+      });
+      runtimeProps.push(mesh);
+      refreshHud();
+      return;
+    }
+
+    const isGun = player.tool === 'gun';
+    if (isGun) {
+      if (player.ammo <= 0) { flash('Sin munición'); return; }
+      player.ammo -= 1;
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      triggerVfx('vfx_muzzle_puff', getMuzzleWorldPos(), fwd);
+    }
+
+    const hits = aimRay(isGun ? 40 : 2.6);
+    for (let i = 0; i < hits.length; i++) {
+      const hit = hits[i];
+      const obj = resolveUserData(hit);
+      const ud = obj.userData || {};
+      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+
+      if (ud.kind === 'dummy') {
+        if (ud.targetType === 'flesh') {
+          triggerVfx('vfx_hit_flesh', hit.point, n);
+          flash('Hit carne -> vfx_hit_flesh');
+        } else if (ud.targetType === 'robot') {
+          triggerVfx('vfx_hit_robot', hit.point, n);
+          if (isGun) triggerVfx('vfx_hit_spark', hit.point, n);
+          flash('Hit robot -> vfx_hit_robot' + (isGun ? ' + vfx_hit_spark' : ''));
+        } else {
+          triggerVfx('vfx_hit_hard', hit.point, n, { tint: ud.tint || 0x8D9094 });
+          if (isGun || ud.isMetal) triggerVfx('vfx_hit_spark', hit.point, n);
+          flash('Hit duro -> vfx_hit_hard + vfx_hit_spark');
+        }
+        refreshHud();
+        return;
+      }
+
+      if (ud.kind === 'resourceNode' || ud.kind === 'block' || ud.kind === 'wall') {
+        triggerVfx('vfx_hit_hard', hit.point, n, { tint: ud.tint || 0x8D9094 });
+        if (isGun && ud.kind === 'wall') triggerVfx('vfx_hit_spark', hit.point, n);
+        if (ud.hp != null) {
+          ud.hp -= isGun ? 15 : 8;
+          if (ud.hp <= 0) {
+            triggerVfx('vfx_death_puff', obj.position.clone(), new THREE.Vector3(0, 1, 0));
+            scene.remove(obj);
+            const idx = colliders.indexOf(obj);
+            if (idx >= 0) colliders.splice(idx, 1);
+            if (ud.kind === 'resourceNode') player.wood += 3;
+          }
+        }
+        refreshHud();
+        return;
+      }
+    }
+    refreshHud();
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const eye = CFG.height;
+    const body = new THREE.Box3(
+      new THREE.Vector3(nextX - r, 0.1, nextZ - r),
+      new THREE.Vector3(nextX + r, eye, nextZ + r)
+    );
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (bb && body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4) return true;
+    if (nextZ < -half - 1.2) return true;
+    return false;
+  }
+
+  // =====================================================================
+  // FRAME LOOP
+  // =====================================================================
+  const clock = new THREE.Clock();
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+
+    runtimeProps.forEach(function (m) {
+      if (m.userData && m.userData.bob) {
+        m.position.y = m.userData.baseY + Math.sin(t * 2.5) * 0.08;
+        m.rotation.y += dt * 1.5;
+      }
+    });
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    // Update particles
+    for (let i = activeParticles.length - 1; i >= 0; i--) {
+      const pt = activeParticles[i];
+      if (pt.delay > 0) {
+        pt.delay -= dt;
+        if (pt.delay <= 0) pt.mesh.visible = true;
+        continue;
+      }
+      pt.age += dt;
+      const k = Math.min(1, pt.age / pt.life);
+      if (k >= 1) {
+        vfxGroup.remove(pt.mesh);
+        pt.mat.dispose();
+        activeParticles.splice(i, 1);
+        continue;
+      }
+      if (pt.gravity) pt.vel.y += pt.gravity * dt;
+      if (pt.drag) pt.vel.multiplyScalar(Math.max(0, 1 - pt.drag * dt));
+      pt.mesh.position.addScaledVector(pt.vel, dt);
+      if (pt.floorY != null && pt.mesh.position.y <= pt.floorY) {
+        pt.mesh.position.y = pt.floorY;
+        pt.vel.set(0, 0, 0);
+      }
+      if (pt.spin) {
+        pt.mesh.rotation.x += pt.spin.x * dt;
+        pt.mesh.rotation.y += pt.spin.y * dt;
+        pt.mesh.rotation.z += pt.spin.z * dt;
+      }
+      if (pt.billboard) pt.mesh.quaternion.copy(camera.quaternion);
+      if (pt.alignToVel && pt.vel.lengthSq() > 1e-5) {
+        pt.mesh.lookAt(pt.mesh.position.clone().add(pt.vel));
+      }
+      pt.mesh.scale.lerpVectors(pt.scaleStart, pt.scaleEnd, k);
+      pt.mat.opacity = pt.opacityStart + (pt.opacityEnd - pt.opacityStart) * k;
+    }
+
+    // Update transient lights
+    for (let i = activeLights.length - 1; i >= 0; i--) {
+      const l = activeLights[i];
+      l.age += dt;
+      const k = Math.min(1, l.age / l.life);
+      if (k >= 1) {
+        vfxGroup.remove(l.light);
+        activeLights.splice(i, 1);
+        continue;
+      }
+      l.light.intensity = l.maxIntensity * (1 - k);
+    }
+
+    // Camera orientation & movement
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check de contrato (base + proposed vfx)
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const issues = [];
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+    if (d && d.key && fr.items.indexOf(d.key) < 0) issues.push('door.key not frozen: ' + d.key);
+    SK.world.props.forEach(function (p, i) {
+      if (p.resource && fr.resources.indexOf(p.resource) < 0) issues.push('prop[' + i + '] resource');
+      if (p.itemId && fr.items.indexOf(p.itemId) < 0) issues.push('prop[' + i + '] itemId');
+      if (p.block && fr.blocks.indexOf(p.block) < 0) issues.push('prop[' + i + '] block');
+    });
+    const reqFields = ['id', 'status', 'kind', 'surface', 'triggers', 'palette', 'durationMs', 'scaleHint', 'recipe', 'antiPatterns', 'portTarget'];
+    SK.proposed.forEach(function (p, idx) {
+      if (p.status !== 'proposed') issues.push('proposed[' + idx + '] status != proposed');
+      if (p.kind !== 'vfx') issues.push('proposed[' + idx + '] kind != vfx');
+      if (p.id.indexOf('vfx_') !== 0) issues.push('proposed[' + idx + '] missing vfx_ prefix');
+      reqFields.forEach(function (k) {
+        if (p[k] === undefined) issues.push('proposed[' + idx + '] missing ' + k);
+      });
+    });
+    if (issues.length) console.warn('[SKETCH VFX] contract issues:', issues);
+    else console.log('[SKETCH VFX] contract self-check ok (' + SK.proposed.length + ' proposed VFX)');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — Galería 2D vs 2.5D (Final)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #inspect {
+    position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%);
+    background: rgba(0,0,0,0.78); border: 1px solid #3a5a3a; padding: 4px 10px;
+    color: #dfb; font-size: 12px; white-space: nowrap; opacity: 0; transition: opacity 0.12s;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.65); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.5;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 92vw; text-align: center; color: #8a8;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 480px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .c2d { color: #7cd; } .c25 { color: #8e7; } .ok { color: #bfb; }
+</style>
+</head>
+<body>
+<!--
+  SKETCH FPS — GALERÍA COMPARATIVA 2D vs 2.5D (Versión final)
+  ============================================================
+  PURPOSE:          Comparativa limpia [2D | 2.5D] de todos los props en 4 zonas + colisiones/escalones refinados.
+  EXTENDS:          sketch-fps-base.html
+  PROPOSED_SURFACE: FPS_SKETCH.proposed
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">GALERÍA 2D vs 2.5D · <span class="c2d">Celeste = 2D puro</span> · <span class="c25">Verde = 2.5D</span> · WASD mover · Space saltar · Shift correr · R inicio</div>
+  <div id="crosshair">+</div>
+  <div id="inspect"></div>
+  <div id="stats"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — Galería 2D vs 2.5D</h1>
+    <p>Cada prop aparece en pareja lado a lado:<br><span class="c2d">Izquierda (celeste): 2D puro</span> · <span class="c25">Derecha (verde): 2.5D / bloques</span></p>
+    <p>Podés subir la escalera, saltar sobre la plataforma y caminar alrededor de cada pareja.</p>
+    <div class="go">▶ Click para recorrer la galería</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — 32 parejas [2D | 2.5D] organizadas en 4 zonas
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 2,
+      kind: 'sketch-props-2d-vs-25d-final',
+      extends: 'sketch-fps-base.html',
+      target: 'FPS/',
+      title: 'SKETCH FPS — Galería 2D vs 2.5D',
+      note: 'Comparativa pura de props visuales 2D vs 2.5D en parejas lado a lado.'
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        ammo: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'food', 'toxin',
+          'pistol_ammo', 'golden_key', 'branch', 'pebble', 'scrap',
+          'bandage', 'torch', 'backpack_lona', 'backpack_reforzada',
+          'backpack_explorador', 'chest', 'dispenser'
+        ],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dusk', 'night', 'cycle'],
+        resourceLevels: ['none', 'low', 'normal', 'high']
+      },
+      playerConfigMirror: {
+        height: 1.6,
+        radius: 0.3,
+        speed: 8.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.2,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3,
+        blockReach: 5
+      },
+      allowedExtensions: ['props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog']
+    },
+
+    level: {
+      id: 'sketch-cell',
+      name: 'Galería 2D vs 2.5D',
+      kind: 'sketch',
+      size: 84,
+      spawn: { x: 0, z: 28, rot: Math.PI },
+      env: 'day',
+      resourceLevel: 'low',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: true, key: 'golden_key' }
+      },
+      status: 'sketch-only'
+    },
+
+    player: { hp: 100, maxHp: 100, tool: 'hands', config: null },
+    tools: { hands: { id: 'hands', label: 'Manos', key: '1' } },
+    items: {},
+    world: { groundColor: 0x3a5a3a, wallColor: 0x8a8a8a, props: [] },
+    hud: { slots: ['crosshair', 'hint', 'inspect', 'stats'] },
+
+    proposed: [
+      // =================================================================
+      // ZONA 1 (frente al spawn) — Ítems y herramientas (13 parejas)
+      // =================================================================
+      {
+        status: 'proposed', kind: 'propPair', id: 'pistol',
+        name: 'pistol · Pistola',
+        renderMode: 'layers25d', pixelSize: 0.065, x: -10.0, z: 21.0, pairOffset: 0.85,
+        palette: { 1: '#1e2026', 2: '#3d424d', 3: '#6a7282', g: '#4e3629', s: '#ff4d3a', k: '#111317' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.14,
+            grid: [
+              '.1..........s.', '13333333333331', '12222222222221', '1111111111111.',
+              '.12221111.....', '.1gg1.1.1.....', '.1gg1111......', '.1gg1.........',
+              '.1gg1.........', '.1kk1.........'
+            ]
+          },
+          {
+            zOffset: 0.095, depth: 0.05,
+            grid: [
+              '..............', '..3333333333..', '..2222222222..', '..111111111...',
+              '..222.........', '..gg..........', '..gg..........', '..gg..........',
+              '..gg..........', '..............'
+            ]
+          },
+          {
+            zOffset: -0.095, depth: 0.05,
+            grid: [
+              '..............', '..3333333333..', '..2222222222..', '..111111111...',
+              '..222.........', '..gg..........', '..gg..........', '..gg..........',
+              '..gg..........', '..............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'hammer',
+        name: 'hammer · Martillo de obra',
+        renderMode: 'layers25d', pixelSize: 0.065, x: -5.0, z: 21.0, pairOffset: 0.85,
+        palette: { w: '#7a4e2d', W: '#9c683e', 1: '#2c3138', 2: '#6a737d', 3: '#b0bac4' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.14,
+            grid: [
+              '..111111....', '.133322211..', '.1322222221.', '.12211122.1.',
+              '..11.wW11...', '.....wW.....', '.....wW.....', '.....wW.....',
+              '.....wW.....', '.....wW.....', '.....wW.....', '.....wW.....',
+              '....1wW1....', '....1111....'
+            ]
+          },
+          {
+            zOffset: 0.095, depth: 0.05,
+            grid: [
+              '............', '..333222....', '..322222....', '..22........',
+              '.....w......', '.....w......', '.....w......', '.....w......',
+              '.....w......', '.....w......', '.....w......', '.....w......',
+              '.....w......', '............'
+            ]
+          },
+          {
+            zOffset: -0.095, depth: 0.05,
+            grid: [
+              '............', '..333222....', '..322222....', '..22........',
+              '.....w......', '.....w......', '.....w......', '.....w......',
+              '.....w......', '.....w......', '.....w......', '.....w......',
+              '.....w......', '............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'axe',
+        name: 'axe · Hacha de leñador',
+        renderMode: 'layers25d', pixelSize: 0.065, x: 0.0, z: 21.0, pairOffset: 0.85,
+        palette: { w: '#7a4e2d', W: '#9c683e', 1: '#2c3138', 2: '#6d7782', 3: '#cad4de' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.12,
+            grid: [
+              '.....11.....', '..111wW1....', '.1322wW1....', '13322wW1....',
+              '13322wW1....', '.1322wW1....', '..11.wW.....', '.....wW.....',
+              '.....wW.....', '.....wW.....', '.....wW.....', '.....wW.....',
+              '....1wW1....', '....1111....'
+            ]
+          },
+          {
+            zOffset: 0.085, depth: 0.05,
+            grid: [
+              '............', '.....w......', '..22.w......', '.322.w......',
+              '.322.w......', '..22.w......', '.....w......', '.....w......',
+              '.....w......', '.....w......', '.....w......', '.....w......',
+              '.....w......', '............'
+            ]
+          },
+          {
+            zOffset: -0.085, depth: 0.05,
+            grid: [
+              '............', '.....w......', '..22.w......', '.322.w......',
+              '.322.w......', '..22.w......', '.....w......', '.....w......',
+              '.....w......', '.....w......', '.....w......', '.....w......',
+              '.....w......', '............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pickaxe',
+        name: 'pickaxe · Pico minero',
+        renderMode: 'layers25d', pixelSize: 0.065, x: 5.0, z: 21.0, pairOffset: 0.85,
+        palette: { w: '#7a4e2d', W: '#9c683e', 1: '#2c3138', 2: '#6d7782', 3: '#b8c4d0' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.12,
+            grid: [
+              '....111111....', '..1133223311..', '.13221wW12231.', '1321..wW..1231',
+              '11....wW....11', '......wW......', '......wW......', '......wW......',
+              '......wW......', '......wW......', '......wW......', '......wW......',
+              '......wW......', '.....1ww1.....'
+            ]
+          },
+          {
+            zOffset: 0.085, depth: 0.05,
+            grid: [
+              '..............', '...33222233...', '..22..w...22..', '......w.......',
+              '......w.......', '......w.......', '......w.......', '......w.......',
+              '......w.......', '......w.......', '......w.......', '......w.......',
+              '......w.......', '..............'
+            ]
+          },
+          {
+            zOffset: -0.085, depth: 0.05,
+            grid: [
+              '..............', '...33222233...', '..22..w...22..', '......w.......',
+              '......w.......', '......w.......', '......w.......', '......w.......',
+              '......w.......', '......w.......', '......w.......', '......w.......',
+              '......w.......', '..............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'torch',
+        name: 'torch · Antorcha (+ PointLight)',
+        renderMode: 'layers25d', pixelSize: 0.075, x: 10.0, z: 21.0, pairOffset: 0.85,
+        pointLight: { color: 0xff9933, intensity: 1.3, distance: 7, y: 0.85 },
+        palette: { w: '#5a3822', W: '#7a4e30', c: '#26201d', o: '#ff6a1a', y: '#ffd230', h: '#fff6a8' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.075 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.14,
+            grid: [
+              '...yy...', '..oyyo..', '.oyhyyo.', '.oyhhyo.', '.oooyoo.', '..cccc..', '..wWWw..',
+              '...wW...', '...wW...', '...wW...', '...wW...', '...wW...', '...wW...', '...wW...'
+            ]
+          },
+          {
+            zOffset: 0.095, depth: 0.05,
+            grid: [
+              '........', '...yy...', '..oyyo..', '..yhhy..', '..oooo..', '..cccc..', '...w....',
+              '...w....', '...w....', '...w....', '...w....', '...w....', '...w....', '...w....'
+            ]
+          },
+          {
+            zOffset: -0.095, depth: 0.05,
+            grid: [
+              '........', '...yy...', '..oyyo..', '..yhhy..', '..oooo..', '..cccc..', '...w....',
+              '...w....', '...w....', '...w....', '...w....', '...w....', '...w....', '...w....'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'food',
+        name: 'food · Hamburguesa',
+        renderMode: 'layers25d', pixelSize: 0.065, x: -8.0, z: 16.5, pairOffset: 0.85,
+        palette: { b: '#c98838', B: '#e6aa52', s: '#f5e6c8', l: '#4ab83b', q: '#ffd426', m: '#5c2818', M: '#7a3822' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.36,
+            grid: [
+              '..bbbbbbbb..', '.bBsBBsBBBb.', 'bBBBBBBBBBBb', 'llllllqlllll', 'qqqqqqqqqqqq',
+              'mmMMmmMMmmMM', 'mmmmmmmmmmmm', 'llllllllllll', 'bBBBBBBBBBBb', '.bbbbbbbbbb.'
+            ]
+          },
+          {
+            zOffset: 0.23, depth: 0.10,
+            grid: [
+              '............', '..BsBBBBsB..', '.BBBBBBBBBB.', '.llllqlllll.', '.qqqqqqqqqq.',
+              '.mMMmmMMmmM.', '.mmmmmmmmmm.', '.llllllllll.', '.BBBBBBBBBB.', '..bbbbbbbb..'
+            ]
+          },
+          {
+            zOffset: -0.23, depth: 0.10,
+            grid: [
+              '............', '..BsBBBBsB..', '.BBBBBBBBBB.', '.llllqlllll.', '.qqqqqqqqqq.',
+              '.mMMmmMMmmM.', '.mmmmmmmmmm.', '.llllllllll.', '.BBBBBBBBBB.', '..bbbbbbbb..'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'toxin',
+        name: 'toxin · Frasco toxina',
+        renderMode: 'layers25d', pixelSize: 0.065, x: -2.6, z: 16.5, pairOffset: 0.85,
+        palette: { c: '#8c6239', g: '#a8d8e6', G: '#6ea0b5', v: '#2cd43b', V: '#8cff66' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.24,
+            grid: [
+              '...cccc...', '...cccc...', '...GggG...', '...GggG...', '..GGggGG..', '.GggggggG.',
+              '.GgvvvvgG.', '.GvvVvvvG.', '.GvvvvVvG.', '.GvvvvvvG.', '.GvvvvvvG.', '..GGGGGG..'
+            ]
+          },
+          {
+            zOffset: 0.16, depth: 0.08,
+            grid: [
+              '..........', '..........', '..........', '..........', '..........', '..gggggg..',
+              '..gvvvvg..', '..vvVvvv..', '..vvvvVv..', '..vvvvvv..', '..vvvvvv..', '...GGGG...'
+            ]
+          },
+          {
+            zOffset: -0.16, depth: 0.08,
+            grid: [
+              '..........', '..........', '..........', '..........', '..........', '..gggggg..',
+              '..gvvvvg..', '..vvVvvv..', '..vvvvVv..', '..vvvvvv..', '..vvvvvv..', '...GGGG...'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'bandage',
+        name: 'bandage · Venda',
+        renderMode: 'layers25d', pixelSize: 0.065, x: 2.6, z: 16.5, pairOffset: 0.85,
+        palette: { w: '#f2f2f0', s: '#c8ccd4', r: '#d93030', R: '#ff5252' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.24,
+            grid: [
+              '..ssssss..', '.swwwwwws.', 'swwswwswws', 'swwwwwwwws', 'wwwrrrrwww',
+              'wwwrRRrwww', 'swwwwwwwws', 'swwwwwwwws', '.ssssssss.'
+            ]
+          },
+          {
+            zOffset: 0.16, depth: 0.08,
+            grid: [
+              '..........', '..wwwwww..', '.wwwwwwww.', '.wwwwwwww.', '.wwrrrrww.',
+              '.wwrRRrww.', '.wwwwwwww.', '.wwwwwwww.', '..........'
+            ]
+          },
+          {
+            zOffset: -0.16, depth: 0.08,
+            grid: [
+              '..........', '..wwwwww..', '.wwwwwwww.', '.wwwwwwww.', '.wwrrrrww.',
+              '.wwrRRrww.', '.wwwwwwww.', '.wwwwwwww.', '..........'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pistolAmmo',
+        name: 'pistolAmmo · Balas de pistola',
+        renderMode: 'layers25d', pixelSize: 0.065, x: 8.0, z: 16.5, pairOffset: 0.85,
+        palette: { 1: '#3c414a', 2: '#6a7280', 3: '#9aa3b2', d: '#c8961e', D: '#ffd647', t: '#a85020' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.26,
+            grid: [
+              '..t..tt..t..', '..D..DD..D..', '..d..dd..d..', '..d..dd..d..', '133333333331',
+              '122222222221', '122332233221', '122222222221', '112222222211', '111111111111'
+            ]
+          },
+          {
+            zOffset: 0.17, depth: 0.08,
+            grid: [
+              '............', '............', '............', '............', '.3333333333.',
+              '.2222222222.', '.2233223322.', '.2222222222.', '.1222222221.', '............'
+            ]
+          },
+          {
+            zOffset: -0.17, depth: 0.08,
+            grid: [
+              '............', '............', '............', '............', '.3333333333.',
+              '.2222222222.', '.2233223322.', '.2222222222.', '.1222222221.', '............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'key_golden',
+        name: 'key_golden · Llave dorada',
+        renderMode: 'layers25d', pixelSize: 0.065, floatSpin: true, baseY: 0.45, x: -8.0, z: 12.0, pairOffset: 0.85,
+        palette: { 1: '#9e6d08', 2: '#d9a11b', 3: '#ffe45e' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065, floatOnly: true, baseY: 0.45 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.12,
+            grid: ['.1111.........', '133331........', '13..3111111111', '13..3222222231', '12222111112121', '.1111.....1.1.']
+          },
+          {
+            zOffset: 0.085, depth: 0.05,
+            grid: ['..............', '.3333.........', '.3..322222222.', '.3..322222223.', '.2222.........', '..............']
+          },
+          {
+            zOffset: -0.085, depth: 0.05,
+            grid: ['..............', '.3333.........', '.3..322222222.', '.3..322222223.', '.2222.........', '..............']
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'branch',
+        name: 'branch · Rama',
+        renderMode: 'layers25d', pixelSize: 0.065, x: -2.6, z: 12.0, pairOffset: 0.85,
+        palette: { 1: '#472b16', 2: '#6e4423', 3: '#915d34', l: '#4ca644' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.14,
+            grid: ['.......ll.....', '......l22.....', '......22......', '....222.......', '11223333322211', '12222222222221', '.111111111111.']
+          },
+          {
+            zOffset: 0.095, depth: 0.05,
+            grid: ['..............', '..............', '..............', '..............', '.23333333332..', '.22222222222..', '..............']
+          },
+          {
+            zOffset: -0.095, depth: 0.05,
+            grid: ['..............', '..............', '..............', '..............', '.23333333332..', '.22222222222..', '..............']
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pebble',
+        name: 'pebble · Piedra suelta',
+        renderMode: 'layers25d', pixelSize: 0.065, x: 2.6, z: 12.0, pairOffset: 0.85,
+        palette: { 1: '#464c54', 2: '#6d7580', 3: '#9aa3ad', 4: '#c6cfd6' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.22,
+            grid: ['.....1111.....', '....134321....', '....122221....', '.111.1111.111.', '13421....13421', '12221....12221', '.111......111.']
+          },
+          {
+            zOffset: 0.16, depth: 0.10,
+            grid: ['..............', '..............', '..............', '..22......32..', '.342......342.', '.222......222.', '..............']
+          },
+          {
+            zOffset: -0.16, depth: 0.10,
+            grid: ['......22......', '.....3432.....', '.....2222.....', '..............', '..............', '..............', '..............']
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'scrap',
+        name: 'scrap · Chatarra',
+        renderMode: 'layers25d', pixelSize: 0.065, x: 8.0, z: 12.0, pairOffset: 0.85,
+        palette: { 1: '#383d42', 2: '#6b737b', 3: '#9aa4ad', r: '#8c4628', s: '#c4ccd4' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.065 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.14,
+            grid: [
+              '..........33..', '.........3s...', '........3s....', '..111113s11...',
+              '.13322222r1...', '.12s2222r21...', '.1222r22221...', '.1r2222s231...',
+              '..11111111....', '...sssss......'
+            ]
+          },
+          {
+            zOffset: 0.095, depth: 0.05,
+            grid: [
+              '..............', '..............', '..............', '..............',
+              '..322222r.....', '..2s2222r.....', '..222r222.....', '..r2222s2.....',
+              '..............', '....sss.......'
+            ]
+          },
+          {
+            zOffset: -0.095, depth: 0.05,
+            grid: [
+              '..............', '..............', '..............', '..............',
+              '..322222r.....', '..2s2222r.....', '..222r222.....', '..r2222s2.....',
+              '..............', '....sss.......'
+            ]
+          }
+        ]
+      },
+
+      // =================================================================
+      // ZONA 2 (pasillo izquierdo) — Nodos mineables y naturaleza (6 parejas)
+      // =================================================================
+      {
+        status: 'proposed', kind: 'propPair', id: 'node_wood',
+        name: 'node_wood · Tocón + hojas (árbol corto)',
+        renderMode: 'layers25d', pixelSize: 0.14, collide: true, x: -24.0, z: 5.0, pairOffset: 1.5,
+        palette: { a: '#3b2212', b: '#5a3822', c: '#7a4e30', 1: '#1b4d22', 2: '#2d7a36', 3: '#4ca644', 4: '#7ed459' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.14 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.48,
+            grid: [
+              '....23332.....', '..234433221...', '.23433223321..', '2332212343211.',
+              '1221112232211.', '.1111abca111..', '.....abca1b...', '.....abcabb...',
+              '.....abca.....', '.....abca.....', '....aabcaa....', '...aabcbcaa...',
+              '..aaabbbcaaa..', '.1aaabbbbaaa1.'
+            ]
+          },
+          {
+            zOffset: 0.32, depth: 0.16,
+            grid: [
+              '..............', '...344332.....', '..34332233....', '.3322123432...',
+              '.2211122322...', '..11.abca.....', '.....abca.....', '.....abca.....',
+              '.....abca.....', '.....abca.....', '....aabcaa....', '....abcbca....',
+              '...aabbbcaa...', '..............'
+            ]
+          },
+          {
+            zOffset: -0.32, depth: 0.16,
+            grid: [
+              '..............', '...344332.....', '..34332233....', '.3322123432...',
+              '.2211122322...', '..11.abca.....', '.....abca.....', '.....abca.....',
+              '.....abca.....', '.....abca.....', '....aabcaa....', '....abcbca....',
+              '...aabbbcaa...', '..............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'node_stone',
+        name: 'node_stone · Montículo de rocas',
+        renderMode: 'layers25d', pixelSize: 0.15, collide: true, x: -16.0, z: 5.0, pairOffset: 1.6,
+        palette: { 1: '#3c424a', 2: '#5f6773', 3: '#88919e', 4: '#b8c2cf' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.15 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.60,
+            grid: [
+              '.....11111......', '....1344321.....', '..11133322111...', '.1342122213421..',
+              '.1322111113221..', '112222343222211.', '133222332221221.', '1222112221112211',
+              '1221111111111221', '.11111111111111.'
+            ]
+          },
+          {
+            zOffset: 0.42, depth: 0.24,
+            grid: [
+              '................', '.....34432......', '....133322......', '..34212221342...',
+              '..3221...1322...', '.1222234322221..', '.3322233222122..', '.2221122211122..',
+              '..211111111122..', '................'
+            ]
+          },
+          {
+            zOffset: -0.42, depth: 0.24,
+            grid: [
+              '................', '.....34432......', '....133322......', '..34212221342...',
+              '..3221...1322...', '.1222234322221..', '.3322233222122..', '.2221122211122..',
+              '..211111111122..', '................'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'node_metal',
+        name: 'node_metal · Rocas oscuras + mineral',
+        renderMode: 'layers25d', pixelSize: 0.15, collide: true, x: -24.0, z: -1.5, pairOffset: 1.6,
+        palette: { 1: '#1d2026', 2: '#333842', 3: '#4e5563', c: '#238ca8', C: '#4fe3ff', w: '#d4fcff' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.15 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.56,
+            grid: [
+              '.......CC.......', '...C..CwwC..C...', '..CwC.CcCC.CwC..', '..CcC111111CcC..',
+              '.1Cc12332211c11.', '1211233222211221', '1322221122222321', '1222112221122221',
+              '1221123221Cc1221', '1111122211cC1111', '.11111111111111.'
+            ]
+          },
+          {
+            zOffset: 0.39, depth: 0.22,
+            grid: [
+              '................', '.......ww.......', '...w..CcCC..w...', '...c..1111..c...',
+              '..Cc.233221.....', '.211233222211...', '.3222211222223..', '.2221122211222..',
+              '.221123221Cc12..', '..11122211cC1...', '................'
+            ]
+          },
+          {
+            zOffset: -0.39, depth: 0.22,
+            grid: [
+              '................', '.......ww.......', '...w..CcCC..w...', '...c..1111..c...',
+              '..Cc.233221.....', '.211233222211...', '.3222211222223..', '.2221122211222..',
+              '.221123221Cc12..', '..11122211cC1...', '................'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pixel_tree',
+        name: 'Árbol (Figurita 2D vs Maqueta en X)',
+        renderMode: 'cross2d', size: 3.0, collideRadius: 0.35, x: -16.0, z: -1.5, pairOffset: 1.7,
+        palette: { a: '#2a1810', b: '#5a3822', c: '#7a4e30', 1: '#1b4d22', 2: '#2d7a36', 3: '#4ca644', 4: '#7ed459', f: '#d93b3b' },
+        view2d: { mode: 'billboard2d', width: 3.0, height: 3.0 },
+        grid: [
+          '......2332......', '....23443322....', '...2343323321...', '..2332f2234321..',
+          '.23432212332211.', '.2332233221f221.', '..122343221121..', '..112232212211..',
+          '...1112111111...', '.....11ab11.....', '......abca......', '......abca......',
+          '......abca......', '.....aabcaa.....', '....aabcbcaa....', '...21aabcaa12...'
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pixel_rock',
+        name: 'Piedra musgosa',
+        renderMode: 'layers25d', pixelSize: 0.16, collide: true, x: -24.0, z: -8.0, pairOffset: 1.5,
+        palette: { 1: '#464c54', 2: '#6d7580', 3: '#9aa3ad', 4: '#c6cfd6', m: '#4a8540' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.16 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.44,
+            grid: [
+              '....11111.....', '..11m343211...', '.1mm34332221..', '.1m2332221211.',
+              '11222211222221', '12332222221221', '12221222112111', '11221111111111',
+              '.111111111111.'
+            ]
+          },
+          {
+            zOffset: 0.29, depth: 0.14,
+            grid: [
+              '..............', '....13432.....', '...m343322....', '..123322212...',
+              '..222212222...', '..332222212...', '..221222111...', '...2111111....',
+              '..............'
+            ]
+          },
+          {
+            zOffset: -0.29, depth: 0.14,
+            grid: [
+              '..............', '....13432.....', '...m343322....', '..123322212...',
+              '..222212222...', '..332222212...', '..221222111...', '...2111111....',
+              '..............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pixel_mushroom',
+        name: 'Hongo gigante',
+        renderMode: 'layers25d', pixelSize: 0.085, collide: true, x: -16.0, z: -8.0, pairOffset: 0.9,
+        palette: { r: '#c83228', R: '#ee4b3b', w: '#f0ebd8', s: '#d8ceb0' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.085 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.24,
+            grid: [
+              '...rrrr...', '.rrRwRRrr.', 'rRwwRRRwrR', 'rrwRRRRwwr', 'rrrrRrrrrr',
+              '...ssss...', '...swws...', '...swws...', '..sswwss..', '..ssssss..'
+            ]
+          },
+          {
+            zOffset: 0.16, depth: 0.08,
+            grid: [
+              '..........', '..rrRwRr..', '.rRwwRRRr.', '.rrwRRRrr.', '..rrrrrr..',
+              '..........', '....ww....', '....ww....', '...swws...', '..........'
+            ]
+          },
+          {
+            zOffset: -0.16, depth: 0.08,
+            grid: [
+              '..........', '..rrRwRr..', '.rRwwRRRr.', '.rrwRRRrr.', '..rrrrrr..',
+              '..........', '....ww....', '....ww....', '...swws...', '..........'
+            ]
+          }
+        ]
+      },
+
+      // =================================================================
+      // ZONA 3 (pasillo derecho) — Base y decoración (7 parejas)
+      // =================================================================
+      {
+        status: 'proposed', kind: 'propPair', id: 'workbench',
+        name: 'workbench · Mesa de trabajo',
+        renderMode: 'workbenchProp', collide: true, x: 16.0, z: 5.0, pairOffset: 1.5,
+        view2d: {
+          mode: 'billboard2d', width: 2.2, height: 2.2,
+          palette: { 1: '#4a2e1a', 2: '#6e4526', 3: '#8f5d38', m: '#3b424c', s: '#8a95a5', f: '#c84b18', F: '#f07828', y: '#ffd230' },
+          grid: [
+            '..........1fFFFF', '..........1FFyyF', '..........1FFyyF', '..........1fFFFF',
+            '..........1.....', '..........1.....', '.....sm..s1.....', '..111111111111..',
+            '.13333322333331.', '1mm222222222221.', '1m1111111111111.', '.121........121.',
+            '.12111111111121.', '.12222222222221.', '.121........121.', '.111........111.'
+          ]
+        },
+        textures: {
+          wood: {
+            palette: { 1: '#4a2e1a', 2: '#6e4526', 3: '#8f5d38' },
+            grid: ['11111111', '23322332', '22233222', '11111111', '32222332', '22332222', '11111111', '22233221']
+          },
+          flag: {
+            palette: { 1: '#c84b18', 2: '#f07828', y: '#ffd230', m: '#3c424a' },
+            grid: ['111111111111', '1222yyyy2221', '122yymmyy221', '12222mm22221', '12222mm22221', '12222yy22221', '111111111111']
+          },
+          tableTool: {
+            palette: { 1: '#2c3138', 2: '#8a95a5', w: '#7a4e2d' },
+            grid: ['1221......', '1221wwwwww', '1221......']
+          }
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'chest',
+        name: 'chest · Cofre',
+        renderMode: 'chestProp', collide: true, x: 24.0, z: 5.0, pairOffset: 1.1,
+        view2d: {
+          mode: 'billboard2d', width: 1.35, height: 1.05,
+          palette: { 1: '#3a2214', 2: '#6b4226', 3: '#8c5a35', m: '#3b4048', g: '#ffd230', k: '#14161a' },
+          grid: [
+            '..1mmmmmmmm1..', '.1m33333333m1.', '1m3322222233m1', '1m2222gg2222m1',
+            '1mmmmmgkmmmmm1', '1m2222gg2222m1', '1m2332222332m1', '1m2222222222m1',
+            '1m2222222222m1', '1mmmmmmmmmmmm1', '.111111111111.'
+          ]
+        },
+        textures: {
+          wood: {
+            palette: { 1: '#3a2214', 2: '#6b4226', 3: '#8c5a35', m: '#3b4048' },
+            grid: ['mmmmmmmm', '12222221', '12333321', '12222221', '11111111', '12322321', '12222221', 'mmmmmmmm']
+          },
+          front: {
+            palette: { 1: '#3a2214', 2: '#6b4226', 3: '#8c5a35', m: '#3b4048', g: '#ffd230', k: '#14161a' },
+            grid: [
+              'mmmmmmmmmmmm', 'm1233333321m', 'm1222gg2221m', 'm1111gk1111m',
+              'm1222gg2221m', 'm1233223321m', 'm1222222221m', 'mmmmmmmmmmmm'
+            ]
+          }
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'dispenser',
+        name: 'dispenser · Dispenser de munición',
+        renderMode: 'dispenserProp', collide: true, x: 16.0, z: -1.5, pairOffset: 1.1,
+        view2d: {
+          mode: 'billboard2d', width: 1.4, height: 1.9,
+          palette: { 1: '#2e333b', 2: '#555d6b', 3: '#8a95a8', g: '#1f6e33', G: '#49f26c', d: '#15181c' },
+          grid: [
+            '......13331.', '......13211.', '......131...', '.111111111..',
+            '.133333331..', '.12ggggg21..', '.12gGGGg21..', '.12ggggg21..',
+            '.122222221..', '.122222221..', '.12ddddd21..', '.12d333d21..',
+            '.12ddddd21..', '.133333331..', '.111111111..'
+          ]
+        },
+        textures: {
+          metal: {
+            palette: { 1: '#2e333b', 2: '#555d6b', 3: '#7e8899', r: '#9aa4b5' },
+            grid: ['11111111', '1r2222r1', '12233221', '12322321', '12222221', '12333321', '1r2222r1', '11111111']
+          },
+          front: {
+            palette: { 1: '#2e333b', 2: '#555d6b', 3: '#7e8899', g: '#1f6e33', G: '#49f26c', d: '#15181c' },
+            grid: [
+              '1111111111', '1333333331', '12gggggg21', '12gGGGGg21', '12gggggg21',
+              '1222222221', '12dddddd21', '12d3333d21', '12dddddd21', '1222222221', '1111111111'
+            ]
+          }
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'cartel',
+        name: 'cartel · Cartel en poste',
+        renderMode: 'cartelProp', collide: true, x: 24.0, z: -1.5, pairOffset: 1.1,
+        view2d: {
+          mode: 'billboard2d', width: 1.5, height: 1.8,
+          palette: { 1: '#422816', 2: '#6e4526', b: '#d8c69e', t: '#3b2c20', r: '#b83a2a' },
+          grid: [
+            '1111111111111111', '1bbbbbbbbbbbbbb1', '1btttttbbttbbrb1', '1bbbbbbbbbbbrrb1',
+            '1btttttttbbbrrb1', '1bbbbbbbbbbbbbb1', '1btttttbbttbbrb1', '1bbbbbbbbbbbbbb1',
+            '1111111111111111', '......1221......', '......1221......', '......1221......',
+            '......1221......', '......1221......', '.....111111.....'
+          ]
+        },
+        textures: {
+          wood: {
+            palette: { 1: '#422816', 2: '#6e4526', 3: '#8f5d38' },
+            grid: ['111111', '232232', '223322', '122221', '232232', '111111']
+          },
+          face: {
+            palette: { f: '#4a2d18', b: '#d8c69e', s: '#bfa97e', t: '#3b2c20', r: '#b83a2a' },
+            grid: [
+              'ffffffffffffffffffff', 'fbbbbbbbbbbbbbbbbbbf', 'fbttttttbbtttbbrbbbf',
+              'fbbbbbbbbbbbbbbrrbbf', 'fbtttttttttbbrrrrbbf', 'fbbbbbbbbbbbbbbrrbbf',
+              'fbtttttttbtttttrbbbf', 'fssssssssssssssssssf', 'ffffffffffffffffffff'
+            ]
+          }
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'totem',
+        name: 'totem · Tótem con runas y cristal',
+        renderMode: 'totemProp', collide: true, x: 16.0, z: -8.0, pairOffset: 1.0,
+        view2d: {
+          mode: 'billboard2d', width: 1.1, height: 2.5,
+          palette: { s: '#3c424a', S: '#7c8694', 1: '#3b2416', 2: '#5c3a23', c: '#b89658', g: '#1f8a3c', G: '#49f26c', w: '#d4ffe0' },
+          grid: [
+            '....GG....', '...GwwG...', '..GgwwgG..', '...GggG...', '....gg....',
+            '..........', '..122221..', '..cccccc..', '..1gGGg1..', '..1G22G1..',
+            '..1gGGg1..', '..cccccc..', '..1G22G1..', '..12GG21..', '..1G22G1..',
+            '..cccccc..', '..122221..', '.sSSSSSSs.', '.sSsssSSs.', '.ssssssss.'
+          ]
+        },
+        textures: {
+          stone: {
+            palette: { 1: '#3c424a', 2: '#666e7a', 3: '#8e98a6' },
+            grid: ['11111111', '12332231', '12221221', '13222231', '11122111', '12322321', '12222221', '11111111']
+          },
+          pillar: {
+            palette: { 1: '#3b2416', 2: '#5c3a23', c: '#b89658', C: '#8c6b32', r: '#49f26c', R: '#1d8a3c' },
+            grid: [
+              '1222222221', 'cCCcCCcCCc', '122RRRR221', '12Rr22rR21', '122RRRR221',
+              '1222222221', 'cCCcCCcCCc', '12R2222R21', '122RrR2221', '12R2222R21',
+              '1222222221', 'cCCcCCcCCc', '1222RR2221', '122rRRr221', '1222222221'
+            ]
+          }
+        },
+        crystal: {
+          pixelSize: 0.055,
+          palette: { 1: '#155e28', 2: '#2bc44d', 3: '#70ff8d', w: '#d4ffe0' },
+          layers: [
+            { zOffset: 0, depth: 0.14, grid: ['...2...', '..232..', '.23w32.', '123w321', '1233321', '.12221.', '..121..', '...1...'] },
+            { zOffset: 0.095, depth: 0.05, grid: ['.......', '...3...', '..3w3..', '..3w3..', '..232..', '..222..', '...2...', '.......'] },
+            { zOffset: -0.095, depth: 0.05, grid: ['.......', '...3...', '..3w3..', '..3w3..', '..232..', '..222..', '...2...', '.......'] }
+          ]
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'tutorial_bag',
+        name: 'tutorial_bag · Mochila tutorial',
+        renderMode: 'layers25d', pixelSize: 0.075, x: 24.0, z: -8.0, pairOffset: 0.9,
+        palette: { 1: '#423724', 2: '#7a6946', 3: '#9e8b60', s: '#52341c', g: '#f0c430' },
+        view2d: { mode: 'billboard2d', pixelSize: 0.075 },
+        layers: [
+          {
+            zOffset: 0, depth: 0.30,
+            grid: [
+              '...111111...', '..1ss22ss1..', '.1s333333s1.', '.1s322223s1.',
+              '.1s22gg22s1.', '12s111111s21', '12s222222s21', '12s233332s21',
+              '122222222221', '122112211221', '122222222221', '.1111111111.'
+            ]
+          },
+          {
+            zOffset: 0.20, depth: 0.10,
+            grid: [
+              '............', '...ss22ss...', '..s333333s..', '..s322223s..',
+              '..s22gg22s..', '..s111111s..', '..s222222s..', '..s233332s..',
+              '..22222222..', '..21122112..', '..22222222..', '............'
+            ]
+          },
+          {
+            zOffset: -0.20, depth: 0.10,
+            grid: [
+              '............', '...ss22ss...', '..s333333s..', '..s322223s..',
+              '..s22gg22s..', '..s111111s..', '..s222222s..', '..s233332s..',
+              '..22222222..', '..21122112..', '..22222222..', '............'
+            ]
+          }
+        ]
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'tutorial_crate',
+        name: 'tutorial_crate · Cajones tutorial',
+        renderMode: 'crateProp', collide: true, x: 20.0, z: -13.5, pairOffset: 1.1,
+        view2d: {
+          mode: 'billboard2d', width: 1.25, height: 1.25,
+          palette: { 1: '#4a2e19', 2: '#7a4e2b', 3: '#9e6b3d', n: '#2b2f36' },
+          grid: [
+            '111111111111', '1n33333333n1', '133222222331', '132322223231',
+            '132232232231', '132223322231', '132223322231', '132232232231',
+            '132322223231', '133222222331', '1n33333333n1', '111111111111'
+          ]
+        },
+        texture: {
+          palette: { 1: '#4a2e19', 2: '#7a4e2b', 3: '#9e6b3d', n: '#2b2f36' },
+          grid: [
+            '111111111111', '1n33333333n1', '133222222331', '132322223231',
+            '132232232231', '132223322231', '132223322231', '132232232231',
+            '132322223231', '133222222331', '1n33333333n1', '111111111111'
+          ]
+        }
+      },
+
+      // =================================================================
+      // ZONA 4 (al fondo) — Estructuras y Casita (6 parejas)
+      // =================================================================
+      {
+        status: 'proposed', kind: 'propPair', id: 'stairs',
+        name: 'stairs · Escalera (8 peldaños subibles)',
+        renderMode: 'stairsProp', collide: true, x: -20.0, z: -20.0, pairOffset: 2.0,
+        view2d: {
+          mode: 'flat2d', width: 2.8, height: 2.4,
+          palette: { 1: '#4a2e19', 2: '#7a4e2b', 3: '#9e6b3d' },
+          grid: [
+            '..............11', '............1133', '..........113322', '........11332211',
+            '......1133221121', '....113322112221', '..11332211222221', '1133221122222221',
+            '1322112222222221', '1211222222222221', '1122222222222221', '1222222222222221',
+            '1222222222222221', '1111111111111111'
+          ]
+        },
+        texture: {
+          palette: { 1: '#4a2e19', 2: '#7a4e2b', 3: '#9e6b3d' },
+          grid: ['11111111', '23322332', '22233222', '11111111', '32222332', '22332222', '11111111', '22233221']
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'door',
+        name: 'door · Puerta con candado',
+        renderMode: 'doorProp', collide: true, x: -7.5, z: -20.0, pairOffset: 1.6,
+        view2d: {
+          mode: 'flat2d', width: 2.28, height: 3.0,
+          palette: { f: '#382214', 2: '#6b4226', 3: '#8a5834', m: '#2e333b', s: '#cdd6e0', g: '#ffd230' },
+          grid: [
+            'ffffffffffff', 'f2222222222f', 'f2322322322f', 'fmmmmmmmmmmf',
+            'f2322322322f', 'f2322322322f', 'f232232ss22f', 'f232232s222f',
+            'f23223gggg2f', 'f23223gggg2f', 'f2322322322f', 'fmmmmmmmmmmf',
+            'f2322322322f', 'f2322322322f', 'f2322322322f', 'f2222222222f'
+          ]
+        },
+        textures: {
+          frame: {
+            palette: { 1: '#382214', 2: '#5c3820', 3: '#75492b' },
+            grid: ['111111', '232232', '223322', '122221', '232232', '111111']
+          },
+          leaf: {
+            palette: { 1: '#382214', 2: '#6b4226', 3: '#8a5834', m: '#2e333b' },
+            grid: [
+              '111111111111', '123223223221', '123223223221', '1mmmmmmmmmm1',
+              '123223223221', '123223223221', '123223223221', '123223223221',
+              '123223223221', '123223223221', '123223223221', '1mmmmmmmmmm1',
+              '123223223221', '123223223221', '111111111111'
+            ]
+          }
+        },
+        padlock: {
+          pixelSize: 0.045,
+          palette: { s: '#8f99a6', S: '#cdd6e0', 1: '#8a6008', 2: '#d9a11b', 3: '#ffe45e', k: '#14161a' },
+          layers: [
+            { zOffset: 0, depth: 0.08, grid: ['..SSS..', '.S...S.', '.s...s.', '1111111', '1332221', '132k221', '122k221', '1222221', '1111111'] },
+            { zOffset: 0.055, depth: 0.03, grid: ['.......', '.......', '.......', '.......', '.33222.', '.32k22.', '.22k22.', '.22222.', '.......'] },
+            { zOffset: -0.055, depth: 0.03, grid: ['.......', '.......', '.......', '.......', '.33222.', '.32k22.', '.22k22.', '.22222.', '.......'] }
+          ]
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'cube',
+        name: 'cube · Cubo (3×3×3)',
+        renderMode: 'structBox', w: 3, h: 3, d: 3, repX: 2, repY: 2, collide: true, x: 5.5, z: -20.0, pairOffset: 2.0,
+        view2d: { mode: 'flat2d', width: 3.0, height: 3.0, repX: 2, repY: 2 },
+        texture: {
+          palette: { 1: '#4a2e19', 2: '#7a4e2b', 3: '#9e6b3d', b: '#5c3a21' },
+          grid: [
+            '1111111111', '1333333331', '1322222231', '132bbbb231', '132b22b231',
+            '132b22b231', '132bbbb231', '1322222231', '1333333331', '1111111111'
+          ]
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'wall',
+        name: 'wall · Muro (5×3×1)',
+        renderMode: 'structBox', w: 5, h: 3, d: 1, repX: 3, repY: 2, collide: true, x: 21.0, z: -20.0, pairOffset: 3.0,
+        view2d: { mode: 'flat2d', width: 5.0, height: 3.0, repX: 3, repY: 2 },
+        texture: {
+          palette: { 1: '#3a4048', 2: '#636c78', 3: '#87919e', m: '#2a2e33' },
+          grid: [
+            'mmmmmmmmmm', '23322m2332', '22222m2222', '11111m1111',
+            'mmmmmmmmmm', '22m23322m2', '22m22222m2', '11m11111m1'
+          ]
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'platform',
+        name: 'platform · Plataforma (~15×1×15)',
+        renderMode: 'structBox', w: 15, h: 1, d: 15, repX: 8, repY: 8, collide: true, x: -20.0, z: -32.0, pairOffset: 8.5,
+        view2d: { mode: 'flatFloor2d', width: 15, depth: 15, repX: 8, repY: 8 },
+        texture: {
+          palette: { 1: '#422816', 2: '#6e4526', 3: '#8f5d38', n: '#2b2f36' },
+          grid: [
+            '11111111', '2332233n', '22233222', '11111111',
+            '32222332', 'n2332222', '11111111', '22233221'
+          ]
+        }
+      },
+      {
+        status: 'proposed', kind: 'propPair', id: 'pixel_house',
+        name: 'Casita pixelada',
+        renderMode: 'pixelHouse', x: 18.0, z: -32.0, pairOffset: 4.5, rotY: 0,
+        view2d: {
+          mode: 'flat2d', width: 5.0, height: 4.4,
+          palette: {
+            1: '#7a261a', 2: '#a83a2a', 3: '#c84e38', s: '#6d7580',
+            w: '#dfd5be', a: '#5a3a22', d: '#7a4e30', g: '#62a8cc', k: '#f0c430', q: '#dadada'
+          },
+          grid: [
+            '..............qq......', '.............qq.......', '.............ss.......',
+            '.....11111111ss11.....', '....133223322ss221....', '...1233223322332221...',
+            '..112233223322332211..', '.13322332233223322331.', '1111111111111111111111',
+            '.aaaaaaaaaaaaaaaaaaaa.', '.awwwwwwwwwwwwwwwwwwa.', '.awaawwwwwwwwwwwwaawa.',
+            '.awggawaaadddaaaawgga.', '.awggawaaadddaaaawgga.', '.awwwwaaadddddaaawwwa.',
+            '.awwwwaaaddkddaaawwwa.', '.awwwwaaadddddaaawwwa.', '.awwwwaaadddddaaawwwa.',
+            '.ssssssssssssssssssss.', 'ssssssssssssssssssssss'
+          ]
+        },
+        textures: {
+          wall: {
+            palette: { a: '#5a3a22', b: '#dfd5be', c: '#cbbba0' },
+            grid: ['aaaaaaaa', 'abbbbbba', 'abcbcbba', 'abbbbbba', 'abbcbbca', 'abbbbbba', 'accbbcca', 'aaaaaaaa']
+          },
+          roof: {
+            palette: { 1: '#7a261a', 2: '#a83a2a', 3: '#c84e38', 4: '#e0664a' },
+            grid: ['11111111', '23322332', '23432343', '11211121', '23322332', '34323432', '11111111', '22122212']
+          },
+          door: {
+            palette: { f: '#3a2416', d: '#6b4426', l: '#875934', g: '#7ac4e6', k: '#f0c430' },
+            grid: [
+              'ffffffffff', 'fllllllllf', 'flddddddlf', 'fldfggfdlf', 'fldfggfdlf',
+              'fldffffdlf', 'flddddddlf', 'fldddddklf', 'flddddddlf', 'fllllllllf',
+              'flddddddlf', 'flddddddlf', 'flddddddlf', 'ffffffffff'
+            ]
+          },
+          window: {
+            palette: { f: '#4a2e1b', g: '#62a8cc', h: '#bbeeff', s: '#7a4e30' },
+            grid: ['ffffffff', 'fgghgggf', 'fghgfggf', 'ffffsfff', 'fgggfghf', 'fgggfgff', 'ffffffff', 'ssssssss']
+          }
+        }
+      }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // CONSTRUCTORES PIXEL ART
+  // =====================================================================
+  function toCssColor(val) {
+    if (typeof val === 'number') return '#' + val.toString(16).padStart(6, '0');
+    return val;
+  }
+
+  function makePixelTexture(grid, palette, repeatX, repeatY) {
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const c = document.createElement('canvas');
+    c.width = cols;
+    c.height = rows;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, cols, rows);
+
+    for (let y = 0; y < rows; y++) {
+      const row = grid[y];
+      for (let x = 0; x < cols; x++) {
+        const ch = row[x];
+        if (!ch || ch === '.' || palette[ch] == null) continue;
+        ctx.fillStyle = toCssColor(palette[ch]);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    if (repeatX || repeatY) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX || 1, repeatY || 1);
+    }
+    return tex;
+  }
+
+  function makeSpriteMaterial(tex) {
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: tex,
+      emissiveIntensity: 0.18,
+      alphaTest: 0.5,
+      side: THREE.DoubleSide,
+      roughness: 0.92,
+      metalness: 0.0
+    });
+  }
+
+  function makeMergedPixelLayers(layers, palette, pixelSize) {
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+    const uPos = unitBox.attributes.position;
+    const uNorm = unitBox.attributes.normal;
+    const uIdx = unitBox.index;
+
+    const positions = [];
+    const normals = [];
+    const colors = [];
+    const indices = [];
+    const colObj = new THREE.Color();
+    let vertBase = 0;
+
+    layers.forEach(function (layer) {
+      const grid = layer.grid;
+      const rows = grid.length;
+      const cols = grid[0].length;
+      const depth = layer.depth || pixelSize;
+      const zOff = layer.zOffset || 0;
+
+      for (let r = 0; r < rows; r++) {
+        const row = grid[r];
+        for (let c = 0; c < cols; c++) {
+          const ch = row[c];
+          if (!ch || ch === '.' || palette[ch] == null) continue;
+          colObj.set(palette[ch]);
+
+          const px = (c - cols / 2 + 0.5) * pixelSize;
+          const py = (rows - 1 - r + 0.5) * pixelSize;
+          const pz = zOff;
+
+          for (let v = 0; v < uPos.count; v++) {
+            positions.push(
+              uPos.getX(v) * pixelSize + px,
+              uPos.getY(v) * pixelSize + py,
+              uPos.getZ(v) * depth + pz
+            );
+            normals.push(uNorm.getX(v), uNorm.getY(v), uNorm.getZ(v));
+            colors.push(colObj.r, colObj.g, colObj.b);
+          }
+          for (let k = 0; k < uIdx.count; k++) {
+            indices.push(uIdx.getX(k) + vertBase);
+          }
+          vertBase += uPos.count;
+        }
+      }
+    });
+
+    unitBox.dispose();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.05
+    });
+    return new THREE.Mesh(geo, mat);
+  }
+
+  function makeTexBox(w, h, d, tex, roughness) {
+    return new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: roughness != null ? roughness : 0.88 })
+    );
+  }
+
+  // =====================================================================
+  // RUNTIME — escena y cámara
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const inspectEl = document.getElementById('inspect');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 42, 115);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 160);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+  scene.add(camera);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.7);
+  sun.position.set(25, 40, 22);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function registerCollider(obj) {
+    obj.updateWorldMatrix(true, true);
+    obj.userData.worldBoundingBox = new THREE.Box3().setFromObject(obj);
+    colliders.push(obj);
+  }
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color, flatShading: true, roughness: 0.85, metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) registerCollider(mesh);
+    return mesh;
+  }
+
+  function addPad(x, z, w, d, is2D) {
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.03, d),
+      new THREE.MeshStandardMaterial({
+        color: is2D ? 0x356b8c : 0x4f7538,
+        flatShading: true, roughness: 0.95
+      })
+    );
+    pad.position.set(x, 0.015, z);
+    scene.add(pad);
+  }
+
+  // Piso y muros perimetrales
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'east' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+  }
+  const portal = addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x224466, {
+    collide: false, userData: { kind: 'portal' }
+  });
+  portal.material.emissive = new THREE.Color(0x113355);
+  portal.material.emissiveIntensity = 0.6;
+  addBox(0.4, wallH, wallT + 0.2, -gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+  addBox(0.4, wallH, wallT + 0.2, gap / 2, wallH / 2, -half - wallT / 2, 0x556677, { userData: { kind: 'doorframe' } });
+
+  // =====================================================================
+  // BUILDERS DE VERSIÓN 2D Y VERSIÓN 2.5D
+  // =====================================================================
+  const billboards = [];
+  const smokePuffs = [];
+  const floatSpinProps = [];
+  const floatOnlyProps = [];
+  const torchLights = [];
+  const flags = [];
+
+  function spawn2DCounterpart(prop, x2d, z2d) {
+    const v2 = prop.view2d;
+    if (!v2) return;
+
+    const grid = v2.grid || prop.grid || (prop.layers && prop.layers[0].grid) || (prop.texture && prop.texture.grid);
+    const palette = v2.palette || prop.palette || (prop.texture && prop.texture.palette);
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const tex = makePixelTexture(grid, palette, v2.repX, v2.repY);
+
+    if (v2.mode === 'flatFloor2d') {
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(v2.width, v2.depth),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92 })
+      );
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(x2d, 0.035, z2d);
+      plane.userData = { kind: 'pixelProp', id: prop.id + '_2d', label: '[2D plano] ' + prop.name };
+      scene.add(plane);
+      addPad(x2d, z2d, v2.width + 0.4, v2.depth + 0.4, true);
+      return;
+    }
+
+    const w = v2.width || (cols * (v2.pixelSize || prop.pixelSize || 0.07));
+    const h = v2.height || (rows * (v2.pixelSize || prop.pixelSize || 0.07));
+
+    // Ancho siempre cubre el sprite completo; profundidad acotada
+    const padW = Math.max(0.9, w + 0.4);
+    const padD = Math.min(Math.max(0.85, w * 0.65), 2.8);
+    addPad(x2d, z2d, padW, padD, true);
+
+    const mat = makeSpriteMaterial(tex);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    plane.position.y = h / 2;
+    if (!v2.repX && !v2.repY) {
+      plane.userData = { pixelGrid: grid };
+    }
+
+    const holder = new THREE.Group();
+    holder.position.set(x2d, v2.baseY || 0, z2d);
+    holder.userData = {
+      kind: 'pixelProp',
+      id: prop.id + '_2d',
+      baseY: v2.baseY || 0,
+      label: (v2.mode === 'billboard2d' ? '[2D Figurita] ' : '[2D Lámina] ') + prop.name
+    };
+    holder.add(plane);
+
+    if (prop.pointLight) {
+      const pl = new THREE.PointLight(prop.pointLight.color, prop.pointLight.intensity, prop.pointLight.distance);
+      pl.position.set(0, prop.pointLight.y || 0.8, 0.18);
+      holder.add(pl);
+      torchLights.push({ light: pl, baseIntensity: prop.pointLight.intensity });
+    }
+
+    if (v2.mode === 'billboard2d') billboards.push(holder);
+    if (v2.floatOnly) floatOnlyProps.push(holder);
+
+    scene.add(holder);
+  }
+
+  function spawn25DCounterpart(prop, x25, z25) {
+    const tag = '[2.5D] ' + prop.name;
+    if (prop.renderMode === 'structBox') {
+      addPad(x25, z25, prop.w + 0.4, prop.d + 0.4, false);
+    } else if (prop.renderMode === 'pixelHouse') {
+      addPad(x25, z25, 5.2, 4.8, false);
+    } else if (prop.renderMode === 'stairsProp') {
+      addPad(x25, z25, 3.2, 2.6, false);
+    } else {
+      const autoPad = Math.max(0.9, (prop.size || (prop.pixelSize ? prop.pixelSize * 12 : 1.6)) + 0.25);
+      addPad(x25, z25, autoPad, Math.min(autoPad * 0.75, 2.8), false);
+    }
+
+    if (prop.renderMode === 'cross2d') {
+      const tex = makePixelTexture(prop.grid, prop.palette);
+      const mat = makeSpriteMaterial(tex);
+      const geo = new THREE.PlaneGeometry(prop.size, prop.size);
+      const group = new THREE.Group();
+      group.position.set(x25, 0, z25);
+      group.userData = { kind: 'pixelProp', id: prop.id, label: '[2.5D Maqueta en X] ' + prop.name };
+
+      const p1 = new THREE.Mesh(geo, mat);
+      p1.position.y = prop.size / 2;
+      p1.userData = { pixelGrid: prop.grid };
+      const p2 = new THREE.Mesh(geo, mat);
+      p2.position.y = prop.size / 2;
+      p2.rotation.y = Math.PI / 2;
+      p2.userData = { pixelGrid: prop.grid };
+      group.add(p1, p2);
+      scene.add(group);
+
+      if (prop.collideRadius) {
+        const colBox = new THREE.Mesh(
+          new THREE.BoxGeometry(prop.collideRadius * 2, prop.size * 0.7, prop.collideRadius * 2),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        colBox.position.set(x25, prop.size * 0.35, z25);
+        colBox.userData = { kind: 'pixelCollider', parentProp: group };
+        scene.add(colBox);
+        registerCollider(colBox);
+      }
+      return;
+    }
+
+    if (prop.renderMode === 'layers25d') {
+      const mesh = makeMergedPixelLayers(prop.layers, prop.palette, prop.pixelSize);
+      mesh.position.set(x25, prop.baseY || 0, z25);
+      if (prop.rotY) mesh.rotation.y = prop.rotY;
+      mesh.userData = { kind: 'pixelProp', id: prop.id, label: tag, baseY: prop.baseY || 0 };
+
+      if (prop.pointLight) {
+        const pl = new THREE.PointLight(prop.pointLight.color, prop.pointLight.intensity, prop.pointLight.distance);
+        pl.position.set(0, prop.pointLight.y || 0.8, 0.18);
+        mesh.add(pl);
+        torchLights.push({ light: pl, baseIntensity: prop.pointLight.intensity });
+      }
+      if (prop.floatSpin) floatSpinProps.push(mesh);
+
+      scene.add(mesh);
+      if (prop.collide) registerCollider(mesh);
+      return;
+    }
+
+    if (prop.renderMode === 'workbenchProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tWood = makePixelTexture(prop.textures.wood.grid, prop.textures.wood.palette, 2, 1);
+      const tWoodLeg = makePixelTexture(prop.textures.wood.grid, prop.textures.wood.palette, 1, 2);
+      const tFlag = makePixelTexture(prop.textures.flag.grid, prop.textures.flag.palette);
+      const tTool = makePixelTexture(prop.textures.tableTool.grid, prop.textures.tableTool.palette);
+
+      [[-0.85, -0.4], [0.85, -0.4], [-0.85, 0.4], [0.85, 0.4]].forEach(function (pos) {
+        const leg = makeTexBox(0.16, 0.9, 0.16, tWoodLeg);
+        leg.position.set(pos[0], 0.45, pos[1]);
+        g.add(leg);
+      });
+      const shelf = makeTexBox(1.8, 0.08, 0.85, tWood);
+      shelf.position.y = 0.28;
+      g.add(shelf);
+      const top = makeTexBox(2.05, 0.14, 1.05, tWood);
+      top.position.y = 0.95;
+      g.add(top);
+      const viseMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, flatShading: true, metalness: 0.5, roughness: 0.4 });
+      const vise = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.24), viseMat);
+      vise.position.set(-0.75, 1.10, 0.42);
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.08), viseMat);
+      jaw.position.set(-0.75, 1.14, 0.58);
+      g.add(vise, jaw);
+
+      const toolPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.55, 0.22),
+        new THREE.MeshStandardMaterial({ map: tTool, alphaTest: 0.5, side: THREE.DoubleSide })
+      );
+      toolPlate.rotation.x = -Math.PI / 2;
+      toolPlate.rotation.z = 0.35;
+      toolPlate.position.set(0.1, 1.03, 0.05);
+      g.add(toolPlate);
+
+      const mast = makeTexBox(0.08, 1.4, 0.08, tWoodLeg);
+      mast.position.set(0.88, 1.65, -0.38);
+      const flag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.75, 0.45),
+        new THREE.MeshStandardMaterial({ map: tFlag, side: THREE.DoubleSide, roughness: 0.8 })
+      );
+      flag.position.set(1.25, 2.12, -0.38);
+      g.add(mast, flag);
+      flags.push(flag);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'chestProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tWood = makePixelTexture(prop.textures.wood.grid, prop.textures.wood.palette, 2, 1);
+      const tFront = makePixelTexture(prop.textures.front.grid, prop.textures.front.palette);
+
+      const body = makeTexBox(1.2, 0.55, 0.8, tWood);
+      body.position.y = 0.275;
+      const lid = makeTexBox(1.24, 0.26, 0.84, tWood);
+      lid.position.y = 0.68;
+      const frontFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.18, 0.72),
+        new THREE.MeshStandardMaterial({ map: tFront, roughness: 0.85 })
+      );
+      frontFace.position.set(0, 0.41, 0.425);
+      const latch = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.2, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xffd230, flatShading: true, metalness: 0.5, roughness: 0.3 })
+      );
+      latch.position.set(0, 0.53, 0.44);
+      g.add(body, lid, frontFace, latch);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'dispenserProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tMetal = makePixelTexture(prop.textures.metal.grid, prop.textures.metal.palette, 1, 2);
+      const tFront = makePixelTexture(prop.textures.front.grid, prop.textures.front.palette);
+
+      const cab = makeTexBox(1.05, 1.45, 0.8, tMetal);
+      cab.position.y = 0.725;
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 1.32),
+        new THREE.MeshStandardMaterial({ map: tFront, roughness: 0.6, metalness: 0.2 })
+      );
+      face.position.set(0, 0.725, 0.405);
+
+      const pipeMat = new THREE.MeshStandardMaterial({ color: 0x7d8896, flatShading: true, metalness: 0.6, roughness: 0.35 });
+      const tubeV = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.55, 8), pipeMat);
+      tubeV.position.set(0.25, 1.72, -0.1);
+      const tubeH = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.45, 8), pipeMat);
+      tubeH.rotation.z = Math.PI / 2;
+      tubeH.position.set(0.42, 1.94, -0.1);
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.22), pipeMat);
+      tray.position.set(0, 0.24, 0.48);
+      g.add(cab, face, tubeV, tubeH, tray);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'cartelProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tWood = makePixelTexture(prop.textures.wood.grid, prop.textures.wood.palette, 1, 2);
+      const tFace = makePixelTexture(prop.textures.face.grid, prop.textures.face.palette);
+
+      const post = makeTexBox(0.16, 1.25, 0.16, tWood);
+      post.position.y = 0.625;
+      const board = makeTexBox(1.45, 0.85, 0.12, tWood);
+      board.position.y = 1.45;
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.32, 0.72),
+        new THREE.MeshStandardMaterial({ map: tFace, roughness: 0.9 })
+      );
+      face.position.set(0, 1.45, 0.065);
+      g.add(post, board, face);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'totemProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tStone = makePixelTexture(prop.textures.stone.grid, prop.textures.stone.palette);
+      const tPillar = makePixelTexture(prop.textures.pillar.grid, prop.textures.pillar.palette);
+
+      const base = makeTexBox(0.95, 0.38, 0.95, tStone);
+      base.position.y = 0.19;
+      const pillar = makeTexBox(0.55, 1.75, 0.55, tPillar);
+      pillar.position.y = 0.38 + 0.875;
+
+      const crystal = makeMergedPixelLayers(prop.crystal.layers, prop.crystal.palette, prop.crystal.pixelSize);
+      crystal.position.y = 2.28;
+      crystal.userData = { baseY: 2.28 };
+      floatSpinProps.push(crystal);
+
+      const gl = new THREE.PointLight(0x49f26c, 0.9, 5);
+      gl.position.set(0, 2.45, 0.25);
+      g.add(base, pillar, crystal, gl);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'crateProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tCrate = makePixelTexture(prop.texture.grid, prop.texture.palette);
+      const c1 = makeTexBox(1.1, 1.1, 1.1, tCrate);
+      c1.position.y = 0.55;
+      const c2 = makeTexBox(0.82, 0.82, 0.82, tCrate);
+      c2.position.set(0.05, 1.1 + 0.41, -0.04);
+      c2.rotation.y = 0.25;
+      g.add(c1, c2);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'stairsProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      // Girar -90° para que suba de izquierda a derecha, igual que el sprite 2D
+      g.rotation.y = -Math.PI / 2;
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tWood = makePixelTexture(prop.texture.grid, prop.texture.palette, 2, 1);
+      const steps = 8, stepH = 0.30, stepD = 0.35, width = 2.2;
+      const stepMeshes = [];
+      for (let i = 0; i < steps; i++) {
+        const h = (i + 1) * stepH;
+        const s = makeTexBox(width, h, stepD, tWood);
+        s.position.set(0, h * 0.5, (steps / 2 - 0.5 - i) * stepD);
+        g.add(s);
+        stepMeshes.push(s);
+      }
+      [-width / 2 - 0.06, width / 2 + 0.06].forEach(function (sx) {
+        const rail = makeTexBox(0.12, 0.28, 3.6, tWood);
+        rail.position.set(sx, 1.15, 0);
+        rail.rotation.x = Math.atan2(steps * stepH, steps * stepD);
+        g.add(rail);
+      });
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      stepMeshes.forEach(function (sm) { registerCollider(sm); });
+      return;
+    }
+
+    if (prop.renderMode === 'doorProp') {
+      const g = new THREE.Group();
+      g.position.set(x25, 0, z25);
+      g.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tFrame = makePixelTexture(prop.textures.frame.grid, prop.textures.frame.palette, 1, 4);
+      const tLeaf = makePixelTexture(prop.textures.leaf.grid, prop.textures.leaf.palette);
+
+      const postL = makeTexBox(0.24, 3.0, 0.32, tFrame); postL.position.set(-1.02, 1.5, 0);
+      const postR = makeTexBox(0.24, 3.0, 0.32, tFrame); postR.position.set(1.02, 1.5, 0);
+      const header = makeTexBox(2.28, 0.26, 0.32, tFrame); header.position.set(0, 2.87, 0);
+      const leaf = makeTexBox(1.8, 2.74, 0.16, tLeaf); leaf.position.set(0, 1.37, 0);
+      const padlock = makeMergedPixelLayers(prop.padlock.layers, prop.padlock.palette, prop.padlock.pixelSize);
+      padlock.position.set(0.55, 1.12, 0.16);
+      g.add(postL, postR, header, leaf, padlock);
+
+      scene.add(g);
+      g.updateMatrixWorld(true);
+      registerCollider(g);
+      return;
+    }
+
+    if (prop.renderMode === 'structBox') {
+      const tex = makePixelTexture(prop.texture.grid, prop.texture.palette, prop.repX, prop.repY);
+      const mesh = makeTexBox(prop.w, prop.h, prop.d, tex, 0.9);
+      mesh.position.set(x25, prop.h / 2, z25);
+      mesh.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+      scene.add(mesh);
+      if (prop.collide) registerCollider(mesh);
+      return;
+    }
+
+    if (prop.renderMode === 'pixelHouse') {
+      const house = new THREE.Group();
+      house.position.set(x25, 0, z25);
+      house.rotation.y = prop.rotY || 0;
+      house.userData = { kind: 'pixelProp', id: prop.id, label: tag };
+
+      const tWall = makePixelTexture(prop.textures.wall.grid, prop.textures.wall.palette, 3, 2);
+      const tRoof = makePixelTexture(prop.textures.roof.grid, prop.textures.roof.palette, 4, 4);
+      const tDoor = makePixelTexture(prop.textures.door.grid, prop.textures.door.palette);
+      const tWin = makePixelTexture(prop.textures.window.grid, prop.textures.window.palette);
+
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 0.25, 4.4),
+        new THREE.MeshStandardMaterial({ color: 0x6d7580, flatShading: true, roughness: 0.9 })
+      );
+      base.position.y = 0.125;
+      house.add(base);
+
+      const walls = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 2.6, 4.0),
+        new THREE.MeshStandardMaterial({ map: tWall, roughness: 0.9 })
+      );
+      walls.position.y = 0.25 + 1.3;
+      house.add(walls);
+
+      const door = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.05, 1.85),
+        new THREE.MeshStandardMaterial({ map: tDoor, roughness: 0.85 })
+      );
+      door.position.set(0, 0.25 + 0.925, 2.02);
+      house.add(door);
+
+      const winMat = new THREE.MeshStandardMaterial({ map: tWin, roughness: 0.5 });
+      const winGeo = new THREE.PlaneGeometry(0.85, 0.85);
+      [
+        { x: -1.35, y: 1.75, z: 2.02, ry: 0 },
+        { x: 1.35, y: 1.75, z: 2.02, ry: 0 },
+        { x: -2.22, y: 1.75, z: 0, ry: -Math.PI / 2 },
+        { x: 2.22, y: 1.75, z: 0, ry: Math.PI / 2 }
+      ].forEach(function (w) {
+        const wm = new THREE.Mesh(winGeo, winMat);
+        wm.position.set(w.x, w.y, w.z);
+        wm.rotation.y = w.ry;
+        house.add(wm);
+      });
+
+      const roofMat = new THREE.MeshStandardMaterial({ map: tRoof, roughness: 0.85 });
+      [
+        { w: 5.0, h: 0.35, d: 4.5, y: 3.025 },
+        { w: 3.8, h: 0.35, d: 4.3, y: 3.375 },
+        { w: 2.4, h: 0.35, d: 4.1, y: 3.725 }
+      ].forEach(function (tier) {
+        const rm = new THREE.Mesh(new THREE.BoxGeometry(tier.w, tier.h, tier.d), roofMat);
+        rm.position.y = tier.y;
+        house.add(rm);
+      });
+
+      const chim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 1.0, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x6d7580, flatShading: true, roughness: 0.9 })
+      );
+      chim.position.set(1.3, 3.8, -0.9);
+      house.add(chim);
+
+      for (let i = 0; i < 3; i++) {
+        const puff = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.28, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0xdadada, flatShading: true, roughness: 1 })
+        );
+        puff.position.set(1.3, 4.5 + i * 0.45, -0.9);
+        puff.userData = { baseY: 4.5, phase: i * 2.1 };
+        house.add(puff);
+        smokePuffs.push(puff);
+      }
+
+      scene.add(house);
+      house.updateMatrixWorld(true);
+      registerCollider(walls);
+    }
+  }
+
+  SK.proposed.forEach(function (prop) {
+    if (prop.kind !== 'propPair') return;
+    const off = prop.pairOffset || 1.0;
+    spawn2DCounterpart(prop, prop.x - off, prop.z);
+    spawn25DCounterpart(prop, prop.x + off, prop.z);
+  });
+
+  // =====================================================================
+  // MOVIMIENTO, ESCALONES E INSPECCIÓN PASIVA
+  // =====================================================================
+  const player = { yaw: SK.level.spawn.rot || 0, pitch: 0, velY: 0, onGround: true, keys: Object.create(null) };
+
+  function resetToSpawn() {
+    camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+    player.yaw = SK.level.spawn.rot || 0;
+    player.pitch = 0;
+    player.velY = 0;
+    player.onGround = true;
+  }
+
+  function currentZoneLabel() {
+    const x = camera.position.x, z = camera.position.z;
+    if (z >= 9) return 'Zona 1: Ítems y Herramientas';
+    if (z <= -16) return 'Zona 4: Estructuras y Casita';
+    if (x < -8) return 'Zona 2: Nodos y Naturaleza';
+    if (x > 8) return 'Zona 3: Base y Decoración';
+    return 'Pasillo central';
+  }
+
+  function updateStats() {
+    statsEl.innerHTML =
+      'Parejas [2D | 2.5D]: <span class="ok">' + SK.proposed.length + '</span> (' + (SK.proposed.length * 2) + ' modelos)<br>' +
+      '<span class="c2d">■ Celeste = 2D puro</span> · <span class="c25">■ Verde = 2.5D</span><br>' +
+      'Ubicación: ' + currentZoneLabel();
+  }
+  updateStats();
+
+  lockEl.addEventListener('click', function () {
+    const fn = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    if (!fn) return;
+    try {
+      const res = fn.call(canvas);
+      if (res && typeof res.catch === 'function') res.catch(function () {});
+    } catch (_) {}
+  });
+  function onLockChange() {
+    lockEl.style.display = (document.pointerLockElement === canvas) ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'KeyR') resetToSpawn();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    if (player.pitch > CFG.maxPitch) player.pitch = CFG.maxPitch;
+    if (player.pitch < -CFG.maxPitch) player.pitch = -CFG.maxPitch;
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+
+  function resolveLabelTarget(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) {
+        if (o.userData.kind === 'pixelCollider' && o.userData.parentProp) return o.userData.parentProp;
+        return o;
+      }
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  function updateInspect() {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = 22;
+    const hits = raycaster.intersectObjects(scene.children, true);
+    for (let i = 0; i < hits.length; i++) {
+      const rawObj = hits[i].object;
+      if (rawObj.userData && rawObj.userData.pixelGrid && hits[i].uv) {
+        const pg = rawObj.userData.pixelGrid;
+        const rows = pg.length, cols = pg[0].length;
+        const cx = Math.min(cols - 1, Math.max(0, Math.floor(hits[i].uv.x * cols)));
+        const cy = Math.min(rows - 1, Math.max(0, Math.floor((1 - hits[i].uv.y) * rows)));
+        if (pg[cy][cx] === '.') continue;
+      }
+      const obj = resolveLabelTarget(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.label) {
+        inspectEl.textContent = ud.label;
+        inspectEl.style.opacity = '1';
+        return;
+      }
+      if (ud.kind === 'wall' || rawObj === ground) break;
+    }
+    inspectEl.style.opacity = '0';
+  }
+
+  function collideHorizontal(nextX, nextZ, feetY) {
+    const r = CFG.radius;
+    // +0.35 permite subir peldaños de hasta 30cm sin frenarse
+    const body = new THREE.Box3(
+      new THREE.Vector3(nextX - r, feetY + 0.35, nextZ - r),
+      new THREE.Vector3(nextX + r, feetY + CFG.height, nextZ + r)
+    );
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (bb && body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4) return true;
+    if (nextZ < -half - 1.2) return true;
+    return false;
+  }
+
+  function computeGroundY(x, z, feetY) {
+    const r = CFG.radius;
+    const pxMin = x - r, pxMax = x + r;
+    const pzMin = z - r, pzMax = z + r;
+    let gY = 0;
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (!bb) continue;
+      if (pxMax > bb.min.x && pxMin < bb.max.x && pzMax > bb.min.z && pzMin < bb.max.z) {
+        if (feetY >= bb.max.y - 0.35 && bb.max.y > gY) {
+          gY = bb.max.y;
+        }
+      }
+    }
+    return gY;
+  }
+
+  const clock = new THREE.Clock();
+  let lastZone = '';
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+
+    for (let i = 0; i < billboards.length; i++) {
+      const b = billboards[i];
+      b.rotation.y = Math.atan2(camera.position.x - b.position.x, camera.position.z - b.position.z);
+    }
+    for (let i = 0; i < floatSpinProps.length; i++) {
+      const p = floatSpinProps[i];
+      p.position.y = p.userData.baseY + Math.sin(t * 2.5) * 0.10;
+      p.rotation.y += dt * 1.6;
+    }
+    for (let i = 0; i < floatOnlyProps.length; i++) {
+      const p = floatOnlyProps[i];
+      p.position.y = p.userData.baseY + Math.sin(t * 2.5) * 0.10;
+    }
+    for (let i = 0; i < torchLights.length; i++) {
+      const tl = torchLights[i];
+      tl.light.intensity = tl.baseIntensity + Math.sin(t * 11) * 0.18 + Math.cos(t * 17) * 0.1;
+    }
+    for (let i = 0; i < flags.length; i++) {
+      flags[i].rotation.y = Math.sin(t * 3.2) * 0.18;
+    }
+    for (let i = 0; i < smokePuffs.length; i++) {
+      const p = smokePuffs[i];
+      const cycle = ((t * 0.6 + p.userData.phase) % 3) / 3;
+      p.position.y = p.userData.baseY + cycle * 1.6;
+      const s = 1 - cycle * 0.5;
+      p.scale.set(s, s, s);
+    }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const feetY = camera.position.y - CFG.height;
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z, feetY)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz, feetY)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+
+    const groundY = computeGroundY(camera.position.x, camera.position.z, camera.position.y - CFG.height);
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= groundY + CFG.height) {
+      camera.position.y = groundY + CFG.height;
+      if (player.velY < 0) player.velY = 0;
+      player.onGround = true;
+    } else {
+      player.onGround = false;
+    }
+
+    const zLabel = currentZoneLabel();
+    if (zLabel !== lastZone) {
+      lastZone = zLabel;
+      updateStats();
+    }
+
+    updateInspect();
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check de contrato + validador completo de grillas
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const issues = [];
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+    if (d && d.key && fr.items.indexOf(d.key) < 0) issues.push('door.key not frozen: ' + d.key);
+
+    function checkGrid(propId, grid, palette) {
+      if (!grid || !grid.length) return;
+      const w = grid[0].length;
+      grid.forEach(function (row, rIdx) {
+        if (row.length !== w) issues.push(propId + ' row[' + rIdx + '] width ' + row.length + ' != ' + w);
+        for (let c = 0; c < row.length; c++) {
+          const ch = row[c];
+          if (ch !== '.' && palette[ch] == null) issues.push(propId + ' char "' + ch + '" not in palette');
+        }
+      });
+    }
+
+    SK.proposed.forEach(function (p) {
+      if (p.grid && p.palette) checkGrid(p.id, p.grid, p.palette);
+      if (p.layers && p.palette) p.layers.forEach(function (l) { checkGrid(p.id, l.grid, p.palette); });
+      if (p.texture) checkGrid(p.id, p.texture.grid, p.texture.palette);
+      if (p.textures) {
+        Object.keys(p.textures).forEach(function (k) { checkGrid(p.id + '.' + k, p.textures[k].grid, p.textures[k].palette); });
+      }
+      if (p.crystal && p.crystal.layers) p.crystal.layers.forEach(function (l) { checkGrid(p.id + '.crystal', l.grid, p.crystal.palette); });
+      if (p.padlock && p.padlock.layers) p.padlock.layers.forEach(function (l) { checkGrid(p.id + '.padlock', l.grid, p.padlock.palette); });
+      if (p.view2d && p.view2d.grid && p.view2d.palette) checkGrid(p.id + '.view2d', p.view2d.grid, p.view2d.palette);
+    });
+
+    if (issues.length) console.warn('[SKETCH FPS] issues:', issues);
+    else console.log('[SKETCH FPS] self-check ok (contrato + todas las grillas 2D/2.5D)');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

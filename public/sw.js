@@ -1,5 +1,5 @@
-// Service worker — network-first para HTML (evita quedarse con index/home viejos).
-const PRECACHE = 'precache-v2026-03';
+// Service worker — network-first para HTML y JS del FPS (evita assets stale).
+const PRECACHE = 'precache-v2026-12-16-gov';
 const PRECACHE_URLS = [
   'favicon.ico',
   '/offline.html'
@@ -27,13 +27,16 @@ self.addEventListener('fetch', event => {
 
   const accept = req.headers.get('accept') || '';
   const isNavigate = req.mode === 'navigate' || accept.indexOf('text/html') !== -1;
+  let path = '';
+  try { path = new URL(req.url).pathname || ''; } catch (e) { path = ''; }
+  const isFpsJs = path.indexOf('/games/FPS/') !== -1 && /\.(js|css)(\?|$)/i.test(path);
 
-  // HTML / navegación: red primero, cache de respaldo.
-  if (isNavigate) {
+  // HTML / navegación / JS+CSS del FPS: red primero.
+  if (isNavigate || isFpsJs) {
     event.respondWith(
       fetch(req)
         .then(res => res)
-        .catch(() => caches.match('/offline.html'))
+        .catch(() => caches.match(isNavigate ? '/offline.html' : req))
     );
     return;
   }

@@ -53,7 +53,15 @@ function makeItemSlot(item, opts) {
   }
   const ico = document.createElement('span');
   ico.className = 'inv-slot-ico';
-  ico.textContent = opts.icon || itemIcon(item);
+  // Icon controller: LOOK raster si hay; si no emoji IDENTITY (opts.icon fuerza texto).
+  if (opts.icon) {
+    ico.textContent = opts.icon;
+  } else if (typeof fillIconElement === 'function') {
+    var iid = item.id || item.defKey || item.resourceKey;
+    fillIconElement(ico, iid, { size: opts.iconSize || 28, fallback: itemIcon(item) });
+  } else {
+    ico.textContent = itemIcon(item);
+  }
   el.appendChild(ico);
   const qty = item.quantity || item.amount || 1;
   if (qty > 1) {
