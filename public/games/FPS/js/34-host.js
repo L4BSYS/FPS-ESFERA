@@ -1774,6 +1774,9 @@
       owner: state.owner || opts.owner || null,
       region: currentRegion() || opts.region || null
     });
+    // Invalidar place capital stale ANTES del loadLevel (si no, tryPlaceGov
+    // lee __lagrietaQuadrantInfo.placeId=lujania y reincarna el municipio).
+    try { publishQuadrantInfo(); } catch (ePub) {}
     // Mantener fallbacks alineados al sector actual (post-capital).
     try {
       if (state.owner) ownerFallback = state.owner;

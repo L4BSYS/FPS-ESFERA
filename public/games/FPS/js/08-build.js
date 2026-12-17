@@ -1409,23 +1409,23 @@
             door.isInteractable = true;
             door.isPickupable = false;
             door.castShadow = true;
-            if (leaf) {
-              leaf.userData.isDoor = true;
-              leaf.userData.doorRoot = door;
-              leaf.userData.doorLeaf = leaf;
-              leaf.isInteractable = true;
-              // Copiar estado en leaf para raycast → tryOpenDoor(leaf)
-              leaf.userData.locked = true;
-              leaf.userData.requiredKey = 'golden_key';
-              leaf.userData.open = false;
+            function tagDoorHit(mesh) {
+              if (!mesh) return;
+              mesh.userData = mesh.userData || {};
+              mesh.userData.isDoor = true;
+              mesh.userData.doorRoot = door;
+              mesh.userData.doorLeaf = leaf || mesh;
+              mesh.userData.locked = true;
+              mesh.userData.requiredKey = 'golden_key';
+              mesh.userData.open = false;
+              mesh.isInteractable = true;
+              mesh.isPickupable = false;
             }
+            if (leaf) tagDoorHit(leaf);
             // También marcar marco para hit
-            boxes.forEach(function (b) {
-              b.userData.isDoor = true;
-              b.userData.doorRoot = door;
-              b.userData.doorLeaf = leaf;
-              b.isInteractable = true;
-            });
+            boxes.forEach(function (b) { tagDoorHit(b); });
+            // Collider invisible: tiene que ser isDoor o el raycast E lo filtra afuera.
+            if (door.userData.collideMesh) tagDoorHit(door.userData.collideMesh);
             try { ensureDoorStableId(door); } catch (e) {}
             door.updateMatrixWorld(true);
             scene.add(door);

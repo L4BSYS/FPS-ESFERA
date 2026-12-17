@@ -624,22 +624,10 @@
     return Math.hypot(x - keep.x, z - keep.z) < keep.radius;
   }
 
-  /** Solo capitales (place canónico), no cualquier tile de facción. */
+  /** Solo capitales reales (place/quadrant), no cualquier tile de facción. */
   function isGovCapitalKeepOutActive() {
     try {
-      var place = null;
-      try {
-        var q = new URLSearchParams(window.location.search);
-        place = q.get('place');
-      } catch (eQ) {}
-      if (place && typeof govBuildingVariantForPlace === 'function' && govBuildingVariantForPlace(place)) {
-        return true;
-      }
-      var info = window.__lagrietaQuadrantInfo;
-      if (info && info.placeId && typeof govBuildingVariantForPlace === 'function' &&
-          govBuildingVariantForPlace(info.placeId)) {
-        return true;
-      }
+      if (typeof isGovCapitalSession === 'function' && isGovCapitalSession()) return true;
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current &&
           String(LEVEL.current).indexOf('cuadrante-') === 0) {
         return true;
@@ -817,8 +805,60 @@
   }
 
   /**
-   * Path real de JUGAR/capital: 34-host carga mundo-1 + __lagrietaQuadrantMode,
-   * no los defs cuadrante-*. Solo spawnea si place es capital (IDENTITY map).
+   * ¿Esta sesión ES la capital de alguna facción?
+   * Solo por place canónico alineado al quadrant actual, o por quadrant id.
+   * Nunca “tengo facción ⇒ pongo municipio” (eso reincarnaba la capital en cada vecino).
+   */
+  function isGovCapitalSession(opts) {
+    opts = opts || {};
+    var place = opts.place || null;
+    var qid = opts.quadrantId || null;
+    try {
+      var q = new URLSearchParams(window.location.search);
+      if (!place) place = q.get('place');
+      if (!qid) qid = q.get('quadrant');
+    } catch (e) {}
+    try {
+      if (!qid && typeof window !== 'undefined') qid = window.__lagrietaQuadrantId || null;
+      var info = window.__lagrietaQuadrantInfo;
+      if (info) {
+        if (!qid && info.quadrantId) qid = info.quadrantId;
+        // place del info solo si el info es del mismo quadrant (anti-stale post-travel)
+        if (!place && info.placeId && (!qid || !info.quadrantId || info.quadrantId === qid)) {
+          place = info.placeId;
+        }
+      }
+    } catch (e2) {}
+
+    var caps = null;
+    try {
+      caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+    } catch (e3) { caps = null; }
+
+    if (qid && caps) {
+      var keys = Object.keys(caps);
+      for (var i = 0; i < keys.length; i++) {
+        var c = caps[keys[i]];
+        if (c && c.quadrant === qid) return true;
+      }
+    }
+    if (place && typeof govBuildingVariantForPlace === 'function' && govBuildingVariantForPlace(place)) {
+      if (qid && caps) {
+        var keys2 = Object.keys(caps);
+        for (var j = 0; j < keys2.length; j++) {
+          var c2 = caps[keys2[j]];
+          if (c2 && c2.place === place) return c2.quadrant === qid;
+        }
+      }
+      // Place capital sin qid conocido (boot raro): permitir.
+      if (!qid) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Path real de JUGAR/capital: 34-host carga mundo-1 + __lagrietaQuadrantMode.
+   * Solo spawnea si el cuadrante/place actual ES capital — no por facción sola.
    */
   function tryPlaceGovBuildingForCurrentCapital(opts) {
     opts = opts || {};
@@ -828,32 +868,60 @@
     }
     var place = opts.place || null;
     var faction = opts.faction || null;
+    var qid = opts.quadrantId || null;
     try {
       var q = new URLSearchParams(window.location.search);
       if (!place) place = q.get('place');
       if (!faction) faction = q.get('owner') || q.get('tileOwner') || q.get('devFaction');
+      if (!qid) qid = q.get('quadrant');
     } catch (e) {}
     try {
+      if (!qid && typeof window !== 'undefined') qid = window.__lagrietaQuadrantId || null;
       var info = window.__lagrietaQuadrantInfo;
       if (info) {
-        if (!place && info.placeId) place = info.placeId;
+        if (!qid && info.quadrantId) qid = info.quadrantId;
+        if (!place && info.placeId && (!qid || !info.quadrantId || info.quadrantId === qid)) {
+          place = info.placeId;
+        }
         if (!faction && (info.owner || info.tileOwner)) faction = info.owner || info.tileOwner;
       }
     } catch (e2) {}
+
+    if (!isGovCapitalSession({ place: place, quadrantId: qid })) {
+      console.warn('[gov] skip — not capital sector', { place: place, qid: qid, faction: faction });
+      return null;
+    }
 
     var variant = null;
     if (place && typeof govBuildingVariantForPlace === 'function') {
       variant = govBuildingVariantForPlace(place);
     }
-    if (!variant && faction && typeof govBuildingVariantForFaction === 'function') {
-      // Fallback: facción con capital conocida (JUGAR siempre manda a capital).
-      variant = govBuildingVariantForFaction(faction);
+    if (!variant && qid) {
+      try {
+        var caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+        if (caps) {
+          Object.keys(caps).forEach(function (k) {
+            if (variant) return;
+            var c = caps[k];
+            if (c && c.quadrant === qid) {
+              place = place || c.place;
+              faction = faction || k;
+              if (typeof govBuildingVariantForPlace === 'function') {
+                variant = govBuildingVariantForPlace(c.place);
+              }
+              if (!variant && typeof govBuildingVariantForFaction === 'function') {
+                variant = govBuildingVariantForFaction(k);
+              }
+            }
+          });
+        }
+      } catch (eCap) {}
     }
     if (!variant) {
-      console.warn('[gov] skip — no capital variant', { place: place, faction: faction });
+      console.warn('[gov] skip — no capital variant', { place: place, faction: faction, qid: qid });
       return null;
     }
-    console.warn('[gov] tryPlace', { place: place, faction: faction, variant: variant });
+    console.warn('[gov] tryPlace', { place: place, faction: faction, variant: variant, qid: qid });
     return placeGovBuildingForCapital(faction || place);
   }
 
@@ -864,6 +932,7 @@
   global.placeGovBuilding = placeGovBuilding;
   global.placeGovBuildingForCapital = placeGovBuildingForCapital;
   global.tryPlaceGovBuildingForCurrentCapital = tryPlaceGovBuildingForCurrentCapital;
+  global.isGovCapitalSession = isGovCapitalSession;
   global.placeGovCapitalPlazaExtras = placeGovCapitalPlazaExtras;
   global.GOV_CAPITAL_KEEP_OUT_R = GOV_CAPITAL_KEEP_OUT_R;
   global.getGovCapitalKeepOut = getGovCapitalKeepOut;

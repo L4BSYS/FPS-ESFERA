@@ -1874,9 +1874,18 @@ function serializeProps(list, isNode) {
 }
 function clearWorldProps() {
   [...worldItems, ...resourceNodes].forEach(o => {
-      scene.remove(o);
-      const i = collidableObjects.indexOf(o);
-      if (i > -1) collidableObjects.splice(i, 1);
+      try {
+        if (typeof scrubCollidableProxies === 'function') scrubCollidableProxies(o);
+        else {
+          const i = collidableObjects.indexOf(o);
+          if (i > -1) collidableObjects.splice(i, 1);
+          if (o && o.userData && o.userData.collideMesh) {
+            const j = collidableObjects.indexOf(o.userData.collideMesh);
+            if (j > -1) collidableObjects.splice(j, 1);
+          }
+        }
+      } catch (eScrub) {}
+      try { scene.remove(o); } catch (eRm) {}
   });
   worldItems.length = 0;
   resourceNodes.length = 0;

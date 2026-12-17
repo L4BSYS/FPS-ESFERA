@@ -1070,6 +1070,17 @@
           for (let oi = 0; oi < objects.length; oi++) {
             const obj = objects[oi];
             // — skip non‐collidables —
+            // Ghost proxies (gov/LOOK collideMesh): child still has parent, but
+            // the root was scene.remove'd — AABB stale en capital/plaza.
+            if (obj && obj.userData && (obj.userData.govCollider || obj.userData.lookCollider)) {
+              let asc = obj;
+              let underScene = false;
+              while (asc) {
+                if (typeof scene !== 'undefined' && asc === scene) { underScene = true; break; }
+                asc = asc.parent;
+              }
+              if (!underScene) continue;
+            }
             if (
               !obj ||
               !obj.visible ||
@@ -2622,14 +2633,16 @@
                   }
                   let promptText = '';
                   if (target.userData?.isDoor) {
-                      if (target.userData.target) {
-                          promptText = target.userData.locked ?
+                      const doorRoot = target.userData.doorRoot || target;
+                      const doorUd = doorRoot.userData || target.userData || {};
+                      if (doorUd.target || target.userData.target) {
+                          promptText = doorUd.locked ?
                               "[E] Necesitás la llave para cruzar" :
-                              `[E] Cruzar la puerta`;
+                              `[E] Cruzar → ${doorUd.targetName || (doorUd.target && doorUd.target.name) || 'vecino'}`;
                       } else {
-                          promptText = target.userData.locked ?
+                          promptText = doorUd.locked ?
                               "[E] Abrir puerta (llave)" :
-                              `[E] ${target.userData.open ? "Cerrar" : "Abrir"} puerta`;
+                              `[E] ${doorUd.open ? "Cerrar" : "Abrir"} puerta`;
                       }
                   } else if (target.isPickupable) {
                       promptText = target.userData && (target.userData.tutorialBag || target.userData.playgroundBag)
@@ -2833,9 +2846,9 @@
               }
           } catch (e) {}
 
-          // Puerta-portal: al abrirla, viajamos al nivel destino
-          if (door.userData.open && door.userData.target && typeof goThroughDoor === 'function') {
-              goThroughDoor(door);
+          // Puerta-portal: viajar con el ROOT (hoja/collider no siempre traen target).
+          if (stateHost.userData.open && stateHost.userData.target && typeof goThroughDoor === 'function') {
+              goThroughDoor(root);
           }
       }
 

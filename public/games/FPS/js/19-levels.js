@@ -184,7 +184,7 @@ function addPortalDoor(side, x, z, rotY, spec) {
   door.rotation.y = rotY || 0;
   door.userData.portal = true;
   door.userData.doorSide = side;
-  door.userData.target = {
+  const target = {
     to: spec.to,
     spawn: spec.spawn || null,
     quadrant: spec.quadrant || null,
@@ -194,14 +194,42 @@ function addPortalDoor(side, x, z, rotY, spec) {
     region: spec.region != null ? spec.region : null,
     place: spec.place || null
   };
-  door.userData.targetName = spec.name || spec.to;
-  if (spec.locked) {
-    door.userData.locked = true;
-    door.userData.requiredKey = spec.key || 'golden_key';
-  } else {
-    door.userData.locked = false;
-    door.userData.requiredKey = null;
-    try { door.material.color.setHex(0x2a7be0); } catch (e) {}
+  const targetName = spec.name || spec.to;
+  const locked = !!spec.locked;
+  const requiredKey = locked ? (spec.key || 'golden_key') : null;
+  door.userData.target = target;
+  door.userData.targetName = targetName;
+  door.userData.locked = locked;
+  door.userData.requiredKey = requiredKey;
+  // Propagar a hoja/collider (raycast E pega ahí, no al Group raíz).
+  function syncPortalHit(mesh) {
+    if (!mesh || !mesh.userData) return;
+    mesh.userData.portal = true;
+    mesh.userData.doorSide = side;
+    mesh.userData.target = target;
+    mesh.userData.targetName = targetName;
+    mesh.userData.locked = locked;
+    mesh.userData.requiredKey = requiredKey;
+    mesh.userData.isDoor = true;
+    mesh.userData.doorRoot = door;
+    mesh.isInteractable = true;
+  }
+  syncPortalHit(door.userData.doorLeaf);
+  syncPortalHit(door.userData.collideMesh);
+  if (door.children && door.children.length) {
+    door.children.forEach(function (c) {
+      if (c && c.isMesh) syncPortalHit(c);
+    });
+  }
+  if (!locked) {
+    try {
+      const leaf = door.userData.doorLeaf;
+      if (leaf && leaf.material && leaf.material.color) {
+        leaf.material.color.setHex(0x2a7be0);
+      } else if (door.material && door.material.color) {
+        door.material.color.setHex(0x2a7be0);
+      }
+    } catch (e) {}
   }
   roomObjects.push(door);
   return door;
@@ -429,6 +457,64 @@ function clearActiveBullets() {
 }
 
 // opts.silentNpcs: sacar NPCs sin die()/loot (cruce de cuadrante / soft travel).
+/** Saca de collidableObjects el proxy hit (collideMesh / lookCollider / gov) de un root. */
+function scrubCollidableProxies(root) {
+  if (!root || typeof collidableObjects === 'undefined' || !collidableObjects) return;
+  function pull(o) {
+    if (!o) return;
+    const i = collidableObjects.indexOf(o);
+    if (i > -1) collidableObjects.splice(i, 1);
+  }
+  try {
+    if (root.userData && root.userData.collideMesh) pull(root.userData.collideMesh);
+  } catch (e) {}
+  try {
+    if (typeof root.traverse === 'function') {
+      root.traverse(function (o) {
+        if (!o || !o.userData) return;
+        if (o.userData.lookCollider || o.userData.govCollider ||
+            (o.userData.isDoor && o !== root)) {
+          pull(o);
+        }
+      });
+    }
+  } catch (e2) {}
+  pull(root);
+}
+
+/** Colliders huérfanos: ya no cuelgan de scene (ghost AABB municipio/LOOK). */
+function purgeOrphanColliders() {
+  if (typeof collidableObjects === 'undefined' || !collidableObjects) return 0;
+  if (typeof scene === 'undefined' || !scene) return 0;
+  let removed = 0;
+  for (let i = collidableObjects.length - 1; i >= 0; i--) {
+    const o = collidableObjects[i];
+    if (!o) {
+      collidableObjects.splice(i, 1);
+      removed++;
+      continue;
+    }
+    let inScene = false;
+    try {
+      let p = o;
+      while (p) {
+        if (p === scene) { inScene = true; break; }
+        p = p.parent;
+      }
+    } catch (e) { inScene = false; }
+    if (inScene) continue;
+    // No tocar ground activo (se limpia aparte si roomGround).
+    if (roomGround && (o === roomGround.collider || o === roomGround.mesh)) continue;
+    if (typeof groundMesh !== 'undefined' && o === groundMesh) continue;
+    collidableObjects.splice(i, 1);
+    removed++;
+  }
+  if (removed) {
+    try { console.warn('[teardown] purged orphan colliders', removed); } catch (eL) {}
+  }
+  return removed;
+}
+
 function teardownLevel(opts) {
   opts = opts || {};
   const silentNpcs = opts.silentNpcs === true;
@@ -445,9 +531,8 @@ function teardownLevel(opts) {
   try { clearStructures(); } catch (e) {}
   try {
     placedStatics.slice().forEach(function (x) {
-      scene.remove(x.mesh);
-      const i = collidableObjects.indexOf(x.mesh);
-      if (i > -1) collidableObjects.splice(i, 1);
+      scrubCollidableProxies(x.mesh);
+      try { scene.remove(x.mesh); } catch (eRm) {}
     });
     placedStatics.length = 0;
   } catch (e) {}
@@ -465,9 +550,8 @@ function teardownLevel(opts) {
     if (typeof enemySpawns !== 'undefined' && enemySpawns) enemySpawns.length = 0;
   } catch (e) {}
   roomObjects.slice().forEach(function (o) {
+    scrubCollidableProxies(o);
     try { scene.remove(o); } catch (e) {}
-    const i = collidableObjects.indexOf(o);
-    if (i > -1) collidableObjects.splice(i, 1);
   });
   roomObjects = [];
   if (roomGround) {
@@ -479,6 +563,8 @@ function teardownLevel(opts) {
     roomGround = null;
   }
   try { if (typeof clearFloorPatches === 'function') clearFloorPatches(); } catch (eFl) {}
+  // Barrido final: collideMesh LOOK/gov que quedaron en el array sin parent en scene.
+  try { purgeOrphanColliders(); } catch (ePurge) {}
   try { updateSpatialPartition(); } catch (e) {}
 }
 
@@ -892,24 +978,28 @@ function goThroughDoor(door) {
     } catch (e) {}
     return;
   }
-  const spec = door && door.userData && door.userData.target;
-  if (!spec || !spec.to) return;
+  // Preferir root LOOK (hoja/collider pueden no traer target).
+  const rootDoor = (door && door.userData && door.userData.doorRoot) || door;
+  const rootSpec = (rootDoor && rootDoor.userData && rootDoor.userData.target) ||
+    (door && door.userData && door.userData.target);
+  if (!rootSpec || !rootSpec.to) return;
   // Puerta entre cuadrantes: soft travel en la misma sesión (fade + loadLevel).
   // Fallback a full reload sólo si el host de cuadrante no está montado.
-  if (spec.quadrant) {
+  if (rootSpec.quadrant) {
     try {
-      const exitSide = door.userData && door.userData.doorSide;
+      const exitSide = (rootDoor.userData && rootDoor.userData.doorSide) ||
+        (door.userData && door.userData.doorSide);
       const opposite = { north: 'south', south: 'north', east: 'west', west: 'east' }[exitSide];
       const originTile = tileIndexAtPlayer(resolveLevelDef(LEVEL.current));
       const entryTile = tileAcrossSide(originTile, exitSide);
-      const nextTile = entryTile != null ? entryTile : spec.tile;
+      const nextTile = entryTile != null ? entryTile : rootSpec.tile;
       // Dueño provisional del tile destino (sectores mixtos): cache del mapa.
-      let tileOwnerHint = spec.tileOwner || null;
-      let ownerHint = spec.owner || null;
+      let tileOwnerHint = rootSpec.tileOwner || null;
+      let ownerHint = rootSpec.owner || null;
       try {
         const wm = window.LaGrietaWorldMap;
         const control = wm && typeof wm.controlFor === 'function'
-          ? wm.controlFor(spec.quadrant) : null;
+          ? wm.controlFor(rootSpec.quadrant) : null;
         if (control) {
           if (!ownerHint && control.faction) ownerHint = control.faction;
           if (nextTile != null && control.tiles && control.tiles[nextTile] &&
@@ -920,14 +1010,30 @@ function goThroughDoor(door) {
           }
         }
       } catch (e) {}
+      // Guardrail: no “viajar” al mismo cuadrante (bug de target / vecinos).
+      let hereQ = null;
+      try {
+        hereQ = (typeof window !== 'undefined' && window.__lagrietaQuadrantId) ||
+          (window.__lagrietaQuadrantInfo && window.__lagrietaQuadrantInfo.quadrantId) ||
+          null;
+      } catch (eHere) { hereQ = null; }
+      if (hereQ && rootSpec.quadrant === hereQ &&
+          (nextTile == null || nextTile === (window.__lagrietaQuadrantInfo &&
+            window.__lagrietaQuadrantInfo.tile))) {
+        try {
+          if (typeof lvToast === 'function') lvToast('Esa puerta no lleva a otro sector');
+        } catch (eT) {}
+        console.warn('[door] same-quadrant target blocked', rootSpec.quadrant);
+        return;
+      }
       const travelOpts = {
-        quadrantId: spec.quadrant,
+        quadrantId: rootSpec.quadrant,
         arrive: opposite || null,
         tile: nextTile != null ? nextTile : null,
-        place: spec.place || null,
+        place: rootSpec.place || null,
         owner: ownerHint,
         tileOwner: tileOwnerHint,
-        region: spec.region || null
+        region: rootSpec.region || null
       };
       if (typeof window.__lagrietaTravelQuadrant === 'function') {
         try { playSound('door_open'); } catch (e) {}
@@ -938,12 +1044,12 @@ function goThroughDoor(door) {
       ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile'].forEach(function (key) {
         url.searchParams.delete(key);
       });
-      url.searchParams.set('quadrant', spec.quadrant);
+      url.searchParams.set('quadrant', rootSpec.quadrant);
       if (opposite) url.searchParams.set('arrive', opposite);
       if (nextTile != null) url.searchParams.set('tile', nextTile);
-      if (spec.owner) url.searchParams.set('owner', spec.owner);
-      if (spec.region) url.searchParams.set('region', spec.region);
-      if (spec.place) url.searchParams.set('place', spec.place);
+      if (rootSpec.owner) url.searchParams.set('owner', rootSpec.owner);
+      if (rootSpec.region) url.searchParams.set('region', rootSpec.region);
+      if (rootSpec.place) url.searchParams.set('place', rootSpec.place);
       url.searchParams.set('resume', '1');
       url.searchParams.set('from', 'door');
       window.__fpsLeaving = true;
@@ -955,11 +1061,22 @@ function goThroughDoor(door) {
     } catch (e) {
       console.warn('No se pudo viajar al cuadrante vecino:', e);
     }
+    return;
+  }
+  // Sin quadrant: portal entre niveles del FPS (tutorial/playground). Nunca
+  // recargar mundo-1 “porque to:mundo-1” en modo cuadrante — eso te deja igual.
+  if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode === true &&
+      rootSpec.to === 'mundo-1') {
+    console.warn('[door] quadrant portal missing .quadrant; abort reload same world');
+    try {
+      if (typeof lvToast === 'function') lvToast('Puerta sin destino de cuadrante');
+    } catch (eT2) {}
+    return;
   }
   LEVEL.transitioning = true;
   const from = LEVEL.current;
-  const dest = spec.to;
-  const spawn = spec.spawn || arrivalSpawn(resolveLevelDef(dest), from) || null;
+  const dest = rootSpec.to;
+  const spawn = rootSpec.spawn || arrivalSpawn(resolveLevelDef(dest), from) || null;
   try { playSound('door_open'); } catch (e) {}
   fadeLevelTransition(function () {
     loadLevel(dest, { spawn: spawn, from: from, preserveInventory: true });
