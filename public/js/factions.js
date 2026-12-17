@@ -13,7 +13,7 @@
 
     if (global.LaGrietaFactions) return;
 
-    var VERSION = 1;
+    var VERSION = 2;
 
     // color: uso general en UI y canvas (tema claro).
     // colorDark: variante con más luminosidad para fondos oscuros.
@@ -69,10 +69,10 @@
     // JUGAR del home spawnea acá en mode=defend.
     var FACTION_CAPITALS = {
         peronia: {
-            place: 'lujania',
-            name: 'Lujania',
-            quadrant: 'qc6r12',
-            tile: 9,
+            place: 'conurbano',
+            name: 'Conurbano Profundo',
+            quadrant: 'qc5r18',
+            tile: 15,
             region: 1
         },
         chetoslovakia: {

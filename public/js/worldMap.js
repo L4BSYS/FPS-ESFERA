@@ -18,7 +18,7 @@
 (function (global) {
     'use strict';
 
-    var VERSION = 2;
+    var VERSION = 3;
 
     // ------------------------------------------------------------
     //  1) Geometría base
@@ -152,6 +152,19 @@
         };
     }
 
+    // Vecinos jugables: además de estar en la grilla, deben tener tierra
+    // dentro de la silueta de Argenlandia. Las puertas y enlaces usan esta
+    // versión para no ofrecer acceso a mar abierto.
+    function neighborQuadrantsInPerimeter(id) {
+        var nb = neighborQuadrants(id);
+        if (!nb) return null;
+        var out = {};
+        ['north', 'south', 'west', 'east'].forEach(function (side) {
+            out[side] = nb[side] && quadrantInPerimeter(nb[side]) ? nb[side] : null;
+        });
+        return out;
+    }
+
     // ------------------------------------------------------------
     //  2b) Tiles de control (16 por sector)
     // ------------------------------------------------------------
@@ -197,6 +210,125 @@
     function invalidTileIndex(index) {
         var value = Number(index);
         return !isFinite(value) || value < 0 || value >= TILES || Math.floor(value) !== value;
+    }
+
+    // ------------------------------------------------------------
+    //  2c) Perímetro de Argenlandia y capitales
+    // ------------------------------------------------------------
+
+    // Cada tile es una celda fina de la grilla del mapa. Sólo la tierra
+    // dentro de la silueta es jugable/conquistable.
+    function cellIsLand(col, row) {
+        if (!inGrid(col, row)) return false;
+        var terrain = getTerrain();
+        return !!(terrain && terrain.LAND && terrain.LAND[row * COLS + col]);
+    }
+
+    function tileCellCoords(quadrantIdValue, tileIndex) {
+        var parsed = parseQuadrantId(quadrantIdValue);
+        if (!parsed || invalidTileIndex(tileIndex)) return null;
+        var idx = Number(tileIndex);
+        var tc = idx % TILES_PER_SIDE;
+        var tr = Math.floor(idx / TILES_PER_SIDE);
+        var col = parsed.qc * QUADRANT_SIZE + tc;
+        var row = parsed.qr * QUADRANT_SIZE + tr;
+        if (!inGrid(col, row)) return null;
+        return { col: col, row: row, index: idx, quadrantId: parsed.id };
+    }
+
+    function tileInPerimeter(quadrantIdValue, tileIndex) {
+        var coords = tileCellCoords(quadrantIdValue, tileIndex);
+        return coords ? cellIsLand(coords.col, coords.row) : false;
+    }
+
+    function tileIndicesInPerimeter(quadrantIdValue) {
+        var parsed = parseQuadrantId(quadrantIdValue);
+        if (!parsed) return [];
+        var out = [];
+        for (var i = 0; i < TILES; i++) {
+            if (tileInPerimeter(parsed.id, i)) out.push(i);
+        }
+        return out;
+    }
+
+    function quadrantInPerimeter(quadrantIdValue) {
+        var parsed = parseQuadrantId(quadrantIdValue);
+        if (!parsed || parsed.qc < 0 || parsed.qr < 0 || parsed.qc >= QCOLS || parsed.qr >= QROWS) {
+            return false;
+        }
+        var c0 = parsed.qc * QUADRANT_SIZE;
+        var r0 = parsed.qr * QUADRANT_SIZE;
+        var c1 = Math.min(COLS, c0 + QUADRANT_SIZE);
+        var r1 = Math.min(ROWS, r0 + QUADRANT_SIZE);
+        for (var r = r0; r < r1; r++) {
+            for (var c = c0; c < c1; c++) {
+                if (cellIsLand(c, r)) return true;
+            }
+        }
+        return false;
+    }
+
+    function firstTileInPerimeter(quadrantIdValue) {
+        var parsed = parseQuadrantId(quadrantIdValue);
+        if (!parsed) return null;
+        for (var i = 0; i < TILES; i++) {
+            if (tileInPerimeter(parsed.id, i)) return i;
+        }
+        return null;
+    }
+
+    function capitalEntries() {
+        var caps = registry && registry.FACTION_CAPITALS ? registry.FACTION_CAPITALS : null;
+        if (!caps) return [];
+        var out = [];
+        Object.keys(caps).forEach(function (key) {
+            var cap = caps[key];
+            if (!cap || !cap.quadrant) return;
+            var parsed = parseQuadrantId(cap.quadrant);
+            if (!parsed) return;
+            out.push({
+                faction: normalizeFaction(key) || key,
+                place: cap.place || null,
+                name: cap.name || cap.place || key,
+                quadrant: parsed.id,
+                tile: cap.tile != null ? Number(cap.tile) : null,
+                region: cap.region != null ? Number(cap.region) : null
+            });
+        });
+        return out;
+    }
+
+    function capitalForQuadrant(quadrantIdValue) {
+        var parsed = parseQuadrantId(quadrantIdValue);
+        if (!parsed) return null;
+        var list = capitalEntries();
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].quadrant === parsed.id) return list[i];
+        }
+        return null;
+    }
+
+    function capitalOwnerForQuadrant(quadrantIdValue) {
+        var cap = capitalForQuadrant(quadrantIdValue);
+        return cap ? cap.faction : null;
+    }
+
+    function capitalFactionForPlace(placeId) {
+        if (!placeId) return null;
+        var id = String(placeId).trim();
+        var list = capitalEntries();
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].place === id) return list[i].faction;
+        }
+        return null;
+    }
+
+    function capitalTiles(factionKey) {
+        var owner = normalizeFaction(factionKey);
+        var tiles = emptyTiles();
+        if (!owner) return tiles;
+        for (var i = 0; i < TILES; i++) tiles[i] = { f: owner, p: 0 };
+        return tiles;
     }
 
     function emptyTiles() {
@@ -342,6 +474,8 @@
                     landCells: landCells,
                     totalCells: total,
                     landRatio: total ? landCells / total : 0,
+                    inPerimeter: landCells > 0,
+                    capital: capitalForQuadrant(id),
                     regionCells: regionCells,
                     placeIds: placeIds[id] || []
                 };
@@ -417,12 +551,12 @@
     // t = posición dentro de la banda de la región, z = zoom mínimo.
     // El mapa resuelve row/col con su matriz REG; acá vive sólo la definición.
     var CANONICAL_PLACES = [
-        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.5, z: 1, game: 'intro', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
-        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.55, z: 1, desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
-        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, game: 'fps', desc: 'La base inicial. Acá se gesta la rebelión.' },
-        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.5, z: 1, locked: true, desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.' },
-        { id: 'conurbano', name: 'Conurbano Profundo', icon: '\uD83C\uDF2D', lat: -36, reg: 1, t: 0.4, z: 2.5, desc: 'Fervor político, choripán y lealtad al líder carismático.' },
-        { id: 'chetohills', name: 'Cheto Hills', icon: '\uD83E\uDD42', lat: -30, reg: 3, t: 0.5, z: 2.5, desc: 'Barrio cerrado de Chetoslovacos orgullosos de su privilegio.' },
+        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.5, z: 2.5, game: 'intro', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
+        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.55, z: 2.5, desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
+        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, capital: true, game: 'fps', desc: 'La base inicial. Acá se gesta la rebelión.' },
+        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.5, z: 2.5, locked: true, desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.' },
+        { id: 'conurbano', name: 'Conurbano Profundo', icon: '\uD83C\uDF2D', lat: -36, reg: 1, t: 0.4, z: 1, capital: true, desc: 'Fervor político, choripán y lealtad al líder carismático.' },
+        { id: 'chetohills', name: 'Cheto Hills', icon: '\uD83E\uDD42', lat: -30, reg: 3, t: 0.5, z: 1, capital: true, desc: 'Barrio cerrado de Chetoslovacos orgullosos de su privilegio.' },
         { id: 'pandora', name: 'Feria de Pandora', icon: '\uD83D\uDCB0', lat: -37.5, reg: 2, t: 0.5, z: 3, desc: 'Pandora, la astuta comerciante, tiene todo… a un precio.' },
         { id: 'jubilado', name: 'Plaza del Jubilado Justiciero', icon: '\uD83D\uDC74', lat: -28.5, reg: 1, t: 0.3, z: 5, desc: 'Sabiduría de barrio. Siempre tiene algo para decirte.' },
         { id: 'gato', name: 'Guarida de El Gato', icon: '\uD83D\uDC08\u200D\u2B1B', lat: -33.5, reg: 3, t: 0.7, z: 5, locked: true, desc: 'El Chetoslovako más hábil en el arte del engaño.' },
@@ -440,6 +574,7 @@
                 reg: place.reg,
                 t: place.t,
                 z: place.z,
+                capital: !!place.capital,
                 locked: !!place.locked,
                 game: place.game || null,
                 desc: place.desc
@@ -456,27 +591,63 @@
     function setControl(id, data) {
         var parsed = parseQuadrantId(id);
         if (!parsed) return null;
-        if (!data) {
+        if (!data || !quadrantInPerimeter(parsed.id)) {
             delete controls[parsed.id];
             return null;
         }
+        var capOwner = capitalOwnerForQuadrant(parsed.id);
+        if (capOwner) {
+            var capRaw = normalizeTiles(data.tiles);
+            var capTiles = emptyTiles();
+            for (var ci = 0; ci < TILES; ci++) {
+                var capP = capRaw && capRaw[ci] && capRaw[ci].f === capOwner ? capRaw[ci].p : 0;
+                capTiles[ci] = { f: capOwner, p: Math.max(0, capP || 0) };
+            }
+            var capMacro = macroFromTiles(capTiles);
+            var capControl = {
+                quadrantId: parsed.id,
+                faction: capOwner,
+                dominant: capOwner,
+                points: capMacro.points,
+                contested: false,
+                tiles: capTiles,
+                tileCounts: capMacro.tileCounts,
+                seasonId: data.seasonId || null,
+                updatedAt: data.updatedAt || null,
+                capital: true
+            };
+            controls[parsed.id] = capControl;
+            return capControl;
+        }
         var tiles = normalizeTiles(data.tiles);
+        if (tiles) {
+            // Fuera del perímetro no hay dueño posible: se limpia cualquier
+            // tile de mar que llegue de un documento viejo o manipulado.
+            for (var ti = 0; ti < TILES; ti++) {
+                if (tiles[ti] && !tileInPerimeter(parsed.id, ti)) tiles[ti] = null;
+            }
+        }
         var macro = tiles ? macroFromTiles(tiles) : null;
         var key = normalizeFaction(data.faction) ||
             (macro && (macro.faction || macro.dominant)) ||
             normalizeFaction(data.dominant) || null;
-        if (!key) {
+        if (!key && !tiles) {
             delete controls[parsed.id];
             return null;
         }
-        // Sin grilla: sembrar 16 tiles del dueño para que FPS/mapa espejen.
+        // Sin grilla no se inventan 16 tiles por facción: sólo se conserva el
+        // macro explícito si vino en data, con grilla vacía (neutral por tile).
         if (!tiles) {
-            tiles = seedTiles({ faction: key });
+            tiles = emptyTiles();
             macro = macroFromTiles(tiles);
+        }
+        if (!key && macro && !macro.dominant) {
+            delete controls[parsed.id];
+            return null;
         }
         var control = {
             quadrantId: parsed.id,
-            faction: macro ? macro.faction : key,
+            faction: macro ? macro.faction : null,
             dominant: macro ? macro.dominant : key,
             points: macro ? macro.points : Math.max(0, Math.round(Number(data.points) || 0)),
             contested: macro ? macro.contested : data.contested === true,
@@ -616,7 +787,22 @@
         quadrantCenterCell: quadrantCenterCell,
         quadrantCenterLatLon: quadrantCenterLatLon,
         neighborQuadrants: neighborQuadrants,
+        neighborQuadrantsInPerimeter: neighborQuadrantsInPerimeter,
         buildQuadrants: buildQuadrants,
+
+        // Perímetro de Argenlandia
+        cellIsLand: cellIsLand,
+        tileCellCoords: tileCellCoords,
+        tileInPerimeter: tileInPerimeter,
+        tileIndicesInPerimeter: tileIndicesInPerimeter,
+        quadrantInPerimeter: quadrantInPerimeter,
+        firstTileInPerimeter: firstTileInPerimeter,
+
+        // Capitales (permanentes, control total de su cuadrante)
+        capitalForQuadrant: capitalForQuadrant,
+        capitalOwnerForQuadrant: capitalOwnerForQuadrant,
+        capitalFactionForPlace: capitalFactionForPlace,
+        capitalTiles: capitalTiles,
 
         // Tiles de control
         tileIndexForCell: tileIndexForCell,

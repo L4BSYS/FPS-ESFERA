@@ -898,31 +898,31 @@
   var HUB_PACKS = {
     peronia: {
       key: 'peronia',
-      capital: 'Lujania',
+      capital: 'Conurbano Profundo',
       ventanilla: {
-        face: ['Municipalidad', 'Lujania', 'E · trámite'],
+        face: ['Municipalidad', 'Conurbano', 'E · trámite'],
         title: 'Ventanilla · Municipalidad',
         prompt: '[E] Ventanilla',
         ask: 'Pasá. Dejá un dato de plaza (apodo / motivo) y confirmá el trámite.',
         inputLabel: 'Dato de plaza',
         inputPh: 'ej. reclamo cable / apodo',
-        done: 'Anotado en el libro. Sin cola digital todavía — esto es Lujania.',
-        toast: 'Trámite Lujania OK'
+        done: 'Anotado en el libro. Sin cola digital todavía — esto es Conurbano Profundo.',
+        toast: 'Trámite Conurbano OK'
       },
       npc: {
         face: ['Vecino', '¿Todo bien?', 'E · charlar'],
-        title: 'Vecino de Lujania',
+        title: 'Vecino del Conurbano',
         prompt: '[E] Hablar',
-        hola: 'Che, bienvenido a Lujania. Acá la plaza siempre tiene gente. ¿Qué necesitás?',
+        hola: 'Che, bienvenido al Conurbano Profundo. Acá la plaza siempre tiene gente. ¿Qué necesitás?',
         mirar: 'El ancla del medio es lo nuestro. Las puertas llevan a pelear tiles. La ventanilla atiende trámites.',
         laburo: 'Laburo formal después. Por ahora mirá, charlá y defendé la casa.',
-        toast: 'Charla en Lujania'
+        toast: 'Charla en el Conurbano'
       },
       puesto: {
         face: ['Verdulería', 'Sin stock', 'E · puesto'],
         title: 'Puesto · verdulería',
         prompt: '[E] Puesto',
-        boot: ['> verdulería Lujania', '> stock: vacío (v1)', '> volvé más tarde'],
+        boot: ['> verdulería Conurbano', '> stock: vacío (v1)', '> volvé más tarde'],
         toast: 'Puesto sin stock'
       }
     },

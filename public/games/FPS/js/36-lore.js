@@ -19,13 +19,13 @@
     'capital-welcome-peronia': {
       id: 'capital-welcome-peronia',
       factionKey: 'peronia',
-      title: 'Bienvenida · Lujania',
+      title: 'Bienvenida · Conurbano Profundo',
       ico: '🔴',
       sub: 'Capital Peronia',
-      unlockHint: 'Leé el cartel de bienvenida en Lujania (capital Peronia).',
-      face: ['Bienvenidos a Lujania', 'Capital de Peronia', 'E — leer aviso'],
+      unlockHint: 'Leé el cartel de bienvenida en Conurbano Profundo (capital Peronia).',
+      face: ['Bienvenidos al Conurbano', 'Capital de Peronia', 'E — leer aviso'],
       body: [
-        'Bienvenidos a Lujania, corazón de Peronia.',
+        'Bienvenidos a Conurbano Profundo, corazón de Peronia.',
         'Acá el pueblo manda… o eso dice el cartel.',
         'Defendé el ancla, mirá el mapa, y no te creas toda la propaganda.',
         'Esta lectura queda en Lore (ESC → Argenlandia) para volver a leerla.'

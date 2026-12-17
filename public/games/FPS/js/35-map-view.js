@@ -8,8 +8,12 @@
     quadrantId: null,
     tile: null,
     placeId: null,
-    mode: null
+    mode: null,
+    heading: null
   };
+  var headingRaf = 0;
+  var lastFrameHeadingSent = null;
+  var lastHeadingAt = 0;
   var bigOpen = false;
   var miniVisible = false;
   var pausedByMap = false;
@@ -112,7 +116,7 @@
     if (!foot) return;
     foot.innerHTML = isMapAdmin()
       ? 'Admin · podés entrar a cuadrantes · pin = sesión · <b>M</b> / <b>ESC</b> cierra'
-      : 'Mapa del país · pin = tu sesión · <b>M</b> / <b>ESC</b> cierra · solo lectura';
+      : 'Mapa del país · flecha = tu sesión · <b>M</b> / <b>ESC</b> cierra · solo lectura';
   }
 
   function factionColor(key) {
@@ -172,7 +176,7 @@
       } catch (e) {}
     }
     session.quadrantId = q || null;
-    session.tile = tile;
+    session.tile = validTileFor(q, tile);
     session.placeId = place;
     session.mode = mode;
     return session;
@@ -206,6 +210,99 @@
     return wm.parseQuadrantId(id);
   }
 
+  function headingCanvasAngle(yaw) {
+    var a = Number(yaw);
+    if (!isFinite(a)) a = 0;
+    // El jugador/cámara mira hacia -Z local: forward = (-sin yaw, 0, -cos yaw).
+    // En canvas +X=derecha (este), +Y=abajo (sur); +X mundo=este, +Z mundo=sur.
+    // Un arrow dibujado apuntando arriba (-Y) se rota con ángulo -yaw.
+    return Math.atan2(-Math.sin(a), Math.cos(a));
+  }
+
+  function validTileFor(qid, tile) {
+    if (qid == null || qid === '' || tile == null || tile === '') return null;
+    var n = Number(tile);
+    if (!isFinite(n)) return null;
+    var wm = ensureWM();
+    if (wm && typeof wm.tileInPerimeter === 'function') {
+      if (!wm.tileInPerimeter(qid, n)) return null;
+    }
+    return Math.max(0, Math.min(15, Math.floor(n)));
+  }
+
+  function capitalQuadrantIds() {
+    var out = [];
+    try {
+      var caps = global.LaGrietaFactions && global.LaGrietaFactions.FACTION_CAPITALS;
+      if (caps) {
+        Object.keys(caps).forEach(function (k) {
+          var c = caps[k];
+          if (c && c.quadrant) out.push(String(c.quadrant));
+        });
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function tilesForQuadrant(wm, qid) {
+    var ctrl = wm && wm.controlFor ? wm.controlFor(qid) : null;
+    if (ctrl && ctrl.tiles && ctrl.tiles.length) {
+      return { tiles: ctrl.tiles, owner: ctrl.faction || null, control: ctrl };
+    }
+    var cap = wm && wm.capitalForQuadrant ? wm.capitalForQuadrant(qid) : null;
+    if (cap && cap.faction) {
+      var out = [];
+      for (var i = 0; i < 16; i++) out.push({ f: cap.faction, p: 0 });
+      return { tiles: out, owner: cap.faction, control: null, capital: true };
+    }
+    return { tiles: null, owner: null, control: ctrl };
+  }
+
+  function strokeLandOutline(ctx, t, c0, r0, viewCols, viewRows, ox, oy, cell) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(226,232,220,0.72)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    function landAt(c, r) {
+      if (c < 0 || r < 0 || c >= t.COLS || r >= t.ROWS) return false;
+      return !!t.LAND[r * t.COLS + c];
+    }
+    for (var fr = 0; fr < viewRows; fr++) {
+      for (var fc = 0; fc < viewCols; fc++) {
+        var col = c0 + fc;
+        var row = r0 + fr;
+        if (!landAt(col, row)) continue;
+        var x = ox + fc * cell;
+        var y = oy + fr * cell;
+        if (!landAt(col, row - 1)) { ctx.moveTo(x, y); ctx.lineTo(x + cell, y); }
+        if (!landAt(col, row + 1)) { ctx.moveTo(x, y + cell); ctx.lineTo(x + cell, y + cell); }
+        if (!landAt(col - 1, row)) { ctx.moveTo(x, y); ctx.lineTo(x, y + cell); }
+        if (!landAt(col + 1, row)) { ctx.moveTo(x + cell, y); ctx.lineTo(x + cell, y + cell); }
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlayerArrow(ctx, x, y, size, heading) {
+    var s = Math.max(5, size);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(headingCanvasAngle(heading));
+    ctx.beginPath();
+    ctx.moveTo(0, -s);
+    ctx.lineTo(s * 0.72, s * 0.72);
+    ctx.lineTo(0, s * 0.34);
+    ctx.lineTo(-s * 0.72, s * 0.72);
+    ctx.closePath();
+    ctx.fillStyle = '#f0a31c';
+    ctx.strokeStyle = '#0b0e08';
+    ctx.lineWidth = Math.max(1.2, s * 0.16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawMap(canvas, mode) {
     if (!canvas) return;
     var wm = ensureWM();
@@ -217,7 +314,7 @@
     canvas.height = Math.max(1, Math.floor(cssH * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
-    ctx.fillStyle = '#0b0e08';
+    ctx.fillStyle = '#0d1822';
     ctx.fillRect(0, 0, cssW, cssH);
 
     if (!wm) {
@@ -229,65 +326,99 @@
     if (!placeIndex) buildPlaceIndex();
     readSessionFromEnv();
 
-    var qcols = wm.QCOLS;
-    var qrows = wm.QROWS;
-    var originQc = 0;
-    var originQr = 0;
-    var viewCols = qcols;
-    var viewRows = qrows;
-
     if (mode === 'neighborhood') {
       drawNeighborhood(ctx, wm, cssW, cssH);
       return;
     }
 
+    // Mapa completo: silueta gris neutra + tiles reclamados/capitales por facción.
+    var t = ensureTerrain();
     var pad = 10;
-    var cellW = (cssW - pad * 2) / viewCols;
-    var cellH = (cssH - pad * 2) / viewRows;
-    var cell = Math.min(cellW, cellH);
-    var gridW = cell * viewCols;
-    var gridH = cell * viewRows;
-    var ox = pad + (cssW - pad * 2 - gridW) / 2;
-    var oy = pad + (cssH - pad * 2 - gridH) / 2;
-
-    for (var r = 0; r < viewRows; r++) {
-      for (var c = 0; c < viewCols; c++) {
-        var qc = originQc + c;
-        var qr = originQr + r;
-        if (qc < 0 || qr < 0 || qc >= qcols || qr >= qrows) continue;
-        var id = wm.quadrantId(qc, qr);
-        var entry = placeIndex[id];
-        var x = ox + c * cell;
-        var y = oy + r * cell;
-        ctx.fillStyle = entry
-          ? factionColor(entry.factionKey)
-          : '#151910';
-        var isHere = session.quadrantId && id === session.quadrantId;
-        if (entry) {
-          ctx.globalAlpha = isHere ? 0.85 : 0.55;
-          ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
-          ctx.globalAlpha = 1;
-        } else {
-          ctx.fillStyle = isHere ? '#24301a' : '#151910';
-          ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+    if (t && t.LAND) {
+      var cols = t.COLS;
+      var rows = t.ROWS;
+      var fcW = (cssW - pad * 2) / cols;
+      var fcH = (cssH - pad * 2) / rows;
+      var fcell = Math.min(fcW, fcH);
+      var gw = fcell * cols;
+      var gh = fcell * rows;
+      var ox = pad + (cssW - pad * 2 - gw) / 2;
+      var oy = pad + (cssH - pad * 2 - gh) / 2;
+      ctx.fillStyle = '#555b52';
+      for (var r0 = 0; r0 < rows; r0++) {
+        for (var c0 = 0; c0 < cols; c0++) {
+          if (!t.LAND[r0 * cols + c0]) continue;
+          ctx.fillRect(ox + c0 * fcell, oy + r0 * fcell, fcell + 0.4, fcell + 0.4);
         }
-        ctx.strokeStyle = isHere ? '#f0a31c' : '#2c3722';
-        ctx.lineWidth = isHere ? 2 : 1;
-        ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
       }
-    }
-
-    // Pin sesión
-    if (session.quadrantId) {
-      var pin = parseQ(session.quadrantId);
-      if (pin) {
-        var pc = pin.qc - originQc;
-        var pr = pin.qr - originQr;
-        if (pc >= 0 && pr >= 0 && pc < viewCols && pr < viewRows) {
-          var px = ox + pc * cell + cell / 2;
-          var py = oy + pr * cell + cell / 2;
-          drawPin(ctx, px, py, Math.max(6, cell * 0.22));
+      var ids = Object.create(null);
+      try {
+        var list = wm.listControls ? wm.listControls() : [];
+        for (var li = 0; li < list.length; li++) {
+          if (list[li] && list[li].quadrantId) ids[list[li].quadrantId] = true;
         }
+      } catch (e) {}
+      capitalQuadrantIds().forEach(function (id) { ids[id] = true; });
+      if (session.quadrantId) ids[session.quadrantId] = true;
+      Object.keys(ids).forEach(function (qid) {
+        var parsed = parseQ(qid);
+        if (!parsed) return;
+        var info = tilesForQuadrant(wm, parsed.id);
+        if (!info.tiles) return;
+        for (var ti = 0; ti < 16; ti++) {
+          var tile = info.tiles[ti];
+          if (!tile || !tile.f) continue;
+          var tc = ti % 4;
+          var tr = Math.floor(ti / 4);
+          var col = parsed.qc * 4 + tc;
+          var row = parsed.qr * 4 + tr;
+          if (col < 0 || row < 0 || col >= cols || row >= rows) continue;
+          if (!t.LAND[row * cols + col]) continue;
+          ctx.fillStyle = factionColor(tile.f);
+          ctx.globalAlpha = 0.82;
+          ctx.fillRect(ox + col * fcell, oy + row * fcell, fcell + 0.4, fcell + 0.4);
+          ctx.globalAlpha = 1;
+        }
+      });
+      strokeLandOutline(ctx, t, 0, 0, cols, rows, ox, oy, fcell);
+      var sq = parseQ(session.quadrantId);
+      if (sq) {
+        var stile = session.tile != null && session.tile !== '' && isFinite(Number(session.tile))
+          ? Math.max(0, Math.min(15, Number(session.tile)))
+          : null;
+        var scol = sq.qc * 4 + (stile != null ? stile % 4 : 2);
+        var srow = sq.qr * 4 + (stile != null ? Math.floor(stile / 4) : 2);
+        var sx = ox + (Math.max(0, Math.min(cols - 1, scol)) + 0.5) * fcell;
+        var sy = oy + (Math.max(0, Math.min(rows - 1, srow)) + 0.5) * fcell;
+        drawPlayerArrow(ctx, sx, sy, Math.max(6, fcell * 2.4), session.heading);
+      }
+    } else {
+      // Fallback esquemático sin terreno: gris neutro y control real.
+      var qcols = wm.QCOLS;
+      var qrows = wm.QROWS;
+      var cell = Math.min((cssW - pad * 2) / qcols, (cssH - pad * 2) / qrows);
+      var ox2 = pad + (cssW - pad * 2 - cell * qcols) / 2;
+      var oy2 = pad + (cssH - pad * 2 - cell * qrows) / 2;
+      for (var qr = 0; qr < qrows; qr++) {
+        for (var qc = 0; qc < qcols; qc++) {
+          var id = wm.quadrantId(qc, qr);
+          var info = tilesForQuadrant(wm, id);
+          var isHere = session.quadrantId === id;
+          ctx.fillStyle = info.owner ? factionColor(info.owner) : '#2b3029';
+          ctx.globalAlpha = info.owner ? 0.78 : 1;
+          ctx.fillRect(ox2 + qc * cell + 1, oy2 + qr * cell + 1, cell - 2, cell - 2);
+          ctx.globalAlpha = 1;
+          if (isHere) {
+            ctx.strokeStyle = '#f0a31c';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ox2 + qc * cell + 1, oy2 + qr * cell + 1, cell - 2, cell - 2);
+          }
+        }
+      }
+      var sq2 = parseQ(session.quadrantId);
+      if (sq2) {
+        drawPlayerArrow(ctx, ox2 + (sq2.qc + 0.5) * cell, oy2 + (sq2.qr + 0.5) * cell,
+          Math.max(6, cell * 0.5), session.heading);
       }
     }
 
@@ -331,99 +462,94 @@
     var c0 = originQc * qs;
     var r0 = originQr * qs;
     var sea = '#0d1822';
-    var fills = [sea, '#e0604a', '#e0b93f', '#5b8ff5'];
-    try {
-      if (wm.factionColor) {
-        fills[1] = wm.factionColor(1, 'dark') || fills[1];
-        fills[2] = wm.factionColor(2, 'dark') || fills[2];
-        fills[3] = wm.factionColor(3, 'dark') || fills[3];
-      }
-    } catch (e) {}
+    var landNeutral = '#555b52';
 
     ctx.fillStyle = sea;
     ctx.fillRect(0, 0, cssW, cssH);
 
-    if (t && t.LAND && t.REG) {
+    if (t && t.LAND) {
+      // 1) Tierra neutral gris (Argenlandia real, sin color de región).
+      ctx.fillStyle = landNeutral;
       for (var fr = 0; fr < fineRows; fr++) {
         for (var fc = 0; fc < fineCols; fc++) {
           var col = c0 + fc;
           var row = r0 + fr;
           if (col < 0 || row < 0 || col >= t.COLS || row >= t.ROWS) continue;
-          var idx = row * t.COLS + col;
-          var reg = t.LAND[idx] ? t.REG[idx] : 0;
-          ctx.fillStyle = fills[reg] || sea;
-          ctx.globalAlpha = reg ? 0.85 : 1;
+          if (!t.LAND[row * t.COLS + col]) continue;
           ctx.fillRect(ox + fc * cell, oy + fr * cell, cell + 0.5, cell + 0.5);
-          ctx.globalAlpha = 1;
         }
       }
+      // 2) Tiles reclamados y capitales con color de facción.
+      for (var tqr = 0; tqr < viewQRows; tqr++) {
+        for (var tqc = 0; tqc < viewQCols; tqc++) {
+          var tid = wm.quadrantId(originQc + tqc, originQr + tqr);
+          var info = tilesForQuadrant(wm, tid);
+          if (!info.tiles) continue;
+          for (var ti = 0; ti < 16; ti++) {
+            var tile = info.tiles[ti];
+            if (!tile || !tile.f) continue;
+            var ttc = ti % qs;
+            var ttr = Math.floor(ti / qs);
+            var tcol = (originQc + tqc) * qs + ttc;
+            var trow = (originQr + tqr) * qs + ttr;
+            if (tcol < 0 || trow < 0 || tcol >= t.COLS || trow >= t.ROWS) continue;
+            if (!t.LAND[trow * t.COLS + tcol]) continue;
+            ctx.fillStyle = factionColor(tile.f);
+            ctx.globalAlpha = 0.82;
+            ctx.fillRect(ox + (tqc * qs + ttc) * cell, oy + (tqr * qs + ttr) * cell,
+              cell + 0.5, cell + 0.5);
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+      // 3) Contorno real de Argenlandia.
+      strokeLandOutline(ctx, t, c0, r0, fineCols, fineRows, ox, oy, cell);
     } else {
-      // Fallback esquemático si no hay terreno.
+      // Fallback esquemático sin terreno.
       for (var qr = 0; qr < viewQRows; qr++) {
         for (var qc = 0; qc < viewQCols; qc++) {
           var id = wm.quadrantId(originQc + qc, originQr + qr);
-          var entry = placeIndex && placeIndex[id];
-          ctx.fillStyle = entry ? factionColor(entry.factionKey) : '#151910';
+          var infoF = tilesForQuadrant(wm, id);
+          ctx.fillStyle = infoF.owner ? factionColor(infoF.owner) : '#2b3029';
           ctx.fillRect(ox + qc * qs * cell, oy + qr * qs * cell, qs * cell, qs * cell);
         }
       }
     }
 
-    // Tiles de control (4×4) pintados sobre el terreno: la unidad real de
-    // dueño del cuadrante, igual que en el mapa del sitio.
-    for (var tqr = 0; tqr < viewQRows; tqr++) {
-      for (var tqc = 0; tqc < viewQCols; tqc++) {
-        var tid = wm.quadrantId(originQc + tqc, originQr + tqr);
-        var tctrl = wm.controlFor ? wm.controlFor(tid) : null;
-        if (!tctrl || !tctrl.tiles) continue;
-        for (var ti = 0; ti < 16; ti++) {
-          var tile = tctrl.tiles[ti];
-          if (!tile || !tile.f) continue;
-          var ttc = ti % qs;
-          var ttr = Math.floor(ti / qs);
-          var tx = ox + (tqc * qs + ttc) * cell;
-          var ty = oy + (tqr * qs + ttr) * cell;
-          ctx.fillStyle = factionColor(tile.f);
-          ctx.globalAlpha = 0.62;
-          ctx.fillRect(tx, ty, cell + 0.5, cell + 0.5);
-          ctx.globalAlpha = 1;
-        }
-        ctx.strokeStyle = 'rgba(11,14,8,0.4)';
-        ctx.lineWidth = 1;
-        for (var gi = 1; gi < qs; gi++) {
-          var vx = Math.round(ox + (tqc * qs + gi) * cell) + 0.5;
-          var vz = Math.round(oy + (tqr * qs + gi) * cell) + 0.5;
-          ctx.beginPath();
-          ctx.moveTo(vx, oy + tqr * qs * cell);
-          ctx.lineTo(vx, oy + (tqr + 1) * qs * cell);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(ox + tqc * qs * cell, vz);
-          ctx.lineTo(ox + (tqc + 1) * qs * cell, vz);
-          ctx.stroke();
-        }
-      }
-    }
-
-    // Grilla de sectores 3×3
-    ctx.strokeStyle = 'rgba(232,238,243,0.18)';
+    // Grilla de tiles 4×4 y sectores 3×3, sutiles.
+    ctx.strokeStyle = 'rgba(11,14,8,0.28)';
     ctx.lineWidth = 1;
-    for (var g = 0; g <= viewQCols; g++) {
-      var gx = ox + g * qs * cell;
+    for (var gl = 0; gl <= fineCols; gl++) {
+      var vx = Math.round(ox + gl * cell) + 0.5;
       ctx.beginPath();
-      ctx.moveTo(gx + 0.5, oy);
-      ctx.lineTo(gx + 0.5, oy + gridH);
+      ctx.moveTo(vx, oy);
+      ctx.lineTo(vx, oy + gridH);
+      ctx.stroke();
+    }
+    for (var gl2 = 0; gl2 <= fineRows; gl2++) {
+      var vz = Math.round(oy + gl2 * cell) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(ox, vz);
+      ctx.lineTo(ox + gridW, vz);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(232,238,243,0.22)';
+    for (var g = 0; g <= viewQCols; g++) {
+      var gx = Math.round(ox + g * qs * cell) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, oy);
+      ctx.lineTo(gx, oy + gridH);
       ctx.stroke();
     }
     for (var g2 = 0; g2 <= viewQRows; g2++) {
-      var gy = oy + g2 * qs * cell;
+      var gy = Math.round(oy + g2 * qs * cell) + 0.5;
       ctx.beginPath();
-      ctx.moveTo(ox, gy + 0.5);
-      ctx.lineTo(ox + gridW, gy + 0.5);
+      ctx.moveTo(ox, gy);
+      ctx.lineTo(ox + gridW, gy);
       ctx.stroke();
     }
 
-    // Resaltar sector actual + tile actual + pin
+    // Resaltar sector actual + tile actual + flecha de orientación.
     var hereQc = pq.qc - originQc;
     var hereQr = pq.qr - originQr;
     if (hereQc >= 0 && hereQr >= 0 && hereQc < viewQCols && hereQr < viewQRows) {
@@ -432,6 +558,8 @@
       var hw = qs * cell;
       var hh = qs * cell;
       var liveTile = session.tile;
+      var ax = hx + hw / 2;
+      var ay = hy + hh / 2;
       if (liveTile != null && liveTile !== '' && isFinite(Number(liveTile))) {
         var lt = Math.max(0, Math.min(15, Number(liveTile)));
         var ltc = lt % qs;
@@ -440,12 +568,14 @@
         var ly = oy + (hereQr * qs + ltr) * cell;
         ctx.strokeStyle = '#f0a31c';
         ctx.lineWidth = 2;
-        ctx.strokeRect(lx + 1, ly + 1, cell - 2, cell - 2);
+        ctx.strokeRect(lx + 1, ly + 1, Math.max(1, cell - 2), Math.max(1, cell - 2));
+        ax = lx + cell / 2;
+        ay = ly + cell / 2;
       }
       ctx.strokeStyle = '#f0a31c';
       ctx.lineWidth = 2;
       ctx.strokeRect(hx + 1, hy + 1, hw - 2, hh - 2);
-      drawPin(ctx, hx + hw / 2, hy + hh / 2, Math.max(6, cell * 1.1));
+      drawPlayerArrow(ctx, ax, ay, Math.max(5, cell * 1.35), session.heading);
     }
 
     ctx.fillStyle = '#dcdfd3';
@@ -453,33 +583,10 @@
     ctx.fillText('Mini 3×3 · ' + (session.quadrantId || '—') + ' · N', 6, cssH - 6);
   }
 
-  // Marcador GPS “estás acá” (gota). (x,y) = punta del pin.
-  // No es flecha de rumbo: la orientación de cámara queda para otro paso.
+  // Compatibilidad: algunos módulos viejos podían llamar drawPin; ahora el
+  // marcador de sesión es una flecha orientada por el rumbo del jugador.
   function drawPin(ctx, x, y, r) {
-    var s = Math.max(5, r);
-    var headY = -s * 1.2;
-    var headR = s * 0.72;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(s * 0.55, -s * 0.35, headR, headY + headR * 0.55, headR, headY);
-    ctx.arc(0, headY, headR, 0, Math.PI, true);
-    ctx.bezierCurveTo(-headR, headY + headR * 0.55, -s * 0.55, -s * 0.35, 0, 0);
-    ctx.closePath();
-    ctx.fillStyle = '#f0a31c';
-    ctx.strokeStyle = '#0b0e08';
-    ctx.lineWidth = Math.max(1.5, s * 0.12);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, headY, headR * 0.38, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.strokeStyle = '#0b0e08';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
+    drawPlayerArrow(ctx, x, y, Math.max(5, r * 0.9), session.heading);
   }
 
   function mapIframeSrc() {
@@ -501,9 +608,39 @@
         type: 'lagrieta:map-session',
         quadrantId: session.quadrantId || null,
         tile: session.tile,
+        heading: session.heading,
         recenter: recenter !== false
       }, '*');
+      lastFrameHeadingSent = session.heading;
+      lastHeadingAt = Date.now();
     } catch (e) {}
+  }
+
+  function postHeadingToFrame() {
+    if (!bigFrame || !bigFrame.contentWindow) return;
+    try {
+      bigFrame.contentWindow.postMessage({
+        type: 'lagrieta:map-session',
+        quadrantId: session.quadrantId || null,
+        tile: session.tile,
+        heading: session.heading,
+        recenter: false,
+        headingOnly: true
+      }, '*');
+      lastFrameHeadingSent = session.heading;
+      lastHeadingAt = Date.now();
+    } catch (e) {}
+  }
+
+  function scheduleMiniDraw() {
+    if (!miniVisible || !miniCanvas) return;
+    if (headingRaf) return;
+    headingRaf = requestAnimationFrame(function () {
+      headingRaf = 0;
+      if (miniVisible && miniCanvas && !uiBlocksMini()) {
+        drawMap(miniCanvas, 'neighborhood');
+      }
+    });
   }
 
   function ensureBigDom() {
@@ -526,6 +663,7 @@
     updateBigFoot();
     bigFrame.addEventListener('load', function () {
       bigFrameLoaded = true;
+      lastFrameHeadingSent = null;
       postSessionToFrame(true);
     });
     bigEl.querySelector('[data-map-close]').addEventListener('click', function () {
@@ -739,14 +877,33 @@
 
   function isMiniVisible() { return !!miniVisible; }
 
+  function setHeading(yaw) {
+    var v = Number(yaw);
+    if (!isFinite(v)) return;
+    v = Math.atan2(Math.sin(v), Math.cos(v));
+    var prev = session.heading;
+    session.heading = v;
+    if (miniVisible && (prev == null || Math.abs(v - prev) > 0.015)) {
+      scheduleMiniDraw();
+    }
+    if (bigOpen && bigFrameLoaded) {
+      var now = Date.now();
+      if (lastFrameHeadingSent == null ||
+          Math.abs(v - lastFrameHeadingSent) > 0.02 ||
+          now - lastHeadingAt > 120) {
+        postHeadingToFrame();
+      }
+    }
+  }
+
   function setSession( partial ) {
     if (!partial) return;
     var prevQ = session.quadrantId;
     var prevTile = session.tile;
     if (partial.quadrantId != null) session.quadrantId = partial.quadrantId;
-    if (partial.tile != null) session.tile = partial.tile;
-    if (partial.placeId != null) session.placeId = partial.placeId;
-    if (partial.mode != null) session.mode = partial.mode;
+    if ('tile' in partial) session.tile = validTileFor(session.quadrantId, partial.tile);
+    if ('placeId' in partial) session.placeId = partial.placeId || null;
+    if ('mode' in partial) session.mode = partial.mode || null;
     sessionPinned = !!session.quadrantId;
     if (!placeIndex) buildPlaceIndex();
     // 34-host pisa setSession cada 500ms: NO recentrar ni spamear el iframe
@@ -769,7 +926,7 @@
     var hint = document.createElement('div');
     hint.className = 'rg-hint';
     hint.style.marginTop = '8px';
-    hint.textContent = 'Mapa del país (paridad sitio) · pin = tu sesión / capital · M';
+    hint.textContent = 'Mapa del país (paridad sitio) · flecha = tu sesión / capital · M';
     wrap.appendChild(btn);
     wrap.appendChild(hint);
     containerEl.appendChild(wrap);
@@ -787,6 +944,7 @@
     isMiniVisible: isMiniVisible,
     syncMiniChrome: syncMiniChrome,
     setSession: setSession,
+    setHeading: setHeading,
     refresh: refresh,
     refreshControls: refreshControls,
     mountInto: mountInto,

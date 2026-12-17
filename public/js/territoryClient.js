@@ -13,7 +13,7 @@
 (function (global) {
     'use strict';
 
-    var VERSION = 2;
+    var VERSION = 3;
     var TILES = 16;
 
     var FACTION_KEYS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
@@ -117,6 +117,70 @@
         return tiles;
     }
 
+    function exactTiles() {
+        var tiles = new Array(TILES);
+        for (var i = 0; i < TILES; i++) tiles[i] = null;
+        return tiles;
+    }
+
+    function worldMap() {
+        return global.LaGrietaWorldMap || null;
+    }
+
+    function capitalOwnerFor(quadrantId) {
+        var id = normalizeQuadrantId(quadrantId);
+        if (!id) return null;
+        var wm = worldMap();
+        if (wm && typeof wm.capitalOwnerForQuadrant === 'function') {
+            return normalizeFaction(wm.capitalOwnerForQuadrant(id));
+        }
+        var reg = global.LaGrietaFactions;
+        var caps = reg && reg.FACTION_CAPITALS;
+        if (!caps) return null;
+        var keys = Object.keys(caps);
+        for (var i = 0; i < keys.length; i++) {
+            var cap = caps[keys[i]];
+            if (cap && cap.quadrant === id) return normalizeFaction(keys[i]);
+        }
+        return null;
+    }
+
+    function quadrantInPerimeter(quadrantId) {
+        var id = normalizeQuadrantId(quadrantId);
+        if (!id) return false;
+        var wm = worldMap();
+        if (wm && typeof wm.quadrantInPerimeter === 'function') {
+            return !!wm.quadrantInPerimeter(id);
+        }
+        return true;
+    }
+
+    function tileInPerimeter(quadrantId, tileIndex) {
+        var id = normalizeQuadrantId(quadrantId);
+        var tile = normalizeTile(tileIndex);
+        if (!id || tile == null) return false;
+        var wm = worldMap();
+        if (wm && typeof wm.tileInPerimeter === 'function') {
+            return !!wm.tileInPerimeter(id, tile);
+        }
+        return true;
+    }
+
+    function sanitizeTilesFor(quadrantId, tiles) {
+        if (!Array.isArray(tiles)) return tiles;
+        var id = normalizeQuadrantId(quadrantId);
+        var out = new Array(TILES);
+        for (var i = 0; i < TILES; i++) {
+            var entry = i < tiles.length ? tiles[i] : null;
+            if (entry && id && tileInPerimeter(id, i)) {
+                out[i] = entry;
+            } else {
+                out[i] = null;
+            }
+        }
+        return out;
+    }
+
     function tileCounts(tiles) {
         var counts = {};
         if (!tiles) return null;
@@ -145,26 +209,47 @@
         return tiles;
     }
 
-    // Si hay dueño macro pero no grilla 4×4, materializa 16 tiles homogéneos.
-    // El FPS necesita tiles[] para espejar anclas; sin esto caía a un fallback
-    // opaco y el mapa in-FPS no veía control.
+    // Normaliza una grilla 4×4. Las capitales siempre quedan con los 16
+    // tiles de su facción; fuera del perímetro ningún tile tiene dueño.
     function ensureTiles(control) {
         if (!control) return control;
-        if (control.tiles && control.tiles.length === TILES) return control;
-        var faction = normalizeFaction(control.faction) || normalizeFaction(control.dominant);
-        if (!faction) return control;
-        control.tiles = seedTiles(faction);
+        var id = normalizeQuadrantId(control.quadrantId);
+        if (id) control.quadrantId = id;
+        var cap = id ? capitalOwnerFor(id) : null;
+        var raw = control.tiles && control.tiles.length === TILES ? control.tiles : null;
+        if (cap) {
+            var capTiles = new Array(TILES);
+            for (var ci = 0; ci < TILES; ci++) {
+                var prev = raw ? raw[ci] : null;
+                var prevP = prev && normalizeFaction(prev.f) === cap ? Math.max(0, Number(prev.p) || 0) : 0;
+                capTiles[ci] = { f: cap, p: prevP };
+            }
+            control.faction = cap;
+            control.dominant = cap;
+            control.contested = false;
+            control.tiles = capTiles;
+            control.tileCounts = tileCounts(capTiles);
+            return control;
+        }
+        if (raw) {
+            control.tiles = sanitizeTilesFor(id, raw);
+            control.tileCounts = tileCounts(control.tiles);
+            return control;
+        }
+        // Sin grilla válida: 16 slots neutros. Nunca sembrar facción por región.
+        control.tiles = id ? sanitizeTilesFor(id, exactTiles()) : exactTiles();
         control.tileCounts = tileCounts(control.tiles);
-        if (!control.dominant) control.dominant = faction;
-        if (control.faction == null && !control.contested) control.faction = faction;
         return control;
     }
 
     function fallbackControl(quadrantId, fallbackFaction) {
-        var faction = normalizeFaction(fallbackFaction);
-        var tiles = faction ? seedTiles(faction) : null;
+        var id = normalizeQuadrantId(quadrantId);
+        // Sólo la capital tiene dueño inicial garantizado. Cualquier otro
+        // sector arranca neutral hasta que existan tiles reclamados reales.
+        var faction = id ? capitalOwnerFor(id) : null;
+        var tiles = faction ? seedTiles(faction) : (id ? sanitizeTilesFor(id, exactTiles()) : exactTiles());
         return ensureTiles({
-            quadrantId: quadrantId,
+            quadrantId: id || quadrantId,
             faction: faction,
             dominant: faction,
             points: 0,
@@ -214,19 +299,24 @@
 
     function normalizeControlEntry(id, raw) {
         if (!raw) return null;
+        var qid = normalizeQuadrantId(id);
+        if (!qid) return null;
+        if (!quadrantInPerimeter(qid)) return null;
+        var cap = capitalOwnerFor(qid);
         var tiles = normalizeTiles(raw.tiles);
+        if (tiles) tiles = sanitizeTilesFor(qid, tiles);
         var summary = tileSummary(tiles);
         var macroFaction = normalizeFaction(raw.faction);
-        var faction = tiles ? summary.majority : macroFaction;
-        if (!tiles && !faction) return null;
+        var faction = cap || (tiles ? summary.majority : macroFaction);
+        if (!cap && !tiles && !faction) return null;
         return ensureTiles({
-            quadrantId: id,
+            quadrantId: qid,
             faction: faction || null,
-            dominant: normalizeFaction(raw.dominant) || summary.dominant || faction || null,
+            dominant: cap || normalizeFaction(raw.dominant) || summary.dominant || faction || null,
             points: Math.max(0, Math.round(Number(raw.points) || 0)),
-            contested: raw.contested === true,
+            contested: cap ? false : raw.contested === true,
             tiles: tiles,
-            tileCounts: summary.counts,
+            tileCounts: cap ? tileCounts(seedTiles(cap)) : summary.counts,
             seasonId: raw.seasonId || null,
             defense: raw.defense || null,
             updatedAt: raw.updatedAt || null,
@@ -240,15 +330,34 @@
     function saveLocalControl(quadrantId, control) {
         var id = normalizeQuadrantId(quadrantId);
         if (!id || !control) return null;
+        if (!quadrantInPerimeter(id)) return null;
+        var cap = capitalOwnerFor(id);
+        var tiles = normalizeTiles(control.tiles);
+        if (cap) {
+            var capOwner = cap;
+            var capRaw = tiles;
+            tiles = seedTiles(capOwner);
+            if (capRaw) {
+                for (var i = 0; i < TILES; i++) {
+                    if (capRaw[i] && normalizeFaction(capRaw[i].f) === capOwner) {
+                        tiles[i].p = Math.max(0, Math.round(Number(capRaw[i].p) || 0));
+                    }
+                }
+            }
+        } else if (tiles) {
+            tiles = sanitizeTilesFor(id, tiles);
+        }
+        var summary = tileSummary(tiles);
         var map = readLocalControls();
         map[id] = {
             quadrantId: id,
-            faction: normalizeFaction(control.faction),
-            dominant: normalizeFaction(control.dominant),
-            points: Math.max(0, Math.round(Number(control.points) || 0)),
-            contested: control.contested === true,
-            tiles: normalizeTiles(control.tiles),
-            tileCounts: control.tileCounts || tileCounts(normalizeTiles(control.tiles)),
+            faction: cap || (tiles ? summary.majority : normalizeFaction(control.faction)),
+            dominant: cap || normalizeFaction(control.dominant) || summary.dominant || null,
+            points: cap ? (tiles ? tiles.reduce(function (sum, t) { return sum + ((t && t.p) || 0); }, 0) : 0)
+                : Math.max(0, Math.round(Number(control.points) || 0)),
+            contested: cap ? false : control.contested === true,
+            tiles: tiles,
+            tileCounts: summary.counts,
             seasonId: control.seasonId || null,
             defense: control.defense || null,
             updatedAt: Date.now(),
@@ -279,25 +388,28 @@
     }
 
     function controlFromDoc(quadrantId, data, fallbackFaction) {
-        if (!data) return fallbackControl(quadrantId, fallbackFaction);
+        var qid = normalizeQuadrantId(quadrantId) || quadrantId;
+        if (!data) return fallbackControl(qid, fallbackFaction);
         // Un documento legacy de la grilla 8x8 no describe este sector 4x4.
         // Se usa el fallback del mapa hasta que el servidor lo migre.
         if (!data.tiles && data.schema !== 2) {
-            return fallbackControl(quadrantId, fallbackFaction);
+            return fallbackControl(qid, fallbackFaction);
         }
         var control = data.control || {};
+        var cap = capitalOwnerFor(qid);
         var tiles = normalizeTiles(data.tiles);
+        if (tiles) tiles = sanitizeTilesFor(qid, tiles);
         var summary = tileSummary(tiles);
-        var faction = tiles ? summary.majority : normalizeFaction(control.faction);
-        if (!faction && !tiles) faction = normalizeFaction(fallbackFaction);
+        var faction = cap || (tiles ? summary.majority : normalizeFaction(control.faction));
+        if (!faction && !tiles) faction = cap || null;
         var points = Number(control.points);
         return ensureTiles({
-            quadrantId: quadrantId,
+            quadrantId: qid,
             faction: faction || null,
-            dominant: normalizeFaction(control.dominant) || summary.dominant || faction || null,
+            dominant: cap || normalizeFaction(control.dominant) || summary.dominant || faction || null,
             points: isFinite(points) ? Math.max(0, Math.round(points)) : 0,
-            contested: control.contested === true ||
-                (summary.counts && Object.keys(summary.counts).length > 1),
+            contested: cap ? false : (control.contested === true ||
+                !!(summary.counts && Object.keys(summary.counts).length > 1)),
             tiles: tiles,
             tileCounts: summary.counts,
             seasonId: control.seasonId || null,
@@ -317,6 +429,7 @@
     function load(quadrantId, fallbackFaction) {
         var id = normalizeQuadrantId(quadrantId);
         if (!id) return Promise.resolve(null);
+        if (!quadrantInPerimeter(id)) return Promise.resolve(null);
         var local = localFor(id);
         var db = firestore();
         if (!db) return Promise.resolve(preferNewer(local, fallbackControl(id, fallbackFaction)));

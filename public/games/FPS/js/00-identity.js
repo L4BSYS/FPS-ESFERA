@@ -91,11 +91,12 @@
 
   /**
    * Contrato capitales (CANTERA/PROPS/CONTRATO-gov-capitales.md):
-   * Lujania/Peronia → middle/municipio
+   * Conurbano Profundo/Peronia → middle/municipio
    * Cheto Hills/Chetos → luxury/trámites
    * Villa Esperanza/Franja → ruined/cerrado
    */
   var GOV_BUILDING_VARIANT_BY_PLACE = {
+    conurbano: 'middle',
     lujania: 'middle',
     chetohills: 'luxury',
     esperanza: 'ruined'

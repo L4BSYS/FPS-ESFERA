@@ -35,7 +35,7 @@
             era: '2666',
             eraLabel: 'FRANJA DEGRASSA',
             accent: 'franjaDegrassa',
-            url: 'games/FPS/?v=60',
+            url: 'games/FPS/?v=61',
             blurb: 'El conurbano llegó al espacio. Supervivencia, bases y ' +
                 'pruebas de tiempo en un mundo que ya no da.',
             how: 'Completar una prueba de tiempo aporta caos a la grieta.',

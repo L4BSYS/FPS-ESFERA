@@ -1,6 +1,6 @@
 // js/36-gov-building.js — Exterior municipal (CANTERA MUNICIPIOS → FPS).
 // LOAD: after 00-identity + 08-build (createLockedDoor). Used by 19-levels buildQuadrantLevel.
-// Contrato: CONTRATO-gov-capitales.md — middle@lujania, luxury@chetohills, ruined@esperanza.
+// Contrato: CONTRATO-gov-capitales.md — middle@conurbano, luxury@chetohills, ruined@esperanza.
 (function (global) {
   'use strict';
 

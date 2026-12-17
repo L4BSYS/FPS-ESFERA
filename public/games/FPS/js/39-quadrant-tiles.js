@@ -254,22 +254,62 @@
     return true;
   }
 
+  function worldMapRef() {
+    return global.LaGrietaWorldMap || null;
+  }
+
+  function capitalOwnerOf(quadrantId) {
+    if (!quadrantId) return null;
+    try {
+      var wm = worldMapRef();
+      if (wm && typeof wm.capitalOwnerForQuadrant === 'function') {
+        return normalizeFaction(wm.capitalOwnerForQuadrant(quadrantId));
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function tileInPerimeter(quadrantId, index) {
+    if (!quadrantId) return true;
+    try {
+      var wm = worldMapRef();
+      if (wm && typeof wm.tileInPerimeter === 'function') {
+        return !!wm.tileInPerimeter(quadrantId, index);
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function quadrantInPerimeter(quadrantId) {
+    if (!quadrantId) return false;
+    try {
+      var wm = worldMapRef();
+      if (wm && typeof wm.quadrantInPerimeter === 'function') {
+        return !!wm.quadrantInPerimeter(quadrantId);
+      }
+    } catch (e) {}
+    return true;
+  }
+
   function tileOwnerAt(index) {
+    var qid = ctx.quadrantId;
+    if (qid && !tileInPerimeter(qid, index)) return null;
+    var cap = capitalOwnerOf(qid);
+    if (cap) return cap;
     var control = ctx.control;
     var tiles = control && control.tiles;
     if (tiles && tiles[index]) {
       return normalizeFaction(tiles[index].f);
     }
-    if (!tiles || !tiles.length) {
-      return normalizeFaction(control && (control.faction || control.dominant));
-    }
+    // Sin tiles reales no hay dueño: el control macro no siembra el piso.
     return null;
   }
 
   function updateHighlight() {
     if (!highlight) return;
     var index = Number(ctx.tile);
-    if (!isFinite(index) || index < 0 || index > 15) {
+    if (!isFinite(index) || index < 0 || index > 15 ||
+        (ctx.quadrantId && !tileInPerimeter(ctx.quadrantId, index))) {
       highlight.visible = false;
       return;
     }
@@ -280,15 +320,24 @@
 
   function applyControl() {
     var playerF = normalizeFaction(ctx.playerFaction);
+    var capOwner = capitalOwnerOf(ctx.quadrantId);
     for (var i = 0; i < 16; i++) {
-      var owner = tileOwnerAt(i);
+      var land = tileInPerimeter(ctx.quadrantId, i);
+      var owner = land ? tileOwnerAt(i) : null;
       var cellMesh = floorCells[i];
       if (cellMesh && cellMesh.material) {
-        cellMesh.material.color.setHex(owner ? colorHex(owner) : NEUTRAL_FILL);
-        cellMesh.material.opacity = owner ? OWNER_OPACITY : NEUTRAL_OPACITY;
+        if (!land) {
+          cellMesh.material.color.setHex(NEUTRAL_FILL);
+          cellMesh.material.opacity = 0.05;
+        } else {
+          cellMesh.material.color.setHex(owner ? colorHex(owner) : NEUTRAL_FILL);
+          cellMesh.material.opacity = owner ? OWNER_OPACITY : NEUTRAL_OPACITY;
+        }
       }
       var marker = markers[i];
       if (!marker) continue;
+      marker.visible = land;
+      marker.isInteractable = land && !capOwner;
       var crystal = marker.userData.markerCrystal;
       if (crystal && crystal.material) {
         var col = owner ? colorHex(owner) : NEUTRAL_MARKER;
@@ -297,7 +346,12 @@
         crystal.material.emissiveIntensity = owner ? 0.85 : 0.35;
       }
       marker.userData.tileOwner = owner;
-      if (!playerF) {
+      marker.userData.tileInPerimeter = land;
+      if (!land) {
+        marker.userData.interactPrompt = 'Fuera de Argenlandia';
+      } else if (capOwner) {
+        marker.userData.interactPrompt = 'Capital permanente de ' + factionLabel(capOwner);
+      } else if (!playerF) {
         marker.userData.interactPrompt = owner
           ? 'Tile de ' + factionLabel(owner) + ' · elegí bando para reclamar'
           : 'Tile neutral · elegí bando para reclamar';
@@ -322,7 +376,8 @@
     if (opts.playerFaction !== undefined) ctx.playerFaction = normalizeFaction(opts.playerFaction);
     if (typeof opts.onClaim === 'function') ctx.onClaim = opts.onClaim;
 
-    if (!ctx.quadrantId || !global.__lagrietaQuadrantMode) {
+    if (!ctx.quadrantId || !global.__lagrietaQuadrantMode ||
+        !quadrantInPerimeter(ctx.quadrantId)) {
       if (group) clear();
       return false;
     }
@@ -365,11 +420,21 @@
       return markers;
     },
     getState: function () {
+      var cap = capitalOwnerOf(ctx.quadrantId);
       return {
         quadrantId: ctx.quadrantId,
         tile: ctx.tile,
         hasLayer: !!group,
-        markers: markers.length
+        markers: markers.length,
+        capitalOwner: cap,
+        claimableTiles: (function () {
+          var out = [];
+          if (!ctx.quadrantId || cap) return out;
+          for (var i = 0; i < 16; i++) {
+            if (tileInPerimeter(ctx.quadrantId, i)) out.push(i);
+          }
+          return out;
+        })()
       };
     }
   };

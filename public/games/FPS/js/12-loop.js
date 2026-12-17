@@ -135,10 +135,15 @@
   function animate() {      requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.05); // Clamp delta time to prevent large jumps
 
-      // Mini-mapa: ocultar con ESC / menú madre / overlays (preferencia N se conserva).
+      // Mini-mapa: ocultar con ESC / menú madre / overlays (preferencia N se conserva)
+      // y orientar la flecha del jugador con el yaw real de la cámara/player.
       try {
         if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.syncMiniChrome) {
           LaGrietaMapView.syncMiniChrome();
+        }
+        if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.setHeading &&
+            typeof player !== 'undefined' && player && player.container) {
+          LaGrietaMapView.setHeading(player.container.rotation.y);
         }
       } catch (e) {}
 

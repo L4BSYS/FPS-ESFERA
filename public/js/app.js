@@ -293,7 +293,7 @@ function loadMap() {
 }
 
 // JUGAR (home / nav): spawnea en la capital de tu facción en mode=defend.
-// Peronia→Lujania, Chetoslovaquia→Cheto Hills, Franja→Villa Esperanza.
+// Peronia→Conurbano Profundo, Chetoslovaquia→Cheto Hills, Franja→Villa Esperanza.
 // Sin login o sin bando: gate login → facción → capital.
 // openFps() sigue siendo el FPS “pelado” (demos / otros caminos).
 function openGame() {
@@ -341,7 +341,7 @@ function openGame() {
 }
 
 function openFps() {
-	openShell('games/FPS/index.html?v=60', 'FPS: Conurbano Cósmico');
+	openShell('games/FPS/index.html?v=61', 'FPS: Conurbano Cósmico');
 }
 
 // Abre cualquier juego del catálogo en el shell del sitio.

@@ -84,20 +84,73 @@
     return null;
   }
 
+  function getWorldMap() {
+    return window.LaGrietaWorldMap || null;
+  }
+
+  function quadrantAllowed(qid) {
+    if (!qid) return false;
+    try {
+      var wm = getWorldMap();
+      if (wm && typeof wm.quadrantInPerimeter === 'function') {
+        return !!wm.quadrantInPerimeter(qid);
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function tileAllowed(qid, idx) {
+    if (!qid) return false;
+    try {
+      var wm = getWorldMap();
+      if (wm && typeof wm.tileInPerimeter === 'function') {
+        return !!wm.tileInPerimeter(qid, idx);
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function firstLandTile(qid) {
+    try {
+      var wm = getWorldMap();
+      if (wm && typeof wm.firstTileInPerimeter === 'function') {
+        return wm.firstTileInPerimeter(qid);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function capitalOwnerOf(qid) {
+    if (!qid) return null;
+    try {
+      var wm = getWorldMap();
+      if (wm && typeof wm.capitalOwnerForQuadrant === 'function') {
+        return normalizeFactionKey(wm.capitalOwnerForQuadrant(qid));
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function emptyTileList() {
+    var tiles = [];
+    for (var i = 0; i < 16; i++) tiles.push(null);
+    return tiles;
+  }
+
+  if (!tileAllowed(quadrantId, tile)) {
+    var landTile = firstLandTile(quadrantId);
+    if (landTile != null) tile = landTile;
+  }
+  var initialCapOwner = capitalOwnerOf(quadrantId);
+
   var state = {
     quadrantId: quadrantId,
     tile: tile,
     playerTile: tile,
     claimInFlight: false,
-    tileOwner: normalizeFactionKey(
-      territory && territory.normalizeFaction
-        ? territory.normalizeFaction(tileOwnerFallback) : tileOwnerFallback
-    ),
+    tileOwner: initialCapOwner,
     tilePoints: 0,
-    owner: normalizeFactionKey(
-      territory && territory.normalizeFaction
-        ? territory.normalizeFaction(ownerFallback) : ownerFallback
-    ),
+    owner: initialCapOwner,
     playerFaction: null,
     mode: requestedMode === 'defend' ? 'defend' : 'attack',
     sessionId: null,
@@ -264,28 +317,23 @@
     return null;
   }
 
+  // El atlas de regiones no otorga control provisorio: sólo las capitales
+  // tienen dueño permanente y el resto arranca neutral.
   function factionFromAtlas(qid) {
-    var byId = getAtlasById();
-    if (!byId || !byId[qid]) return null;
-    return normalizeFactionKey(byId[qid].faction) ||
-      (worldMap && worldMap.regionFaction
-        ? normalizeFactionKey(worldMap.regionFaction(byId[qid].region))
-        : null);
+    return capitalOwnerOf(qid);
   }
 
-  // Hint de dueño para sembrar control cuando el atlas aún no tiene tiles.
+  // Dueño inicial real: capital permanente o null (neutral).
   function ownershipHint(opts) {
     opts = opts || {};
+    var cap = capitalOwnerOf(state.quadrantId);
+    if (cap) return cap;
     return normalizeFactionKey(opts.owner) ||
       normalizeFactionKey(opts.tileOwner) ||
-      normalizeFactionKey(state.tileOwner) ||
-      normalizeFactionKey(state.owner) ||
-      factionFromAtlas(state.quadrantId) ||
-      regionFaction() ||
       null;
   }
 
-  // Igual que boot: si no hay cache con tiles, fallback sembrado.
+  // Igual que boot: si no hay cache con tiles, fallback real (capital o neutral).
   function ensureTravelControl(opts) {
     opts = opts || {};
     var cached = null;
@@ -297,44 +345,32 @@
       applyControlToState(cached, false);
       return true;
     }
-    var hint = ownershipHint(opts);
-    if (!hint && cached) {
-      hint = normalizeFactionKey(cached.faction || cached.dominant);
-    }
-    if (!hint) {
-      var reg = opts.region != null ? opts.region : regionForQuadrantId(state.quadrantId);
-      if (reg != null) {
-        setActiveRegion(reg);
-        hint = regionFaction() || factionFromAtlas(state.quadrantId);
-      }
-    }
+    var hint = capitalOwnerOf(state.quadrantId);
     if (!territory || typeof territory.fallbackControl !== 'function') {
-      if (hint) {
-        applyControlToState({
-          quadrantId: state.quadrantId,
-          faction: hint,
-          dominant: hint,
-          points: 0,
-          contested: false,
-          tiles: null,
-          source: 'fallback'
-        }, false);
-        return true;
-      }
-      return false;
+      applyControlToState({
+        quadrantId: state.quadrantId,
+        faction: hint,
+        dominant: hint,
+        points: 0,
+        contested: false,
+        tiles: null,
+        source: 'fallback',
+        defense: { anchorHp: 240, npcTier: 1 }
+      }, false);
+      return !!(state.control && state.control.tiles);
     }
     var fb = territory.fallbackControl(state.quadrantId, hint);
     applyControlToState(fb, false);
     return !!(state.control && state.control.tiles);
   }
 
-  // Quién defiende el ancla local: el dueño del tile; si el tile es neutral,
-  // el dueño macro del sector; si tampoco hay, la facción de la región.
-  // Siempre clave canónica (peronia/…) o null — nunca banda cruda.
+  // Quién defiende el ancla local: el dueño del tile o el dueño macro real.
+  // Nunca facción de la región ni banda cruda.
   function defenderFaction() {
     return normalizeFactionKey(currentTileOwner()) ||
       normalizeFactionKey(state.owner) ||
-      regionFaction();
+      capitalOwnerOf(state.quadrantId) ||
+      null;
   }
 
   function tileEntryFromControl(control, index) {
@@ -390,11 +426,12 @@
     } catch (e) {}
   }
 
-  function normalizeTilesForControl(raw) {
+  function normalizeTilesForControl(raw, qid) {
     var tiles = [];
+    var targetQid = qid || state.quadrantId;
     for (var i = 0; i < 16; i++) {
       var entry = raw && raw[i] ? raw[i] : null;
-      if (!entry) { tiles.push(null); continue; }
+      if (!entry || !tileAllowed(targetQid, i)) { tiles.push(null); continue; }
       var f = normalizeFactionKey(entry.f || entry.faction);
       if (!f) { tiles.push(null); continue; }
       var pts = entry.p != null ? entry.p : entry.points;
@@ -495,7 +532,15 @@
   }
 
   function applyLocalClaim(qid, tileIndex, faction) {
-    var tiles = normalizeTilesForControl(state.control && state.control.tiles);
+    if (!tileAllowed(qid, tileIndex)) {
+      toast('Ese tile está fuera de Argenlandia.');
+      return;
+    }
+    if (capitalOwnerOf(qid)) {
+      toast('Las capitales son permanentes y no se pueden reclamar.');
+      return;
+    }
+    var tiles = normalizeTilesForControl(state.control && state.control.tiles, qid);
     tiles[tileIndex] = { f: faction, p: 400 };
     var control = buildControlFromTiles(tiles, { source: 'local' });
     if (territory && typeof territory.saveLocalControl === 'function') {
@@ -508,9 +553,9 @@
   function applyServerClaim(tileIndex, result) {
     var tiles = null;
     if (result.tiles && result.tiles.length === 16) {
-      tiles = normalizeTilesForControl(result.tiles);
+      tiles = normalizeTilesForControl(result.tiles, state.quadrantId);
     } else {
-      tiles = normalizeTilesForControl(state.control && state.control.tiles);
+      tiles = normalizeTilesForControl(state.control && state.control.tiles, state.quadrantId);
       var ownerKey = normalizeFactionKey(result.tileOwner) ||
         playerFactionKey() || state.playerFaction;
       if (ownerKey) {
@@ -541,6 +586,14 @@
   function claimTile(tileIndex) {
     var idx = Number(tileIndex);
     if (!isFinite(idx) || idx < 0 || idx > 15 || Math.floor(idx) !== idx) return;
+    if (!tileAllowed(state.quadrantId, idx)) {
+      toast('Ese tile está fuera de Argenlandia.');
+      return;
+    }
+    if (capitalOwnerOf(state.quadrantId)) {
+      toast('Las capitales son permanentes y no se pueden reclamar.');
+      return;
+    }
     if (state.claimInFlight) {
       toast('Ya hay un reclamo en curso…');
       return;
@@ -621,40 +674,77 @@
 
   function ensureControlTiles(control) {
     if (!control) return control;
-    if (control.tiles && control.tiles.length === 16) return control;
-    var f = normalizeFactionKey(control.faction) || normalizeFactionKey(control.dominant);
-    if (!f) return control;
-    control.tiles = [];
-    for (var i = 0; i < 16; i++) control.tiles.push({ f: f, p: 0 });
+    var qid = control.quadrantId || state.quadrantId;
+    if (!control.quadrantId) control.quadrantId = qid;
+    var cap = capitalOwnerOf(qid);
+    var raw = control.tiles;
+    var hasGrid = raw && raw.length === 16;
+    if (cap) {
+      var capTiles = [];
+      var capPoints = 0;
+      for (var ci = 0; ci < 16; ci++) {
+        var prev = hasGrid && raw[ci] ? raw[ci] : null;
+        var prevF = prev ? normalizeFactionKey(prev.f || prev.faction) : null;
+        var p = prevF === cap
+          ? Math.max(0, Math.round(Number(prev.p != null ? prev.p : prev.points) || 0))
+          : 0;
+        capTiles.push({ f: cap, p: p });
+        capPoints += p;
+      }
+      control.tiles = capTiles;
+      control.faction = cap;
+      control.dominant = cap;
+      control.points = capPoints;
+      control.contested = false;
+      control.tileCounts = {};
+      control.tileCounts[cap] = 16;
+      return control;
+    }
+    if (hasGrid) {
+      var sanitized = normalizeTilesForControl(raw, qid);
+      control.tiles = sanitized;
+      var counts = {};
+      var pointsBy = {};
+      var dominant = null;
+      for (var i = 0; i < 16; i++) {
+        var entry = sanitized[i];
+        if (!entry || !entry.f) continue;
+        counts[entry.f] = (counts[entry.f] || 0) + 1;
+        pointsBy[entry.f] = (pointsBy[entry.f] || 0) + (Number(entry.p) || 0);
+        if (!dominant || counts[entry.f] > counts[dominant] ||
+            (counts[entry.f] === counts[dominant] &&
+             pointsBy[entry.f] > (pointsBy[dominant] || 0))) {
+          dominant = entry.f;
+        }
+      }
+      var faction = dominant && counts[dominant] > 8 ? dominant : null;
+      control.faction = faction;
+      control.dominant = dominant || null;
+      control.points = dominant ? (pointsBy[dominant] || 0) : 0;
+      control.contested = !!dominant &&
+        (Object.keys(counts).length > 1 || !faction);
+      control.tileCounts = dominant ? counts : null;
+      return control;
+    }
+    // Sin grilla 4x4 no se inventan 16 tiles por macro: todo neutral.
+    control.tiles = emptyTileList();
+    control.faction = null;
+    control.dominant = null;
+    control.points = 0;
+    control.contested = false;
+    control.tileCounts = null;
     return control;
   }
 
   // Aplica un control (cache mapa / Firestore / fallback) al state de dueños.
-  // fromFirestore: si no hay mayoría, no arrastrar owner provisorio viejo.
   function applyControlToState(control, fromFirestore) {
     if (!control) return;
     if (!control.quadrantId) control.quadrantId = state.quadrantId;
     ensureControlTiles(control);
     state.control = control;
-    var macro = normalizeFactionKey(control.faction);
-    var dominant = normalizeFactionKey(control.dominant);
-    if (fromFirestore) {
-      state.owner = macro || null;
-    } else if (macro) {
-      state.owner = macro;
-    } else if (dominant && !state.owner) {
-      // Cache sin mayoría: no inventar owner; tileOwner manda.
-      state.owner = state.owner || null;
-    }
+    state.owner = normalizeFactionKey(control.faction) || null;
     var tileF = tileOwnerFromControl(control, state.tile);
-    if (tileF) {
-      state.tileOwner = tileF;
-    } else if (control.tiles) {
-      // Tile vacío en grilla conocida: neutral (guarnición = owner/región).
-      state.tileOwner = null;
-    } else if (macro) {
-      state.tileOwner = macro;
-    }
+    state.tileOwner = tileF || null;
     var entry = tileEntryFromControl(control, state.tile);
     state.tilePoints = entry && entry.p ? Number(entry.p) || 0 : 0;
     publishControlToMap(control);
@@ -929,14 +1019,10 @@
       }
       return map;
     }
-    var macro = normalizeFactionKey(control && (control.faction || control.dominant)) ||
-      normalizeFactionKey(state.tileOwner) ||
-      normalizeFactionKey(state.owner) ||
-      regionFaction() ||
-      factionFromAtlas(state.quadrantId);
-    if (macro) {
-      map[macro] = [];
-      for (var i = 0; i < 16; i++) map[macro].push(i);
+    var cap = capitalOwnerOf(state.quadrantId);
+    if (cap) {
+      map[cap] = [];
+      for (var i = 0; i < 16; i++) map[cap].push(i);
     }
     return map;
   }
@@ -1134,6 +1220,10 @@
 
   function onAnchorDown(anchor) {
     if (state.captured) return;
+    if (capitalOwnerOf(state.quadrantId) && state.mode !== 'defend') {
+      toast('Las capitales de Argenlandia son permanentes.');
+      return;
+    }
     state.captured = true;
     renderInfo();
     if (state.mode === 'defend') {
@@ -1164,6 +1254,16 @@
     var targetTile = state.pendingCaptureTile != null
       ? Number(state.pendingCaptureTile) : Number(state.tile);
     if (!isFinite(targetTile) || targetTile < 0 || targetTile > 15) targetTile = state.tile;
+    if (!tileAllowed(state.quadrantId, targetTile)) {
+      state.reported = false;
+      toast('Ese tile está fuera de Argenlandia.');
+      return;
+    }
+    if (capitalOwnerOf(state.quadrantId)) {
+      state.reported = false;
+      toast('Las capitales son permanentes y no se conquistan.');
+      return;
+    }
     var useMain = (targetTile === state.tile && !!state.sessionId);
     if (!useMain && !state.sessionId) {
       // La sesión puede estar esperando auth. Reintentamos al abrirla.
@@ -1211,8 +1311,8 @@
     reportPromise.then(function (result) {
       if (result) {
         var tiles = result.tiles && result.tiles.length === 16
-          ? normalizeTilesForControl(result.tiles)
-          : normalizeTilesForControl(state.control && state.control.tiles);
+          ? normalizeTilesForControl(result.tiles, state.quadrantId)
+          : normalizeTilesForControl(state.control && state.control.tiles, state.quadrantId);
         if (tiles && result.tile != null && result.tileOwner) {
           tiles[result.tile] = {
             f: normalizeFactionKey(result.tileOwner) || state.playerFaction,
@@ -1456,7 +1556,9 @@
   // Mutar nombre/spawn/doors del mundo-1 al cuadrante actual. No rebuild.
   // arriveOverride: lado de entrada (south/north/…); si falta, lee URL o elige default.
   function mutateQuadrantLayout(arriveOverride) {
-    var nb = neighborIds();
+    var nb = worldMap && typeof worldMap.neighborQuadrantsInPerimeter === 'function'
+      ? worldMap.neighborQuadrantsInPerimeter(state.quadrantId)
+      : neighborIds();
     if (!nb) return false;
     if (typeof LEVEL === 'undefined' || !LEVEL.defs || !LEVEL.defs['mundo-1']) return false;
     var base = LEVEL.defs['mundo-1'];
@@ -1473,21 +1575,29 @@
     ['north', 'south', 'east', 'west'].forEach(function (side) {
       if (nb[side]) {
         var nqid = nb[side];
+        if (!quadrantAllowed(nqid)) return;
         var nControl = null;
         try {
           nControl = worldMap && worldMap.controlFor
             ? worldMap.controlFor(nqid) : null;
         } catch (e) { nControl = null; }
         var nOwner = nControl
-          ? normalizeFactionKey(nControl.faction || nControl.dominant)
-          : factionFromAtlas(nqid);
+          ? normalizeFactionKey(nControl.faction)
+          : capitalOwnerOf(nqid);
         var nTile = worldMap && worldMap.tileIndexForSide
           ? worldMap.tileIndexForSide(state.tile, side) : null;
+        if (nTile == null || !tileAllowed(nqid, nTile)) {
+          var nCap = nqid ? capitalOwnerOf(nqid) && worldMap && worldMap.capitalForQuadrant
+            ? worldMap.capitalForQuadrant(nqid) : null : null;
+          if (nCap && nCap.tile != null && tileAllowed(nqid, nCap.tile)) nTile = nCap.tile;
+          else nTile = firstLandTile(nqid);
+        }
+        if (nTile == null) return;
         var nTileOwner = null;
-        if (nControl && nControl.tiles && nTile != null && nControl.tiles[nTile]) {
+        if (nControl && nControl.tiles && nControl.tiles[nTile]) {
           nTileOwner = normalizeFactionKey(nControl.tiles[nTile].f);
         }
-        if (!nTileOwner) nTileOwner = nOwner;
+        if (!nTileOwner) nTileOwner = capitalOwnerOf(nqid);
         var nRegion = regionForQuadrantId(nqid);
         base.doors[side] = {
           to: 'mundo-1',
@@ -1656,7 +1766,7 @@
   function loadTerritoryForCurrent(gen) {
     if (!territory || !territory.load) return;
     var qid = state.quadrantId;
-    var ownerHint = ownershipHint({}) || state.owner || ownerFallback;
+    var ownerHint = ownershipHint({});
     var myGen = (gen != null) ? gen : travelGen;
     territory.load(qid, ownerHint).then(function (control) {
       if (!control) return;
@@ -1710,6 +1820,10 @@
   // Soft travel: misma sesión JS, fade + un loadLevel, sin location.href.
   function travelToQuadrant(opts) {
     if (!opts || !opts.quadrantId) return false;
+    if (!quadrantAllowed(opts.quadrantId)) {
+      toast('Ese sector está fuera de Argenlandia.');
+      return false;
+    }
     if (typeof LEVEL === 'undefined' || !LEVEL) return false;
     if (LEVEL.transitioning || LEVEL.loading) return false;
     if (opts.quadrantId === state.quadrantId &&
@@ -1737,6 +1851,16 @@
     if (territory && territory.normalizeTile) {
       var normalized = territory.normalizeTile(nextTile);
       if (normalized != null) nextTile = normalized;
+    }
+    if (!tileAllowed(state.quadrantId, nextTile)) {
+      var capTravel = capitalOwnerOf(state.quadrantId) && worldMap && worldMap.capitalForQuadrant
+        ? worldMap.capitalForQuadrant(state.quadrantId) : null;
+      if (capTravel && capTravel.tile != null && tileAllowed(state.quadrantId, capTravel.tile)) {
+        nextTile = capTravel.tile;
+      } else {
+        var landTravel = firstLandTile(state.quadrantId);
+        nextTile = landTravel != null ? landTravel : 0;
+      }
     }
     state.tile = nextTile;
     state.playerTile = nextTile;
@@ -1775,7 +1899,7 @@
       region: currentRegion() || opts.region || null
     });
     // Invalidar place capital stale ANTES del loadLevel (si no, tryPlaceGov
-    // lee __lagrietaQuadrantInfo.placeId=lujania y reincarna el municipio).
+    // lee __lagrietaQuadrantInfo.placeId viejo y reincarna el municipio).
     try { publishQuadrantInfo(); } catch (ePub) {}
     // Mantener fallbacks alineados al sector actual (post-capital).
     try {
@@ -1896,7 +2020,9 @@
     if (typeof placeCartel !== 'function') return;
     var def = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || { size: 160 };
     var half = (def.size || 160) / 2;
-    var nb = neighborIds() || {};
+    var nb = (worldMap && typeof worldMap.neighborQuadrantsInPerimeter === 'function'
+      ? worldMap.neighborQuadrantsInPerimeter(state.quadrantId)
+      : neighborIds()) || {};
 
     // Tótem central: sector, tile actual y lugar canónico (si vino del mapa).
     var placeId = params.get('place') || placeForQuadrant(state.quadrantId) || null;
@@ -2099,6 +2225,10 @@
       var idx = tileIndexAtPlayer(def);
       if (idx == null || !isFinite(Number(idx))) return;
       idx = Number(idx);
+      // En sectores costeros el cuarto 4x4 incluye celdas de mar: la posición
+      // física puede caer ahí, pero el tile vivo (HUD/mapa/claims) sólo puede
+      // ser tierra dentro de Argenlandia. Conservamos el último tile válido.
+      if (!tileAllowed(state.quadrantId, idx)) return;
       var changed = state.playerTile !== idx;
       if (!changed && !force) return;
       state.playerTile = idx;
@@ -2188,21 +2318,9 @@
     if (cachedControl) {
       applyControlToState(cachedControl, false);
     }
-    // 2) Provisional con tiles sembrados desde URL (JUGAR manda owner/tileOwner).
+    // 2) Sólo la capital tiene dueño inicial; el resto arranca neutral.
     if (!state.control || !state.control.tiles) {
-      var hint = ownerFallback || tileOwnerFallback || state.owner;
-      var fb = territory && territory.fallbackControl
-        ? territory.fallbackControl(state.quadrantId, hint)
-        : {
-            quadrantId: state.quadrantId,
-            faction: normalizeFactionKey(hint),
-            dominant: normalizeFactionKey(hint),
-            points: 0,
-            contested: false,
-            tiles: null,
-            source: 'fallback'
-          };
-      applyControlToState(fb, false);
+      ensureTravelControl({});
     }
     refreshPlayerFaction();
     // Las puertas se aplican antes del primer playLevel para reconstruir
@@ -2212,7 +2330,7 @@
     // Arranque con tiles provisionales; Firestore/loadAll pueden enriquecer.
     start();
     if (!territory || !territory.load) return;
-    territory.load(state.quadrantId, ownerFallback).then(function (control) {
+    territory.load(state.quadrantId, ownershipHint({})).then(function (control) {
       if (!control) return;
       applyControlToState(control, control.source === 'firestore');
       refreshPlayerFaction();

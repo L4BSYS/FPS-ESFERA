@@ -362,7 +362,7 @@ function buildWorldLevel(def) {
     placeTotem(['La Grieta', 'construí tu base', 'y defendela'], sx + fx * 8, sz + fz * 8);
   } else {
     // JUGAR → capital entra por mundo-1 + flag cuadrante (34-host), no por
-    // buildQuadrantLevel. Municipio solo si place es capital (lujania/…).
+    // buildQuadrantLevel. Municipio solo si place es capital (conurbano/…).
     try {
       if (typeof tryPlaceGovBuildingForCurrentCapital === 'function') {
         tryPlaceGovBuildingForCurrentCapital();
@@ -1314,6 +1314,7 @@ function motherSessionTitle() {
     var place = p.get('place');
     var mode = p.get('mode') || '';
     var names = {
+      conurbano: 'Conurbano Profundo',
       lujania: 'Lujania',
       chetohills: 'Cheto Hills',
       esperanza: 'Villa Esperanza'
