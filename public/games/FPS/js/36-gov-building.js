@@ -411,7 +411,34 @@
     opts = opts || {};
     if (typeof THREE === 'undefined' || typeof scene === 'undefined') return null;
     var variant = opts.variant || 'middle';
-    var mesh = createGovBuilding(variant);
+    var lookId = (typeof lookIdForGovVariant === 'function')
+      ? lookIdForGovVariant(variant)
+      : 'gov_building';
+    var mesh = null;
+    // LOOK: siempre createGovBuilding (lod:false — sin billboard far).
+    try {
+      if (typeof meshNearFromLook === 'function' && typeof lookHas === 'function' && lookHas(lookId)) {
+        mesh = meshNearFromLook(lookId);
+      } else if (typeof meshGovNearFromLook === 'function') {
+        mesh = meshGovNearFromLook(lookId);
+      }
+    } catch (eLookGov) { mesh = null; }
+    if (!mesh) mesh = createGovBuilding(variant);
+
+    // Propagar contrato door/footprint desde near → root LOD.
+    var srcMeta = (mesh.userData && mesh.userData.near) ? mesh.userData.near : mesh;
+    if (srcMeta && srcMeta.userData) {
+      if (srcMeta.userData.doorAnchor) mesh.userData.doorAnchor = srcMeta.userData.doorAnchor;
+      if (srcMeta.userData.footprint) mesh.userData.footprint = srcMeta.userData.footprint;
+      if (srcMeta.userData.variant) mesh.userData.variant = srcMeta.userData.variant;
+      if (srcMeta.userData.label) mesh.userData.label = srcMeta.userData.label;
+      if (srcMeta.userData.role) mesh.userData.role = srcMeta.userData.role;
+    }
+    mesh.userData.kind = 'govBuilding';
+    mesh.userData.identityId = 'gov_building';
+    mesh.userData.variant = mesh.userData.variant || variant;
+    mesh.userData.lookId = lookId;
+
     var x = opts.x || 0;
     var z = opts.z || 0;
     var rotY = opts.rotY || 0;
@@ -424,26 +451,32 @@
     // Collider cuerpo (sin plaza/escalones). IMPORTANTE: visible=true + opacity 0
     // — resolveCollisions saltea !obj.visible y te dejan meter adentro del mesh.
     var fp = mesh.userData.footprint || { w: 16, d: 10, h: 10 };
-    var hitMat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      color: 0xff00ff
-    });
-    var hit = new THREE.Mesh(
-      new THREE.BoxGeometry(fp.w * 0.98, fp.h * 0.92, fp.d * 0.98),
-      hitMat
-    );
-    hit.position.set(0, fp.h * 0.46, 0);
-    hit.name = 'GovBuildingCollider';
-    hit.visible = true;
+    var hit = mesh.userData.collideMesh || null;
+    if (!hit) {
+      var hitMat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        color: 0xff00ff
+      });
+      hit = new THREE.Mesh(
+        new THREE.BoxGeometry(fp.w * 0.98, fp.h * 0.92, fp.d * 0.98),
+        hitMat
+      );
+      hit.position.set(0, fp.h * 0.46, 0);
+      hit.name = 'GovBuildingCollider';
+      hit.visible = true;
+      hit.userData.solid = true;
+      hit.userData.govCollider = true;
+      hit.isStatic = true;
+      mesh.add(hit);
+      mesh.userData.collideMesh = hit;
+    }
+    hit.updateMatrixWorld(true);
+    hit.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
     hit.userData.solid = true;
     hit.userData.govCollider = true;
     hit.isStatic = true;
-    mesh.add(hit);
-    hit.updateMatrixWorld(true);
-    hit.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
-    mesh.userData.collideMesh = hit;
     mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
 
     scene.add(mesh);
@@ -488,11 +521,20 @@
       door.name = 'GovPortalDoor';
       if (invisiblePortal) {
         try {
-          door.material.transparent = true;
-          door.material.opacity = 0;
-          door.material.depthWrite = false;
-          door.castShadow = false;
-          door.receiveShadow = false;
+          var hideMats = [];
+          if (door.material) hideMats.push(door);
+          if (door.userData && door.userData.doorLeaf) hideMats.push(door.userData.doorLeaf);
+          door.traverse(function (o) {
+            if (o.isMesh && o.material && !(o.userData && o.userData.lookCollider)) hideMats.push(o);
+          });
+          hideMats.forEach(function (o) {
+            if (!o.material) return;
+            o.material.transparent = true;
+            o.material.opacity = 0;
+            o.material.depthWrite = false;
+            o.castShadow = false;
+            o.receiveShadow = false;
+          });
         } catch (eInv) {}
       }
       if (typeof roomObjects !== 'undefined' && roomObjects) roomObjects.push(door);
@@ -505,6 +547,223 @@
       } catch (e3) {}
     }
     return mesh;
+  }
+
+  /**
+   * Showcase LOOK (2–3 props): laterales / atrás del municipio.
+   * Nada en fachada (+Z), hub, welcome ni tótem/ancla. Marcados govPlazaShowcase
+   * para que clearGovCapitalPlazaClutter no los borre.
+   */
+  function placeGovCapitalPlazaExtras(opts) {
+    opts = opts || {};
+    if (typeof placeLookProp !== 'function') return [];
+    var layout = opts.layout ||
+      ((typeof getGovCapitalLayout === 'function') ? getGovCapitalLayout() : null);
+    if (!layout || !layout.building) return [];
+    try {
+      if (typeof scene !== 'undefined' && scene) {
+        var already = false;
+        scene.traverse(function (o) {
+          if (already) return;
+          if (o && o.userData && o.userData.govPlazaShowcase) already = true;
+        });
+        if (already) return [];
+      }
+    } catch (eDup) {}
+    var bx = layout.building.x;
+    var bz = layout.building.z;
+    // Cuerpo ~W16×D10; frente +Z (puerta/plaza). Atrás = −Z.
+    var sideX = 12.0;
+    var midZ = bz - 1.0;
+    var backZ = bz - 9.0;
+    var placed = [];
+    function put(id, x, z, extra) {
+      try {
+        var m = placeLookProp(id, x, z, Object.assign({
+          collide: true,
+          lod: false
+        }, extra || {}));
+        if (m) {
+          m.userData.govPlazaShowcase = true;
+          m.userData.govPlaza = true;
+          placed.push(m);
+        }
+      } catch (e) {}
+    }
+    // 3 props: 2 laterales (fuera del vano) + 1 atrás (fuera del path sur→puerta→tótem)
+    put('decor:rock', bx - sideX, midZ, { rotY: 0.35 });
+    put('tutorial_crate', bx + sideX - 0.3, midZ + 0.8, { rotY: -0.4 });
+    put('decor:tree', bx - 4.5, backZ, {});
+    try {
+      console.warn('[gov] plaza showcase LOOK', placed.length, {
+        sideX: sideX, midZ: midZ, backZ: backZ
+      });
+    } catch (eLog) {}
+    return placed;
+  }
+
+  /** Radio único plaza+ancla: edificio, puerta, hub, tótem y salida de NPCs. */
+  var GOV_CAPITAL_KEEP_OUT_R = 28;
+
+  function getGovCapitalKeepOut(layout) {
+    layout = layout || getGovCapitalLayout();
+    var bx = (layout && layout.building && typeof layout.building.x === 'number') ? layout.building.x : 0;
+    var bz = (layout && layout.building && typeof layout.building.z === 'number') ? layout.building.z : -4;
+    var ax = (layout && layout.anchor && typeof layout.anchor.x === 'number') ? layout.anchor.x : bx;
+    var az = (layout && layout.anchor && typeof layout.anchor.z === 'number') ? layout.anchor.z : (bz + 22);
+    return {
+      x: (bx + ax) * 0.5,
+      z: (bz + az) * 0.5,
+      radius: GOV_CAPITAL_KEEP_OUT_R
+    };
+  }
+
+  function pointInGovCapitalKeepOut(x, z, keep) {
+    keep = keep || getGovCapitalKeepOut();
+    if (typeof x !== 'number' || typeof z !== 'number') return false;
+    return Math.hypot(x - keep.x, z - keep.z) < keep.radius;
+  }
+
+  /** Solo capitales (place canónico), no cualquier tile de facción. */
+  function isGovCapitalKeepOutActive() {
+    try {
+      var place = null;
+      try {
+        var q = new URLSearchParams(window.location.search);
+        place = q.get('place');
+      } catch (eQ) {}
+      if (place && typeof govBuildingVariantForPlace === 'function' && govBuildingVariantForPlace(place)) {
+        return true;
+      }
+      var info = window.__lagrietaQuadrantInfo;
+      if (info && info.placeId && typeof govBuildingVariantForPlace === 'function' &&
+          govBuildingVariantForPlace(info.placeId)) {
+        return true;
+      }
+      if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current &&
+          String(LEVEL.current).indexOf('cuadrante-') === 0) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function _govClutterProtected(obj) {
+    if (!obj) return true;
+    var ud = obj.userData || {};
+    if (ud.govPlazaShowcase || ud.govCapitalDecor || ud.govCapitalFloor || ud.isFloorPatch) return true;
+    if (ud.kind === 'govBuilding' || ud.govBuilding || ud.govCollider || ud.govPlaza === false) return true;
+    if (ud.portal || obj.isDoor || ud.isDoor) return true;
+    if (ud.isTotem || ud.kind === 'totem' || ud.totem) return true;
+    if (ud.isCartel || ud.kind === 'cartel' || ud.cartel) return true;
+    if (ud.factionAnchor || ud.kind === 'factionAnchor' || ud.isFactionAnchor) return true;
+    if (ud.capitalHub || ud.hubSlot || ud.dialogProp || ud.hubNpc) return true;
+    if (ud.kind === 'workbench' || ud.isWorkbench) return true;
+    if (ud.kind === 'chest' || ud.isChest || ud.kind === 'dispenser' || ud.isDispenser) return true;
+    if (ud.kind === 'npc' || ud.isNpc) return true;
+    if (obj.name && /^(Gov|FactionAnchor|Portal|Totem|Cartel|Hub)/i.test(String(obj.name))) return true;
+    return false;
+  }
+
+  function _govScrubClutterObject(obj) {
+    if (!obj || _govClutterProtected(obj)) return false;
+    try {
+      obj.isHarvested = true;
+      obj.visible = false;
+    } catch (eH) {}
+    try {
+      if (obj.parent) obj.parent.remove(obj);
+    } catch (eP) {}
+    try {
+      if (typeof scene !== 'undefined' && scene) scene.remove(obj);
+    } catch (eS) {}
+    function pull(arr, o) {
+      if (!arr || !o) return;
+      var i = arr.indexOf(o);
+      if (i > -1) arr.splice(i, 1);
+    }
+    try {
+      if (typeof collidableObjects !== 'undefined') {
+        pull(collidableObjects, obj);
+        if (obj.userData && obj.userData.collideMesh) pull(collidableObjects, obj.userData.collideMesh);
+      }
+    } catch (eC) {}
+    try { if (typeof resourceNodes !== 'undefined') pull(resourceNodes, obj); } catch (eR) {}
+    try { if (typeof worldItems !== 'undefined') pull(worldItems, obj); } catch (eW) {}
+    try { if (typeof roomObjects !== 'undefined') pull(roomObjects, obj); } catch (eRo) {}
+    return true;
+  }
+
+  /**
+   * Saca nodos, ramitas/piedras/chatarras y decor sólido de la plaza+ancla
+   * para no trabar NPCs que salen del tótem.
+   */
+  function clearGovCapitalPlazaClutter(opts) {
+    opts = opts || {};
+    var keep = opts.keepOut || getGovCapitalKeepOut(opts.layout);
+    var removed = 0;
+    var _wp = null;
+
+    function inZone(obj) {
+      if (!obj) return false;
+      try {
+        if (typeof THREE !== 'undefined' && obj.getWorldPosition) {
+          if (!_wp) _wp = new THREE.Vector3();
+          obj.getWorldPosition(_wp);
+          return pointInGovCapitalKeepOut(_wp.x, _wp.z, keep);
+        }
+        if (obj.position) return pointInGovCapitalKeepOut(obj.position.x, obj.position.z, keep);
+      } catch (e) {}
+      return false;
+    }
+
+    function isClutterId(id) {
+      id = String(id || '');
+      return /^(decor:tree|decor:rock|decor:mushroom|decor:house|tutorial_crate|node:|branch|pebble|scrap)$/.test(id) ||
+        /^node:/.test(id);
+    }
+
+    if (typeof resourceNodes !== 'undefined' && resourceNodes) {
+      resourceNodes.slice().forEach(function (n) {
+        if (inZone(n) && _govScrubClutterObject(n)) removed++;
+      });
+    }
+    if (typeof worldItems !== 'undefined' && worldItems) {
+      worldItems.slice().forEach(function (it) {
+        if (!inZone(it)) return;
+        var key = (it.userData && (it.userData.itemKey || it.userData.lookId)) || it.name || '';
+        var clutterPickup = !!(it.isPickupable || it.isCollectible ||
+          (it.userData && (it.userData.autoResource || it.userData.autoLoose)) ||
+          /^(branch|pebble|scrap|food|toxin|bandage|pistolAmmo|pistol_ammo)$/.test(String(key)));
+        if (clutterPickup && _govScrubClutterObject(it)) removed++;
+      });
+    }
+    if (typeof scene !== 'undefined' && scene && typeof THREE !== 'undefined') {
+      var doomed = [];
+      scene.traverse(function (o) {
+        if (!o || !o.isObject3D) return;
+        if (_govClutterProtected(o)) return;
+        if (!inZone(o)) return;
+        var ud = o.userData || {};
+        var id = ud.lookId || ud.identityId || '';
+        var clutter = !!(o.isResourceNode || ud.autoResource || ud.autoLoose || isClutterId(id) ||
+          (ud.solid && isClutterId(ud.lookId || ud.identityId || o.name)));
+        if (!clutter) return;
+        doomed.push(o);
+      });
+      doomed.forEach(function (o) {
+        var p = o.parent;
+        while (p) {
+          if (doomed.indexOf(p) !== -1) return;
+          p = p.parent;
+        }
+        if (_govScrubClutterObject(o)) removed++;
+      });
+    }
+    try {
+      console.warn('[gov] plaza clutter cleared', { removed: removed, keep: keep });
+    } catch (eLog) {}
+    return removed;
   }
 
   /**
@@ -537,11 +796,18 @@
       factionBand: band,
       invisiblePortal: true
     });
+    // Primero basura procedural; después piso plaza + showcase (protegido del clear).
+    try { clearGovCapitalPlazaClutter({ layout: layout }); } catch (eCl) {}
+    try {
+      if (typeof placeGovCapitalPlazaFloors === 'function') placeGovCapitalPlazaFloors(layout);
+    } catch (eFl) {}
+    try { placeGovCapitalPlazaExtras({ layout: layout, factionBand: band }); } catch (ePl) {}
     try {
       console.warn('[gov] capital placed', {
         variant: variant,
         key: factionKeyOrPlace,
         band: band,
+        lookId: mesh && mesh.userData && mesh.userData.lookId,
         pos: mesh && mesh.position ? { x: mesh.position.x, z: mesh.position.z } : null,
         layout: layout,
         inScene: !!(mesh && mesh.parent)
@@ -598,4 +864,10 @@
   global.placeGovBuilding = placeGovBuilding;
   global.placeGovBuildingForCapital = placeGovBuildingForCapital;
   global.tryPlaceGovBuildingForCurrentCapital = tryPlaceGovBuildingForCurrentCapital;
+  global.placeGovCapitalPlazaExtras = placeGovCapitalPlazaExtras;
+  global.GOV_CAPITAL_KEEP_OUT_R = GOV_CAPITAL_KEEP_OUT_R;
+  global.getGovCapitalKeepOut = getGovCapitalKeepOut;
+  global.pointInGovCapitalKeepOut = pointInGovCapitalKeepOut;
+  global.isGovCapitalKeepOutActive = isGovCapitalKeepOutActive;
+  global.clearGovCapitalPlazaClutter = clearGovCapitalPlazaClutter;
 })(typeof window !== 'undefined' ? window : this);

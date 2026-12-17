@@ -35,6 +35,11 @@
     'node:wood': { id: 'node:wood', nameES: 'Árbol / tocón', class: 'nodo', glyph: '🪵', glyphFuture: null, colorToken: 'res-wood' },
     // Decor LOOK (§15) — silueta pixel; no es nodo mineable
     'decor:tree': { id: 'decor:tree', nameES: 'Árbol pixel', class: 'decor', glyph: '🌳', glyphFuture: null, colorToken: ['res-wood', 'flora-leaf'], aliases: ['pixel_tree'] },
+    'decor:rock': { id: 'decor:rock', nameES: 'Roca decor', class: 'decor', glyph: '🪨', glyphFuture: null, colorToken: 'res-stone', aliases: ['pixel_rock'] },
+    'decor:mushroom': { id: 'decor:mushroom', nameES: 'Hongo pixel', class: 'decor', glyph: '🍄', glyphFuture: null, colorToken: ['flora-leaf', 'accent-red'], aliases: ['pixel_mushroom'] },
+    'decor:house': { id: 'decor:house', nameES: 'Casita pixel', class: 'decor', glyph: '🏠', glyphFuture: null, colorToken: ['wood-prop', 'res-stone'], aliases: ['pixel_house'] },
+    tutorial_bag: { id: 'tutorial_bag', nameES: 'Mochila tutorial', class: 'prop-base', glyph: '🎒', glyphFuture: null, colorToken: 'wood-prop' },
+    tutorial_crate: { id: 'tutorial_crate', nameES: 'Cajón tutorial', class: 'prop-base', glyph: '📦', glyphFuture: null, colorToken: 'wood-prop', aliases: ['crate'] },
     'node:stone': { id: 'node:stone', nameES: 'Roca mineable', class: 'nodo', glyph: '🪨', glyphFuture: null, colorToken: 'res-stone' },
     'node:metal': { id: 'node:metal', nameES: 'Mineral', class: 'nodo', glyph: '⚙️', glyphFuture: null, colorToken: 'res-metal' },
 
@@ -44,8 +49,8 @@
     dispenser: { id: 'dispenser', nameES: 'Dispenser de munición', class: 'prop-base', glyph: '🏭', glyphFuture: null, colorToken: ['metal-prop', 'ok-green'] },
     bench_chest: { id: 'bench_chest', nameES: 'Cofre de mesa', class: 'prop-base', glyph: '🏗️', glyphFuture: null, colorToken: 'wood-prop' },
     bench_dispenser: { id: 'bench_dispenser', nameES: 'Dispenser de mesa', class: 'prop-base', glyph: '🏭', glyphFuture: null, colorToken: 'metal-prop' },
-    'struct:stairs': { id: 'struct:stairs', nameES: 'Escalera', class: 'struct', glyph: '🪜', glyphFuture: null, colorToken: 'wood-prop' },
-    'struct:door': { id: 'struct:door', nameES: 'Puerta', class: 'struct', glyph: '🚪', glyphFuture: null, colorToken: ['wood-prop', 'gold-key'] },
+    'struct:stairs': { id: 'struct:stairs', nameES: 'Escalera', class: 'struct', glyph: '🪜', glyphFuture: null, colorToken: 'wood-prop', aliases: ['stairs'] },
+    'struct:door': { id: 'struct:door', nameES: 'Puerta', class: 'struct', glyph: '🚪', glyphFuture: null, colorToken: ['wood-prop', 'gold-key'], aliases: ['door'] },
     'struct:platform': { id: 'struct:platform', nameES: 'Plataforma', class: 'struct', glyph: '🛖', glyphFuture: null, colorToken: 'struct-neutral' },
     'struct:cube': { id: 'struct:cube', nameES: 'Cubo', class: 'struct', glyph: '🧱', glyphFuture: null, colorToken: 'struct-neutral' },
     'struct:wall': { id: 'struct:wall', nameES: 'Muro', class: 'struct', glyph: '🚧', glyphFuture: null, colorToken: 'struct-neutral' },
@@ -258,7 +263,14 @@
     'rg-ink': { hex: 0xd6ffd6, css: '#d6ffd6', role: 'ui' },
     'ground': { hex: 0x558855, css: '#558855', role: 'world' },
     'fauna': { hex: 0x66ff99, css: '#66ff99', role: 'world' },
-    'flora-leaf': { hex: 0x3f7a35, css: '#3f7a35', role: 'world' }
+    'flora-leaf': { hex: 0x3f7a35, css: '#3f7a35', role: 'world' },
+    // Floor tiles (CANTERA tiles v2 → 00-floors.js)
+    'floor-dirt': { hex: 0x7a5c3a, css: '#7a5c3a', role: 'world' },
+    'floor-dry-grass': { hex: 0x8a8a4a, css: '#8a8a4a', role: 'world' },
+    'floor-mud': { hex: 0x4a3a2a, css: '#4a3a2a', role: 'world' },
+    'floor-asphalt': { hex: 0x3a3a3e, css: '#3a3a3e', role: 'world' },
+    'floor-plaza': { hex: 0xc8c0a8, css: '#c8c0a8', role: 'world' },
+    'floor-sand': { hex: 0xc8b878, css: '#c8b878', role: 'world' }
   };
 
   function colorEntry(token) {
@@ -312,7 +324,13 @@
     'gear-bag': { roughness: 0.85, metalness: 0.05 },
     'ground': { roughness: 0.95, metalness: 0 },
     'ok-green-world': { roughness: 0.45, metalness: 0.2 },
-    'flora-leaf': { roughness: 0.9, metalness: 0 }
+    'flora-leaf': { roughness: 0.9, metalness: 0 },
+    'floor-dirt': { roughness: 1, metalness: 0 },
+    'floor-dry-grass': { roughness: 1, metalness: 0 },
+    'floor-mud': { roughness: 1, metalness: 0 },
+    'floor-asphalt': { roughness: 0.95, metalness: 0.02 },
+    'floor-plaza': { roughness: 0.9, metalness: 0.02 },
+    'floor-sand': { roughness: 1, metalness: 0 }
   };
 
   var _matCache = Object.create(null);

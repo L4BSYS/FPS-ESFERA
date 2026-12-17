@@ -75,47 +75,67 @@ function placeCartel(lines, opts) {
   const y = (typeof opts.y === 'number') ? opts.y : (style === 'poste' ? 0 : 1.7);
   const detail = Array.isArray(opts.detail) ? opts.detail.slice(0, 14).map(function (l) { return String(l == null ? '' : l); }) : null;
 
-  const g = new THREE.Group();
-  // Oleada 5: wood-prop marco/poste
-  const frameMat = materialFromToken('wood-prop', { roughness: 0.88, metalness: 0.05 });
-  const poleMat = materialFromToken('wood-prop', { roughness: 0.9, metalness: 0.02 });
-
+  let g = null;
   const tex = makeCartelTexture(lines);
   const faceMat = materialCloneFromToken('paper-sign', { roughness: 0.75, metalness: 0 });
   faceMat.map = tex;
   faceMat.emissive.setHex(0x1a1510);
   faceMat.emissiveIntensity = 0.25;
 
-  // Poste detrás de la placa (local −Z): no atraviesa el texto.
-  let plateY = 0;
-  if (style === 'poste') {
-    plateY = 1.65;
-    const boardBottom = plateY - height / 2;
-    const poleBack = -0.14;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, boardBottom, 8), poleMat);
-    pole.position.set(0, boardBottom / 2, poleBack);
-    pole.castShadow = true;
-    g.add(pole);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.12, 10), frameMat);
-    base.position.set(0, 0.06, poleBack);
-    base.castShadow = true;
-    g.add(base);
-    // Travesaño detrás, une poste con el borde inferior del cartel
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.2), poleMat);
-    brace.position.set(0, boardBottom - 0.02, poleBack / 2);
-    brace.castShadow = true;
-    g.add(brace);
+  let face = null;
+  let usedLook = false;
+  // LOOK cartelProp = poste + tabla + LOD far; la cara de texto sigue dinámica en near.
+  if (style === 'poste' && typeof meshWorldFromLook === 'function') {
+    try {
+      g = meshWorldFromLook('cartel');
+      if (g) {
+        usedLook = true;
+        const near = g.userData.near || g;
+        const toRemove = [];
+        near.traverse(function (o) {
+          if (o.isMesh && o.geometry && o.geometry.type === 'PlaneGeometry' &&
+              !(o.userData && o.userData.lookCollider)) toRemove.push(o);
+        });
+        toRemove.forEach(function (o) { if (o.parent) o.parent.remove(o); });
+        face = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.72), faceMat);
+        face.position.set(0, 1.45, 0.07);
+        near.add(face);
+      }
+    } catch (eLookCartel) { usedLook = false; g = null; }
   }
 
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, height + 0.12, 0.08), frameMat);
-  frame.position.set(0, plateY, 0);
-  frame.castShadow = true;
-  frame.receiveShadow = true;
-  g.add(frame);
-
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), faceMat);
-  face.position.set(0, plateY, 0.045);
-  g.add(face);
+  if (!usedLook || !g) {
+    g = new THREE.Group();
+    usedLook = false;
+    const frameMat = materialFromToken('wood-prop', { roughness: 0.88, metalness: 0.05 });
+    const poleMat = materialFromToken('wood-prop', { roughness: 0.9, metalness: 0.02 });
+    let plateY = 0;
+    if (style === 'poste') {
+      plateY = 1.65;
+      const boardBottom = plateY - height / 2;
+      const poleBack = -0.14;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, boardBottom, 8), poleMat);
+      pole.position.set(0, boardBottom / 2, poleBack);
+      pole.castShadow = true;
+      g.add(pole);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.12, 10), frameMat);
+      base.position.set(0, 0.06, poleBack);
+      base.castShadow = true;
+      g.add(base);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.2), poleMat);
+      brace.position.set(0, boardBottom - 0.02, poleBack / 2);
+      brace.castShadow = true;
+      g.add(brace);
+    }
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, height + 0.12, 0.08), frameMat);
+    frame.position.set(0, plateY, 0);
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    g.add(frame);
+    face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), faceMat);
+    face.position.set(0, plateY, 0.045);
+    g.add(face);
+  }
 
   g.position.set(x, y, z);
   g.rotation.y = rotY;
@@ -139,6 +159,15 @@ function placeCartel(lines, opts) {
   g.userData.isCartel = true;
   scene.add(g);
   if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(g) === -1) collidableObjects.push(g);
+  if (g.userData.collideMesh && collidableObjects.indexOf(g.userData.collideMesh) === -1) {
+    try {
+      g.userData.collideMesh.updateMatrixWorld(true);
+      g.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(g.userData.collideMesh);
+      g.userData.collideMesh.userData.solid = true;
+      g.userData.collideMesh.isStatic = true;
+    } catch (eCol) {}
+    collidableObjects.push(g.userData.collideMesh);
+  }
   carteles.push(ref);
   return ref;
 }
@@ -343,40 +372,64 @@ function clearCarteles() {
 // opts: { role, zoneId, onActivate, detail, label, waveSpawns:[{x,z}] }
 function placeTotem(lines, x, z, opts) {
   opts = opts || {};
-  const g = new THREE.Group();
-  // Oleada 5: tótem → res-stone / wood-prop / food / ok-green-world / gold-key
-  const stoneMat = materialFromToken('res-stone', { roughness: 0.95, metalness: 0 });
-  const stoneDark = materialFromToken('ammo-box', { roughness: 0.95, metalness: 0 });
-  const woodMat = materialFromToken('wood-prop', { roughness: 0.85 });
-  const ropeMat = materialFromToken('food', { roughness: 0.9, metalness: 0 });
+  let g = null;
+  let top = null;
+  let usedLook = false;
+  try {
+    if (typeof meshWorldFromLook === 'function') {
+      g = meshWorldFromLook('totem');
+      if (g) {
+        usedLook = true;
+        const near = g.userData.near || g;
+        let bestY = -Infinity;
+        near.children.forEach(function (c) {
+          if (c.userData && c.userData.lookCollider) return;
+          const cy = c.position.y;
+          if (cy > bestY) { bestY = cy; top = c; }
+        });
+        if (top && !(top.isMesh && top.material)) {
+          let meshTop = null;
+          top.traverse(function (o) { if (!meshTop && o.isMesh && o.material) meshTop = o; });
+          if (meshTop) top = meshTop;
+        }
+      }
+    }
+  } catch (eLookTotem) { usedLook = false; g = null; }
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, 0.26, 12), stoneMat);
-  base.position.y = 0.13;
-  const baseStep = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.16, 12), stoneDark);
-  baseStep.position.y = 0.34;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 1.7, 9), woodMat);
-  pole.position.y = 1.2;
-  const rope1 = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12), ropeMat);
-  rope1.rotation.x = Math.PI / 2; rope1.position.y = 1.05;
-  const rope2 = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12), ropeMat);
-  rope2.rotation.x = Math.PI / 2; rope2.position.y = 1.3;
-  const runeMat = materialCloneFromToken('ok-green-world', { roughness: 0.4, metalness: 0 });
-  runeMat.emissive.setHex(identityTint('ok-green-world', 0x1a5c1a));
-  runeMat.emissiveIntensity = 0.7;
-  const runeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), runeMat);
-  runeL.position.set(-0.5, 1.5, 0);
-  const runeR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), runeMat);
-  runeR.position.set(0.5, 1.5, 0);
-  const topMat = materialCloneFromToken('fauna', { roughness: 0.3, metalness: 0.2 });
-  topMat.emissive.setHex(identityTint('ok-green-world', 0x2fbf3a));
-  topMat.emissiveIntensity = 0.9;
-  const top = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), topMat);
-  top.position.y = 2.35;
-  const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 16),
-      materialFromToken('gold-key', { metalness: 0.85, roughness: 0.3 }));
-  topRing.rotation.x = Math.PI / 2; topRing.position.y = 2.1;
-
-  [base, baseStep, pole, rope1, rope2, runeL, runeR, top, topRing].forEach(m => { m.castShadow = true; g.add(m); });
+  if (!usedLook || !g) {
+    g = new THREE.Group();
+    usedLook = false;
+    const stoneMat = materialFromToken('res-stone', { roughness: 0.95, metalness: 0 });
+    const stoneDark = materialFromToken('ammo-box', { roughness: 0.95, metalness: 0 });
+    const woodMat = materialFromToken('wood-prop', { roughness: 0.85 });
+    const ropeMat = materialFromToken('food', { roughness: 0.9, metalness: 0 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, 0.26, 12), stoneMat);
+    base.position.y = 0.13;
+    const baseStep = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.16, 12), stoneDark);
+    baseStep.position.y = 0.34;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 1.7, 9), woodMat);
+    pole.position.y = 1.2;
+    const rope1 = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12), ropeMat);
+    rope1.rotation.x = Math.PI / 2; rope1.position.y = 1.05;
+    const rope2 = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12), ropeMat);
+    rope2.rotation.x = Math.PI / 2; rope2.position.y = 1.3;
+    const runeMat = materialCloneFromToken('ok-green-world', { roughness: 0.4, metalness: 0 });
+    runeMat.emissive.setHex(identityTint('ok-green-world', 0x1a5c1a));
+    runeMat.emissiveIntensity = 0.7;
+    const runeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), runeMat);
+    runeL.position.set(-0.5, 1.5, 0);
+    const runeR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), runeMat);
+    runeR.position.set(0.5, 1.5, 0);
+    const topMat = materialCloneFromToken('fauna', { roughness: 0.3, metalness: 0.2 });
+    topMat.emissive.setHex(identityTint('ok-green-world', 0x2fbf3a));
+    topMat.emissiveIntensity = 0.9;
+    top = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), topMat);
+    top.position.y = 2.35;
+    const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 16),
+        materialFromToken('gold-key', { metalness: 0.85, roughness: 0.3 }));
+    topRing.rotation.x = Math.PI / 2; topRing.position.y = 2.1;
+    [base, baseStep, pole, rope1, rope2, runeL, runeR, top, topRing].forEach(m => { m.castShadow = true; g.add(m); });
+  }
   g.position.set(x, 0, z);
   const role = opts.role || (opts.zoneId != null ? 'zone_switch' : (opts.onActivate ? 'key' : 'lore'));
   let faction = opts.faction || null;
@@ -415,6 +468,15 @@ function placeTotem(lines, x, z, opts) {
   try { g.updateMatrixWorld(true); g.userData.worldBoundingBox = new THREE.Box3().setFromObject(g, true); } catch (e) {}
   scene.add(g);
   if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(g) === -1) collidableObjects.push(g);
+  if (g.userData.collideMesh && collidableObjects.indexOf(g.userData.collideMesh) === -1) {
+    try {
+      g.userData.collideMesh.updateMatrixWorld(true);
+      g.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(g.userData.collideMesh);
+      g.userData.collideMesh.userData.solid = true;
+      g.userData.collideMesh.isStatic = true;
+    } catch (eColT) {}
+    collidableObjects.push(g.userData.collideMesh);
+  }
   totems.push(tb);
   tintTotemByRole(tb);
   return tb;
@@ -615,51 +677,71 @@ function placeWorkbench(pos, opts) {
       }
     }
   } catch (e) {}
-  const g = new THREE.Group();
-  // Mesa completa vía factory (oleada 2).
-  const woodMat = materialFromToken('wood-prop', { roughness: 0.8 });
-  const plankMat = materialFromToken('wood-haft', { roughness: 0.85 });
-  const darkMat = materialFromToken('wood-prop', { roughness: 0.9 });
-  const metalMat = materialFromToken('metal-prop');
-  const clothMat = materialFromToken('claim-amber', { roughness: 0.8, side: THREE.DoubleSide });
+  let g = null;
+  let solids = [];
+  let usedLook = false;
+  try {
+    if (typeof meshWorldFromLook === 'function') {
+      g = meshWorldFromLook('workbench');
+    } else if (typeof meshPropFromLook === 'function') {
+      g = meshPropFromLook('workbench');
+    }
+    if (g) {
+      usedLook = true;
+      const near = g.userData.near || g;
+      near.traverse(function (c) {
+        if (c.isMesh && !(c.userData && c.userData.lookCollider)) solids.push(c);
+      });
+    }
+  } catch (eLookWb) { usedLook = false; g = null; }
 
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.15), woodMat);
-  top.position.y = 0.98; top.castShadow = true; top.receiveShadow = true;
-  g.add(top);
-  const plank1 = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.02, 0.03), plankMat);
-  plank1.position.set(0, 1.05, 0.25); g.add(plank1);
-  const plank2 = plank1.clone(); plank2.position.z = -0.25; g.add(plank2);
+  if (!usedLook || !g) {
+    g = new THREE.Group();
+    usedLook = false;
+    // Mesa completa vía factory (oleada 2) — fallback si no hay LOOK.
+    const woodMat = materialFromToken('wood-prop', { roughness: 0.8 });
+    const plankMat = materialFromToken('wood-haft', { roughness: 0.85 });
+    const darkMat = materialFromToken('wood-prop', { roughness: 0.9 });
+    const metalMat = materialFromToken('metal-prop');
+    const clothMat = materialFromToken('claim-amber', { roughness: 0.8, side: THREE.DoubleSide });
 
-  const legMeshes = [];
-  [[-0.85, -0.48], [0.85, -0.48], [-0.85, 0.48], [0.85, 0.48]].forEach(([x, z]) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.98, 0.13), darkMat);
-      leg.position.set(x, 0.49, z); leg.castShadow = true;
-      g.add(leg);
-      legMeshes.push(leg);
-  });
-  const braceA = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.08), darkMat);
-  braceA.position.set(0, 0.3, -0.48); g.add(braceA);
-  const braceB = braceA.clone(); braceB.position.z = 0.48; g.add(braceB);
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.9), plankMat);
-  shelf.position.set(0, 0.55, 0); shelf.castShadow = true; g.add(shelf);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.15), woodMat);
+    top.position.y = 0.98; top.castShadow = true; top.receiveShadow = true;
+    g.add(top);
+    const plank1 = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.02, 0.03), plankMat);
+    plank1.position.set(0, 1.05, 0.25); g.add(plank1);
+    const plank2 = plank1.clone(); plank2.position.z = -0.25; g.add(plank2);
 
-  const vice = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.32), metalMat);
-  vice.position.set(-0.55, 1.18, 0); vice.castShadow = true;
-  g.add(vice);
-  const viceJaw = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.22), metalMat);
-  viceJaw.position.set(-0.55, 1.33, 0); g.add(viceJaw);
+    const legMeshes = [];
+    [[-0.85, -0.48], [0.85, -0.48], [-0.85, 0.48], [0.85, 0.48]].forEach(([x, z]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.98, 0.13), darkMat);
+        leg.position.set(x, 0.49, z); leg.castShadow = true;
+        g.add(leg);
+        legMeshes.push(leg);
+    });
+    const braceA = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.08), darkMat);
+    braceA.position.set(0, 0.3, -0.48); g.add(braceA);
+    const braceB = braceA.clone(); braceB.position.z = 0.48; g.add(braceB);
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.9), plankMat);
+    shelf.position.set(0, 0.55, 0); shelf.castShadow = true; g.add(shelf);
 
-  // Herramienta apoyada sobre la mesa
-  const toolHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.42, 7), woodMat);
-  toolHandle.rotation.z = Math.PI / 2; toolHandle.position.set(0.45, 1.09, 0.15); g.add(toolHandle);
-  const toolHead = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.08), metalMat);
-  toolHead.position.set(0.72, 1.09, 0.15); g.add(toolHead);
+    const vice = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.32), metalMat);
+    vice.position.set(-0.55, 1.18, 0); vice.castShadow = true;
+    g.add(vice);
+    const viceJaw = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.22), metalMat);
+    viceJaw.position.set(-0.55, 1.33, 0); g.add(viceJaw);
 
-  // Mástil con bandera: marca tu base reclamada
-  const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.5, 7), metalMat);
-  flagPole.position.set(0.95, 1.75, -0.5); flagPole.castShadow = true; g.add(flagPole);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.34), clothMat);
-  flag.position.set(1.22, 2.3, -0.5); g.add(flag);
+    const toolHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.42, 7), woodMat);
+    toolHandle.rotation.z = Math.PI / 2; toolHandle.position.set(0.45, 1.09, 0.15); g.add(toolHandle);
+    const toolHead = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.08), metalMat);
+    toolHead.position.set(0.72, 1.09, 0.15); g.add(toolHead);
+
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.5, 7), metalMat);
+    flagPole.position.set(0.95, 1.75, -0.5); flagPole.castShadow = true; g.add(flagPole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.34), clothMat);
+    flag.position.set(1.22, 2.3, -0.5); g.add(flag);
+    solids = [top, vice, viceJaw, shelf, braceA, braceB, ...legMeshes];
+  }
 
   g.position.copy(pos);
   g.position.y = Math.max(0.05, pos.y);
@@ -682,11 +764,25 @@ function placeWorkbench(pos, opts) {
   bar.raycast = function () {};
   g.add(bar);
   wb.bar = bar;
-  wb.solids = [top, vice, viceJaw, shelf, braceA, braceB, ...legMeshes];
+  wb.solids = solids.length ? solids : [];
+  if (!wb.solids.length) {
+    g.traverse(function (o) {
+      if (o.isMesh && !(o.userData && o.userData.lookCollider) && o !== ring) wb.solids.push(o);
+    });
+  }
   scene.add(g);
   // Register only solid meshes: the Group/Sprite/Ring break raycasts and physics
   // that assume Mesh entries (sprite raycast throws without raycaster.camera)
   wb.solids.forEach(m => { if (!collidableObjects.includes(m)) collidableObjects.push(m); });
+  if (g.userData.collideMesh && !collidableObjects.includes(g.userData.collideMesh)) {
+    try {
+      g.userData.collideMesh.updateMatrixWorld(true);
+      g.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(g.userData.collideMesh);
+      g.userData.collideMesh.userData.solid = true;
+      g.userData.collideMesh.isStatic = true;
+    } catch (eCol) {}
+    collidableObjects.push(g.userData.collideMesh);
+  }
   if (!workbenches.includes(wb)) workbenches.push(wb);
   updateBenchBar(wb);
   // En coop la mesa pertenece a quien la colocó: así el HP de una base no
@@ -1581,7 +1677,15 @@ function placeWorldItem(key, position) {
   const itemDef = ITEM_DEFINITIONS[key];
   if (!itemDef || !itemDef.createModel) return null;
   const item = { ...itemDef };
-  const model = itemDef.createModel();
+  let model = null;
+  try {
+    const lookKey = (key === 'pistol_ammo') ? 'pistolAmmo'
+      : (key === 'golden_key' ? 'key_golden' : key);
+    if (typeof meshWorldFromLook === 'function' && typeof lookHas === 'function' && lookHas(lookKey)) {
+      model = meshWorldFromLook(lookKey);
+    }
+  } catch (eWorldLook) { model = null; }
+  if (!model) model = itemDef.createModel();
   model.position.copy(position);
   model.rotation.y = Math.PI / 4;
   model.scale.set(0.5, 0.5, 0.5);
@@ -2347,7 +2451,10 @@ function refreshCraftUI() {
       if (costEl) {
           costEl.innerHTML = Object.keys(r.cost).map(k => {
               const lack = !inv || inv.countResource(k) < r.cost[k];
-              return '<span class="rg-cost ' + (lack ? 'bad' : 'ok') + '">' + resIcon(k) + r.cost[k] + '</span>';
+              const ico = (typeof iconInlineHtml === 'function')
+                  ? iconInlineHtml(k, { size: 14, fallback: resIcon(k) })
+                  : resIcon(k);
+              return '<span class="rg-cost ' + (lack ? 'bad' : 'ok') + '">' + ico + r.cost[k] + '</span>';
           }).join('');
       }
       const lockEl = btn.querySelector('.rg-craft-lock');

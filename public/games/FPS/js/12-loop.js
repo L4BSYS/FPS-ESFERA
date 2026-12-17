@@ -267,6 +267,7 @@
 
       // LOOK billboards (decor:tree usa cross2d; lista lista para billboard2d)
       try {
+        if (typeof updateLookLod === 'function' && camera) updateLookLod(camera);
         if (typeof updateLookBillboards === 'function' && camera) updateLookBillboards(camera);
       } catch (e) {}
 

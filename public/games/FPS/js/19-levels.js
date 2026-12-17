@@ -478,6 +478,7 @@ function teardownLevel(opts) {
     } catch (e) {}
     roomGround = null;
   }
+  try { if (typeof clearFloorPatches === 'function') clearFloorPatches(); } catch (eFl) {}
   try { updateSpatialPartition(); } catch (e) {}
 }
 

@@ -2133,12 +2133,30 @@
               const origin = this.container.position.clone();
               origin.y -= this.halfHeight - 0.1;
               const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, 0.6);
-              const list = [groundMesh].concat(typeof placedBlocks !== 'undefined' ? placedBlocks : []);
+              const list = [groundMesh];
+              try {
+                  if (typeof floorPatches !== 'undefined' && floorPatches && floorPatches.length) {
+                      for (let i = 0; i < floorPatches.length; i++) list.push(floorPatches[i]);
+                  }
+              } catch (eP) {}
+              if (typeof placedBlocks !== 'undefined' && placedBlocks) {
+                  for (let i = 0; i < placedBlocks.length; i++) list.push(placedBlocks[i]);
+              }
               const hits = ray.intersectObjects(list, true);
               if (hits.length) {
                   let o = hits[0].object;
                   while (o) {
-                      const t = o.userData && o.userData.type;
+                      const ud = o.userData || {};
+                      if (ud.footstepSurface) {
+                          if (typeof resolveFloorFootstep === 'function') {
+                              return resolveFloorFootstep(ud.footstepSurface);
+                          }
+                          return ud.footstepSurface;
+                      }
+                      if (ud.floorId && typeof resolveFloorFootstep === 'function') {
+                          return resolveFloorFootstep(ud.floorId);
+                      }
+                      const t = ud.type;
                       if (t === 'wood' || t === 'stone' || t === 'metal') return t;
                       o = o.parent;
                   }
@@ -2479,13 +2497,33 @@
           const hud = document.getElementById('toolHud');
           if (hud) {
               const toolNames = {hands:'Manos', gun:'Pistola', hammer:'Martillo', axe:'Hacha', pickaxe:'Pico', torch:'Antorcha'};
-              let toolText = `Herramienta: ${toolNames[this.currentTool] || this.currentTool}`;
-              if (this.heldItem) {
-                  toolText += `<br>En mano: ${this.heldItem.name || 'Item'}`;
+              const toolIconId = {
+                  hands: 'hands', gun: 'pistol', hammer: 'hammer',
+                  axe: 'axe', pickaxe: 'pickaxe', torch: 'torch'
+              };
+              const lookId = toolIconId[this.currentTool] || this.currentTool;
+              const label = toolNames[this.currentTool] || this.currentTool;
+              hud.innerHTML = '';
+              const row = document.createElement('div');
+              row.className = 'tool-hud-row';
+              const ico = document.createElement('span');
+              ico.className = 'tool-hud-ico';
+              if (typeof fillIconElement === 'function') {
+                  fillIconElement(ico, lookId, {
+                      size: 22,
+                      fallback: (typeof identityGlyph === 'function') ? identityGlyph(lookId, '🔧') : '🔧'
+                  });
+              } else if (typeof identityGlyph === 'function') {
+                  ico.textContent = identityGlyph(lookId, '🔧');
               }
-              hud.textContent = toolText; // Use textContent to allow line breaks potentially
-              // Or use innerHTML if you need the <br> tag:
-               hud.innerHTML = toolText.replace('<br>', '<br/>'); // Ensure self-closing for stricter HTML
+              const txt = document.createElement('span');
+              txt.className = 'tool-hud-txt';
+              let line = 'Herramienta: ' + label;
+              if (this.heldItem) line += '\nEn mano: ' + (this.heldItem.name || 'Item');
+              txt.textContent = line;
+              row.appendChild(ico);
+              row.appendChild(txt);
+              hud.appendChild(row);
           }
           try { if (typeof refreshBuildBarVisibility === 'function') refreshBuildBarVisibility(); } catch (e) {}
       }
@@ -2703,33 +2741,59 @@
       }
 
       tryOpenDoor(door) {
-          if (!door.userData.isDoor) return;
-          try { if (typeof ensureDoorStableId === 'function') ensureDoorStableId(door); } catch (e) {}
+          if (!door || !door.userData || !door.userData.isDoor) return;
+          const root = door.userData.doorRoot || door;
+          const leaf = root.userData.doorLeaf || door;
+          const stateHost = root.userData.isDoor ? root : door;
+          try { if (typeof ensureDoorStableId === 'function') ensureDoorStableId(root); } catch (e) {}
 
-          if (door.userData.locked) {
-              // Check if player has the required key in keychain
-              if (this.inventory.hasKey(door.userData.requiredKey)) {
-                  door.userData.locked = false;
-                  door.userData.open = true;
-                  door.castShadow = false;
+          function syncDoorState(locked, open) {
+            stateHost.userData.locked = locked;
+            stateHost.userData.open = open;
+            if (leaf && leaf.userData) {
+              leaf.userData.locked = locked;
+              leaf.userData.open = open;
+            }
+            if (root !== stateHost && root.userData) {
+              root.userData.locked = locked;
+              root.userData.open = open;
+            }
+          }
+          function doorCollidable() {
+            return (root.userData && root.userData.collideMesh) || leaf || door;
+          }
+          function setDoorOpenVisual(open) {
+            const matTarget = leaf && leaf.material ? leaf : (door.material ? door : null);
+            if (!matTarget || !matTarget.material) return;
+            if (open) {
+              matTarget.castShadow = false;
+              matTarget.material.transparent = true;
+              matTarget.material.opacity = 0.3;
+              try { matTarget.material.color.setHex(identityTint('ok-green', 0x00FF00)); } catch (e) {}
+            } else {
+              matTarget.castShadow = true;
+              matTarget.material.transparent = false;
+              matTarget.material.opacity = 1;
+            }
+          }
+
+          if (stateHost.userData.locked) {
+              if (this.inventory.hasKey(stateHost.userData.requiredKey)) {
+                  syncDoorState(false, true);
                   console.log("Door unlocked and opened!");
                   playSound('door_open');
 
-                  if (door.userData.consumeKey) {
-                      try { this.inventory.removeKey(door.userData.requiredKey); } catch (e) {}
+                  if (stateHost.userData.consumeKey) {
+                      try { this.inventory.removeKey(stateHost.userData.requiredKey); } catch (e) {}
                   }
 
-                  // Visual changes (mat es clone por puerta — no tocar wood-prop cache)
-                  door.material.color.setHex(identityTint('ok-green', 0x00FF00));
-                  door.material.transparent = true;
-                  door.material.opacity = 0.3;
-
-                  // Remove from collidables
-                  const index = collidableObjects.indexOf(door);
+                  setDoorOpenVisual(true);
+                  const col = doorCollidable();
+                  const index = collidableObjects.indexOf(col);
                   if (index > -1) collidableObjects.splice(index, 1);
 
-                  if (typeof door.userData.onOpened === 'function') {
-                      try { door.userData.onOpened(door); } catch (e) {}
+                  if (typeof stateHost.userData.onOpened === 'function') {
+                      try { stateHost.userData.onOpened(root); } catch (e) {}
                   }
               } else {
                   console.log("This door is locked!");
@@ -2738,18 +2802,17 @@
                   return;
               }
           } else {
-              // Toggle door open/close
-              door.userData.open = !door.userData.open;
-              playSound(door.userData.open ? 'door_open' : 'door_close');
-              
-              if (door.userData.open) {
-                  // Remove from collidables if opening
-                  const index = collidableObjects.indexOf(door);
+              const nextOpen = !stateHost.userData.open;
+              syncDoorState(false, nextOpen);
+              playSound(nextOpen ? 'door_open' : 'door_close');
+              setDoorOpenVisual(nextOpen);
+              const col = doorCollidable();
+              if (nextOpen) {
+                  const index = collidableObjects.indexOf(col);
                   if (index > -1) collidableObjects.splice(index, 1);
               } else {
-                  // Add back to collidables if closing
-                  if (!collidableObjects.includes(door)) {
-                      collidableObjects.push(door);
+                  if (!collidableObjects.includes(col)) {
+                      collidableObjects.push(col);
                   }
               }
           }

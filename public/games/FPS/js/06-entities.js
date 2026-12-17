@@ -626,7 +626,8 @@
       this.collidableObjects = collidableObjects;
       this.options = {
         size: 200,
-        // Oleada 5: ground token
+        // Default open-world grass tile (00-floors); fallback COLOR ground.
+        floorId: 'floor:grass',
         color: identityTint('ground', 0x558855),
         roughness: 0.95,
         metalness: 0.05,
@@ -659,18 +660,34 @@
     }
 
     createVisualMesh() {
-      const geometry = new THREE.BoxGeometry(this.options.size, 0.25, this.options.size);
-      // Oleada 5: ground factory
-      const material = materialFromToken('ground', {
-        roughness: this.options.roughness,
-        metalness: this.options.metalness
-      });
+      const size = this.options.size;
+      const floorId = this.options.floorId || 'floor:grass';
+      const geometry = new THREE.BoxGeometry(size, 0.25, size);
+      let material = null;
+      let foot = 'dirt';
+      try {
+        if (typeof materialFromFloor === 'function' && typeof lookHasFloor === 'function' && lookHasFloor(floorId)) {
+          const def = typeof floorGet === 'function' ? floorGet(floorId) : null;
+          const tileM = (def && def.tileM) || 2;
+          const rep = Math.max(1, size / tileM);
+          material = materialFromFloor(floorId, { repeatX: rep, repeatZ: rep });
+          foot = (typeof resolveFloorFootstep === 'function') ? resolveFloorFootstep(floorId) : 'dirt';
+        }
+      } catch (eFloor) { material = null; }
+      if (!material) {
+        material = materialFromToken('ground', {
+          roughness: this.options.roughness,
+          metalness: this.options.metalness
+        });
+      }
 
       const mesh = new THREE.Mesh(geometry, material);
-      //mesh.rotation.x = -Math.PI / 2;
       mesh.receiveShadow = true;
       mesh.name = "GroundVisual";
       mesh.position.y = 0;
+      mesh.userData.floorId = floorId;
+      mesh.userData.footstepSurface = foot;
+      mesh.userData.isGround = true;
 
       return mesh;
     }
@@ -694,13 +711,20 @@
       collider.position.y = 0.02; // Elevate slightly above visual mesh
       collider.name = "GroundCollider";
 
-      // Configure collision data
+      // Configure collision data (footstep reads collider = groundMesh in levels)
+      const floorId = this.options.floorId || 'floor:grass';
+      let foot = 'dirt';
+      try {
+        if (typeof resolveFloorFootstep === 'function') foot = resolveFloorFootstep(floorId);
+      } catch (eF) {}
       collider.userData = {
         isGround: true,
         allowBuildingOnTop: true,
         isStatic: true,
         friction: 0.8,
         restitution: 0.1,
+        floorId: floorId,
+        footstepSurface: foot,
         worldBoundingBox: new THREE.Box3(
           new THREE.Vector3(-this.options.size/2, -0.02, -this.options.size/2),
           new THREE.Vector3(this.options.size/2, 0.02, this.options.size/2)

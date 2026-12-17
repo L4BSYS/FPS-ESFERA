@@ -847,14 +847,21 @@ Flag global conceptual: `LOOK_MODE = 'primitives' | 'pixel'` para migrar sin big
 | Visible en | Playground (~`x=4.2,z=6.5`) + cartel “LOOK pixel” |
 | IDENTITY | fila `decor:tree` (decor, no mineable) |
 
+### Contrato de presentación (cerrado 2026-12-16)
+
+Doc canónico: `RECURSOS/CANTERA/PROPS/CONTRATO-look-presentacion.md`.  
+Mundo = LOD híbrido (~22 m); mano = 3D+tex pixel; HUD = icono del mismo grid.  
+Siguiente: **matriz de reemplazo** GEMINI→LOOK (sin port masivo hasta esa matriz).
+
 ### Orden siguiente
 
 1. ~~Shape LOOK + palette→COLOR~~ ✓ (mínimo).  
 2. ~~Prototype 1 id in-engine~~ ✓ (`decor:tree`).  
-3. Segundo/tercer id (`pistol` / `node:wood`) + `layers25d`.  
-4. `iconFromLook` en mochila cuando haya grid de ítem.  
-5. Oleadas props → nodos → placeables.  
-6. Cuerpos / postFX pixel **después**.
+3. ~~Contrato de presentación (surfaces / LOD / mano / HUD)~~ ✓.  
+4. Matriz de reemplazo prop-a-prop + oleadas.  
+5. Segundo/tercer id (`pistol` / `node:wood`) + `layers25d` + `iconFromLook`.  
+6. Oleadas props → nodos → placeables.  
+7. Cuerpos / postFX pixel **después**.
 
 ### Riesgos a no olvidar
 
@@ -923,6 +930,7 @@ Gameplay, net, balance; port del HTML CANTERA; art pass cuerpos; moodboard fotog
 | 2026-12-16 | **Merge tiles → main:** traído commit mapa/cuadrantes (`39-quadrant-tiles`, host/map/controls/levels/character/territory/mapa); LOOK + `devAuth` unlock + playground árbol intactos. |
 | 2026-12-16 | **ICON controller:** `js/00-icons.js` (`iconFor` / `fillIconElement` / LOOK→dataURL); mochila+quickslots; demo chip playground `decor:tree` (mismo grid que el prop). |
 | 2026-12-16 | **Brief catálogo LOOK:** `RECURSOS/CANTERA/PROMPT-sketch-props-look-catalog.md` — inventario IDENTITY A–E + prompt Claude (showroom props, cero HUD/gameplay; sin GEMINI). |
+| 2026-12-16 | **Cierre slice feel pixel art:** CONTRATO-look-presentacion restaurado; floors+stamps+rules; gov always-3D; icon 1:1 bench costs (`27-tech`); audit PASS LOOK/floors/order; deuda body LOOK / CRT / emoji títulos. |
 | 2026-12-16 | **Contrato gov×capitales:** Lujania/Peronia→`middle`/municipio; Cheto Hills/Chetos→`luxury`/trámites; Esperanza/Franja→`ruined`/cerrado. Puerta→tutorial (temp). Audit vs totem+FactionAnchor en `CANTERA/PROPS/CONTRATO-gov-capitales.md`. |
 | 2026-12-16 | **IDENTITY gov_building:** fila + aliases; `GOV_BUILDING_VARIANT_BY_PLACE/FACTION` + helpers. Factory mesh / placeGov pendientes. |
 | 2026-12-16 | **gov_building in-game:** `36-gov-building.js` create/place; 1× capital en `buildQuadrantLevel`; puerta→tutorial; carteles municipio/trámites/cerrado. |

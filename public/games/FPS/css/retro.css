@@ -1360,6 +1360,66 @@ input[type="range"] {
   width: 28px;
   height: 28px;
 }
+.lg-icon-inline {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 2px;
+}
+.rg-craft-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 28px;
+  min-height: 28px;
+}
+.rg-craft-ico .lg-icon-px {
+  width: 28px;
+  height: 28px;
+}
+.rg-mat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rg-mat-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.rg-mat-ico .lg-icon-px {
+  width: 18px;
+  height: 18px;
+}
+.tool-hud-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-hud-ico {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.tool-hud-ico .lg-icon-px {
+  width: 22px;
+  height: 22px;
+}
+.tool-hud-txt {
+  white-space: pre-line;
+  line-height: 1.2;
+}
+.weapon-hud-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.weapon-hud-ico {
+  display: inline-flex;
+}
+.weapon-hud-ico .lg-icon-px {
+  width: 20px;
+  height: 20px;
+}
 #lookIconDemo {
   position: absolute;
   right: 12px;
@@ -1524,7 +1584,20 @@ input[type="range"] {
   transition: border-color 0.12s, transform 0.12s, box-shadow 0.12s;
 }
 .tech-node:hover { transform: translateY(-1px); border-color: var(--rg-green-dim); }
-.tech-node .tech-ico { font-size: 22px; flex: 0 0 auto; line-height: 1; }
+.tech-node .tech-ico {
+  font-size: 22px;
+  flex: 0 0 auto;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+}
+.tech-node .tech-ico .lg-icon-px {
+  width: 28px;
+  height: 28px;
+}
 .tech-node .tech-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .tech-node .tech-name { font-size: 17px; line-height: 1.1; color: #eaffea; }
 .tech-node .tech-sub { font-size: 14px; color: var(--rg-dim); line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }

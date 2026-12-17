@@ -101,16 +101,39 @@ function renderCraftButtons(container, station) {
       b.className = 'rg-btn rg-btn-small rg-craft';
       b.dataset.idx = i;
       b.dataset.station = r.station || 'hand';
-      b.innerHTML =
-          '<span class="rg-craft-ico">' + recipeIcon(r) + '</span>' +
-          '<span class="rg-craft-body">' +
-              '<span class="rg-craft-name">' + (r.name || r.label) + '</span>' +
-              '<span class="rg-craft-cost"></span>' +
-              '<span class="rg-craft-note">' + (r.station === 'bench'
-                  ? (identityGlyph('workbench', '🛠') + ' mesa')
-                  : '✋ a mano') + '</span>' +
-          '</span>' +
-          '<span class="rg-craft-lock" style="display:none;"></span>';
+      const ico = document.createElement('span');
+      ico.className = 'rg-craft-ico';
+      const rid = r.id || r.defKey || r.recipe;
+      if (typeof fillIconElement === 'function') {
+          fillIconElement(ico, rid, { size: 28, fallback: recipeIcon(r) });
+      } else {
+          ico.textContent = recipeIcon(r);
+      }
+      const body = document.createElement('span');
+      body.className = 'rg-craft-body';
+      const name = document.createElement('span');
+      name.className = 'rg-craft-name';
+      name.textContent = r.name || r.label;
+      const cost = document.createElement('span');
+      cost.className = 'rg-craft-cost';
+      const note = document.createElement('span');
+      note.className = 'rg-craft-note';
+      if (r.station === 'bench' && typeof iconInlineHtml === 'function') {
+          note.innerHTML = iconInlineHtml('workbench', { size: 14, fallback: identityGlyph('workbench', '🛠') }) + ' mesa';
+      } else if (r.station === 'bench') {
+          note.textContent = identityGlyph('workbench', '🛠') + ' mesa';
+      } else {
+          note.textContent = '✋ a mano';
+      }
+      body.appendChild(name);
+      body.appendChild(cost);
+      body.appendChild(note);
+      const lock = document.createElement('span');
+      lock.className = 'rg-craft-lock';
+      lock.style.display = 'none';
+      b.appendChild(ico);
+      b.appendChild(body);
+      b.appendChild(lock);
       b.addEventListener('click', () => craftItem(i));
       container.appendChild(b);
   });
@@ -122,19 +145,34 @@ function renderMaterialChips(el) {
   const inv = (typeof player !== 'undefined' && player && player.inventory) ? player.inventory : null;
   if (!inv) { el.innerHTML = ''; return; }
   const names = (typeof RESOURCE_ES !== 'undefined') ? RESOURCE_ES : {};
-  let html = ['wood', 'stone', 'metal'].map(k =>
-      '<span class="rg-mat rg-mat-' + k + '" title="' + (names[k] || k) + '">' +
-      resIcon(k) + '<b>' + (inv.countResource ? inv.countResource(k) : (inv.resources[k] || 0)) + '</b></span>').join('');
+  el.innerHTML = '';
+  function addMatChip(id, title, countHtml) {
+      const span = document.createElement('span');
+      span.className = 'rg-mat rg-mat-' + id;
+      span.title = title || id;
+      const ico = document.createElement('span');
+      ico.className = 'rg-mat-ico';
+      if (typeof fillIconElement === 'function') {
+          fillIconElement(ico, id, { size: 18, fallback: resIcon(id) });
+      } else {
+          ico.textContent = resIcon(id);
+      }
+      span.appendChild(ico);
+      const b = document.createElement('b');
+      b.innerHTML = countHtml;
+      span.appendChild(b);
+      el.appendChild(span);
+  }
+  ['wood', 'stone', 'metal'].forEach(function (k) {
+      const n = inv.countResource ? inv.countResource(k) : (inv.resources[k] || 0);
+      addMatChip(k, names[k] || k, String(n));
+  });
   const ammoTxt = Object.keys(inv.ammo || {}).map(a => a + ': ' + inv.ammo[a]).filter(s => !s.endsWith(': 0')).join(' · ');
-  if (ammoTxt) {
-      html += '<span class="rg-mat rg-mat-ammo">' + identityGlyph('pistolAmmo', '📦') + ' ' + ammoTxt + '</span>';
-  }
+  if (ammoTxt) addMatChip('pistolAmmo', 'Munición', ammoTxt);
   if (typeof inv.capacity === 'number') {
-      html += '<span class="rg-mat rg-mat-bag" title="Espacios ocupados de la mochila">' +
-          identityGlyph('backpack1', '🎒') +
-          ' <b>' + inv.usedBagSlots + '/' + inv.capacity + '</b></span>';
+      addMatChip('backpack1', 'Espacios ocupados de la mochila',
+          inv.usedBagSlots + '/' + inv.capacity);
   }
-  el.innerHTML = html;
 }
 function setCraftStatus(t) {
   setPauseStatus(t);

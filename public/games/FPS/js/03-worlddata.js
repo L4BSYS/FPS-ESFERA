@@ -103,6 +103,31 @@ const MELEE_FISTS = {
     softCooldownMult: 1.4,
     note: 'S1: earlier start wins clash; punch/guard spend stamina; low = soft/tired chip.'
 };
+function itemModelFromLook(id, legacyFn) {
+  try {
+    if (typeof createModelFromLook === 'function') {
+      var m = createModelFromLook(id);
+      if (m) {
+        if (id === 'pistol' && !m.getObjectByName('muzzlePoint')) {
+          var mz = new THREE.Object3D();
+          mz.name = 'muzzlePoint';
+          mz.position.set(0, 0.05, -0.45);
+          m.add(mz);
+        }
+        if (id === 'torch' && typeof THREE !== 'undefined') {
+          try {
+            var pl = new THREE.PointLight(0xff9933, 0.85, 6);
+            pl.position.set(0, 0.35, 0);
+            m.add(pl);
+          } catch (eL) {}
+        }
+        return m;
+      }
+    }
+  } catch (e) {}
+  return typeof legacyFn === 'function' ? legacyFn() : null;
+}
+
 const ITEM_DEFINITIONS = {
     // Tools and Weapons
     pistol: {
@@ -114,7 +139,7 @@ const ITEM_DEFINITIONS = {
       magazineSize: 12,
       damage: 15,
       fireRate: 0.2,
-      createModel: () => {
+      createModel: () => itemModelFromLook('pistol', () => {
         const g = new THREE.Group();
         // Oleada 3: metal-gun + wood-haft (grip)
         const steel = materialFromToken('metal-gun');
@@ -145,7 +170,7 @@ const ITEM_DEFINITIONS = {
         muzzle.name = 'muzzlePoint';
         g.add(muzzle);
         return g;
-      },
+      }),
       stackable: false
     },
     hammer: {
@@ -153,7 +178,7 @@ const ITEM_DEFINITIONS = {
       name: 'Martillo de obra',
       type: 'tool',
       toolType: TOOLS.HAMMER,
-      createModel: () => {
+      createModel: () => itemModelFromLook('hammer', () => {
         const g = new THREE.Group();
         // Oleada 3: wood-haft / wood-prop (wrap) / metal-tool
         const wood = materialFromToken('wood-haft');
@@ -168,7 +193,7 @@ const ITEM_DEFINITIONS = {
         const claw = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.17, 4), metal);
         claw.rotation.z = Math.PI / 2; claw.position.set(0.18, 0.26, 0); g.add(claw);
         return g;
-      },
+      }),
       stackable: false
     },
     axe: {
@@ -177,7 +202,7 @@ const ITEM_DEFINITIONS = {
       type: 'tool',
       toolType: TOOLS.AXE,
       efficiency: 2,
-      createModel: () => {
+      createModel: () => itemModelFromLook('axe', () => {
         const g = new THREE.Group();
         // Oleada 3: wood-haft / wood-prop (wrap) / metal-tool
         const wood = materialFromToken('wood-haft');
@@ -194,7 +219,7 @@ const ITEM_DEFINITIONS = {
         const cheek = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 4), metal);
         cheek.rotation.set(Math.PI / 2, 0, Math.PI / 2); cheek.position.set(0.06, 0.28, 0.18); g.add(cheek);
         return g;
-      },
+      }),
       stackable: false
     },
     pickaxe: {
@@ -203,7 +228,7 @@ const ITEM_DEFINITIONS = {
       type: 'tool',
       toolType: TOOLS.PICKAXE,
       efficiency: 2,
-      createModel: () => {
+      createModel: () => itemModelFromLook('pickaxe', () => {
         const g = new THREE.Group();
         // Oleada 3: wood-haft / wood-prop (wrap) / metal-tool
         const wood = materialFromToken('wood-haft');
@@ -220,7 +245,7 @@ const ITEM_DEFINITIONS = {
         const tipR = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 6), metal);
         tipR.rotation.z = -Math.PI / 2; tipR.position.set(0.32, 0.28, 0); g.add(tipR);
         return g;
-      },
+      }),
       stackable: false
     },            
     // Consumables
@@ -231,7 +256,7 @@ const ITEM_DEFINITIONS = {
         healAmount: 30,
         stackable: true,
         maxStack: 5,
-        createModel: () => {
+        createModel: () => itemModelFromLook('food', () => {
           const g = new THREE.Group();
           // Oleada 4: food + wood-prop / gold-key / flora-leaf
           const bunMat = materialFromToken('food', { roughness: 0.9 });
@@ -253,7 +278,7 @@ const ITEM_DEFINITIONS = {
           g.type = 'food';
           g.userData = { healAmount: 30, collected: false };
           return g;
-        }
+        })
     },
 
     toxin: {
@@ -263,7 +288,7 @@ const ITEM_DEFINITIONS = {
         damageAmount: 30,
         stackable: true,
         maxStack: 3,
-        createModel: () => {
+        createModel: () => itemModelFromLook('toxin', () => {
           const g = new THREE.Group();
           // Oleada 4: toxin (clone p/ opacity+emissive) + fauna líquido + metal-prop tapa
           const glassMat = materialCloneFromToken('toxin', { roughness: 0.2, metalness: 0.1 });
@@ -286,7 +311,7 @@ const ITEM_DEFINITIONS = {
           g.type = 'toxin';
           g.userData = { damageAmount: 30, collected: false };
           return g;
-        }
+        })
     },
     
     // Ammo pickups
@@ -298,7 +323,7 @@ const ITEM_DEFINITIONS = {
         amount: 12,
         stackable: true,
         maxStack: 5,
-        createModel: () => {
+        createModel: () => itemModelFromLook('pistolAmmo', () => {
             const g = new THREE.Group();
             // Oleada 4: ammo-box + gold-key (vainas)
             const boxMat = materialFromToken('ammo-box', { roughness: 0.6, metalness: 0.3 });
@@ -320,7 +345,7 @@ const ITEM_DEFINITIONS = {
                 collected: false
             };
             return g;
-        }
+        })
     },
 
     // Key item definition
@@ -329,7 +354,7 @@ const ITEM_DEFINITIONS = {
         name: 'Llave dorada',
         type: 'key',
         description: 'A shiny golden key that unlocks special doors',
-        createModel: () => {
+        createModel: () => itemModelFromLook('key_golden', () => {
             const group = new THREE.Group();
             // Oleada 4: gold-key + claim-amber emissive (clone); gema paper-cream
             const goldMat = materialCloneFromToken('gold-key', { roughness: 0.22, metalness: 0.95 });
@@ -388,7 +413,7 @@ const ITEM_DEFINITIONS = {
             };
 
             return group;
-        },
+        }),
         stackable: false
     },
 
@@ -401,7 +426,7 @@ const ITEM_DEFINITIONS = {
         amount: 2,
         stackable: true,
         maxStack: 9,
-        createModel: () => {
+        createModel: () => itemModelFromLook('branch', () => {
             const g = new THREE.Group();
             // Oleada 3: pickup → res-wood
             const mat = materialFromToken('res-wood', { roughness: 0.9 });
@@ -413,7 +438,7 @@ const ITEM_DEFINITIONS = {
             twig.rotation.z = -Math.PI / 3;
             g.add(twig);
             return g;
-        }
+        })
     },
     pebble: {
         id: 'pebble',
@@ -423,7 +448,7 @@ const ITEM_DEFINITIONS = {
         amount: 2,
         stackable: true,
         maxStack: 9,
-        createModel: () => {
+        createModel: () => itemModelFromLook('pebble', () => {
             const g = new THREE.Group();
             // Oleada 3: pickup → res-stone
             const mat = materialFromToken('res-stone', { roughness: 0.95, metalness: 0 });
@@ -433,7 +458,7 @@ const ITEM_DEFINITIONS = {
                 g.add(m);
             });
             return g;
-        }
+        })
     },
     scrap: {
         id: 'scrap',
@@ -443,7 +468,7 @@ const ITEM_DEFINITIONS = {
         amount: 2,
         stackable: true,
         maxStack: 9,
-        createModel: () => {
+        createModel: () => itemModelFromLook('scrap', () => {
             const g = new THREE.Group();
             // Oleada 3: pickup → res-metal
             const mat = materialFromToken('res-metal', { roughness: 0.4, metalness: 0.8 });
@@ -458,7 +483,7 @@ const ITEM_DEFINITIONS = {
             rod.position.set(-0.1, 0.08, 0.05);
             g.add(rod);
             return g;
-        }
+        })
     },
 
     // Consumible: cura 30 al usarla desde la mochila
@@ -469,7 +494,7 @@ const ITEM_DEFINITIONS = {
         healAmount: 30,
         stackable: true,
         maxStack: 10,
-        createModel: () => {
+        createModel: () => itemModelFromLook('bandage', () => {
             const g = new THREE.Group();
             // Oleada 4: paper-white + accent-red
             const roll = new THREE.Mesh(
@@ -486,7 +511,7 @@ const ITEM_DEFINITIONS = {
             band.rotation.z = 0.3;
             g.add(band);
             return g;
-        }
+        })
     },
 
     // Herramienta-antorchas: emite luz mientras la tenés equipada
@@ -496,7 +521,7 @@ const ITEM_DEFINITIONS = {
         type: 'tool',
         toolType: TOOLS.TORCH,
         stackable: false,
-        createModel: () => {
+        createModel: () => itemModelFromLook('torch', () => {
             const g = new THREE.Group();
             // Oleada 3: wood-prop mango; llama claim-amber / flame (Basic)
             const handle = new THREE.Mesh(
@@ -525,7 +550,7 @@ const ITEM_DEFINITIONS = {
             g.userData.core = core;
             g.userData.light = light;
             return g;
-        }
+        })
     },
 
     // --- Progresión de mochila: cada mejora suma espacios reales ---

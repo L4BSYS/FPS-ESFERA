@@ -7,6 +7,64 @@
 
   var _dataUrlCache = Object.create(null);
 
+  /** Ids de recipe/HUD → id LOOK con raster (paridad mundo↔UI). */
+  var ICON_LOOK_ALIAS = {
+    bench: 'workbench',
+    workbench: 'workbench',
+    ammo: 'pistolAmmo',
+    pistol_ammo: 'pistolAmmo',
+    dressing: 'bandage',
+    bandage: 'bandage',
+    golden_key: 'key_golden',
+    wood: 'branch',
+    stone: 'pebble',
+    metal: 'scrap',
+    bench_chest: 'chest',
+    bench_dispenser: 'dispenser',
+    chest: 'chest',
+    dispenser: 'dispenser',
+    crate: 'tutorial_crate',
+    tutorial_crate: 'tutorial_crate',
+    gun: 'pistol',
+    stairs: 'stairs',
+    door: 'door',
+    'struct:stairs': 'stairs',
+    'struct:door': 'door',
+    gov_building: 'gov_building',
+    municipio: 'gov_building',
+    tramites: 'gov_building_luxury',
+    cerrado: 'gov_building_ruined',
+    'struct:gov_building': 'gov_building',
+    'struct:municipio': 'gov_building',
+    backpack_lona: 'tutorial_bag',
+    backpack1: 'tutorial_bag',
+    backpack2: 'tutorial_bag',
+    backpack3: 'tutorial_bag',
+    backpack_reforzada: 'tutorial_bag',
+    backpack_explorador: 'tutorial_bag'
+  };
+
+  /** Resuelve id de UI/recipe al mejor id LOOK disponible. */
+  function iconResolveLookId(id) {
+    if (!id) return null;
+    var fid = String(id);
+    if (typeof identityGet === 'function') {
+      var ent = identityGet(fid);
+      if (ent && ent.id) fid = ent.id;
+    }
+    if (typeof lookGet === 'function' && lookGet(fid)) return fid;
+    var mapped = ICON_LOOK_ALIAS[fid] || ICON_LOOK_ALIAS[String(id)];
+    if (mapped && typeof lookGet === 'function' && lookGet(mapped)) return mapped;
+    // Último recurso: bare name after colon
+    var colon = fid.indexOf(':');
+    if (colon >= 0) {
+      var bare = fid.slice(colon + 1);
+      if (typeof lookGet === 'function' && lookGet(bare)) return bare;
+      if (ICON_LOOK_ALIAS[bare] && lookGet(ICON_LOOK_ALIAS[bare])) return ICON_LOOK_ALIAS[bare];
+    }
+    return fid;
+  }
+
   /**
    * Rasteriza LOOK.grid → data URL (nearest / pixel).
    * @param {string} id
@@ -16,13 +74,42 @@
   function iconDataUrlFromLook(id, px) {
     px = px || 32;
     if (typeof lookGet !== 'function' || typeof lookResolveSwatch !== 'function') return null;
-    var def = lookGet(id);
-    if (!def || !def.grid || !def.grid.length) return null;
+    var resolved = iconResolveLookId(id);
+    var def = lookGet(resolved) || lookGet(id);
+    if (!def) return null;
+    id = def.id || resolved || id;
+    // Prefer iconFromLook if available (layers / view2d aware).
+    if (typeof iconFromLook === 'function') {
+      var pack = iconFromLook(id, Math.max(1, Math.floor(px / 8)));
+      if (pack && pack.dataUrl) {
+        var ck = String(def.id) + '|ico2|' + px;
+        if (_dataUrlCache[ck]) return _dataUrlCache[ck];
+        if (pack.width === px && pack.height === px) {
+          _dataUrlCache[ck] = pack.dataUrl;
+          return pack.dataUrl;
+        }
+        // Scale to requested px
+        if (typeof document === 'undefined') return pack.dataUrl;
+        var out2 = document.createElement('canvas');
+        out2.width = px;
+        out2.height = px;
+        var o2 = out2.getContext('2d');
+        o2.imageSmoothingEnabled = false;
+        o2.drawImage(pack.canvas, 0, 0, px, px);
+        var u2 = out2.toDataURL('image/png');
+        _dataUrlCache[ck] = u2;
+        return u2;
+      }
+    }
+    var grid = def.grid ||
+      (def.layers && def.layers[0] && def.layers[0].grid) ||
+      (def.view2d && def.view2d.grid);
+    var pal = def.palette || (def.view2d && def.view2d.palette);
+    if (!grid || !grid.length || !pal) return null;
     var key = String(def.id) + '|ico|' + px;
     if (_dataUrlCache[key]) return _dataUrlCache[key];
     if (typeof document === 'undefined') return null;
 
-    var grid = def.grid;
     var rows = grid.length;
     var cols = grid[0].length;
     var src = document.createElement('canvas');
@@ -34,8 +121,8 @@
       var row = grid[r];
       for (var c = 0; c < cols; c++) {
         var ch = row[c];
-        if (!ch || ch === '.' || def.palette[ch] == null) continue;
-        var hex = lookResolveSwatch(def.palette[ch]);
+        if (!ch || ch === '.' || pal[ch] == null) continue;
+        var hex = lookResolveSwatch(pal[ch]);
         var css = hex.toString(16);
         while (css.length < 6) css = '0' + css;
         sctx.fillStyle = '#' + css;
@@ -65,10 +152,11 @@
       var ent = identityGet(id);
       if (ent && ent.id) fid = ent.id;
     }
+    var lookId = iconResolveLookId(fid || id);
     var px = opts.size || 32;
-    if (fid && typeof lookGet === 'function' && lookGet(fid)) {
-      var url = iconDataUrlFromLook(fid, px);
-      if (url) return { kind: 'img', value: url, id: String(fid) };
+    if (lookId && typeof lookGet === 'function' && lookGet(lookId)) {
+      var url = iconDataUrlFromLook(lookId, px);
+      if (url) return { kind: 'img', value: url, id: String(lookId) };
     }
     var emoji = '❔';
     if (typeof identityGlyph === 'function') {
@@ -77,6 +165,20 @@
       emoji = opts.fallback;
     }
     return { kind: 'emoji', value: emoji, id: String(fid || id || '') };
+  }
+
+  /** HTML inline para costos / tech-sub (img pixel o emoji). */
+  function iconInlineHtml(id, opts) {
+    opts = opts || {};
+    var size = opts.size || 16;
+    var info = iconFor(id, { size: size, fallback: opts.fallback });
+    if (info.kind === 'img') {
+      return '<img class="lg-icon-px lg-icon-inline" src="' + info.value +
+        '" width="' + size + '" height="' + size +
+        '" alt="" draggable="false" style="width:' + size + 'px;height:' + size +
+        'px;image-rendering:pixelated;vertical-align:middle;">';
+    }
+    return info.value;
   }
 
   /**
@@ -114,12 +216,18 @@
   /** true si este id ya tiene raster LOOK (icono custom listo). */
   function iconHasCustom(id) {
     if (!id || typeof lookGet !== 'function') return false;
-    var def = lookGet(id);
-    return !!(def && def.grid && def.grid.length);
+    var lookId = iconResolveLookId(id);
+    var def = lookGet(lookId) || lookGet(id);
+    if (!def) return false;
+    return !!(def.grid || (def.layers && def.layers[0] && def.layers[0].grid) ||
+      (def.view2d && def.view2d.grid));
   }
 
+  global.ICON_LOOK_ALIAS = ICON_LOOK_ALIAS;
+  global.iconResolveLookId = iconResolveLookId;
   global.iconFor = iconFor;
   global.iconDataUrlFromLook = iconDataUrlFromLook;
+  global.iconInlineHtml = iconInlineHtml;
   global.fillIconElement = fillIconElement;
   global.iconHasCustom = iconHasCustom;
 })(typeof window !== 'undefined' ? window : this);

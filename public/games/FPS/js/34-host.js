@@ -1548,6 +1548,10 @@
           if (o && o.userData && o.userData.kind === 'govBuilding') already = true;
         });
         if (!already) tryPlaceGovBuildingForCurrentCapital();
+        else {
+          try { if (typeof clearGovCapitalPlazaClutter === 'function') clearGovCapitalPlazaClutter(); } catch (eC) {}
+          try { if (typeof placeGovCapitalPlazaExtras === 'function') placeGovCapitalPlazaExtras(); } catch (eX) {}
+        }
       }
     } catch (eGov) { console.warn('[gov] host post-rebuild', eGov); }
     try { updatePlayerTile(true); } catch (e2) {}
@@ -2065,6 +2069,15 @@
         LaGrietaDialog.placeCapitalHub(hubOpts);
       }
     } catch (e) {}
+
+    // Segunda pasada: nodos/ramitas/decor que hayan quedado en plaza+ancla.
+    if (isCapitalSector) {
+      try {
+        if (typeof clearGovCapitalPlazaClutter === 'function') {
+          clearGovCapitalPlazaClutter({ layout: govLayout || undefined });
+        }
+      } catch (eClr) {}
+    }
 
     totemsPlaced = true;
     renderInfo();

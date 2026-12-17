@@ -4,9 +4,27 @@ var currentContainer = null;
 var containerOpen = false;
 
 function buildWorldContainerMesh(mode) {
-  const g = new THREE.Group();
   const isDisp = mode === 'dispenser';
-  // Placeables vía factory (oleada 2): wood-prop / metal-prop / ok-green-world | skin.
+  const lookId = isDisp ? 'dispenser' : 'chest';
+  try {
+    if (typeof meshWorldFromLook === 'function') {
+      const lookG = meshWorldFromLook(lookId);
+      if (lookG) {
+        lookG.name = isDisp ? 'WorldDispenser' : 'WorldChest';
+        return lookG;
+      }
+    }
+    if (typeof meshPropFromLook === 'function') {
+      const lookP = meshPropFromLook(lookId);
+      if (lookP) {
+        lookP.name = isDisp ? 'WorldDispenser' : 'WorldChest';
+        return lookP;
+      }
+    }
+  } catch (eLookCont) {}
+  const g = new THREE.Group();
+
+  // Fallback oleada 2: wood-prop / metal-prop / ok-green-world | skin.
   const bodyMat = isDisp
     ? materialFromToken('metal-prop', { roughness: 0.85, metalness: 0.35 })
     : materialFromToken('wood-prop', { roughness: 0.85, metalness: 0.08 });
@@ -82,6 +100,15 @@ function placeWorldContainer(opts) {
     mesh.updateMatrixWorld(true);
     mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh, true);
   } catch (e) {}
+  if (mesh.userData.collideMesh && typeof collidableObjects !== 'undefined') {
+    try {
+      mesh.userData.collideMesh.updateMatrixWorld(true);
+      mesh.userData.collideMesh.userData.worldBoundingBox =
+        new THREE.Box3().setFromObject(mesh.userData.collideMesh);
+      mesh.userData.collideMesh.userData.solid = true;
+      mesh.userData.collideMesh.isStatic = true;
+    } catch (eColW) {}
+  }
 
   let cid = opts.cid || null;
   if (!cid && typeof makeContainerId === 'function') {
@@ -126,8 +153,9 @@ function placeWorldContainer(opts) {
   mesh.userData.containerRef = ref;
   mesh.userData.isWorldContainer = true;
   scene.add(mesh);
-  if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(mesh) === -1) {
-    collidableObjects.push(mesh);
+  if (typeof collidableObjects !== 'undefined') {
+    const col = mesh.userData.collideMesh || mesh;
+    if (collidableObjects.indexOf(col) === -1) collidableObjects.push(col);
   }
   worldContainers.push(ref);
   return ref;

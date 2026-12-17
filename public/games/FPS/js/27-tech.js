@@ -116,13 +116,24 @@ function renderTechTree() {
             btn.type = 'button';
             btn.className = 'tech-node';
             btn.dataset.tech = node.id;
-            btn.innerHTML =
-                '<span class="tech-ico">' + techNodeIcon(node) + '</span>' +
-                '<span class="tech-body">' +
-                    '<span class="tech-name">' + node.title + '</span>' +
-                    '<span class="tech-sub"></span>' +
-                '</span>' +
-                '<span class="tech-mark"></span>';
+            const ico = document.createElement('span');
+            ico.className = 'tech-ico';
+            const lookId = node.recipe || node.id ||
+                (node.kind === 'benchUpgrade' && node.upgrade ? ('bench_' + node.upgrade) : node.id);
+            if (typeof fillIconElement === 'function') {
+                fillIconElement(ico, lookId, { size: 28, fallback: techNodeIcon(node) });
+            } else {
+                ico.textContent = techNodeIcon(node);
+            }
+            const body = document.createElement('span');
+            body.className = 'tech-body';
+            body.innerHTML = '<span class="tech-name"></span><span class="tech-sub"></span>';
+            body.querySelector('.tech-name').textContent = node.title;
+            const mark = document.createElement('span');
+            mark.className = 'tech-mark';
+            btn.appendChild(ico);
+            btn.appendChild(body);
+            btn.appendChild(mark);
             btn.title = node.desc;
             btn.addEventListener('click', () => activateTechNode(node.id));
             col.appendChild(btn);
@@ -150,14 +161,23 @@ function refreshTechTreeState() {
         if (node.kind === 'benchUpgrade') {
             sub = st.owned ? 'Instalado en la mesa' : 'Se instala desde la mesa';
             mark = st.owned ? '✓' : (st.ready
-                ? identityGlyph('bench_chest', '🏗️')
+                ? ((typeof iconInlineHtml === 'function')
+                    ? iconInlineHtml('chest', { size: 14, fallback: identityGlyph('bench_chest', '🏗️') })
+                    : identityGlyph('bench_chest', '🏗️'))
                 : '🔒');
         } else {
             const r = recipeById(node.recipe);
             if (r) {
-                var benchIco = identityGlyph('workbench', '🛠');
-                sub = Object.keys(r.cost).map(k => resIcon(k) + r.cost[k]).join(' ') +
-                    (r.station === 'bench' ? (' · ' + benchIco + ' mesa') : ' · ✋ mano');
+                var benchIco = (typeof iconInlineHtml === 'function')
+                    ? iconInlineHtml('workbench', { size: 14, fallback: identityGlyph('workbench', '🛠') })
+                    : identityGlyph('workbench', '🛠');
+                var costHtml = Object.keys(r.cost).map(function (k) {
+                    var ico = (typeof iconInlineHtml === 'function')
+                        ? iconInlineHtml(k, { size: 14, fallback: resIcon(k) })
+                        : resIcon(k);
+                    return ico + r.cost[k];
+                }).join(' ');
+                sub = costHtml + (r.station === 'bench' ? (' · ' + benchIco + ' mesa') : ' · ✋ mano');
                 if (st.owned && !r.repeatable) { sub = 'Completado'; mark = '✓'; }
                 else if (!st.ready) mark = '🔒';
                 else if (r.station === 'bench') mark = benchIco;
@@ -165,9 +185,15 @@ function refreshTechTreeState() {
             }
         }
         const subEl = btn.querySelector('.tech-sub');
-        if (subEl) subEl.textContent = sub;
+        if (subEl) {
+            if (sub.indexOf('<') >= 0) subEl.innerHTML = sub;
+            else subEl.textContent = sub;
+        }
         const markEl = btn.querySelector('.tech-mark');
-        if (markEl) markEl.textContent = mark;
+        if (markEl) {
+            if (String(mark).indexOf('<') >= 0) markEl.innerHTML = mark;
+            else markEl.textContent = mark;
+        }
         btn.title = node.title + ' — ' + node.desc + (st.reason ? '\n(' + st.reason + ')' : '');
     });
     try { drawTechTreeLines(); } catch (e) {}
@@ -374,6 +400,28 @@ function benchWithdrawResource(wb, key, amount) {
 
 function buildBenchChestModel() {
     const g = new THREE.Group();
+    try {
+      if (typeof meshPropFromLook === 'function') {
+        const lookG = meshPropFromLook('chest');
+        if (lookG) {
+          if (typeof adoptLookPropInto === 'function') adoptLookPropInto(lookG, g);
+          else {
+            while (lookG.children.length) {
+              const c = lookG.children[0];
+              lookG.remove(c);
+              g.add(c);
+            }
+          }
+          // Upgrade sobre la mesa: silueta LOOK a escala chica.
+          g.scale.set(0.45, 0.45, 0.45);
+          if (g.userData.collideMesh && g.userData.collideMesh.parent) {
+            g.remove(g.userData.collideMesh);
+            g.userData.collideMesh = null;
+          }
+          return g;
+        }
+      }
+    } catch (eLookBc) {}
     const wood = materialFromToken('wood-prop');
     const trim = materialFromToken('skin', { metalness: 0.35, roughness: 0.45 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.32, 0.4), wood);
@@ -392,6 +440,27 @@ function buildBenchChestModel() {
 
 function buildBenchDispenserModel() {
     const g = new THREE.Group();
+    try {
+      if (typeof meshPropFromLook === 'function') {
+        const lookG = meshPropFromLook('dispenser');
+        if (lookG) {
+          if (typeof adoptLookPropInto === 'function') adoptLookPropInto(lookG, g);
+          else {
+            while (lookG.children.length) {
+              const c = lookG.children[0];
+              lookG.remove(c);
+              g.add(c);
+            }
+          }
+          g.scale.set(0.38, 0.38, 0.38);
+          if (g.userData.collideMesh && g.userData.collideMesh.parent) {
+            g.remove(g.userData.collideMesh);
+            g.userData.collideMesh = null;
+          }
+          return g;
+        }
+      }
+    } catch (eLookBd) {}
     const bodyMat = materialFromToken('metal-prop', { metalness: 0.4, roughness: 0.5 });
     const accent = materialFromToken('ok-green-world');
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.34), bodyMat);
@@ -719,18 +788,31 @@ function renderBenchStorage(wb) {
     }
 }
 
+function _benchCostHtml(costMap) {
+    return Object.keys(costMap).map(function (k) {
+        var ico = (typeof iconInlineHtml === 'function')
+            ? iconInlineHtml(k, { size: 14, fallback: resIcon(k) })
+            : resIcon(k);
+        return ico + costMap[k];
+    }).join(' ');
+}
+
 function renderBenchUpgrades(wb) {
     const el = document.getElementById('benchUpgrades');
     if (!el) return;
     const upg = wb.upgrades || (wb.upgrades = { chest: false, dispenser: false });
+    var chestIco = (typeof iconInlineHtml === 'function')
+        ? iconInlineHtml('chest', { size: 14, fallback: identityGlyph('bench_chest', '🏗️') })
+        : identityGlyph('bench_chest', '🏗️');
+    var dispIco = (typeof iconInlineHtml === 'function')
+        ? iconInlineHtml('dispenser', { size: 14, fallback: identityGlyph('bench_dispenser', '🏭') })
+        : identityGlyph('bench_dispenser', '🏭');
     let up = '<div class="bench-upg-row">';
     if (!upg.chest) {
         up += '<button class="rg-btn rg-btn-small rg-btn-primary" data-bact="chest">' +
-            identityGlyph('bench_chest', '🏗️') +
+            chestIco +
             ' Instalar cofre de mesa</button>' +
-            '<span class="bench-cost">' + resIcon('wood') + BENCH_UPGRADE_COSTS.chest.wood + ' ' +
-            resIcon('stone') + BENCH_UPGRADE_COSTS.chest.stone + ' ' +
-            resIcon('metal') + BENCH_UPGRADE_COSTS.chest.metal + '</span>';
+            '<span class="bench-cost">' + _benchCostHtml(BENCH_UPGRADE_COSTS.chest) + '</span>';
     } else {
         up += '<span class="bench-ok">✓ Cofre de mesa (12 espacios)</span>';
     }
@@ -738,11 +820,9 @@ function renderBenchUpgrades(wb) {
     if (!upg.dispenser) {
         up += '<button class="rg-btn rg-btn-small ' + (upg.chest ? 'rg-btn-primary' : '') + '" data-bact="dispenser"' +
             (upg.chest ? '' : ' disabled') + '>' +
-            identityGlyph('bench_dispenser', '🏭') +
+            dispIco +
             ' Instalar dispenser</button>' +
-            '<span class="bench-cost">' + resIcon('metal') + BENCH_UPGRADE_COSTS.dispenser.metal + ' ' +
-            resIcon('stone') + BENCH_UPGRADE_COSTS.dispenser.stone + ' ' +
-            resIcon('wood') + BENCH_UPGRADE_COSTS.dispenser.wood + '</span>';
+            '<span class="bench-cost">' + _benchCostHtml(BENCH_UPGRADE_COSTS.dispenser) + '</span>';
     } else {
         up += '<span class="bench-ok">✓ Dispenser instalado · stock ' + (wb.dispenserStock || 0) + '</span>';
     }
@@ -763,7 +843,7 @@ function renderBenchDispenser(wb) {
     el.innerHTML = '<div class="bench-disp-row"><span>Stock: <b>' + (wb.dispenserStock || 0) + '</b> balas</span>' +
         '<button class="rg-btn rg-btn-small rg-btn-primary" data-bact="produce"' + (can ? '' : ' disabled') + '>Producir ' + BENCH_AMMO_BATCH + '</button>' +
         '<button class="rg-btn rg-btn-small" data-bact="takeammo"' + ((wb.dispenserStock || 0) > 0 ? '' : ' disabled') + '>Tomar 12</button></div>' +
-        '<div class="bench-cost">Costo: ' + resIcon('metal') + BENCH_AMMO_COST.metal + ' ' + resIcon('wood') + BENCH_AMMO_COST.wood +
+        '<div class="bench-cost">Costo: ' + _benchCostHtml(BENCH_AMMO_COST) +
         ' · sale del almacén/cofres (' + (have.metal || 0) + ' metal, ' + (have.wood || 0) + ' madera)</div>';
 }
 

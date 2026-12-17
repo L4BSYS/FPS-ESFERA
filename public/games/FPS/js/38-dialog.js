@@ -744,35 +744,74 @@
       g.add(plate);
       ref.texture = tex;
     } else {
-      // Lectura / terminal / trámite: poste + placa (hermano visual del cartel)
-      // Oleada 5: mirror cartel → wood-prop + paper-sign face
-      var frameMat = materialFromToken('wood-prop', { roughness: 0.88 });
-      var poleMat = materialFromToken('wood-prop', { roughness: 0.9 });
-      var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 8), poleMat);
-      pole.position.set(0, 0.75, -0.12);
-      pole.castShadow = true;
-      g.add(pole);
-      var base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 10), frameMat);
-      base.position.set(0, 0.05, -0.12);
-      g.add(base);
-      var width = 1.6, height = 1.0;
-      var plateY = 1.55;
-      var frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, height + 0.1, 0.07), frameMat);
-      frame.position.set(0, plateY, 0);
-      frame.castShadow = true;
-      g.add(frame);
-      var tex = makeFaceTexture(faceLines, mask);
-      var faceMat = materialCloneFromToken('paper-sign', { roughness: 0.75 });
-      faceMat.map = tex;
-      faceMat.emissive.setHex(identityTint('wood-prop', 0x1a1510));
-      faceMat.emissiveIntensity = 0.25;
-      var face = new THREE.Mesh(
-        new THREE.PlaneGeometry(width, height),
-        faceMat
-      );
-      face.position.set(0, plateY, 0.04);
-      g.add(face);
-      ref.texture = tex;
+      // Lectura / terminal / trámite: LOOK cartel near (plaza cerca; sin LOD root huérfano).
+      var usedLookCartel = false;
+      try {
+        var lookC = null;
+        if (typeof meshPropFromLook === 'function') lookC = meshPropFromLook('cartel');
+        if (!lookC && typeof meshNearFromLook === 'function') lookC = meshNearFromLook('cartel');
+        if (lookC) {
+          usedLookCartel = true;
+          if (typeof adoptLookPropInto === 'function') adoptLookPropInto(lookC, g);
+          else {
+            while (lookC.children.length) {
+              var ch = lookC.children[0];
+              lookC.remove(ch);
+              g.add(ch);
+            }
+            if (lookC.userData && lookC.userData.collideMesh) {
+              g.userData.collideMesh = lookC.userData.collideMesh;
+            }
+          }
+          var toRm = [];
+          g.traverse(function (o) {
+            if (o.isMesh && o.geometry && o.geometry.type === 'PlaneGeometry' &&
+                !(o.userData && o.userData.lookCollider)) toRm.push(o);
+          });
+          toRm.forEach(function (o) { if (o.parent) o.parent.remove(o); });
+          var texL = makeFaceTexture(faceLines, mask);
+          var faceMatL = materialCloneFromToken('paper-sign', { roughness: 0.75 });
+          faceMatL.map = texL;
+          faceMatL.emissive.setHex(identityTint('wood-prop', 0x1a1510));
+          faceMatL.emissiveIntensity = 0.25;
+          var faceL = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.72), faceMatL);
+          faceL.position.set(0, 1.45, 0.07);
+          g.add(faceL);
+          ref.texture = texL;
+          g.userData.lookId = 'cartel';
+        }
+      } catch (eLookHub) { usedLookCartel = false; }
+
+      if (!usedLookCartel) {
+        // Fallback oleada 5: poste + placa
+        var frameMat = materialFromToken('wood-prop', { roughness: 0.88 });
+        var poleMat = materialFromToken('wood-prop', { roughness: 0.9 });
+        var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 8), poleMat);
+        pole.position.set(0, 0.75, -0.12);
+        pole.castShadow = true;
+        g.add(pole);
+        var base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 10), frameMat);
+        base.position.set(0, 0.05, -0.12);
+        g.add(base);
+        var width = 1.6, height = 1.0;
+        var plateY = 1.55;
+        var frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, height + 0.1, 0.07), frameMat);
+        frame.position.set(0, plateY, 0);
+        frame.castShadow = true;
+        g.add(frame);
+        var tex = makeFaceTexture(faceLines, mask);
+        var faceMat = materialCloneFromToken('paper-sign', { roughness: 0.75 });
+        faceMat.map = tex;
+        faceMat.emissive.setHex(identityTint('wood-prop', 0x1a1510));
+        faceMat.emissiveIntensity = 0.25;
+        var face = new THREE.Mesh(
+          new THREE.PlaneGeometry(width, height),
+          faceMat
+        );
+        face.position.set(0, plateY, 0.04);
+        g.add(face);
+        ref.texture = tex;
+      }
     }
 
     g.position.set(x, y, z);

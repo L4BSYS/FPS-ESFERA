@@ -930,6 +930,18 @@
       setTimeout(() => scene.remove(spark), 220);
   }
   function buildResourceNodeModel(type) {
+      // LOOK GEMINI (node:wood|stone|metal) con LOD far billboard si hay catálogo.
+      try {
+        var lookId = type === 'wood' ? 'node:wood' : (type === 'stone' ? 'node:stone' : 'node:metal');
+        if (typeof meshWorldFromLook === 'function') {
+          var lookLod = meshWorldFromLook(lookId);
+          if (lookLod) return lookLod;
+        }
+        if (typeof meshNearFromLook === 'function') {
+          var lookMesh = meshNearFromLook(lookId);
+          if (lookMesh) return lookMesh;
+        }
+      } catch (eLookNode) {}
       // Modelo con la base apoyada en y=0 — materiales vía factory (COLOR bible).
       const g = new THREE.Group();
       const useShadow = (m) => { m.receiveShadow = true; return m; };
@@ -1023,6 +1035,14 @@
       };
 
       if (typeof resourceNodes !== 'undefined' && resourceNodes.indexOf(node) === -1) resourceNodes.push(node);
+      // Piso bajo piedra/metal (también si el spawn no pasó por addNode).
+      if ((type === 'stone' || type === 'metal') && typeof stampFloorUnderResource === 'function') {
+          try {
+              if (!node.userData.floorStamp) {
+                  node.userData.floorStamp = stampFloorUnderResource(type, position.x, position.z);
+              }
+          } catch (eStampNode) {}
+      }
       return node;
   }
   function respawnNode(node) {
@@ -1101,6 +1121,9 @@
   }
   function clearAutoResources() {
       let removed = 0;
+      try {
+          if (typeof clearAutoResourceFloors === 'function') clearAutoResourceFloors();
+      } catch (eFl) {}
       if (typeof resourceNodes !== 'undefined') {
           resourceNodes.slice().forEach(function (node) {
               if (!node || !node.userData || !node.userData.autoResource) return;
@@ -1174,17 +1197,34 @@
       const centers = [];
       let made = 0;
       let looseMade = 0;
+      // Capital: no sembrar nodos/ramitas en plaza + ancla (NPCs del tótem).
+      let keepOut = null;
+      try {
+          if (typeof isGovCapitalKeepOutActive === 'function' && isGovCapitalKeepOutActive() &&
+              typeof getGovCapitalKeepOut === 'function') {
+              keepOut = getGovCapitalKeepOut();
+          }
+      } catch (eKeep) { keepOut = null; }
 
-      function canPlace(x, z) {
+      function canPlace(x, z, kind) {
           if (Math.abs(x) > b || Math.abs(z) > b) return false;
           if (Math.hypot(x - sx0, z - sz0) < 5.5) return false;
+          if (keepOut && typeof pointInGovCapitalKeepOut === 'function' &&
+              pointInGovCapitalKeepOut(x, z, keepOut)) return false;
+          if (keepOut && Math.hypot(x - keepOut.x, z - keepOut.z) < keepOut.radius) return false;
           for (let i = 0; i < placed.length; i++) {
               if (Math.hypot(placed[i].x - x, placed[i].z - z) < 1.7) return false;
+          }
+          // Rules piso 3D: no árboles/madera sobre baldosa/grava/etc.
+          if (kind && typeof floorAllowsProp === 'function') {
+              try {
+                  if (!floorAllowsProp(x, z, kind)) return false;
+              } catch (eFloorRule) {}
           }
           return true;
       }
       function addNode(type, x, z) {
-          if (!canPlace(x, z)) return false;
+          if (!canPlace(x, z, type)) return false;
           const y = (typeof groundTopY === 'function') ? groundTopY(x, z) : 0;
           const node = createResourceNode(type, new THREE.Vector3(x, y, z));
           if (!node) return false;
@@ -1193,12 +1233,17 @@
           if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(node) === -1) {
               collidableObjects.push(node);
           }
+          // Stamp ya corre en createResourceNode; si falló ahí, reintento.
+          if ((type === 'stone' || type === 'metal') && !node.userData.floorStamp &&
+              typeof stampFloorUnderResource === 'function') {
+              try { node.userData.floorStamp = stampFloorUnderResource(type, x, z); } catch (eStamp) {}
+          }
           placed.push({ x: x, z: z, type: type });
           made++;
           return true;
       }
       function placeLoose(key, x, z) {
-          if (!canPlace(x, z)) return false;
+          if (!canPlace(x, z, key)) return false;
           if (typeof placeWorldItem !== 'function') return false;
           const item = placeWorldItem(key, new THREE.Vector3(x, 0.35, z));
           if (!item) return false;
@@ -1285,6 +1330,12 @@
               cx = sx0 + Math.cos(a) * 9;
               cz = sz0 + Math.sin(a) * 9;
           }
+          if (keepOut && Math.hypot(cx - keepOut.x, cz - keepOut.z) < keepOut.radius + 4) {
+              const aK = Math.atan2(cz - keepOut.z, cx - keepOut.x) || 0;
+              const pushR = keepOut.radius + 5;
+              cx = keepOut.x + Math.cos(aK) * pushR;
+              cz = keepOut.z + Math.sin(aK) * pushR;
+          }
           cx = Math.max(-b, Math.min(b, cx));
           cz = Math.max(-b, Math.min(b, cz));
           const left = Math.max(0, target - made);
@@ -1304,13 +1355,98 @@
           const r = 4 + Math.random() * 7;
           addNode(resourceSatelliteType('wood'), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r);
       }
+      try {
+          var stamps = 0;
+          if (typeof floorPatches !== 'undefined' && floorPatches) {
+              for (var si = 0; si < floorPatches.length; si++) {
+                  if (floorPatches[si] && floorPatches[si].userData &&
+                      floorPatches[si].userData.autoResourceFloor) stamps++;
+              }
+          }
+          console.warn('[floor] resource stamps', { nodes: made, stoneMetalPads: stamps });
+      } catch (eLogStamps) {}
       return { nodes: made, loose: looseMade };
   }
 // --- World Building Methods
 
   function createLockedDoor(position) {
-      // Oleada 5: wood-prop door — CLONE (open/close muta color; no ensuciar cache)
-      const door = new THREE.Mesh(
+      let door = null;
+      let leaf = null;
+      try {
+        if (typeof meshPropFromLook === 'function') {
+          const lookG = meshPropFromLook('door');
+          if (lookG) {
+            door = new THREE.Group();
+            door.name = 'Door';
+            door.position.set(position.x, 0, position.z);
+            if (typeof adoptLookPropInto === 'function') adoptLookPropInto(lookG, door);
+            else {
+              while (lookG.children.length) {
+                const c = lookG.children[0];
+                lookG.remove(c);
+                door.add(c);
+              }
+              if (lookG.userData && lookG.userData.collideMesh) door.userData.collideMesh = lookG.userData.collideMesh;
+            }
+            // Hoja = segundo box (después del marco); planes no.
+            const boxes = [];
+            door.children.forEach(function (c) {
+              if (c.isMesh && !(c.userData && c.userData.lookCollider) &&
+                  c.geometry && c.geometry.type === 'BoxGeometry') boxes.push(c);
+            });
+            leaf = boxes.length > 1 ? boxes[1] : (boxes[0] || null);
+            if (leaf && leaf.material && leaf.material.clone) {
+              leaf.material = leaf.material.clone();
+            }
+            door.userData = Object.assign(door.userData || {}, {
+              isDoor: true,
+              locked: true,
+              requiredKey: 'golden_key',
+              open: false,
+              doorLeaf: leaf,
+              doorRoot: door
+            });
+            door.isInteractable = true;
+            door.isPickupable = false;
+            door.castShadow = true;
+            if (leaf) {
+              leaf.userData.isDoor = true;
+              leaf.userData.doorRoot = door;
+              leaf.userData.doorLeaf = leaf;
+              leaf.isInteractable = true;
+              // Copiar estado en leaf para raycast → tryOpenDoor(leaf)
+              leaf.userData.locked = true;
+              leaf.userData.requiredKey = 'golden_key';
+              leaf.userData.open = false;
+            }
+            // También marcar marco para hit
+            boxes.forEach(function (b) {
+              b.userData.isDoor = true;
+              b.userData.doorRoot = door;
+              b.userData.doorLeaf = leaf;
+              b.isInteractable = true;
+            });
+            try { ensureDoorStableId(door); } catch (e) {}
+            door.updateMatrixWorld(true);
+            scene.add(door);
+            if (door.userData.collideMesh) {
+              try {
+                door.userData.collideMesh.updateMatrixWorld(true);
+                door.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(door.userData.collideMesh);
+                door.userData.collideMesh.userData.solid = true;
+                door.userData.collideMesh.isStatic = true;
+              } catch (eColD) {}
+              collidableObjects.push(door.userData.collideMesh);
+            } else if (leaf) {
+              collidableObjects.push(leaf);
+            }
+            return door;
+          }
+        }
+      } catch (eLookDoor) { door = null; }
+
+      // Fallback oleada 5: wood-prop door — CLONE (open/close muta color)
+      door = new THREE.Mesh(
           new THREE.BoxGeometry(2, 4, 0.2),
           materialCloneFromToken('wood-prop')
       );
@@ -1318,13 +1454,15 @@
       door.castShadow = true;
       door.name = "Door";
 
-      door.isInteractable = true; // So it shows the prompt
-      door.isPickupable = false;  // Just in case
+      door.isInteractable = true;
+      door.isPickupable = false;
       door.userData = {
           isDoor: true,
           locked: true,
           requiredKey: 'golden_key',
-          open: false
+          open: false,
+          doorLeaf: door,
+          doorRoot: door
       };
       try { ensureDoorStableId(door); } catch (e) {}
 
@@ -1349,6 +1487,56 @@
           anchorToGround: true, // New option to anchor to ground
           ...options
       };
+
+      // LOOK stairsProp (geometría fija) — preferir si no piden material custom raro
+      if (!options || !options.forceLegacy) {
+        try {
+          if (typeof meshPropFromLook === 'function') {
+            const lookG = meshPropFromLook('stairs');
+            if (lookG) {
+              const stairsGroup = new THREE.Group();
+              stairsGroup.position.copy(config.position);
+              if (typeof adoptLookPropInto === 'function') adoptLookPropInto(lookG, stairsGroup);
+              else {
+                while (lookG.children.length) {
+                  const c = lookG.children[0];
+                  lookG.remove(c);
+                  stairsGroup.add(c);
+                }
+                if (lookG.userData && lookG.userData.collideMesh) {
+                  stairsGroup.userData.collideMesh = lookG.userData.collideMesh;
+                }
+              }
+              stairsGroup.children.forEach(function (step) {
+                if (!step.isMesh || (step.userData && step.userData.lookCollider)) return;
+                step.isStatic = true;
+                step.receiveShadow = true;
+                step.castShadow = true;
+                step.name = 'Stair step';
+                step.userData = Object.assign(step.userData || {}, {
+                  allowBuildingOnTop: true,
+                  isStair: true
+                });
+                collidableObjects.push(step);
+              });
+              if (stairsGroup.userData.collideMesh) {
+                try {
+                  stairsGroup.userData.collideMesh.updateMatrixWorld(true);
+                  stairsGroup.userData.collideMesh.userData.worldBoundingBox =
+                    new THREE.Box3().setFromObject(stairsGroup.userData.collideMesh);
+                  stairsGroup.userData.collideMesh.userData.solid = true;
+                  stairsGroup.userData.collideMesh.isStatic = true;
+                } catch (eColS) {}
+                if (collidableObjects.indexOf(stairsGroup.userData.collideMesh) === -1) {
+                  collidableObjects.push(stairsGroup.userData.collideMesh);
+                }
+              }
+              stairsGroup.updateMatrixWorld(true);
+              return stairsGroup;
+            }
+          }
+        } catch (eLookStairs) {}
+      }
 
       const stairsGroup = new THREE.Group();
       stairsGroup.position.copy(config.position);

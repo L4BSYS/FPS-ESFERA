@@ -357,8 +357,24 @@ function directorOnPickaxeResourceHarvested() {
 }
 
 function buildTutorialBagModel() {
+  try {
+    if (typeof createModelFromLook === 'function') {
+      const lookM = createModelFromLook('tutorial_bag');
+      if (lookM) {
+        lookM.name = 'TutorialBag';
+        return lookM;
+      }
+    }
+    if (typeof meshNearFromLook === 'function') {
+      const lookN = meshNearFromLook('tutorial_bag');
+      if (lookN) {
+        lookN.name = 'TutorialBag';
+        return lookN;
+      }
+    }
+  } catch (eLookBag) {}
   const g = new THREE.Group();
-  // Oleada 5: gear-bag + wood-haft strap + skin buckle
+  // Fallback oleada 5: gear-bag + wood-haft strap + skin buckle
   const cloth = materialCloneFromToken('gear-bag', { roughness: 0.85, metalness: 0.05 });
   cloth.emissive.setHex(identityTint('gear-bag', 0x1a2e1a));
   cloth.emissiveIntensity = 0.25;
@@ -407,11 +423,23 @@ function buildTutorialStep3Zone() {
 
   // Detalle vivo mínimo: cajones / leña (sin craft).
   try {
-    // Oleada 5: crates → wood-prop
-    const crateMat = materialFromToken('wood-prop', { roughness: 0.9 });
     [[-24, 2], [-25.5, -4], [-20, 3]].forEach(function (c, i) {
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), crateMat.clone());
-      crate.position.set(c[0], 0.35, c[1]);
+      let crate = null;
+      try {
+        if (typeof meshWorldFromLook === 'function') {
+          crate = meshWorldFromLook('tutorial_crate');
+        } else if (typeof meshPropFromLook === 'function') {
+          crate = meshPropFromLook('tutorial_crate');
+        }
+      } catch (eCrateLook) { crate = null; }
+      if (!crate) {
+        const crateMat = materialFromToken('wood-prop', { roughness: 0.9 });
+        crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), crateMat.clone());
+        crate.position.y = 0.35;
+      }
+      crate.position.x = c[0];
+      crate.position.z = c[1];
+      if (crate.isMesh) crate.position.y = 0.35;
       crate.rotation.y = i * 0.4;
       crate.castShadow = true;
       crate.receiveShadow = true;
@@ -423,7 +451,17 @@ function buildTutorialStep3Zone() {
         crate.userData.solid = true;
       } catch (e) {}
       scene.add(crate);
-      collidableObjects.push(crate);
+      if (crate.userData && crate.userData.collideMesh) {
+        try {
+          crate.userData.collideMesh.updateMatrixWorld(true);
+          crate.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(crate.userData.collideMesh);
+          crate.userData.collideMesh.userData.solid = true;
+          crate.userData.collideMesh.isStatic = true;
+        } catch (eColC) {}
+        collidableObjects.push(crate.userData.collideMesh);
+      } else {
+        collidableObjects.push(crate);
+      }
       roomObjects.push(crate);
     });
   } catch (e) {}

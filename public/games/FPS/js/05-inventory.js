@@ -794,8 +794,26 @@ class Inventory {
         const hud = document.getElementById('weaponHud');
         const hasItem = !!this.equippedItem;
         if (hud) hud.style.display = hasItem ? 'block' : 'none';
-        if (this.equippedItem) weaponDiv.textContent = this.equippedItem.name;
-        else weaponDiv.textContent = 'MANOS';
+        weaponDiv.innerHTML = '';
+        const row = document.createElement('span');
+        row.className = 'weapon-hud-row';
+        const ico = document.createElement('span');
+        ico.className = 'weapon-hud-ico';
+        const item = this.equippedItem;
+        const lookId = item
+            ? (item.id || item.defKey || item.resourceKey || 'hands')
+            : 'hands';
+        if (typeof fillIconElement === 'function') {
+            fillIconElement(ico, lookId, {
+                size: 20,
+                fallback: (typeof itemIcon === 'function' && item) ? itemIcon(item) : '✊'
+            });
+        }
+        const name = document.createElement('span');
+        name.textContent = item ? item.name : 'MANOS';
+        row.appendChild(ico);
+        row.appendChild(name);
+        weaponDiv.appendChild(row);
     }
 
     // ---------- Cinturón / atajos ----------
