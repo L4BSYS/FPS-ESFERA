@@ -288,18 +288,14 @@
   function setupQuickSlotControls() {
     const quickSlots = document.querySelectorAll('.quick-slot');
     
-    // Mouse/touch click handlers
+    // Un solo handler para mouse y touch: evita doble selección en móvil.
     quickSlots.forEach(slot => {
-        slot.addEventListener('click', (e) => {
-            const slotIndex = parseInt(slot.getAttribute('data-slot'));
-            player.inventory.quickSelect(slotIndex);
-        });
-        
-        // Touch support
-        slot.addEventListener('touchstart', (e) => {
+        slot.addEventListener('pointerdown', (e) => {
+            if (e.button != null && e.button !== 0) return;
             e.preventDefault();
+            e.stopPropagation();
             const slotIndex = parseInt(slot.getAttribute('data-slot'));
-            player.inventory.quickSelect(slotIndex);
+            try { player.inventory.quickSelect(slotIndex); } catch (err) {}
         });
     });
     
@@ -353,26 +349,74 @@
       console.log(`Showing ${type} particles at`, position);
   }
 // --- Resize Listener ---
+  function detectMobileDevice () {
+      // Teléfono/tablet táctil: UA clásico o puntero grueso en pantalla chica.
+      var uaMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      var coarse = false;
+      try {
+        coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      } catch (e) {}
+      var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      return uaMobile || (coarse && touch && window.innerWidth <= 1024);
+  }
   function initScreenDevice () {
       if (!renderer || !camera) return;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
-      isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isMobile) {
-        document.getElementById('mobileControls').style.display = 'block';
-        document.getElementById('mobileControls').style.position = 'static';
-        setupMobileControls();
-      } else {
-        document.getElementById('mobileControls').style.display = 'none';
-        document.getElementById('mobileControls').style.position = 'absolute';      
+      isMobile = detectMobileDevice();
+      var mc = document.getElementById('mobileControls');
+      if (mc) {
+        // El overlay táctil siempre queda fijo sobre el canvas (nunca en el flujo).
+        mc.style.display = isMobile ? 'block' : 'none';
+        mc.style.position = '';
       }
+      try {
+        document.documentElement.classList.toggle('rg-mobile', !!isMobile);
+        if (document.body) document.body.classList.toggle('rg-mobile', !!isMobile);
+      } catch (e) {}
+      try {
+        // Etiquetas adaptativas: al alternar entre móvil y desktop se restauran
+        // los textos de escritorio o se dejan sólo iconos en táctil.
+        var responsiveLabels = [
+          ['invCloseBtn', 'Cerrar (Q)', '✕'],
+          ['containerCloseBtn', 'Cerrar (E)', '✕'],
+          ['benchCloseBtn', 'Cerrar (E)', '✕'],
+          ['walletCloseBtn', 'Cerrar (B / ESC)', '✕'],
+          ['walletBackBtn', '← Atrás', '←'],
+          ['dialogCloseBtn', 'Cerrar', '✕'],
+          ['dniRefreshBtn', 'Actualizar desde sitio', '🔄'],
+          ['pauseInvBtn', 'Mochila (Q)', '🎒'],
+          ['pauseWalletBtn', 'Billetera (B)', '💼']
+        ];
+        responsiveLabels.forEach(function (row) {
+          var el = document.getElementById(row[0]);
+          if (el) el.textContent = isMobile ? row[2] : row[1];
+        });
+        var mapClose = document.querySelector('[data-map-close]');
+        if (mapClose) mapClose.textContent = isMobile ? '✕' : 'Cerrar (M / ESC)';
+      } catch (e) {}
+      if (isMobile) {
+        setupMobileControls();
+      }
+      try { renderInvFab(); } catch (e) {}
   }
 
   window.addEventListener('resize', () => {
       if (!renderer || !camera) return;
       initScreenDevice();
   });
+  window.addEventListener('orientationchange', () => {
+      try { setTimeout(() => { if (renderer && camera) initScreenDevice(); }, 60); } catch (e) {}
+  });
+  try {
+    var coarseMq = window.matchMedia && window.matchMedia('(pointer: coarse)');
+    if (coarseMq && coarseMq.addEventListener) {
+      coarseMq.addEventListener('change', () => {
+        try { if (renderer && camera) initScreenDevice(); } catch (e) {}
+      });
+    }
+  } catch (e) {}
 // --- Debug Controls ---
   function addDebugControls() { 
       if (typeof dat === 'undefined') { console.warn("dat.GUI not found."); return; }

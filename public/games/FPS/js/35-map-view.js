@@ -653,7 +653,7 @@
       '<div class="lg-map-big-panel">' +
         '<header class="lg-map-big-head">' +
           '<h2 class="lg-map-big-title">MAPA · ARGENLANDIA</h2>' +
-          '<button type="button" class="lg-map-big-close rg-btn rg-btn-small" data-map-close>Cerrar (M / ESC)</button>' +
+          '<button type="button" class="lg-map-big-close rg-btn rg-btn-small" data-map-close title="Cerrar" aria-label="Cerrar">' + ((typeof isMobile !== 'undefined' && isMobile) ? '✕' : 'Cerrar (M / ESC)') + '</button>' +
         '</header>' +
         '<iframe class="lg-map-big-frame" title="Mapa de Argenlandia" allow="fullscreen"></iframe>' +
         '<footer class="lg-map-big-foot"></footer>' +

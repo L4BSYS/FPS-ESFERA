@@ -179,3 +179,29 @@
   text-align: left;
   cursor: pointer;
 }
+
+/* --- Mobile: mapa grande a pantalla completa y mini fuera de los controles --- */
+@media (max-width: 900px), (max-width: 1024px) and (pointer: coarse) {
+  .lg-map-big { padding: 0; }
+  .lg-map-big-panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    clip-path: none;
+  }
+  .lg-map-big-head { padding: 8px 10px; gap: 8px; }
+  .lg-map-big-title { font-size: 0.8rem; letter-spacing: 0.12em; }
+  .lg-map-big-foot { display: none; }
+  .lg-map-big .rg-btn { padding: 6px 8px; font-size: 8px; }
+  .lg-map-mini {
+    top: 68px;
+    right: 10px;
+    bottom: auto;
+    width: 120px;
+    height: 120px;
+  }
+}

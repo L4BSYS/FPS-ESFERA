@@ -165,6 +165,7 @@ body, html {
 }
 #mobileControls {
   position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -203,13 +204,14 @@ body, html {
   position: absolute;
   right: 20px;
   bottom: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, 56px);
+  grid-auto-rows: 56px;
+  gap: 8px;
 }
 .mobileBtn {
-  width: 60px;
-  height: 60px;
+  width: 56px;
+  height: 56px;
   background: rgba(0, 0, 0, 0.55);
   border: 3px solid var(--rg-green-dim);
   border-radius: 50%;
@@ -219,6 +221,9 @@ body, html {
   color: var(--rg-ink);
   font-size: 24px;
   pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .mobileBtn:active {
   border-color: var(--rg-green);
@@ -234,6 +239,23 @@ body, html {
 }
 #chatBtn {
   right: 68px;
+}
+/* Columna de accesos directos (mapa / billetera) sobre la palanca. */
+#mobileQuickNav {
+  position: absolute;
+  left: 12px;
+  bottom: 206px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+#mobileQuickNav .mobileBtn-sm {
+  position: static;
+  width: 46px;
+  height: 46px;
+  font-size: 20px;
+  pointer-events: auto;
 }
 
 /* ============ Mensajes flotantes ============ */
@@ -2351,3 +2373,436 @@ input[type="range"] {
   .rg-shell-body { padding: 12px; }
 }
 
+
+/* ============================================================
+   MOBILE UX — controles táctiles, HUD y menús compactos
+   Se aplica a pantallas angostas y a tablets/teléfonos en apaisado.
+   ============================================================ */
+@media (max-width: 900px), (max-width: 1024px) and (pointer: coarse) {
+  /* --- HUD: menos cromo, más juego --- */
+  #hud { font-size: 15px; }
+  #stats {
+    top: 8px; left: 8px;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1.1;
+  }
+  #weaponHud { bottom: 8px; right: 8px; font-size: 14px; }
+  #weaponInfo { font-size: 8px; letter-spacing: 0; }
+  #ammoType { font-size: 12px; }
+  #ammo { font-size: 18px; }
+  .level-hud {
+    top: 6px;
+    max-width: 58vw;
+    padding: 2px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .objective-hud {
+    top: 56px;
+    left: 8px;
+    max-width: 58vw;
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  .base-hud {
+    top: 92px;
+    left: 8px;
+    min-width: 124px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .base-hud .base-head { font-size: 12px; }
+
+  /* --- Controles táctiles: blancos grandes y sin solaparse --- */
+  #joystickLeft {
+    left: 14px;
+    bottom: 16px;
+    width: 104px;
+    height: 104px;
+  }
+  #joystickKnob { left: 30px; top: 30px; width: 44px; height: 44px; }
+  #rightTouchArea { right: 0; bottom: 0; width: 52%; height: 68%; }
+  #mobileButtons {
+    right: 12px;
+    bottom: 16px;
+    grid-template-columns: repeat(2, 56px);
+    grid-auto-rows: 56px;
+    gap: 8px;
+  }
+  .mobileBtn { width: 56px; height: 56px; font-size: 24px; }
+  .mobileBtn-sm { top: 12px; width: 46px; height: 46px; font-size: 20px; }
+  #menuBtn { right: 12px; }
+  #chatBtn { right: 66px; }
+  #mobileQuickNav { left: 12px; bottom: 206px; }
+  #invFab {
+    left: 12px;
+    bottom: 146px;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 44px;
+    text-align: center;
+  }
+  #creatorFab { right: 12px; bottom: 200px; }
+
+  /* --- Atajos de arma: más grandes y por encima de la palanca --- */
+  .quick-slots-container {
+    bottom: 132px;
+    gap: 6px;
+  }
+  .quick-slot {
+    width: 38px;
+    height: 38px;
+    border-width: 2px;
+  }
+  .quick-slot-icon { font-size: 22px; }
+  .quick-slot-key { display: none; }
+
+  /* --- Barra de construcción compacta --- */
+  .build-bar {
+    bottom: 184px;
+    gap: 4px;
+    padding: 5px 8px;
+    border-width: 2px;
+  }
+  .build-mat { min-width: 44px; padding: 4px 6px; }
+  .build-bar .bm-name,
+  .build-bar .build-hint,
+  .build-bar .build-title { display: none; }
+
+  /* --- Prompt de interacción: arriba de los atajos --- */
+  .interaction-prompt {
+    bottom: 236px;
+    max-width: 80vw;
+    padding: 6px 12px;
+    font-size: 16px;
+    text-align: center;
+  }
+  .hud-message {
+    bottom: 236px;
+    max-width: 82vw;
+    padding: 6px 12px;
+    font-size: 16px;
+    text-align: center;
+  }
+
+  /* --- Menús: pantalla completa, navegación por iconos --- */
+  .rg-shell,
+  .rg-menu-shell {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .rg-pause.rg-shell {
+    position: fixed;
+    inset: 0;
+    top: 0; left: 0;
+    transform: none;
+    max-width: none;
+    box-shadow: none;
+  }
+  .rg-rail {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 2px solid var(--rg-line);
+  }
+  .rg-rail-brand,
+  .rg-rail-sub,
+  .rg-rail-user { display: none; }
+  .rg-rail-nav { flex-direction: row; flex-wrap: nowrap; gap: 4px; }
+  .rg-rail-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    border-left-width: 2px;
+  }
+  .rg-rail-btn > span:not(.rg-rail-ico) { display: none; }
+  .rg-rail-ico { font-size: 20px; }
+  .rg-rail-foot {
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    flex-direction: row;
+  }
+  .rg-system { display: none; } /* el rail ya trae los mismos iconos */
+  .rg-shell-head { padding: 8px 10px; gap: 8px; }
+  .rg-shell-head .rg-title { font-size: 11px; letter-spacing: 1px; }
+  .rg-shell-body { padding: 10px 12px; }
+  .rg-section { margin-top: 6px; padding: 8px 0; }
+  .rg-h { font-size: 9px; margin: 6px 0 4px; }
+
+  /* Texto secundario fuera: iconos y títulos primero. */
+  .rg-home-desc,
+  .rg-home-kicker,
+  .rg-home-card p,
+  .rg-play-intro .rg-home-desc { display: none; }
+  .rg-home-title { font-size: 18px; line-height: 1.35; margin: 4px 0 8px; }
+  .rg-home-hero { padding: 12px; }
+  .rg-home-card { padding: 10px; }
+  .rg-home-card h3 { margin-bottom: 4px; }
+  .rg-mode-list { gap: 8px; }
+  .rg-mode-row { padding: 10px 12px; min-height: 48px; align-items: center; gap: 10px; }
+  .rg-mode-row-ico { font-size: 20px; width: 24px; }
+  .rg-mode-row-text strong { font-size: 10px; }
+  .rg-mode-row-text span { display: none; }
+  .rg-play-cta {
+    min-width: 150px;
+    min-height: 48px;
+    font-size: 13px !important;
+    padding: 12px 18px !important;
+  }
+  .rg-play-intro-foot { padding-top: 14px; }
+  .rg-btn { font-size: 9px; padding: 9px 11px; }
+  .rg-menubtns { gap: 6px; }
+
+  /* --- Mochila: una columna, grilla táctil, sin ayudas largas --- */
+  #invModal .rg-inv-panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    padding: 10px;
+    border: 0;
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+  .rg-inv-head { gap: 8px; flex-wrap: wrap; }
+  .rg-inv-head .rg-title { font-size: 12px; flex: 1 1 auto; }
+  .rg-inv-capwrap { min-width: 84px; font-size: 14px; }
+  .rg-capbar { min-width: 84px; }
+  .rg-inv-tier { display: none; }
+  .rg-inv-main { gap: 8px; }
+  .rg-inv-label { font-size: 8px; margin: 6px 0 2px; }
+  .rg-inv-label span { display: none; }
+  .rg-inv-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .inv-slot { min-height: 48px; }
+  #invBelt.rg-belt .inv-slot { width: 48px; height: 48px; }
+  .rg-inv-panel > .rg-hint { display: none; }
+  .rg-inv-detail { min-height: 0; padding: 8px 10px; }
+  .rg-inv-detail-empty { font-size: 15px; }
+  .rg-inv-craft { max-height: none; }
+  .rg-craft-grid .rg-craft-name { font-size: 7px; }
+  .rg-craft-note { display: none; }
+  .rg-craft-grid .rg-craft { padding: 6px; }
+
+  /* --- Contenedores / mesa: cabecera compacta --- */
+  .rg-screen { width: 100vw; height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; border: 0; border-radius: 0; }
+  .rg-screen-head { padding: 8px 10px; gap: 6px; flex-wrap: wrap; }
+  .rg-screen-head .rg-title { font-size: 12px; }
+  .rg-screen-body { padding: 8px 10px; }
+  .rg-screen-foot { padding: 6px 10px; }
+  .rg-bench-hp { min-width: 100px; }
+  .rg-bench-body { gap: 8px; }
+
+  /* --- Mapa grande a pantalla completa --- */
+  .lg-map-big { padding: 0; }
+  .lg-map-big-panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border: 0;
+    clip-path: none;
+  }
+  .lg-map-big-head { padding: 8px 10px; gap: 8px; }
+  .lg-map-big-title { font-size: 0.8rem; }
+  .lg-map-big-foot { display: none; }
+  .lg-map-mini {
+    top: 68px;
+    right: 10px;
+    bottom: auto;
+    width: 120px;
+    height: 120px;
+  }
+
+  /* --- Diálogos: ocupan el ancho y no tapan los controles --- */
+  #dialogRoot[data-mask="lectura"] .dlg-panel,
+  #dialogRoot[data-mask="terminal"] .dlg-panel,
+  #dialogRoot[data-mask="tramite"] .dlg-panel {
+    width: 100vw;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-width: 0;
+    box-sizing: border-box;
+  }
+  #dialogRoot[data-mask="hablar"] .dlg-panel {
+    width: 100vw;
+    bottom: 0;
+    max-height: 52vh;
+    border-radius: 8px 8px 0 0;
+    box-sizing: border-box;
+  }
+  .dlg-head { gap: 6px; margin-bottom: 8px; }
+  .dlg-title { font-size: 11px; }
+  .dlg-body { font-size: 17px; }
+  .dlg-opt { font-size: 16px; padding: 10px 12px; }
+  .dlg-hint { display: none; }
+
+  /* --- Billetera: celdas grandes, sin subtítulos largos --- */
+  #walletModal .rg-wallet-panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    padding: 10px;
+    border: 0;
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+  .rg-wallet-head { gap: 8px; margin-bottom: 8px; }
+  .rg-wallet-head .rg-title { font-size: 12px; }
+  .rg-wallet-grid { gap: 8px; }
+  .rg-wallet-cell { padding: 12px; gap: 4px; }
+  .rg-wallet-cell .wc-ico { font-size: 1.7rem; }
+  .rg-wallet-cell .wc-title { font-size: 1.05rem; }
+  .rg-wallet-cell .wc-sub,
+  .rg-wallet-tip { display: none; }
+  .rg-dni-card { padding: 10px; gap: 10px; min-height: 0; }
+  .rg-dni-name { font-size: 1.15rem; }
+  .rg-dni-row { grid-template-columns: 88px 1fr; font-size: 0.82rem; }
+}
+
+/* En pantallas muy bajas (apaisado), achicar el HUD superior. */
+@media (max-height: 430px) and (pointer: coarse) {
+  .objective-hud { top: 44px; font-size: 12px; }
+  .base-hud { top: 76px; }
+  .quick-slots-container { bottom: 112px; }
+  .quick-slot { width: 34px; height: 34px; }
+  .interaction-prompt, .hud-message { bottom: 190px; }
+  .build-bar { bottom: 158px; }
+}
+
+/* ============================================================
+   CIERRE DE MENÚS (X) · íconos táctiles legibles en móvil/apaisado
+   ============================================================ */
+.rg-close-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--rg-ink, #eaffea);
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--rg-line, #2a5a2a);
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rg-close-btn:hover,
+.rg-close-btn:active {
+  color: #fff;
+  border-color: var(--rg-green, #33ff66);
+  background: rgba(51, 255, 102, 0.14);
+}
+
+/* El FAB de mochila nunca debe quedar por encima de un menú/modal. */
+#invFab { z-index: 90; }
+
+/* Móvil (vertical u horizontal): rail sólo iconos, pero grandes y con contraste. */
+@media (max-width: 900px), (max-width: 1024px) and (pointer: coarse) {
+  body .rg-shell .rg-close-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    font-size: 20px;
+  }
+  body .rg-shell .rg-rail-btn {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    color: var(--rg-text, #dcdfd3);
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+  body .rg-shell .rg-rail-btn.on {
+    border-color: var(--rg-accent, #7dd34a);
+  }
+  body .rg-shell .rg-rail-btn.rg-rail-primary { margin-bottom: 0; }
+  body .rg-shell .rg-rail-ico {
+    width: 32px;
+    font-size: 26px;
+    line-height: 1;
+    filter: saturate(1.15) brightness(1.12);
+  }
+  body .rg-shell #pauseInvBtn,
+  body .rg-shell #pauseWalletBtn {
+    font-size: 20px;
+    line-height: 1;
+    padding: 8px 14px;
+    min-width: 48px;
+  }
+}
+
+/* Móvil apaisado (poca altura): iconos aún más grandes y cabecera en una línea. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1024px),
+       (max-height: 520px) and (max-width: 1024px) {
+  body .rg-shell .rg-rail {
+    padding: 5px 8px;
+    gap: 5px;
+    min-height: 0;
+  }
+  body .rg-shell .rg-rail-btn {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+  }
+  body .rg-shell .rg-rail-ico {
+    width: 34px;
+    font-size: 29px;
+  }
+  body .rg-shell .rg-shell-head {
+    padding: 5px 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  body .rg-shell .rg-shell-head .rg-title {
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body .rg-shell .rg-close-btn {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    font-size: 21px;
+  }
+  body .rg-shell .rg-shell-body {
+    padding: 8px 10px;
+  }
+}

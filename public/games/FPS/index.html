@@ -6,11 +6,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/retro.css?v=16">
+    <link rel="stylesheet" href="css/retro.css?v=19">
     <link rel="stylesheet" href="css/menu-flavor.css?v=2">
-    <link rel="stylesheet" href="css/map-view.css?v=4">
-    <link rel="stylesheet" href="css/wallet.css?v=2">
-    <link rel="stylesheet" href="css/dialog.css?v=3">
+    <link rel="stylesheet" href="css/map-view.css?v=5">
+    <link rel="stylesheet" href="css/wallet.css?v=3">
+    <link rel="stylesheet" href="css/dialog.css?v=4">
   <title>FPS La Grieta — Jugando en La Grieta</title>
 </head>
 <body>
@@ -53,12 +53,18 @@
       <div id="joystickKnob"></div>
     </div>
     <div id="rightTouchArea"></div>
-    <div class="mobileBtn mobileBtn-sm" id="menuBtn" title="Menú (pausa)">☰</div>
-    <div class="mobileBtn mobileBtn-sm" id="chatBtn" title="Chat">💬</div>
+    <div class="mobileBtn mobileBtn-sm" id="menuBtn" title="Menú (pausa)" aria-label="Menú">☰</div>
+    <div class="mobileBtn mobileBtn-sm" id="chatBtn" title="Chat" aria-label="Chat">💬</div>
+    <!-- Accesos directos: mismos iconos que los menús -->
+    <div id="mobileQuickNav">
+      <div class="mobileBtn mobileBtn-sm" id="mapBtn" title="Mapa" aria-label="Mapa">🗺️</div>
+      <div class="mobileBtn mobileBtn-sm" id="walletBtn" title="Billetera" aria-label="Billetera">💼</div>
+    </div>
     <div id="mobileButtons">
-      <div class="mobileBtn" id="secondaryBtn" title="Acción secundaria">↩</div>
-      <div class="mobileBtn" id="actionBtn">?</div>
-      <div class="mobileBtn" id="jumpBtn">↑</div>
+      <div class="mobileBtn" id="jumpBtn" title="Saltar" aria-label="Saltar">↑</div>
+      <div class="mobileBtn" id="reloadBtn" title="Recargar" aria-label="Recargar">↻</div>
+      <div class="mobileBtn" id="secondaryBtn" title="Acción secundaria" aria-label="Acción secundaria">↩</div>
+      <div class="mobileBtn" id="actionBtn" aria-label="Acción principal">?</div>
     </div>
   </div>
 
@@ -98,7 +104,7 @@
           <span id="invCapTxt">0/8</span>
           <div class="rg-hpbar rg-capbar"><div id="invCapBar"></div></div>
         </div>
-        <button onclick="toggleInventory()" class="rg-btn rg-btn-small">Cerrar (Q)</button>
+        <button id="invCloseBtn" onclick="toggleInventory()" class="rg-btn rg-btn-small" title="Cerrar" aria-label="Cerrar">Cerrar (Q)</button>
       </div>
       <div id="invBagTierTxt" class="rg-inv-tier"></div>
 
@@ -199,7 +205,7 @@
       <header class="rg-screen-head">
         <h2 class="rg-title" id="containerTitle">🧰 Contenedor</h2>
         <div id="containerMsg" class="rg-status"></div>
-        <button onclick="toggleContainer(false)" class="rg-btn rg-btn-small">Cerrar (E)</button>
+        <button id="containerCloseBtn" onclick="toggleContainer(false)" class="rg-btn rg-btn-small" title="Cerrar" aria-label="Cerrar">Cerrar (E)</button>
       </header>
       <div class="rg-screen-body">
         <div id="containerBody" class="rg-item-cols"></div>
@@ -220,7 +226,7 @@
         </div>
         <div class="rg-hpbar rg-bench-hp"><div id="benchHpBar" style="background:#4CAF50; width:100%;"></div></div>
         <button onclick="repairBench()" class="rg-btn rg-btn-small rg-btn-warn">Reparar +100</button>
-        <button onclick="toggleBench(false)" class="rg-btn rg-btn-small">Cerrar (E)</button>
+        <button id="benchCloseBtn" onclick="toggleBench(false)" class="rg-btn rg-btn-small" title="Cerrar" aria-label="Cerrar">Cerrar (E)</button>
       </header>
       <div class="rg-screen-body rg-bench-body">
         <section class="rg-bench-col">
@@ -322,32 +328,32 @@
   <script src="js/00-look-catalog.js?v=3"></script>
   <script src="js/00-look-gov.js?v=2"></script>
   <script src="js/00-icons.js?v=4"></script>
-  <script src="js/02-systems.js?v=39"></script>
+  <script src="js/02-systems.js?v=40"></script>
   <script src="js/03-worlddata.js?v=14"></script>
   <script src="js/31-combat-vfx.js?v=3"></script>
   <script src="js/bodyRig.js?v=19"></script>
   <script src="js/meleeCombat.js?v=9"></script>
-  <script src="js/04-character.js?v=58"></script>
+  <script src="js/04-character.js?v=60"></script>
   <script src="js/npcPresence.js?v=35"></script>
   <script src="js/05-inventory.js?v=13"></script>
   <script src="js/06-entities.js?v=28"></script>
   <script src="js/07-spawns.js?v=23"></script>
   <script src="js/08-build.js?v=34"></script>
   <script src="js/36-gov-building.js?v=14"></script>
-  <script src="js/09-menu.js?v=15"></script>
-  <script src="js/35-map-view.js?v=17"></script>
+  <script src="js/09-menu.js?v=17"></script>
+  <script src="js/35-map-view.js?v=18"></script>
   <script src="js/36-lore.js?v=6"></script>
   <script src="js/37-wallet.js?v=2"></script>
   <script src="js/38-dialog.js?v=12"></script>
   <script src="js/10-init.js?v=7"></script>
-  <script src="js/11-controls.js?v=16"></script>
-  <script src="js/12-loop.js?v=30"></script>
+  <script src="js/11-controls.js?v=17"></script>
+  <script src="js/12-loop.js?v=34"></script>
   <script src="js/13-audio.js?v=12"></script>
   <script src="js/14-serialize.js?v=6"></script>
-  <script src="js/15-ui.js?v=21"></script>
+  <script src="js/15-ui.js?v=23"></script>
   <script src="js/17-net.js?v=6"></script>
   <script src="js/18-trial.js?v=7"></script>
-  <script src="js/19-levels.js?v=39"></script>
+  <script src="js/19-levels.js?v=40"></script>
   <script src="js/20-neuralnet.js?v=6"></script>
   <script src="js/21-ambience.js?v=7"></script>
   <script src="js/22-neural-fauna.js?v=6"></script>

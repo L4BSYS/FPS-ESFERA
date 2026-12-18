@@ -260,6 +260,24 @@ function invShowTab(which) {
       }
   }
 }
+function fpsAnyOverlayOpen() {
+  const overlays = document.querySelectorAll('.rg-overlay, .rg-pause, .lg-map-big, .lg-lore-big, #dialogRoot, #trialModal');
+  for (let i = 0; i < overlays.length; i++) {
+      const el = overlays[i];
+      if (!el || el.id === 'invFab') continue;
+      const cs = window.getComputedStyle(el);
+      if (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') return true;
+  }
+  return false;
+}
+function syncInvFabVisibility() {
+  const fab = document.getElementById('invFab');
+  if (!fab) return;
+  const mobile = !!(typeof isMobile !== 'undefined' && isMobile);
+  const show = mobile && !fpsAnyOverlayOpen();
+  const val = show ? 'block' : 'none';
+  if (fab.style.display !== val) fab.style.display = val;
+}
 function renderInvFab() {
   let fab = document.getElementById('invFab');
   if (!fab) {
@@ -273,8 +291,18 @@ function renderInvFab() {
       fab.addEventListener('click', () => toggleInventory());
       document.body.appendChild(fab);
   }
-  const touch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
-  fab.style.display = touch ? 'block' : 'none';
+  if (!window.__lgInvFabObserved && window.MutationObserver) {
+      window.__lgInvFabObserved = true;
+      try {
+          const obs = new MutationObserver(() => syncInvFabVisibility());
+          obs.observe(document.body, {
+              attributes: true,
+              attributeFilter: ['style', 'class', 'hidden'],
+              subtree: true
+          });
+      } catch (e) {}
+  }
+  syncInvFabVisibility();
 }
 function toggleInventory() {
   const modal = document.getElementById('invModal');
@@ -501,9 +529,14 @@ function renderInvDetail() {
   if (!item) {
       const h = document.createElement('div');
       h.className = 'rg-inv-detail-empty';
-      h.innerHTML = '<b>Seleccioná un objeto</b><br>' +
-          'Arrastrá entre <b>cinturón</b> (1-5) y <b>mochila</b> para repartir lo que llevás.<br>' +
-          'Doble clic: usar / equipar. Clic derecho: soltar.';
+      if (typeof isMobile !== 'undefined' && isMobile) {
+          h.innerHTML = '<b>Elegí un objeto</b><br>' +
+              'Arrastrá o tocá para mover entre cinturón y mochila.';
+      } else {
+          h.innerHTML = '<b>Seleccioná un objeto</b><br>' +
+              'Arrastrá entre <b>cinturón</b> (1-5) y <b>mochila</b> para repartir lo que llevás.<br>' +
+              'Doble clic: usar / equipar. Clic derecho: soltar.';
+      }
       box.appendChild(h);
       return;
   }

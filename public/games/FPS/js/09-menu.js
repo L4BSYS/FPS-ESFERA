@@ -182,6 +182,20 @@
         pauseUI.systemBtns[key] = b;
       });
       head.appendChild(system);
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.id = 'pauseCloseBtn';
+      closeBtn.className = 'rg-close-btn';
+      closeBtn.title = 'Cerrar y reanudar (ESC)';
+      closeBtn.setAttribute('aria-label', 'Cerrar menú de pausa');
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', () => {
+        try {
+          if (isGamePaused) togglePause();
+          else if (pauseMenu) pauseMenu.style.display = 'none';
+        } catch (e) {}
+      });
+      head.appendChild(closeBtn);
       const statsDiv = document.createElement('div');
       statsDiv.id = 'pauseStats';
       statsDiv.className = 'rg-hint';
@@ -222,7 +236,14 @@
       const invBtn = document.createElement('button');
       invBtn.type = 'button';
       invBtn.className = 'rg-btn';
-      invBtn.textContent = 'Mochila (Q)';
+      invBtn.id = 'pauseInvBtn';
+      if (typeof isMobile !== 'undefined' && isMobile) {
+        invBtn.textContent = (typeof identityGlyph === 'function' ? identityGlyph('backpack1', '🎒') : '🎒');
+        invBtn.title = 'Mochila';
+        invBtn.setAttribute('aria-label', 'Mochila');
+      } else {
+        invBtn.textContent = 'Mochila (Q)';
+      }
       invBtn.addEventListener('click', () => {
         try { togglePause(); } catch (e) {}
         try { if (typeof toggleInventory === 'function') toggleInventory(); } catch (e) {}
@@ -232,7 +253,13 @@
       walletBtn.type = 'button';
       walletBtn.className = 'rg-btn';
       walletBtn.id = 'pauseWalletBtn';
-      walletBtn.textContent = 'Billetera (B)';
+      if (typeof isMobile !== 'undefined' && isMobile) {
+        walletBtn.textContent = '💼';
+        walletBtn.title = 'Billetera';
+        walletBtn.setAttribute('aria-label', 'Billetera');
+      } else {
+        walletBtn.textContent = 'Billetera (B)';
+      }
       walletBtn.addEventListener('click', () => {
         try { togglePause(); } catch (e) {}
         try {

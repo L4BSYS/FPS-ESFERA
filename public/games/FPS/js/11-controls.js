@@ -321,7 +321,7 @@
         joystickActive = true;
         player.touchMoveActive = true;
         moveKnobTo(t);
-      });
+      }, { passive: false });
 
       document.addEventListener('touchmove', (e) => {
         if (joystickTouchId === null) return;
@@ -356,7 +356,7 @@
         player.touchLookActive = true;
         player.touchLookStartX = t.clientX;
         player.touchLookStartY = t.clientY;
-      });
+      }, { passive: false });
 
       rightArea.addEventListener('touchmove', (e) => {
         if (lookTouchId === null) return;
@@ -385,52 +385,68 @@
       rightArea.addEventListener('touchend', endLookTouch);
       rightArea.addEventListener('touchcancel', endLookTouch);
 
-      jumpBtn.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        player.mobileJumpPressed = true;
+      // Un solo "tap" para mouse y touch. Evita el doble disparo touch+click
+      // y el clic fantasma del navegador.
+      const bindTap = (el, fn) => {
+          if (!el || typeof fn !== 'function') return;
+          let lastRun = 0;
+          el.addEventListener('pointerdown', (e) => {
+              if (e.button != null && e.button !== 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const now = Date.now();
+              if (now - lastRun < 180) return;
+              lastRun = now;
+              try { fn(); } catch (err) { console.warn('mobile tap', err); }
+          }, { passive: false });
+      };
+
+      // Salto: mantener presionado = salto sostenido.
+      if (jumpBtn) {
+          jumpBtn.addEventListener('pointerdown', (e) => {
+              if (e.button != null && e.button !== 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
+              player.mobileJumpPressed = true;
+          }, { passive: false });
+          const releaseJump = (e) => {
+              if (e) { try { e.preventDefault(); } catch (err) {} }
+              player.mobileJumpPressed = false;
+          };
+          ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
+              jumpBtn.addEventListener(ev, releaseJump);
+          });
+      }
+
+      if (actionBtn) bindTap(actionBtn, primaryAction);
+
+      bindTap(document.getElementById('secondaryBtn'), secondaryAction);
+
+      bindTap(document.getElementById('menuBtn'), () => {
+          try { togglePause(); } catch (err) {}
       });
 
-      jumpBtn.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        player.mobileJumpPressed = false;
+      bindTap(document.getElementById('chatBtn'), () => {
+          try { if (typeof toggleNetChat === 'function') toggleNetChat(); } catch (err) {}
       });
 
-      if (actionBtn) {
-          actionBtn.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              primaryAction();
-          });
-      }
+      bindTap(document.getElementById('mapBtn'), () => {
+          try { if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) LaGrietaMapView.toggleBig(); } catch (err) {}
+      });
 
-      const secondaryBtn = document.getElementById('secondaryBtn');
-      if (secondaryBtn) {
-          secondaryBtn.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              secondaryAction();
-          });
-      }
+      bindTap(document.getElementById('walletBtn'), () => {
+          try { if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.toggle) LaGrietaWallet.toggle(); } catch (err) {}
+      });
 
-      const menuBtn = document.getElementById('menuBtn');
-      if (menuBtn) {
-          menuBtn.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              try { togglePause(); } catch (err) {}
-          });
-      }
+      bindTap(document.getElementById('reloadBtn'), () => {
+          try { if (player && player.inventory && player.inventory.reloadWeapon) player.inventory.reloadWeapon(); } catch (err) {}
+      });
 
-      const chatBtn = document.getElementById('chatBtn');
-      if (chatBtn) {
-          chatBtn.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              try { if (typeof toggleNetChat === 'function') toggleNetChat(); } catch (err) {}
-          });
-      }
-
-      // Add touch events for material buttons (legacy + build bar)
+      // Materiales de construcción (legacy + barra nueva).
       document.querySelectorAll('.material-btn, .build-mat').forEach(btn => {
-          btn.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              if(!btn.classList.contains('disabled') && !btn.classList.contains('empty')) {
+          bindTap(btn, () => {
+              if (!btn.classList.contains('disabled') && !btn.classList.contains('empty')) {
                   setBlockType(btn.dataset.type);
               }
           });

@@ -1537,6 +1537,24 @@ function mainMenuHeader(family) {
     system.appendChild(b);
   });
   head.appendChild(system);
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.id = 'mainMenuCloseBtn';
+  closeBtn.className = 'rg-close-btn';
+  closeBtn.title = 'Cerrar menú y jugar';
+  closeBtn.setAttribute('aria-label', 'Cerrar menú');
+  closeBtn.textContent = '✕';
+  closeBtn.addEventListener('click', function () {
+    try {
+      if (typeof motherDeploy === 'function') motherDeploy();
+      else {
+        hideMainMenu();
+        isGamePaused = false;
+        if (typeof lockPointer === 'function') lockPointer();
+      }
+    } catch (e) {}
+  });
+  head.appendChild(closeBtn);
   return head;
 }
 function renderPlayIntro(body) {

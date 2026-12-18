@@ -233,3 +233,29 @@
   .dlg-body { font-size: 18px; }
   .dlg-opt { font-size: 17px; padding: 12px; }
 }
+
+/* --- Mobile: diálogos full-width y menos chrome --- */
+@media (max-width: 900px), (max-width: 1024px) and (pointer: coarse) {
+  #dialogRoot[data-mask="lectura"] .dlg-panel,
+  #dialogRoot[data-mask="terminal"] .dlg-panel,
+  #dialogRoot[data-mask="tramite"] .dlg-panel {
+    width: 100vw;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-width: 0;
+    box-sizing: border-box;
+  }
+  #dialogRoot[data-mask="hablar"] .dlg-panel {
+    width: 100vw;
+    bottom: 0;
+    max-height: 54vh;
+    border-radius: 8px 8px 0 0;
+    box-sizing: border-box;
+  }
+  .dlg-head { gap: 6px; margin-bottom: 8px; }
+  .dlg-title { font-size: 11px; }
+  .dlg-body { font-size: 17px; }
+  .dlg-opt { font-size: 16px; padding: 10px 12px; }
+  .dlg-hint { display: none; }
+}

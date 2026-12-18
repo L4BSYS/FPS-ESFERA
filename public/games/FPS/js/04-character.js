@@ -1,6 +1,22 @@
 ﻿// js/04-character.js (part 4/16). LaGrieta FPS — classic scripts share globals. LOAD ORDER MATTERS, do not reorder.
 // --- Base Classes ---
 
+  // En táctil no existe la tecla E: los prompts muestran el gesto de tocar.
+  function fpsPromptText(text) {
+      if (!text) return text;
+      var mobile = false;
+      try { mobile = (typeof isMobile !== 'undefined' && isMobile); } catch (e) {}
+      if (!mobile) return text;
+      return String(text)
+          .replace(/\[E\]/gi, '👆')
+          .replace(/\(E\)/g, '(👆)')
+          .replace(/\bE para\b/gi, 'Tocá para')
+          .replace(/\bE en\b/g, '👆 en')
+          .replace(/\bcon E\b/g, 'con 👆')
+          .replace(/\bR recarga\b/g, '↻ recarga')
+          .replace(/\bQ →/g, '🎒 →');
+  }
+
   /**
    * Unregister an NPC (root + every hit-proxy descendant) from collidableObjects.
    * Dead corpses must not keep an invisible AABB blocking loot/pickups.
@@ -2501,7 +2517,12 @@
           const stamina = Math.max(0, Math.min(this.maxStamina || 100, Math.round(this.stamina)));
           const exhausted = this.staminaExhausted ? ' <span style="color:#ff9a3c">(agotado)</span>' : '';
 
-          statsDiv.innerHTML = `Vida: ${hp}<br>Energía: ${energy}<br>Aguante: ${stamina}${exhausted}`;
+          if (typeof isMobile !== 'undefined' && isMobile) {
+              // HUD táctil: iconos y una sola línea, sin palabras largas.
+              statsDiv.innerHTML = `❤ ${hp} · ⚡ ${energy} · 🛡 ${stamina}${this.staminaExhausted ? ' ⚠' : ''}`;
+          } else {
+              statsDiv.innerHTML = `Vida: ${hp}<br>Energía: ${energy}<br>Aguante: ${stamina}${exhausted}`;
+          }
       }
 
       updateToolHUD() {
@@ -2653,7 +2674,7 @@
                   }
 
                   if (promptElement && promptText) {
-                      promptElement.textContent = promptText;
+                      promptElement.textContent = fpsPromptText(promptText);
                       promptElement.style.opacity = '1';
                       return;
                   }
@@ -2663,7 +2684,7 @@
           if (promptElement && typeof containerLookPrompt === 'function') {
               const wp = containerLookPrompt();
               if (wp) {
-                  promptElement.textContent = wp;
+                  promptElement.textContent = fpsPromptText(wp);
                   promptElement.style.opacity = '1';
                   return;
               }
@@ -2672,7 +2693,7 @@
           if (promptElement && typeof dialogLookPrompt === 'function') {
               const dp = dialogLookPrompt();
               if (dp) {
-                  promptElement.textContent = dp;
+                  promptElement.textContent = fpsPromptText(dp);
                   promptElement.style.opacity = '1';
                   return;
               }
@@ -2681,7 +2702,7 @@
           if (promptElement && typeof cartelLookPrompt === 'function') {
               const cp = cartelLookPrompt();
               if (cp) {
-                  promptElement.textContent = cp;
+                  promptElement.textContent = fpsPromptText(cp);
                   promptElement.style.opacity = '1';
                   return;
               }

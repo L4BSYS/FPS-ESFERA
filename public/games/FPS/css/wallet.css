@@ -196,3 +196,36 @@
     font-size: 1.15rem;
   }
 }
+
+/* --- Mobile: billetera full-screen, celdas sin texto largo --- */
+@media (max-width: 900px), (max-width: 1024px) and (pointer: coarse) {
+  #walletModal .rg-wallet-panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    padding: 10px;
+    border: 0;
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+  .rg-wallet-head { gap: 8px; margin-bottom: 8px; }
+  .rg-wallet-head .rg-title { font-size: 12px; }
+  .rg-wallet-grid { gap: 8px; }
+  .rg-wallet-cell { padding: 12px; gap: 4px; }
+  .rg-wallet-cell .wc-ico { font-size: 1.7rem; margin-bottom: auto; }
+  .rg-wallet-cell .wc-title { font-size: 1.05rem; }
+  .rg-wallet-cell .wc-sub,
+  .rg-wallet-tip { display: none; }
+  .rg-dni-card {
+    padding: 10px;
+    gap: 10px;
+    min-height: 0;
+    overflow: auto;
+  }
+  .rg-dni-name { font-size: 1.15rem; }
+  .rg-dni-row { grid-template-columns: 84px 1fr; font-size: 0.82rem; }
+  .rg-dni-photo { width: 100px; height: 120px; }
+  #dniRefreshBtn { padding: 8px 10px; font-size: 9px; }
+}

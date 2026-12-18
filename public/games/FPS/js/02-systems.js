@@ -1105,7 +1105,11 @@ function updateBaseHUD() {
   }
   el.classList.toggle('under-attack', under);
   const dist = document.getElementById('baseDist');
-  if (dist) dist.textContent = under ? '¡BAJO ATAQUE!' : (Math.round(near.dist) + ' m · E para reparar');
+  if (dist) {
+      var repairTxt = Math.round(near.dist) + ' m · E para reparar';
+      if (typeof fpsPromptText === 'function') repairTxt = fpsPromptText(repairTxt);
+      dist.textContent = under ? '¡BAJO ATAQUE!' : repairTxt;
+  }
   updateBasePointer(near);
 }
 function updateBasePointer(near) {
@@ -1196,6 +1200,7 @@ function updateObjectiveHUD() {
     }
   }
 
+  if (typeof fpsPromptText === 'function') txt = fpsPromptText(txt);
   if (el.textContent !== txt) el.textContent = txt;
   el.style.display = 'block';
 }
