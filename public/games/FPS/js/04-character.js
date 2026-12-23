@@ -1846,6 +1846,7 @@
           if (!this.body || !this.body.toolMount) return false;
           if (this.config.gunOnBodyMount === false && this.config.bodyToolsOnMount === false) return false;
           const t = tool || this.currentTool;
+          if (typeof creatorMode !== 'undefined' && creatorMode && t === TOOLS.HAMMER) return false;
           if (t === TOOLS.GUN) return this.config.gunOnBodyMount !== false;
           if (this.config.bodyToolsOnMount === false) return false;
           const list = (typeof BODY_DEF !== 'undefined' && BODY_DEF.bodyMountToolTypes)
@@ -2592,8 +2593,12 @@
         });
 
         // Show equipped item if any
-        if (this.inventory.equippedItem?.model) {
-          this.inventory.equippedItem.model.visible = true;
+        const equipped = this.inventory.equippedItem;
+        if (equipped && equipped.model) {
+          // Modo creador: el martillo prestado no debe tapar la vista.
+          const hideCreatorHammer = (typeof creatorMode !== 'undefined' && creatorMode) &&
+              equipped.toolType === TOOLS.HAMMER;
+          if (!hideCreatorHammer) equipped.model.visible = true;
         }
 
         updateActionButton(); // Add this line
@@ -4891,6 +4896,8 @@
       }
       attackPlacedBlock(block) {
           if (!block || !block.userData) return;
+          if (block.userData.baseMap &&
+              !(typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin())) return;
           const info = BLOCK_MATERIALS[block.userData.type] || { health: 3 };
           if (typeof block.userData.health !== 'number') block.userData.health = block.userData.maxHealth || info.health;
           if (typeof block.userData.maxHealth !== 'number') block.userData.maxHealth = info.health;

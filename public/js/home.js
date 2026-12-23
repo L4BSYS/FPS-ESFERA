@@ -1,6 +1,6 @@
 // home.js
 //
-// Home de La Grieta: estado global de influencia + acceso al FPS.
+// Home de La Grieta: acceso al FPS, mapa y perfil del jugador.
 // Se inyecta dentro de #content, así que todo se renderiza a mano y se
 // re-renderiza cuando cambia el login o el bando.
 
@@ -17,10 +17,6 @@
         return global.LaGrietaFactions || null;
     }
 
-    function influenceApi() {
-        return global.LaGrietaInfluence || null;
-    }
-
     function escapeHtml(value) {
         return String(value == null ? '' : value)
             .replace(/&/g, '&amp;')
@@ -28,20 +24,6 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-    }
-
-    function formatNumber(value) {
-        var n = Number(value) || 0;
-        try {
-            return n.toLocaleString('es-AR');
-        } catch (e) {
-            return String(Math.round(n));
-        }
-    }
-
-    function formatPercent(part, total) {
-        if (!total) return '0%';
-        return Math.round((part / total) * 100) + '%';
     }
 
     function currentUser() {
@@ -66,100 +48,6 @@
             if (keys[i].toLowerCase() === lower) return keys[i];
         }
         return null;
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Influencia global                                                   */
-    /* ------------------------------------------------------------------ */
-
-    function renderInfluence(data) {
-        var factions = catalog().FACTIONS;
-        var keys = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
-        var totals = {};
-        var sum = 0;
-        for (var i = 0; i < keys.length; i++) {
-            totals[keys[i]] = Math.max(0, Number(data && data[keys[i]]) || 0);
-            sum += totals[keys[i]];
-        }
-
-        var stack = document.getElementById('influence-stack');
-        var legend = document.getElementById('influence-legend');
-        var leading = document.getElementById('influence-leading');
-        var updated = document.getElementById('influence-updated');
-
-        if (stack) {
-            if (!sum) {
-                stack.innerHTML = '<span class="is-empty"></span>';
-            } else {
-                stack.innerHTML = keys.map(function (key) {
-                    var faction = factions[key];
-                    var width = (totals[key] / sum) * 100;
-                    return '<span style="width:' + width.toFixed(2) +
-                        '%;background:' + faction.color + '" title="' +
-                        escapeHtml(faction.label) + ': ' +
-                        formatNumber(totals[key]) + '"></span>';
-                }).join('');
-            }
-        }
-
-        if (legend) {
-            legend.innerHTML = keys.map(function (key) {
-                var faction = factions[key];
-                return '<div class="influence-row">' +
-                    '<span class="influence-dot" style="background:' +
-                    faction.color + '"></span>' +
-                    '<span class="influence-row-name">' +
-                    escapeHtml(faction.label) + '</span>' +
-                    '<span class="influence-row-pct">' +
-                    formatPercent(totals[key], sum) + '</span>' +
-                    '</div>';
-            }).join('');
-        }
-
-        if (leading) {
-            var leadKey = data && data.leading ? keyOfAlignment(data.leading) : null;
-            if (sum > 0 && leadKey) {
-                var leadFaction = factions[leadKey];
-                leading.innerHTML = 'Va ganando <strong class="influence-faction-' +
-                    leadKey + '">' + escapeHtml(leadFaction.label) + '</strong>.';
-            } else {
-                leading.innerHTML = 'Sin influencia aún.';
-            }
-        }
-
-        if (updated) {
-            var millis = data && data.updatedAt && data.updatedAt.toMillis ?
-                data.updatedAt.toMillis() : null;
-            if (!millis) {
-                updated.textContent = '';
-            } else {
-                try {
-                    updated.textContent = new Date(millis).toLocaleTimeString('es-AR', {
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    });
-                } catch (e) {
-                    updated.textContent = '';
-                }
-            }
-        }
-    }
-
-    function loadInfluence() {
-        if (!influenceApi() || !global.firebase) {
-            renderInfluence({});
-            return Promise.resolve({});
-        }
-        return influenceApi().getInfluence()
-            .then(function (data) {
-                renderInfluence(data || {});
-                return data || {};
-            })
-            .catch(function (error) {
-                console.warn('No se pudo leer la influencia global:', error);
-                renderInfluence({});
-                return {};
-            });
     }
 
     /* ------------------------------------------------------------------ */
@@ -407,10 +295,7 @@
             renderCta(ctx);
             return ctx;
         });
-        return Promise.all([loadInfluence(), context])
-            .then(function (results) {
-                return results[1];
-            })
+        return context
             .catch(function (error) {
                 console.warn('No se pudo cargar el home:', error);
             });

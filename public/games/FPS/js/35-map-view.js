@@ -204,6 +204,12 @@
     return placeIndex;
   }
 
+  function refreshPlaces() {
+    placeIndex = null;
+    buildPlaceIndex();
+    if (miniVisible && miniCanvas) drawMap(miniCanvas, 'neighborhood');
+  }
+
   function parseQ(id) {
     var wm = ensureWM();
     if (!wm || !id) return null;
@@ -947,6 +953,7 @@
     setHeading: setHeading,
     refresh: refresh,
     refreshControls: refreshControls,
+    refreshPlaces: refreshPlaces,
     mountInto: mountInto,
     restoreMiniPreference: restoreMiniPreference,
     getSession: function () { return Object.assign({}, session); }

@@ -552,19 +552,6 @@ function saveProgress(force) {
 
 
 // Function to move to the next level
-// Snapshot de la run para que el guardado no dependa de globals que cambian
-// si el jugador elige bando o reinicia antes de que termine el guardado.
-function cheMarioSnapshotRun() {
-    return {
-        score: score,
-        kills: kills,
-        lives: player.lives,
-        time: elapsedTime,
-        level: current_level_index,
-        checkpoint: checkpoint_level
-    };
-}
-
 function moveToNextLevel() {
     // Save the remaining lives before moving to the next level
     saveProgress(true);
@@ -582,17 +569,7 @@ function moveToNextLevel() {
         pauseGame();
         showGameOver();
         gameStarted = false;
-        firebase.auth().onAuthStateChanged(function (user) {
-            if (user) {
-                // Ask the player if they want to save the current run
-                var run = cheMarioSnapshotRun();
-                if (confirm("Terminaste el Juego! Queres guardar este puntaje? Solo tu mejor marca mueve la grieta.")) {
-                    saveScoreToFirestore(run);
-                }
-                displayLeaderboard();
-            }
-        });
-        
+
         // For now, let's just reset to the first level.
         // current_level_index = 0;
         // current_level = levels[current_level_index];
@@ -612,16 +589,6 @@ function gameOver() {
         pauseGame();
         showGameOver();
         gameStarted = false;
-        firebase.auth().onAuthStateChanged(function (user) {
-            if (user) {
-                // Ask the player if they want to save the current run
-                var run = cheMarioSnapshotRun();
-                if (confirm("Queres guardar este puntaje? Solo tu mejor marca mueve la grieta.")) {
-                    saveScoreToFirestore(run);
-                }
-                displayLeaderboard();
-            }
-        });
 
         // Reset the variable for the next run
         saveCurrentRun = false;

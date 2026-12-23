@@ -18,7 +18,7 @@
 (function (global) {
     'use strict';
 
-    var VERSION = 3;
+    var VERSION = 4;
 
     // ------------------------------------------------------------
     //  1) Geometría base
@@ -550,7 +550,10 @@
 
     // t = posición dentro de la banda de la región, z = zoom mínimo.
     // El mapa resuelve row/col con su matriz REG; acá vive sólo la definición.
-    var CANONICAL_PLACES = [
+    // Los defaults viven en código; worldPlaces/{id} guarda overrides y
+    // lugares nuevos sin necesidad de redeploy. CANONICAL_PLACES es la lista
+    // activa que leen el mapa y el FPS.
+    var DEFAULT_PLACES = [
         { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.5, z: 2.5, game: 'intro', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
         { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.55, z: 2.5, desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
         { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, capital: true, game: 'fps', desc: 'La base inicial. Acá se gesta la rebelión.' },
@@ -564,22 +567,157 @@
         { id: 'figuritas', name: 'Kiosco de Figuritas', icon: '\u26BD', lat: -38.5, reg: 1, t: 0.6, z: 9, desc: 'Ídolos del fútbol argentino y el legendario Libro Gordo de Petete.' }
     ];
 
+    var CANONICAL_PLACES = DEFAULT_PLACES.map(clonePlace);
+
+    function clonePlace(place) {
+        return {
+            id: place.id,
+            name: place.name,
+            icon: place.icon,
+            lat: place.lat,
+            reg: place.reg,
+            t: place.t,
+            z: place.z,
+            capital: !!place.capital,
+            locked: !!place.locked,
+            game: place.game || null,
+            desc: place.desc || ''
+        };
+    }
+
     function clonePlaces() {
-        return CANONICAL_PLACES.map(function (place) {
-            return {
-                id: place.id,
-                name: place.name,
-                icon: place.icon,
-                lat: place.lat,
-                reg: place.reg,
-                t: place.t,
-                z: place.z,
-                capital: !!place.capital,
-                locked: !!place.locked,
-                game: place.game || null,
-                desc: place.desc
-            };
+        return CANONICAL_PLACES.map(clonePlace);
+    }
+
+    function defaultPlaces() {
+        return DEFAULT_PLACES.map(clonePlace);
+    }
+
+    function isDefaultPlace(id) {
+        var key = String(id || '').trim().toLowerCase();
+        for (var i = 0; i < DEFAULT_PLACES.length; i++) {
+            if (DEFAULT_PLACES[i].id === key) return true;
+        }
+        return false;
+    }
+
+    function normalizePlace(raw, fallbackId) {
+        if (!raw || typeof raw !== 'object') return null;
+        var id = String(raw.id || fallbackId || '').trim().toLowerCase();
+        if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(id)) return null;
+        var name = String(raw.name == null ? '' : raw.name).trim().slice(0, 80);
+        if (!name) return null;
+        var lat = Number(raw.lat);
+        if (!isFinite(lat) || lat < -90 || lat > 90) return null;
+        var reg = Math.round(Number(raw.reg));
+        if (!isFinite(reg) || reg < 1 || reg > 3) return null;
+        var t = Number(raw.t);
+        if (!isFinite(t)) t = 0.5;
+        t = Math.max(0, Math.min(1, t));
+        var z = Number(raw.z);
+        if (!isFinite(z) || z <= 0) z = 1;
+        z = Math.max(1, Math.min(20, z));
+        var icon = String(raw.icon == null ? '' : raw.icon).trim().slice(0, 16) || '\uD83D\uDCCD';
+        var game = raw.game == null ? '' : String(raw.game).trim().toLowerCase();
+        if (game && !/^[a-z0-9_-]{1,32}$/.test(game)) game = '';
+        var desc = String(raw.desc == null ? '' : raw.desc).trim().slice(0, 600);
+        return {
+            id: id,
+            name: name,
+            icon: icon,
+            lat: lat,
+            reg: reg,
+            t: t,
+            z: z,
+            capital: raw.capital === true,
+            locked: raw.locked === true,
+            game: game || null,
+            desc: desc
+        };
+    }
+
+    // Aplica el mapa de overrides {id: data} sobre los defaults. Un doc con
+    // hidden:true oculta ese lugar (útil para "borrar" un default sin tocar
+    // el código). Los lugares nuevos salen de docs que no existen como default.
+    function applyPlaceOverrides(overrides) {
+        var source = overrides && typeof overrides === 'object' ? overrides : {};
+        var byId = Object.create(null);
+        Object.keys(source).forEach(function (id) {
+            var key = String(id || '').trim().toLowerCase();
+            if (key) byId[key] = source[id];
         });
+        var result = [];
+        DEFAULT_PLACES.forEach(function (base) {
+            var override = byId[base.id];
+            if (override && override.hidden === true) return;
+            var raw = override ? Object.assign({}, base, override, {id: base.id}) : base;
+            result.push(normalizePlace(raw, base.id) || clonePlace(base));
+        });
+        Object.keys(byId).sort().forEach(function (id) {
+            if (isDefaultPlace(id)) return;
+            var override = byId[id];
+            if (!override || override.hidden === true) return;
+            var normalized = normalizePlace(Object.assign({}, override, {id: id}), id);
+            if (normalized) result.push(normalized);
+        });
+        CANONICAL_PLACES.length = 0;
+        result.forEach(function (place) { CANONICAL_PLACES.push(place); });
+        return clonePlaces();
+    }
+
+    var placeLoadPromise = null;
+    var PLACE_FIREBASE_CONFIG = {
+        apiKey: 'AIzaSyDmRGzi6Vfekya8GkylXpmgMOzqa7npm24',
+        authDomain: 'jugandoenlagrieta.firebaseapp.com',
+        databaseURL: 'https://jugandoenlagrieta.firebaseio.com',
+        projectId: 'jugandoenlagrieta',
+        storageBucket: 'jugandoenlagrieta.appspot.com',
+        messagingSenderId: '675383101263',
+        appId: '1:675383101263:web:1f2e7115af91909d3b673a',
+        measurementId: 'G-RPB387PVLE'
+    };
+
+    function placeFirestore() {
+        var fb = global.firebase;
+        if (!fb || typeof fb.firestore !== 'function') return null;
+        try {
+            if (!fb.apps.length) {
+                fb.initializeApp(global.LAGRIETA_FIREBASE_CONFIG || PLACE_FIREBASE_CONFIG);
+            }
+            return fb.firestore();
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Lee worldPlaces una vez y deja CANONICAL_PLACES listo para mapa/FPS.
+    function loadPlaceOverrides(force) {
+        if (placeLoadPromise && !force) return placeLoadPromise;
+        var db = placeFirestore();
+        if (!db) {
+            applyPlaceOverrides({});
+            placeLoadPromise = Promise.resolve(clonePlaces());
+            return placeLoadPromise;
+        }
+        placeLoadPromise = db.collection('worldPlaces').limit(500).get()
+            .then(function (snapshot) {
+                var map = {};
+                snapshot.forEach(function (doc) {
+                    map[doc.id] = doc.data() || {};
+                });
+                return applyPlaceOverrides(map);
+            })
+            .catch(function (error) {
+                if (global.console && console.warn) {
+                    console.warn('No se pudieron leer los lugares canónicos:', error);
+                }
+                return applyPlaceOverrides({});
+            });
+        return placeLoadPromise;
+    }
+
+    function refreshPlaceOverrides() {
+        return loadPlaceOverrides(true);
     }
 
     // ------------------------------------------------------------
@@ -826,6 +964,13 @@
         // Lugares
         CANONICAL_PLACES: CANONICAL_PLACES,
         clonePlaces: clonePlaces,
+        defaultPlaces: defaultPlaces,
+        isDefaultPlace: isDefaultPlace,
+        normalizePlaceInput: normalizePlace,
+        applyPlaceOverrides: applyPlaceOverrides,
+        setPlaceOverrides: applyPlaceOverrides,
+        loadPlaceOverrides: loadPlaceOverrides,
+        refreshPlaceOverrides: refreshPlaceOverrides,
 
         // Control territorial
         setControl: setControl,

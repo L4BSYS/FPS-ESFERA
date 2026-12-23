@@ -21,7 +21,7 @@
 │         ├─ INTRO CheMario (platformer)                      │
 │         └─ FPS Conurbano Cósmico (shell fullscreen)         │
 │                                                             │
-│  ADMIN — usuarios, facciones, mundo, salas, catálogo        │
+│  ADMIN — Mundo: mapa, cuadrantes, capitales, lugares       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -41,7 +41,7 @@ El resto (mapa, admin, wallet, chat) **orquesta** o **mide** esas instancias; no
 
 ## A1. Qué es
 
-**Jugando en La Grieta** es un hub web/PWA (`jugandoenlagrieta.web.app`) de juegos independientes ambientados en **Argenlandia**: distopía satírica argentina partida por “la grieta”. Une lore, mapa territorial, elección de **bando**, wallet (ArgenCoin/Soberanos), Mecenas (Mercado Pago), chat y dos juegos embebidos (FPS + CheMario). Las partidas pueden reportar score e **influencia** al backend; el mapa muestra **control de sectores/tiles**.
+**Jugando en La Grieta** es un hub web/PWA (`jugandoenlagrieta.web.app`) de juegos independientes ambientados en **Argenlandia**: distopía satírica argentina partida por “la grieta”. Une lore, mapa territorial, elección de **bando**, wallet (ArgenCoin/Soberanos), Mecenas (Mercado Pago), chat y dos juegos embebidos (FPS + CheMario). La **influencia** de cada bando sale sólo de los **tiles controlados** en el mapa; no se guardan sesiones, minutos jugados ni puntajes globales.
 
 Shell: `index.html` + `js/app.js` (`window.LaGrietaApp`).
 
@@ -49,7 +49,7 @@ Shell: `index.html` + `js/app.js` (`window.LaGrietaApp`).
 
 | Entrada | Qué ve el jugador |
 |---------|-------------------|
-| **INICIO** | Home: hero, CTA ingresar/jugar, barras de influencia, mapa embebido, chips a lugares |
+| **INICIO** | Home: hero, CTA ingresar/jugar, mapa embebido, chips a lugares |
 | **HISTORIA** | Wiki de lore (`historia.html`) + mapa embebido |
 | **MAPA** | Atlas a pantalla / iframe (`mapa/?embed=1`) |
 | **JUGAR / INGRESAR** | Sin sesión → login. Con sesión y bando → **abre el FPS en la capital del bando** (`playParamsForCapital`: `quadrant` + `tile` + `owner` + `mode=defend`). Sin bando → gate de facción |
@@ -71,7 +71,7 @@ Shell: `index.html` + `js/app.js` (`window.LaGrietaApp`).
 
 | Estado | Puede |
 |--------|--------|
-| **Anónimo** | Ver home, historia, mapa, influencia pública. CTA = INGRESAR. No juega vía shell, no ve wallet/chat/P.U.T.O. |
+| **Anónimo** | Ver home, historia, mapa, influencia territorial pública. CTA = INGRESAR. No juega vía shell, no ve wallet/chat/P.U.T.O. |
 | **Logueado sin bando** | Gate modal; no entra a juegos hasta elegir |
 | **Logueado con bando** | JUGAR → FPS; perfil; wallet; chat; badge de facción en nav |
 
@@ -93,9 +93,9 @@ Regiones del mapa: 1→Peronia, 2→Franja, 3→Chetoslovaquia.
 
 ### Influencia
 
-- Home muestra barras + “va ganando X” (`influence/current`).
-- Copy: jugar empuja el bando. El cliente **no escribe** influence; llama Cloud Function `reportGameScore`.
-- FPS e intro reportan scores; el peso exacto puede diferir entre `gameRegistry` e `influenceClient` (ver § D).
+- `influence/current` guarda `peronia`, `chetoslovakia`, `franjaDegrassa`, `leading`, `source: "territory"` y `schema: 2`.
+- Se calcula **sólo** contando tiles controlados en `quadrants/{id}`; las capitales cuentan siempre sus 16 tiles.
+- FPS reporta capturas/defensas a `reportTerritoryEvent`; el backend actualiza la influencia por delta de tile. No hay scoring, playtime ni sesiones persistidas.
 
 ### Territorio
 
@@ -125,9 +125,9 @@ Lugares canónicos (ej.): Capitolio, Lujania, Villa Esperanza, Conurbano Profund
 
 ## A7. Intro — CheMario (`games/intro/`)
 
-Platformer 2D canvas: menú Jugar, pausa, game over, scoreboard, teclado/gamepad/táctil, tema “suse”, editor `level_editor.html`.
+Platformer 2D canvas: menú Jugar, pausa, game over, selector de bando, teclado/gamepad/táctil, tema “suse”, editor `level_editor.html`.
 
-**Loop:** correr / saltar / recolectar / enemigos; vidas; timer y puntaje. Al terminar puede mostrar breakdown de influencia si hay sesión/bando.
+**Loop:** correr / saltar / recolectar / enemigos; vidas; timer y puntaje local de la partida. No reporta scores ni influencia al backend.
 
 **Salida al sitio:** `parent.LaGrietaApp.closeFps()` o `index.html`.
 
@@ -137,15 +137,11 @@ Relación con el hub: está en catálogo/registry como juego live, pero el CTA p
 
 Acceso: `/_admin/admin.html` si `users.isAdmin === true` (si no, redirect). Link ADMIN en perfil.
 
+Vista única **Mundo**: mapa de Argenlandia, cuadrantes/tiles, capitales, lugares canónicos (`worldPlaces`) e inspección/reset/limpieza de la base territorial.
+
 | Panel | Poder (producto) |
 |-------|------------------|
-| Resumen | Totales usuarios, influencia, salas |
-| Usuarios | Editor (rol, créditos, flag admin) |
-| Facciones | Cola de cambio de bando aprobar/rechazar |
-| Mundo e influencia | Barras, cuadrantes/tiles, rankings, purga legacy |
-| Salas | Listar/borrar salas FPS online |
-| Configuración | Soberanos, Mecenas, monedas, categorías e items de mercado |
-| Notificaciones / cashflow / MP | Listados operativos |
+| Mundo | Mapa, editor de cuadrantes/tiles, mapa base FPS, capitales, lugares canónicos y mantenimiento Firestore/RTDB |
 
 ---
 
@@ -169,8 +165,8 @@ Local: `?devAuth=1` (+ opcional `devFaction=…`) para auth de desarrollo.
 
 ### Menú principal (`#mainMenu`)
 
-Rail: **Jugar · Mis mundos · Con amigos · Comunidad · Crear mundo** (últimas según minutos jugados).  
-Home: Jugar solo · Tutorial · Playground · Combat Lab · cards de progreso.  
+Rail: **Jugar · Mis mundos · Con amigos · Comunidad · Crear mundo** (crear mundo sólo admin; el resto habilitado).  
+Home: Modo La Grieta · Tutorial · Combat Lab · Playground · Crear mundo (sólo admin).  
 En modo cuadrante el rail **Argenlandia** suma accesos a **Mapa · Lore · Perfil/Billetera** (vía 3).
 
 ### Pausa (ESC)
@@ -224,7 +220,7 @@ Jaula melee a puños: craft OFF, hydra (matar 1 → spawnea 2, cap ~8), NPCs pel
 
 ### Trial (`18-trial.js`) — legado
 
-Runtime de speedrun “llave → puerta” con best en localStorage. La sección en pausa está **oculta** (`display: none`). Influencia aún contempla bonus de pruebas.
+Runtime de speedrun “llave → puerta” con best en localStorage. La sección en pausa está **oculta** (`display: none`). Ya no reporta scores ni influencia.
 
 ### Online / coop (`28-online.js`)
 
@@ -267,8 +263,8 @@ Runtime de speedrun “llave → puerta” con best en localStorage. La sección
 
 ### Creator / Mis mundos / Comunidad
 
-- **Creator:** vuelo, colocar gratis, enemigos pasivos; unlock ~30 min. Guardar como mundo usuario (Firestore).
-- **Mis mundos / Crear / Comunidad:** celdas con puertas, publicar compartidos; unlocks 10–60 min.
+- **Creator:** vuelo, colocar gratis, enemigos pasivos; crear mundo queda reservado a administradores (sin unlocks por tiempo). Guardar como mundo usuario (Firestore).
+- **Mis mundos / Crear / Comunidad:** celdas con puertas, publicar compartidos; Mis mundos, Comunidad y online habilitados; Crear sólo admin.
 
 ## B4. Sistemas que el jugador siente
 
@@ -289,7 +285,7 @@ Runtime de speedrun “llave → puerta” con best en localStorage. La sección
 | Hive | NPCs del ancla: patrulla / trabajo / caza |
 | Oleadas | Tras limpiar spawns del tótem → countdown ~5 s (campaña/playground) |
 | Portales | Campaña: puertas entre mundos. Cuadrante: puertas a sectores vecinos (soft travel) |
-| Influencia sesión | Tiempo, builds, kills, oleadas → reporte al sitio |
+| Territorio | El FPS sólo reporta capturas/defensas de tiles; la influencia global se deriva de tiles controlados |
 | Mobile | Joystick + botones |
 
 ## B5. Progresión y persistencia
@@ -302,18 +298,16 @@ Runtime de speedrun “llave → puerta” con best en localStorage. La sección
 | `lagrieta_inventory_profile_v1` | Mochila / cinturón / craftedFlags (post-tutorial) |
 | `lagrieta_level_snapshot_<id>` | Escena de campaña al cambiar nivel |
 | `lagrieta_last_level` | Retomar “Jugar solo” |
-| `lagrieta_fps_progress:…` | Minutos / sesiones |
 | `lagrieta_keys` / `lagrieta_ghosts` | Teclas / fantasmas net |
 | `lagrieta_best_trial-*` | Bests de trial (legado) |
 
-### Desbloqueos por minutos (`29-progress.js`)
+### Desbloqueos (`19-levels.js`)
 
-Rangos: Vecino nuevo → … → Dueño de la grieta (360 min).  
-Unlocks: Mis mundos **10** · Playground / Constructor **30** · Online / Comunidad / Crear **60**.
+Sin progresión por minutos ni perfiles de tiempo: crear mundo está reservado a administradores; explorar, jugar online, comunidad, playground y “Mis mundos” quedan habilitados.
 
 ### Cloud
 
-- Firestore: `fpsProfiles/{uid}`, mundos `fps/levels/{uid}`, compartidos, escenas desde pausa.
+- Firestore: mundos `fps/levels/{uid}`, compartidos, escenas desde pausa.
 - RTDB: salas coop.
 - Mochila **no** es perfil cloud global (sí va dentro de snapshots de escena/mundo).
 
@@ -334,13 +328,13 @@ Cosas donde el código, el README y la UI **no cuentan la misma historia**. Úti
 3. **JUGAR del sitio = solo FPS (capital)**; CheMario está live en catálogo pero fuera del CTA principal. Entrar a un tile arbitrario desde el mapa del **sitio** está bloqueado para no-admin.
 4. **`juegos.html` / `mecenas.html`** sin entrada de menú; mercado con “Comprar” sin checkout.
 5. **`place.game` del mapa** (p.ej. intro en Capitolio) no se usa al entrar — siempre FPS.
-6. **Trial** vivo en runtime, muerto en UI; influencia aún lo menciona.
+6. **Trial** vivo en runtime, muerto en UI; ya no reporta scores ni influencia.
 7. **Campañas sin win condition** narrativa; “nivel completado” del README no tiene overlay equivalente al reward del tutorial.
 8. **Dos caminos de guardado:** “Mis escenas” (pausa) vs “Mis mundos” (LEVEL con puertas).
 9. **Ancla facción (campaña):** copy anticipa “T3 modal de alianza” no cerrado.
 10. **Oleadas (tótems)** y **territorios/hive** coexisten como dos sensaciones de amenaza (sobre todo fuera de modo cuadrante).
 11. **Versiones `?v=`** desalineadas (catálogo vs `openFps`); SW cache-first antiguo.
-12. **Admin escribe privilegios desde el browser** (`isAdmin`, catálogo); la defensa real debería estar en rules/functions fuera de este árbol.
+12. **Admin quedó acotado a Mundo** (`worldPlaces`, cuadrantes, capitales, mapas base); ya no edita usuarios ni privilegios desde el browser. `isAdmin` se gestiona fuera de esta vista y las reglas siguen siendo la defensa real.
 13. **`esfera-static/`** (hermano del monorepo): patio FPS modular con `window.Game` — no es el producto desplegado en `public/`, pero muestra una partición más clara.
 14. **Mapa vs habitación:** el atlas pinta 16 tiles; in-FPS solo hay **N anclas** (una por facción presente), no 16 tótems. Sin `control.tiles` reales (Firestore vacío) el cliente **siembra** 16 tiles del dueño provisional (URL/atlas/región) → se ve mono-ancla aunque el mapa “grande” aún no tenga grilla persistida.
 15. **Billetera / Lore / Mapa in-FPS** son bases vía 3; **Diálogo C** ya tiene motor paralelo (`38-dialog.js`, mocks Lectura+Hablar). Aún pendiente: fusionar/recortar vs `totemModal`, 2-ways wallet, prop mapa, brújula, Biblia, P.U.T.O.
@@ -353,38 +347,38 @@ Cosas donde el código, el README y la UI **no cuentan la misma historia**. Úti
 
 Auth · Firestore · RTDB · Functions. Config **duplicada** en varios entrypoints (shell, FPS, admin, intro, territory).
 
-Callables vistas desde cliente: `reportGameScore`, `chooseFaction`, `requestFactionChange`, `cancelFactionChange`, `startGameSession`, `reportTerritoryEvent`, `createSubscription`, `adminRooms`, `adminPurgeLegacy`.
+Callables vistas desde cliente: `chooseFaction`, `requestFactionChange`, `cancelFactionChange`, `resolveFactionChange`, `startGameSession`, `reportTerritoryEvent`, `createSubscription`, `adminRooms`, `adminWorld`.
 
 ### Puente sitio ↔ juegos
 
 - `window.LaGrietaApp` — `playGame`, `openFps`, `openShell`, `closeFps`, `isAdmin`, loads de pantallas.
 - Shell: iframe `#game-shell-frame`.
 - `postMessage`: `lagrieta:quadrant-captured` (FPS → parent) → `lagrieta:refresh-controls` a iframes de mapa.
-- CustomEvents: `lagrieta:faction-changed`, `lagrieta:auth-changed`, `lagrieta:game-exited`, `lagrieta:fps-progress`.
+- CustomEvents: `lagrieta:faction-changed`, `lagrieta:auth-changed`, `lagrieta:game-exited`.
 
 ### Globals satélite
 
-`LaGrietaFactions`, `LaGrietaGameCatalog`, `LaGrietaGameRegistry`, `LaGrietaInfluence`, `LaGrietaTerritory`, `LaGrietaWorldMap`, `LaGrietaHome`.
+`LaGrietaFactions`, `LaGrietaGameCatalog`, `LaGrietaGameRegistry`, `LaGrietaTerritory`, `LaGrietaWorldMap`, `LaGrietaHome`.
 
 In-FPS (vía 3): `LaGrietaMapView`, `LaGrietaLore`, `LaGrietaWallet`, `LaGrietaDialog`, `__lagrietaTravelQuadrant`, `__lagrietaQuadrantInfo`.
 
 ### FPS — orden de scripts (no reordenar a ciegas)
 
-Three + Firebase → factions/worldMap/influence/auth → `01`…`08` core → menú → **`35-map-view` / `36-lore` / `37-wallet` / `38-dialog`** → init/controls/loop/UI/net → `19-levels` → zones/territory/hive/tutorial/tech/**online**/playground/lab/progress/influence → `16-boot` → territoryClient → **`34-host`**.
+Three + Firebase → factions/worldMap/auth → `01`…`08` core → menú → **`35-map-view` / `36-lore` / `37-wallet` / `38-dialog`** → init/controls/loop/UI/net → `19-levels` → zones/territory/hive/tutorial/tech/**online**/playground/lab → `16-boot` → territoryClient → **`34-host`**.
 
 Scripts clásicos = **globals compartidos**; el orden en `games/FPS/index.html` es contrato duro. En modo cuadrante, `19-levels` deferre el primer load a `34-host`.
 
 ### Relación sitio ↔ FPS (metajuego)
 
 ```text
-Sitio (bando + influencia + mapa)
+Sitio (bando + mapa)
         │ JUGAR → capital URL  /  admin mapa → quadrant URL
         ▼
-FPS cuadrante (sesión, soft travel puerta↔puerta, N anclas por tiles,
-   mapa M / lore / billetera B, captura de ancla, scores)
-        │ reportGameScore / reportTerritoryEvent / postMessage
+FPS cuadrante (soft travel puerta↔puerta, N anclas por tiles,
+   mapa M / lore / billetera B, captura/defensa de ancla)
+        │ reportTerritoryEvent / postMessage
         ▼
-Sitio (barras, tiles, refresh mapa)
+Backend (influencia = conteo de tiles) → mapa refresca controles
 ```
 
 ---

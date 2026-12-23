@@ -61,12 +61,11 @@
                 <div class="menu-item menu-link" id="button-tienda">
                     Editor de Niveles
                 </div>
-                <div class="menu-item menu-text influence-breakdown" id="influence-breakdown" style="display:none;"></div>
             </div>
 
             <div id="scoreboard">
                 <div class="menu-item menu-link" id="login-link">
-                    LOGUATE PARA PARTICIPAR EN LA TABLA DE POSICIONES
+                    LOGUATE PARA ELEGIR TU BANDO
                     <div id="firebaseui-auth-container" style="display:block;"></div>
                 </div>
 
@@ -75,7 +74,6 @@
                     <div id="sign-in"></div>
                     <pre id="account-details"></pre>
                     <div id="faction-status"></div>
-                    <div id="scoreboard_intro"></div>
                 </div>
             </div>
         </div>
@@ -118,11 +116,11 @@
     </div>
 
     <!-- don't forget the charset here, else the levels will be parsed incorrectly -->
-    <script type="text/javascript" src="./js/factions.js" charset="utf-8"></script>
-    <script type="text/javascript" src="./js/menu.js?v=2" charset="utf-8"></script>
+    <script type="text/javascript" src="./js/factions.js?v=2" charset="utf-8"></script>
+    <script type="text/javascript" src="./js/menu.js?v=3" charset="utf-8"></script>
     <script type="text/javascript" src="./js/levels.js" charset="utf-8"></script>
     <script type="text/javascript" src="./js/level_methods.js" charset="utf-8"></script>
-    <script type="text/javascript" src="./js/game.js" charset="utf-8"></script>
+    <script type="text/javascript" src="./js/game.js?v=2" charset="utf-8"></script>
     <script type="text/javascript" src="./js/controls.js" charset="utf-8"></script>
     <script type="text/javascript" src="./js/sounds.js" charset="utf-8"></script>
 
@@ -298,23 +296,16 @@
                         document.getElementById('login-user').style.display = 'block';;
                         document.getElementById('login-link').style.display = 'none';
                         document.getElementById('firebaseui-auth-container').style.display = 'none';
-                        // La tabla necesita saber el bando para mostrar la rivalidad.
                         cheMarioLoadAlignment(uid).then(function () {
-                            displayLeaderboard();
+                            cheMarioRenderFactionStatus();
                         });
                         //get user info in firebase
                     });
                 } else {
                     // User is signed out.
                     cheMarioAlignment = null;
-                    cheMarioPendingSave = null;
                     var factionStatus = document.getElementById('faction-status');
                     if (factionStatus) factionStatus.innerHTML = '';
-                    var breakdown = document.getElementById('influence-breakdown');
-                    if (breakdown) {
-                        breakdown.innerHTML = '';
-                        breakdown.style.display = 'none';
-                    }
 
                     // Initializing FirebaseUI
                     //console.log("FirebaseUI Configuration:", uiConfig);
@@ -336,8 +327,6 @@
 
     <script type="text/javascript">
         var cheMarioAlignment = null;
-        var cheMarioPendingSave = null;
-        var cheMarioLastInfluence = null;
 
         function cheMarioCurrentUser() {
             try {
@@ -365,30 +354,12 @@
                 });
         }
 
-        function cheMarioSyncScoreFaction(key) {
-            var user = cheMarioCurrentUser();
-            if (!user) return Promise.resolve();
-            // El score doc lleva el bando para que la tabla no haga joins.
-            return game_database.collection('game/intro/scores').doc(user.uid)
-                .set({
-                    alignment: key,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true })
-                .catch(function () {});
-        }
-
         function cheMarioFinishFactionChoice(key) {
             cheMarioAlignment = key;
             var label = cheMarioFaction(key).label;
-            cheMarioRenderFactionStatus('Listo: tus runs suman a ' + label + '.');
+            cheMarioRenderFactionStatus('Listo: tu bando es ' + label + '.');
             if (typeof showMessage === 'function') {
                 showMessage('Bando elegido: ' + label);
-            }
-            displayLeaderboard();
-            if (cheMarioPendingSave) {
-                var pending = cheMarioPendingSave;
-                cheMarioPendingSave = null;
-                return cheMarioSaveScore(pending);
             }
             return null;
         }
@@ -405,9 +376,6 @@
             // tocar users/{uid}.alignment (ver firestore.rules).
             var choose = firebase.functions().httpsCallable('chooseFaction');
             return choose({ faction: key })
-                .then(function () {
-                    return cheMarioSyncScoreFaction(key);
-                })
                 .then(function () {
                     return cheMarioFinishFactionChoice(key);
                 })
@@ -427,10 +395,7 @@
                                 'No se pudo guardar el bando. Probá de nuevo.');
                             throw error;
                         }
-                        return cheMarioSyncScoreFaction(existing)
-                            .then(function () {
-                                return cheMarioFinishFactionChoice(existing);
-                            });
+                        return cheMarioFinishFactionChoice(existing);
                     });
                 });
         }
@@ -454,7 +419,7 @@
                     cheMarioFactionBadge(faction.key) + ' ' +
                     cheMarioEscapeHtml(faction.label) + '</div>';
             } else {
-                html += '<div class="faction-chooser-title">Elegí tu bando para entrar a la tabla y mover la grieta</div>';
+                html += '<div class="faction-chooser-title">Elegí tu bando</div>';
                 html += '<div class="faction-chooser">';
                 for (var i = 0; i < CHEMARIO_FACTION_KEYS.length; i++) {
                     var key = CHEMARIO_FACTION_KEYS[i];
@@ -476,412 +441,6 @@
                 });
             }
         }
-
-        function cheMarioRecordInfluence(stats) {
-            if (!firebase.functions) {
-                return Promise.reject(new Error('Firebase Functions no está disponible'));
-            }
-            var callable = firebase.functions().httpsCallable('recordCheMarioInfluence');
-            return callable(stats).then(function (result) {
-                return result.data || {};
-            });
-        }
-
-        function cheMarioShowInfluence(result, stats) {
-            var el = document.getElementById('influence-breakdown');
-            if (!el) return;
-            var alignment = cheMarioNormalizeFaction(result && result.alignment) || cheMarioAlignment;
-            var html = '';
-            if (!alignment) {
-                html += '<div class="influence-title">Elegí tu bando para mover la grieta</div>';
-                html += '<div class="influence-note">Sin bando no se acredita influencia competitiva.</div>';
-            } else {
-                var faction = cheMarioFaction(alignment);
-                html += '<div class="influence-title">Tu bando: ' +
-                    cheMarioFactionBadge(alignment) + ' ' +
-                    cheMarioEscapeHtml(faction.label) + '</div>';
-                if (result && result.ok && result.improved === false) {
-                    html += '<div class="influence-line">No superaste tu mejor marca: esta run no mueve la grieta.</div>';
-                    if (result.bestScore != null) {
-                        html += '<div class="influence-note">Mejor marca: ' +
-                            cheMarioNum(result.bestScore, 0) + ' pts</div>';
-                    }
-                } else {
-                    var influence = result && result.influence;
-                    if (!influence && result && result.local) influence = result.local.influence;
-                    if (influence) {
-                        html += '<div class="influence-line">Influencia de esta mejora: <b>' +
-                            cheMarioInfluenceText(influence) + '</b></div>';
-                    }
-                    var styleText = (result && result.styleText) || cheMarioStyleExplanation(stats);
-                    if (styleText) {
-                        html += '<div class="influence-note">(estilo: ' +
-                            cheMarioEscapeHtml(styleText) + ')</div>';
-                    }
-                }
-                if (result && result.ok === false) {
-                    html += '<div class="influence-note">El servidor no confirmó la influencia; se muestra el cálculo local.</div>';
-                }
-            }
-            el.innerHTML = html;
-            el.style.display = html ? 'block' : 'none';
-        }
-
-        function cheMarioSaveScore(run) {
-            var user = cheMarioCurrentUser();
-            if (!user) {
-                console.log('No user!');
-                return Promise.resolve({ ok: false, reason: 'no-user' });
-            }
-            var stats = cheMarioRunStats(run);
-            if (!cheMarioAlignment) {
-                cheMarioPendingSave = stats;
-                cheMarioRenderFactionStatus('Elegí tu bando para guardar este puntaje y aportar a la grieta.');
-                cheMarioShowInfluence({ ok: false, reason: 'no-alignment' }, stats);
-                return Promise.resolve({ ok: false, reason: 'no-alignment' });
-            }
-
-            var scoreData = {
-                name: user.displayName || 'Anónimo',
-                score: stats.score,
-                lives: stats.lives,
-                time: stats.time,
-                kills: stats.kills,
-                level: stats.level,
-                checkpoint: stats.checkpoint,
-                alignment: cheMarioAlignment,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            };
-
-            // La Function es la autoridad: calcula la mejora, escribe best* y
-            // actualiza el agregado. Si no está disponible, guardamos la run
-            // igual para que la tabla siga funcionando.
-            var payload = {
-                name: scoreData.name,
-                score: stats.score,
-                lives: stats.lives,
-                time: stats.time,
-                kills: stats.kills,
-                level: stats.level,
-                checkpoint: stats.checkpoint
-            };
-
-            return cheMarioRecordInfluence(payload)
-                .then(function (result) {
-                    if (result && result.ok === false && result.reason === 'no-alignment') {
-                        cheMarioAlignment = null;
-                        cheMarioPendingSave = stats;
-                        cheMarioRenderFactionStatus('Elegí tu bando para guardar este puntaje y aportar a la grieta.');
-                        cheMarioShowInfluence(result, stats);
-                        return result;
-                    }
-                    cheMarioLastInfluence = result;
-                    cheMarioShowInfluence(result, stats);
-                    return result;
-                })
-                .catch(function (error) {
-                    // Sin Function: guardado local de la run (sin best* ni
-                    // agregado; las rules impiden que el cliente los toque).
-                    console.warn('recordCheMarioInfluence no disponible, guardando run local:', error);
-                    return game_database.collection('game/intro/scores').doc(user.uid)
-                        .set(scoreData, { merge: true })
-                        .then(function () {
-                            console.log('Score saved to Firestore successfully!');
-                            var local = cheMarioComputeInfluence(stats, cheMarioAlignment);
-                            cheMarioShowInfluence({ ok: false, local: local }, stats);
-                            return { ok: false, error: error, local: local };
-                        })
-                        .catch(function (saveError) {
-                            console.error('Error saving score to Firestore: ', saveError);
-                            var local = cheMarioComputeInfluence(stats, cheMarioAlignment);
-                            cheMarioShowInfluence({ ok: false, local: local }, stats);
-                            return { ok: false, error: saveError, local: local };
-                        });
-                });
-        }
-
-        function saveScoreToFirestore(run) {
-            return cheMarioSaveScore(run);
-        }
-
-        function cheMarioBestValue(data, bestKey, currentKey) {
-            var best = data[bestKey];
-            if (best == null) best = data[currentKey];
-            return cheMarioNum(best, 0);
-        }
-
-        function cheMarioScoreRow(player, rank, uid, extraClass, factionLabel) {
-            var cls = 'score-row ' + (extraClass || '');
-            if (player.uid && player.uid === uid) cls += ' score-me';
-            var html = '<div class="' + cls + '">';
-            if (rank != null) {
-                html += '<span class="score-rank">' + rank + '.</span>';
-            }
-            if (factionLabel) {
-                html += '<span class="faction-best-label">' + cheMarioEscapeHtml(factionLabel) + '</span>';
-            }
-            html += cheMarioFactionBadge(player.alignment);
-            html += '<span class="score-name">' + cheMarioEscapeHtml(player.name) + '</span>';
-            html += '<span class="score-points">' + player.score + ' pts</span>';
-            html += '</div>';
-            return html;
-        }
-
-        function cheMarioFactionTotals(players, factionDoc) {
-            var totals = { peronia: 0, chetoslovakia: 0, franjaDegrassa: 0 };
-            var fromAggregate = false;
-            if (factionDoc && factionDoc.exists) {
-                var data = factionDoc.data() || {};
-                for (var i = 0; i < CHEMARIO_FACTION_KEYS.length; i++) {
-                    var key = CHEMARIO_FACTION_KEYS[i];
-                    totals[key] = cheMarioNum(data[key], 0);
-                }
-                fromAggregate = true;
-            } else {
-                // Fallback: si la Function todavía no escribió el agregado,
-                // recompone desde influenceFromBest de cada score.
-                for (var j = 0; j < players.length; j++) {
-                    var inf = players[j].influence;
-                    if (!inf) continue;
-                    for (var k = 0; k < CHEMARIO_FACTION_KEYS.length; k++) {
-                        var f = CHEMARIO_FACTION_KEYS[k];
-                        totals[f] += cheMarioNum(inf[f], 0);
-                    }
-                }
-            }
-            return { totals: totals, fromAggregate: fromAggregate };
-        }
-
-        function cheMarioLeadingFaction(totals) {
-            var leading = null;
-            var best = -1;
-            for (var i = 0; i < CHEMARIO_FACTION_KEYS.length; i++) {
-                var key = CHEMARIO_FACTION_KEYS[i];
-                if (totals[key] > best) {
-                    best = totals[key];
-                    leading = key;
-                }
-            }
-            return best > 0 ? leading : null;
-        }
-
-        function cheMarioRenderTotals(totals, fromAggregate) {
-            var leading = cheMarioLeadingFaction(totals);
-            var html = '<div class="score_title">INFLUENCIA CHEMARIO</div>';
-            for (var i = 0; i < CHEMARIO_FACTION_KEYS.length; i++) {
-                var key = CHEMARIO_FACTION_KEYS[i];
-                var faction = CHEMARIO_FACTIONS[key];
-                var isLeading = key === leading;
-                html += '<div class="faction-total ' + cheMarioFactionClass(key) +
-                    (isLeading ? ' faction-leading' : '') + '">' +
-                    cheMarioFactionBadge(key) +
-                    '<span class="faction-total-label">' + cheMarioEscapeHtml(faction.label) + '</span>' +
-                    '<span class="faction-total-value">' + totals[key] + '</span>' +
-                    (isLeading ? '<span class="faction-crown">← va ganando</span>' : '') +
-                    '</div>';
-            }
-            if (!leading) {
-                html += '<div class="faction-message">La grieta todavía no tiene dueño. Jugá para moverla.</div>';
-            } else if (!fromAggregate) {
-                html += '<div class="faction-message">Totales recompuestos desde las mejores marcas.</div>';
-            }
-            return html;
-        }
-
-        function cheMarioRenderRivalry(players, totals, uid) {
-            if (!uid) return '';
-            if (!cheMarioAlignment) {
-                return '<div class="faction-message">Elegí tu bando para ver tu lugar en la grieta.</div>';
-            }
-            var myIndex = -1;
-            for (var i = 0; i < players.length; i++) {
-                if (players[i].uid === uid) {
-                    myIndex = i;
-                    break;
-                }
-            }
-            var html = '<div class="score_title">TU GRIETA</div>';
-            if (myIndex < 0) {
-                html += '<div class="faction-message">Jugá una run para entrar a la tabla y aportar a ' +
-                    cheMarioEscapeHtml(cheMarioFaction(cheMarioAlignment).label) + '.</div>';
-            } else {
-                var rival = null;
-                for (var j = myIndex - 1; j >= 0; j--) {
-                    if (players[j].alignment && players[j].alignment !== cheMarioAlignment) {
-                        rival = players[j];
-                        break;
-                    }
-                }
-                if (rival) {
-                    var diff = Math.max(0, rival.score - players[myIndex].score);
-                    html += '<div class="faction-message">Superá a ' +
-                        cheMarioEscapeHtml(rival.name) + ' (' +
-                        cheMarioEscapeHtml(cheMarioFaction(rival.alignment).label) +
-                        ') para empujar la grieta. Te faltan ' + diff + ' pts.</div>';
-                } else if (myIndex === 0) {
-                    html += '<div class="faction-message">Estás arriba de todo. Defendé la grieta.</div>';
-                } else {
-                    html += '<div class="faction-message">Estás arriba de los tuyos. Una buena run mantiene el empuje.</div>';
-                }
-            }
-            var leading = cheMarioLeadingFaction(totals);
-            if (leading && leading !== cheMarioAlignment &&
-                totals[leading] > totals[cheMarioAlignment]) {
-                html += '<div class="faction-message faction-rival">' +
-                    cheMarioEscapeHtml(CHEMARIO_FACTIONS[leading].label) +
-                    ' domina CheMario. ¿Vas a dejar que se queden con el intro?</div>';
-            } else if (leading === cheMarioAlignment) {
-                html += '<div class="faction-message">Tu bando va ganando CheMario. Defendé la grieta.</div>';
-            } else {
-                html += '<div class="faction-message">La grieta está pareja. Una buena run puede inclinarla.</div>';
-            }
-            return html;
-        }
-
-        function displayLeaderboard() {
-            var user = cheMarioCurrentUser();
-            var uid = user ? user.uid : null;
-            var ready = uid ? cheMarioLoadAlignment(uid) : Promise.resolve(null);
-            return ready.then(function () {
-                var scoresRef = game_database.collection('game/intro/scores');
-                var factionRef = game_database.collection('game/intro/factionScores').doc('current');
-                return Promise.all([
-                    scoresRef.get(),
-                    factionRef.get().catch(function () { return null; })
-                ]);
-            }).then(function (results) {
-                var snapshot = results[0];
-                var factionDoc = results[1];
-                var players = [];
-                snapshot.forEach(function (doc) {
-                    var data = doc.data() || {};
-                    players.push({
-                        uid: doc.id,
-                        name: data.name || 'Anónimo',
-                        score: cheMarioBestValue(data, 'bestScore', 'score'),
-                        level: cheMarioBestValue(data, 'bestLevel', 'level'),
-                        checkpoint: cheMarioNum(data.checkpoint, 0),
-                        kills: cheMarioBestValue(data, 'bestKills', 'kills'),
-                        lives: cheMarioBestValue(data, 'bestLives', 'lives'),
-                        time: cheMarioBestValue(data, 'bestTime', 'time'),
-                        alignment: cheMarioNormalizeFaction(data.alignment),
-                        influence: data.influenceFromBest || null
-                    });
-                });
-                players.sort(function (a, b) {
-                    return b.score - a.score || b.level - a.level || b.kills - a.kills;
-                });
-
-                var scoreboardIntroElement = document.getElementById('scoreboard_intro');
-                if (!scoreboardIntroElement) return;
-                var totalsInfo = cheMarioFactionTotals(players, factionDoc);
-                var html = '<div class="scoreboard-title">TABLA DE POSICIONES</div>';
-                html += cheMarioRenderTotals(totalsInfo.totals, totalsInfo.fromAggregate);
-
-                if (!players.length) {
-                    html += '<div class="faction-message">Aún no jugó nadie. Podés ser el primero en todo.</div>';
-                } else {
-                    html += '<div class="score_title">TOP 10</div>';
-                    var top = players.slice(0, 10);
-                    for (var i = 0; i < top.length; i++) {
-                        var sizeClass = i < 3 ? 'score' + (i + 1) : 'score';
-                        html += cheMarioScoreRow(top[i], i + 1, uid, sizeClass + ' score-ranked');
-                    }
-
-                    var byLevel = players.slice().sort(function (a, b) {
-                        return b.level - a.level || b.checkpoint - a.checkpoint || b.score - a.score;
-                    })[0];
-                    var byKills = players.slice().sort(function (a, b) {
-                        return b.kills - a.kills || b.score - a.score;
-                    })[0];
-                    var byLives = players.slice().sort(function (a, b) {
-                        return b.lives - a.lives || b.score - a.score;
-                    })[0];
-                    var byTime = players.slice().sort(function (a, b) {
-                        return b.time - a.time || b.score - a.score;
-                    })[0];
-
-                    html += '<div class="score_title">Quién llegó más lejos:</div>';
-                    html += '<div class="score-row score">' + cheMarioFactionBadge(byLevel.alignment) +
-                        '<span class="score-name">' + cheMarioEscapeHtml(byLevel.name) + '</span>' +
-                        '<span class="score-points">' + byLevel.level + ':' + byLevel.checkpoint + '</span></div>';
-
-                    html += '<div class="score_title">Quién aplastó más enemigos:</div>';
-                    html += '<div class="score-row score">' + cheMarioFactionBadge(byKills.alignment) +
-                        '<span class="score-name">' + cheMarioEscapeHtml(byKills.name) + '</span>' +
-                        '<span class="score-points">' + byKills.kills + '</span></div>';
-
-                    html += '<div class="score_title">A quién le sobraron más vidas:</div>';
-                    html += '<div class="score-row score">' + cheMarioFactionBadge(byLives.alignment) +
-                        '<span class="score-name">' + cheMarioEscapeHtml(byLives.name) + '</span>' +
-                        '<span class="score-points">' + byLives.lives + '</span></div>';
-
-                    html += '<div class="score_title">Quién jugó más tiempo:</div>';
-                    html += '<div class="score-row score">' + cheMarioFactionBadge(byTime.alignment) +
-                        '<span class="score-name">' + cheMarioEscapeHtml(byTime.name) + '</span>' +
-                        '<span class="score-points">' + byTime.time + ' segundos</span></div>';
-
-                    html += '<div class="score_title">MEJOR DE CADA BANDO</div>';
-                    for (var f = 0; f < CHEMARIO_FACTION_KEYS.length; f++) {
-                        var key = CHEMARIO_FACTION_KEYS[f];
-                        var bestOfFaction = null;
-                        for (var p = 0; p < players.length; p++) {
-                            if (players[p].alignment === key) {
-                                bestOfFaction = players[p];
-                                break;
-                            }
-                        }
-                        if (bestOfFaction) {
-                            html += cheMarioScoreRow(bestOfFaction, null, uid, 'score score-best', CHEMARIO_FACTIONS[key].label);
-                        } else {
-                            html += '<div class="score-row score score-best faction-empty">' +
-                                '<span class="faction-best-label">' +
-                                cheMarioEscapeHtml(CHEMARIO_FACTIONS[key].label) + '</span>' +
-                                cheMarioFactionBadge(key) +
-                                '<span class="score-name">Sin marcas</span></div>';
-                        }
-                    }
-                }
-
-                html += cheMarioRenderRivalry(players, totalsInfo.totals, uid);
-                scoreboardIntroElement.innerHTML = html;
-                cheMarioRenderFactionStatus();
-            }).catch(function (error) {
-                console.error('Error retrieving scores from Firestore: ', error);
-                var el = document.getElementById('scoreboard_intro');
-                if (el) el.innerHTML = '<div class="faction-message">No se pudo cargar la tabla. Probá de nuevo.</div>';
-            });
-        }
-
-
-        function loadProgressFromFirestore() {
-            firebase.auth().onAuthStateChanged(function (user) {
-                if (user) {
-                    var uid = user.uid;
-
-                    game_database.collection("game/intro/scores").doc(uid).get()
-                        .then(function (doc) {
-                            if (doc.exists) {
-                                var scoreData = doc.data();
-                                // Load game progress using the retrieved data
-                                current_level_index = scoreData.bestLevel != null ? scoreData.bestLevel : scoreData.levels;
-                                score = scoreData.bestScore != null ? scoreData.bestScore : scoreData.score;
-                                player.lives = scoreData.lives;
-                                kills = scoreData.bestKills != null ? scoreData.bestKills : scoreData.kills;
-                                checkpoint_level = scoreData.checkpoint;
-                                // Load other game data as needed
-                                // ...
-                            } else {
-                                // No progress saved in Firestore for the current user
-                            }
-                        })
-                        .catch(function (error) {
-                            console.error("Error loading progress from Firestore: ", error);
-                        });
-                }
-            });
-        }
-
 
     </script>
 

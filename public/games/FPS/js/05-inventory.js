@@ -593,6 +593,7 @@ class Inventory {
 
         this._changed();
         updateActionButton();
+        try { if (this.player && typeof this.player.updateToolModelVisibility === 'function') this.player.updateToolModelVisibility(); } catch (e) {}
         return true;
     }
 

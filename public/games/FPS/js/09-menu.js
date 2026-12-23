@@ -367,13 +367,6 @@
       });
       authDiv.appendChild(logoutBtn);
       pauseUI.logoutBtn = logoutBtn;
-      const lockedHint = document.createElement('div');
-      lockedHint.className = 'rg-hint';
-      lockedHint.style.marginTop = '8px';
-      lockedHint.style.display = 'none';
-      lockedHint.textContent = 'Jugá 60 min para desbloquear el coop con amigos.';
-      authDiv.appendChild(lockedHint);
-      pauseUI.lockedHint = lockedHint;
       body.appendChild(authDiv);
       pauseUI.userInfo = userInfo;
 
@@ -486,6 +479,12 @@
           if (confirm('¿Vaciar todo (bloques, objetos, base, enemigos)? Quedan piso y paredes.')) clearWorld();
       });
       creatorDiv.appendChild(clearBtn);
+      // Mapa base por cuadrante (biomas + objetos persistidos), solo visible con herramientas admin.
+      try {
+          if (window.LaGrietaWorldAuthoring && typeof window.LaGrietaWorldAuthoring.mountEditor === 'function') {
+              window.LaGrietaWorldAuthoring.mountEditor(creatorDiv);
+          }
+      } catch (eWA) {}
       body.appendChild(creatorDiv);
 
       // --- Árbol de tecnología (reemplaza la vieja solapa de crafteo) ---
@@ -914,8 +913,6 @@
       console.log("Game Paused:", isGamePaused);
       if (isGamePaused) {
           document.exitPointerLock();
-          try { if (typeof fpsProgressFlush === 'function') fpsProgressFlush(); } catch (e) {}
-          try { if (typeof fpsInfluenceReport === 'function') fpsInfluenceReport(true); } catch (e) {}
           pauseMenu.style.display = 'flex';
           try { if (window.__updatePointerHint) window.__updatePointerHint(); } catch (e) {}
           try { if (typeof returnSharedOptionsToPause === 'function') returnSharedOptionsToPause(); } catch (e) {}

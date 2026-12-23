@@ -298,9 +298,6 @@
       scene.add(block);
       placedBlocks.push(block);
       blockGrid.set(getGridKey(blockPos.x, blockPos.y, blockPos.z), block);
-      // Aporte a la grieta: sólo cuenta si no es creador/tutorial/playground.
-      try { if (typeof fpsInfluenceBlockPlaced === 'function') fpsInfluenceBlockPlaced(); } catch (e) {}
-
       // Proceed block cost with placement (before broadcast so guest pending knows cost)
       const payCost = (typeof creatorMode === 'undefined' || !creatorMode) ? cost : 0;
       if (payCost) player.inventory.resources[currentBlockType] -= payCost;
@@ -366,6 +363,11 @@
       }
   }
   function destroyBlock(block, quiet) {
+      if (block && block.userData && block.userData.baseMap &&
+          !(typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin())) {
+          if (!quiet) showPlacementMessage('Bloque del mapa base: solo un admin puede modificarlo');
+          return;
+      }
       // Notify supported blocks
       block.userData.supportedBlocks.forEach(supported => {
           supported.userData.supportingBlocks = supported.userData.supportingBlocks.filter(

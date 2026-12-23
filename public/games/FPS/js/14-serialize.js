@@ -1,13 +1,17 @@
 // js/14-serialize.js (part 14/16). LaGrieta FPS — classic scripts share globals. LOAD ORDER MATTERS, do not reorder.
 // --- Scene Serialization ---
 function serializeBlocks() {
-  return placedBlocks.map(b => ({
-    x: Math.round(b.position.x*100)/100,
-    y: Math.round(b.position.y*100)/100,
-    z: Math.round(b.position.z*100)/100,
-    t: (b.userData && b.userData.type) || currentBlockType,
-    r: (b.rotation && b.rotation.y) || 0
-  }));
+  return placedBlocks.map(b => {
+    const d = {
+      x: Math.round(b.position.x*100)/100,
+      y: Math.round(b.position.y*100)/100,
+      z: Math.round(b.position.z*100)/100,
+      t: (b.userData && b.userData.type) || currentBlockType,
+      r: (b.rotation && b.rotation.y) || 0
+    };
+    if (b.userData && b.userData.baseMap) d.baseMap = true;
+    return d;
+  });
 }
 function clearBlocks() {
   placedBlocks.forEach(b => scene.remove(b));

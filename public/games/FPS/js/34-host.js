@@ -5,7 +5,7 @@
 //   1. lee el estado real del cuadrante (Firestore o fallback del mapa),
 //   2. reemplaza las tres territorios de práctica por el ancla del dueño,
 //   3. muestra la información del cuadrante dentro de los menús del FPS,
-//   4. abre una sesión validada por Cloud Functions,
+//   4. valida el estado del cuadrante con Cloud Functions,
 //   5. cuando destruyen el ancla en modo ataque, reporta la captura.
 //
 // Sin `quadrant` no hace nada: el FPS sigue funcionando standalone.
@@ -153,7 +153,6 @@
     owner: initialCapOwner,
     playerFaction: null,
     mode: requestedMode === 'defend' ? 'defend' : 'attack',
-    sessionId: null,
     control: null,
     anchor: null,
     anchors: [],
@@ -405,17 +404,25 @@
   function syncTileLayer() {
     var layer = window.LaGrietaQuadrantTiles;
     if (!layer || typeof layer.sync !== 'function') return false;
+    var ok = false;
     try {
-      return layer.sync({
+      ok = layer.sync({
         quadrantId: state.quadrantId,
         tile: currentTileIndex(),
         control: state.control,
         playerFaction: playerFactionKey() || state.playerFaction,
         onClaim: claimTile
       });
-    } catch (e) {
-      return false;
-    }
+    } catch (e) {}
+    syncWorldAuthoring();
+    return ok;
+  }
+
+  function syncWorldAuthoring() {
+    try {
+      var wa = window.LaGrietaWorldAuthoring;
+      if (wa && typeof wa.sync === 'function') wa.sync(state.quadrantId);
+    } catch (e) {}
   }
 
   function refreshMapViews() {
@@ -619,7 +626,7 @@
       if (canLocalClaim()) {
         applyLocalClaim(qid, idx, faction);
       } else {
-        toast('No se pudo abrir la sesión de reclamo. Iniciá sesión o revisá la conexión.');
+        toast('No se pudo reclamar el tile. Iniciá sesión o revisá la conexión.');
       }
     }
 
@@ -641,14 +648,13 @@
         state.claimInFlight = false;
         return null;
       }
-      if (!session || !session.sessionId) {
+      if (!session) {
         finishLocal();
         state.claimInFlight = false;
         return null;
       }
       return territory.report({
         quadrantId: qid,
-        sessionId: session.sessionId,
         tile: idx,
         type: 'capture_anchor'
       }).then(function (result) {
@@ -1231,8 +1237,8 @@
       return;
     }
     // Reportar un tile de la facción de esa ancla (espejo mapa). No mutar
-    // state.tile (es el tile de la sesión abierta): si el ancla es de otro
-    // tile, reportCapture abre una sesión temporal para ese tile.
+    // state.tile: si el ancla es de otro tile, reportCapture reporta ese
+    // tile directamente al servidor.
     try {
       if (anchor && anchor.quadrantTileHint != null) state.pendingCaptureTile = anchor.quadrantTileHint;
       else if (anchor && anchor.quadrantTiles && anchor.quadrantTiles.length) {
@@ -1264,50 +1270,12 @@
       toast('Las capitales son permanentes y no se conquistan.');
       return;
     }
-    var useMain = (targetTile === state.tile && !!state.sessionId);
-    if (!useMain && !state.sessionId) {
-      // La sesión puede estar esperando auth. Reintentamos al abrirla.
-      state.pendingCapture = true;
-      return;
-    }
     state.reported = true;
-    var reportPromise;
-    if (useMain) {
-      reportPromise = territory.report({
-        quadrantId: state.quadrantId,
-        sessionId: state.sessionId,
-        tile: targetTile,
-        type: 'capture_anchor'
-      });
-    } else if (targetTile === state.tile) {
-      reportPromise = territory.report({
-        quadrantId: state.quadrantId,
-        sessionId: state.sessionId,
-        tile: targetTile,
-        type: 'capture_anchor'
-      });
-    } else if (territory.startSession) {
-      var qidCap = state.quadrantId;
-      var genCap = travelGen;
-      reportPromise = territory.startSession({
-        quadrantId: qidCap,
-        tile: targetTile,
-        gameId: 'fps',
-        mode: state.mode,
-        owner: state.owner
-      }).then(function (temp) {
-        if (!temp || !temp.sessionId) return null;
-        if (genCap !== travelGen || state.quadrantId !== qidCap) return null;
-        return territory.report({
-          quadrantId: qidCap,
-          sessionId: temp.sessionId,
-          tile: targetTile,
-          type: 'capture_anchor'
-        });
-      });
-    } else {
-      reportPromise = Promise.resolve(null);
-    }
+    var reportPromise = territory.report({
+      quadrantId: state.quadrantId,
+      tile: targetTile,
+      type: 'capture_anchor'
+    });
     reportPromise.then(function (result) {
       if (result) {
         var tiles = result.tiles && result.tiles.length === 16
@@ -1373,7 +1341,7 @@
 
   function scheduleDefendReport() {
     if (state.mode !== 'defend' || state.defendScheduled) return;
-    if (!state.sessionId || state.captured || state.reported) return;
+    if (state.captured || state.reported) return;
     state.defendScheduled = true;
     setTimeout(function () {
       if (state.mode !== 'defend' || state.captured || state.reported) return;
@@ -1383,11 +1351,10 @@
 
   function reportDefend() {
     if (state.defendReported || state.captured) return;
-    if (!territory || !state.sessionId) return;
+    if (!territory) return;
     state.defendReported = true;
     territory.report({
       quadrantId: state.quadrantId,
-      sessionId: state.sessionId,
       tile: state.tile,
       type: 'defend_anchor'
     }).then(function (result) {
@@ -1475,9 +1442,8 @@
         owner: state.owner
       }).then(function (session) {
         if (!session) return;
-        // Soft travel más nuevo: descartar sesión vieja.
+        // Soft travel más nuevo: descartar estado viejo.
         if (gen !== travelGen || state.quadrantId !== qid) return;
-        state.sessionId = session.sessionId;
         if (session.tile != null) state.tile = session.tile;
         if (session.control) {
           applyControlToState(session.control, true);
@@ -1748,7 +1714,6 @@
   }
 
   function resetSessionForTravel() {
-    state.sessionId = null;
     state.captured = false;
     state.sectorCaptured = false;
     state.reported = false;
@@ -2357,9 +2322,26 @@
     hydrateAtlasControls();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot, { once: true });
-  } else {
+  function bootWithPlaces() {
+    var wm = window.LaGrietaWorldMap;
+    if (wm && typeof wm.loadPlaceOverrides === 'function') {
+      wm.loadPlaceOverrides().then(function () {
+        try {
+          if (window.LaGrietaMapView &&
+              typeof window.LaGrietaMapView.refreshPlaces === 'function') {
+            window.LaGrietaMapView.refreshPlaces();
+          }
+        } catch (e) {}
+        boot();
+      }, boot);
+      return;
+    }
     boot();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootWithPlaces, { once: true });
+  } else {
+    bootWithPlaces();
   }
 })();

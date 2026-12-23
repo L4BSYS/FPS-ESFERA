@@ -96,12 +96,12 @@ header>*{pointer-events:auto}
 <div id="modal"><div id="card"></div></div>
 
 <script src="../js/factions.js?v=2"></script>
-<script src="../js/gameCatalog.js?v=10"></script>
-<script src="../js/worldMap.js?v=7"></script>
+<script src="../js/gameCatalog.js?v=11"></script>
+<script src="../js/worldMap.js?v=8"></script>
 <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-functions.js"></script>
-<script src="../js/territoryClient.js?v=5"></script>
+<script src="../js/territoryClient.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id);
 const _params=new URLSearchParams(location.search);
@@ -154,8 +154,9 @@ for(const bs of [1,2,4,8]){const bc=Math.ceil(COLS/bs),br=Math.ceil(ROWS/bs),a=n
     if(n[1]+n[2]+n[3]>=t*.4)a[r*bc+c]=n[1]>=n[2]&&n[1]>=n[3]?1:n[2]>=n[3]?2:3}
   LV[bs]={bc,br,a}}
 
-/* ===== 3) LUGARES: definición canónica en worldMap.js ===== */
-const PLACES=WM.clonePlaces();
+/* ===== 3) LUGARES: defaults + overrides de worldPlaces vía worldMap.js ===== */
+let PLACES=[];
+let QUADS=null;
 const CAPITAL_PLACE_IDS={};
 (function(){
   try{
@@ -163,12 +164,19 @@ const CAPITAL_PLACE_IDS={};
     if(caps)Object.keys(caps).forEach(function(key){const c=caps[key];if(c&&c.place)CAPITAL_PLACE_IDS[c.place]=true});
   }catch(e){}
 })();
-PLACES.forEach(p=>{
-  if(CAPITAL_PLACE_IDS[p.id])p.capital=true;
-  p.row=rowOf(p.lat);const[lo,hi]=band(p.reg,p.row);p.col=Math.floor(lo+(hi-lo)*p.t);
-});
-const QUADS=WM.buildQuadrants({COLS,ROWS,REG,LAND,places:PLACES});
-PLACES.forEach(p=>{const q=WM.quadrantForPlace(p);p.quadrant=q?q.id:null});
+function rebuildPlaces(){
+  const next=WM.clonePlaces();
+  next.forEach(p=>{
+    if(CAPITAL_PLACE_IDS[p.id])p.capital=true;
+    p.row=rowOf(p.lat);const[lo,hi]=band(p.reg,p.row);p.col=Math.floor(lo+(hi-lo)*p.t);
+  });
+  PLACES.length=0;next.forEach(p=>PLACES.push(p));
+  const built=WM.buildQuadrants({COLS,ROWS,REG,LAND,places:PLACES});
+  QUADS=built;
+  PLACES.forEach(p=>{const q=WM.quadrantForPlace(p);p.quadrant=q?q.id:null});
+  if(window.LaGrieta){window.LaGrieta.places=PLACES;window.LaGrieta.quadrants=QUADS}
+}
+rebuildPlaces();
 const byId=id=>PLACES.find(p=>p.id===id);
 const RN=WM.REGION_LABELS;
 const LBL=[{g:1,lat:-30,rot:0},{g:3,lat:-30,rot:0},{g:2,lat:-38,rot:-90}];
@@ -738,7 +746,13 @@ window.LaGrieta={
   addPlace(p){p.row=p.row??rowOf(p.lat);const[lo,hi]=band(p.reg,p.row);p.col=p.col??Math.floor(lo+(hi-lo)*(p.t??.5));p.z=p.z??1;const q=WM.quadrantForPlace(p);p.quadrant=q?q.id:null;PLACES.push(p);dirty=true}
 };
 
-colors();resize();readout();loop();hydrateControls();applyDeepLink();
+colors();resize();readout();loop();hydrateControls();
+(function startMap(){
+  function ready(){dirty=true;readout();applyDeepLink()}
+  if(WM&&typeof WM.loadPlaceOverrides==='function'){
+    WM.loadPlaceOverrides().then(function(){rebuildPlaces();ready()},function(){ready()});
+  }else ready();
+})();
 </script>
 </body>
 </html>

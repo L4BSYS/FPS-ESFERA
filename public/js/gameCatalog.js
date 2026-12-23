@@ -1,8 +1,7 @@
 // gameCatalog.js
 //
-// Catálogo de juegos y eras de La Grieta. Lo usan el home y el admin.
-// Cada juego tiene una era, un bando "dueño" del tono visual y una forma de
-// aportar influencia a la línea temporal global.
+// Catálogo de juegos y eras de La Grieta. Lo usa el sitio para abrir
+// cada juego; la influencia de facciones sale sólo de tiles controlados.
 
 (function (global) {
     'use strict';
@@ -25,8 +24,6 @@
             url: 'games/intro/',
             blurb: 'El último salto del peronismo pixelado. Corré, juntá y ' +
                 'sobreviví para que el milagro llegue al conurbano.',
-            how: 'Tu mejor run empuja a tu bando y deja huella en la tabla.',
-            scoring: true,
             status: 'live'
         },
         {
@@ -38,8 +35,6 @@
             url: 'games/FPS/?v=61',
             blurb: 'El conurbano llegó al espacio. Supervivencia, bases y ' +
                 'pruebas de tiempo en un mundo que ya no da.',
-            how: 'Completar una prueba de tiempo aporta caos a la grieta.',
-            scoring: true,
             status: 'live'
         }
     ];

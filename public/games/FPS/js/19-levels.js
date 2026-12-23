@@ -68,17 +68,20 @@ function lvToast(text) {
   } catch (e) {}
 }
 
-// Desbloqueos por tiempo jugado (29-progress.js). Si el módulo no cargó,
-// todo queda habilitado para no romper el menú.
+// Crear mundo queda reservado a administradores; el resto está habilitado.
 function fpsFeatureUnlocked(feature) {
-  try {
-    if (typeof fpsProgressUnlocked === 'function') return fpsProgressUnlocked(feature);
-  } catch (e) {}
+  if (feature === 'create') {
+    try {
+      if (!(typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin())) return false;
+    } catch (e) { return false; }
+  }
   return true;
 }
+function fpsCreatorAllowed() {
+  try { return typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin(); } catch (e) { return false; }
+}
 function fpsUnlockLabel(feature) {
-  const minutes = { mine: 10, playground: 30, online: 60, community: 60, create: 60 }[feature];
-  return minutes ? ('Se desbloquea a los ' + minutes + ' min jugados.') : '';
+  return feature === 'create' ? 'Solo administradores.' : '';
 }
 
 // ------------------------------------------------------------
@@ -686,15 +689,16 @@ function quadrantSnapshotSubset(data) {
   // Tótems, anclas, zonas y spawns los reconstruye 34-host desde el control
   // territorial; si viajaran en el snapshot se duplicarían al volver.
   const src = data || {};
+  const keepPlayer = (arr) => (Array.isArray(arr) ? arr : []).filter(d => !(d && d.baseMap));
   return {
-    blocks: Array.isArray(src.blocks) ? src.blocks : [],
-    items: Array.isArray(src.items) ? src.items : [],
-    nodes: Array.isArray(src.nodes) ? src.nodes : [],
-    benches: Array.isArray(src.benches) ? src.benches : [],
-    containers: Array.isArray(src.containers) ? src.containers : [],
-    stairs: Array.isArray(src.stairs) ? src.stairs : [],
-    doors: Array.isArray(src.doors) ? src.doors : [],
-    statics: Array.isArray(src.statics) ? src.statics : [],
+    blocks: keepPlayer(src.blocks),
+    items: keepPlayer(src.items),
+    nodes: keepPlayer(src.nodes),
+    benches: keepPlayer(src.benches),
+    containers: keepPlayer(src.containers),
+    stairs: keepPlayer(src.stairs),
+    doors: keepPlayer(src.doors),
+    statics: keepPlayer(src.statics),
     spawns: [],
     zones: [],
     totems: []
@@ -1144,11 +1148,13 @@ function showTutorialReward() {
     isGamePaused = true;
     showMainMenu('mine');
   }));
-  row.appendChild(lvBtn('➕ Crear mundo', '', function () {
-    m.style.display = 'none';
-    isGamePaused = true;
-    showMainMenu('create');
-  }));
+  if (fpsCreatorAllowed()) {
+    row.appendChild(lvBtn('➕ Crear mundo', '', function () {
+      m.style.display = 'none';
+      isGamePaused = true;
+      showMainMenu('create');
+    }));
+  }
   panel.appendChild(row);
 
   const row2 = document.createElement('div');
@@ -1486,9 +1492,19 @@ function renderMainMenu() {
   else if (view === 'mine') renderMine(body);
   else if (view === 'online') renderOnlineMenu(body);
   else if (view === 'community') renderCommunity(body);
-  else if (view === 'create') renderCreateForm(body);
-  else if (view === 'editorial') renderEditorView(body);
+  else if (view === 'create') {
+    if (fpsCreatorAllowed()) renderCreateForm(body); else renderCreatorAdminOnly(body);
+  }
+  else if (view === 'editorial') {
+    if (fpsCreatorAllowed()) renderEditorView(body); else renderCreatorAdminOnly(body);
+  }
   else renderPlayIntro(body);
+}
+function renderCreatorAdminOnly(body) {
+  const h = document.createElement('div');
+  h.className = 'rg-hint';
+  h.textContent = 'El modo construccion y el editor de mundos son solo para administradores.';
+  body.appendChild(h);
 }
 function mainMenuHeader(family) {
   const head = document.createElement('div');
@@ -1712,7 +1728,7 @@ function renderExitConfirm(body) {
   wrap.appendChild(title);
   const desc = document.createElement('div');
   desc.className = 'rg-home-desc';
-  desc.textContent = 'Se cierra el FPS y volvés al sitio. Tu progreso local se guarda antes de salir.';
+  desc.textContent = 'Se cierra el FPS y volvés al sitio. Tu mundo local se guarda antes de salir.';
   wrap.appendChild(desc);
   const foot = document.createElement('div');
   foot.className = 'rg-play-intro-foot rg-exit-actions';
@@ -1975,7 +1991,7 @@ function renderMine(body) {
   }
   const tools = document.createElement('div');
   tools.className = 'rg-menubtns';
-  tools.appendChild(lvBtn('➕ Crear mundo', 'rg-btn-primary', function () { LEVEL.menuView = 'create'; renderMainMenu(); }));
+  if (fpsCreatorAllowed()) tools.appendChild(lvBtn('➕ Crear mundo', 'rg-btn-primary', function () { LEVEL.menuView = 'create'; renderMainMenu(); }));
   tools.appendChild(lvBtn('🔄 Actualizar', 'rg-btn-small', function () { refreshMenuLevels(true); }));
   body.appendChild(tools);
 
@@ -1995,7 +2011,7 @@ function renderMine(body) {
       name.textContent = '🆕 ' + (w.name || 'sin nombre') + ' · sin guardar';
       card.appendChild(name);
       card.appendChild(lvBtn('💾 Guardar', 'rg-btn-small rg-btn-primary', function () { saveWorkingFromPause(false); }));
-      card.appendChild(lvBtn('✎', 'rg-btn-small', function () { LEVEL.menuView = 'editorial'; renderMainMenu(); }));
+      if (fpsCreatorAllowed()) card.appendChild(lvBtn('✎', 'rg-btn-small', function () { LEVEL.menuView = 'editorial'; renderMainMenu(); }));
       list.appendChild(card);
       hasAny = true;
   }
@@ -2070,19 +2086,21 @@ function levelCard(def, kind) {
   card.appendChild(name);
   if (kind === 'user') {
     card.appendChild(lvBtn('▶', 'rg-btn-small rg-btn-primary', function () { playLevel(def.id); }));
-    card.appendChild(lvBtn('✎', 'rg-btn-small', function () { LEVEL.working = def; LEVEL.menuView = 'editorial'; renderMainMenu(); }));
-    card.appendChild(lvBtn('📤', 'rg-btn-small', function () {
-      LEVEL.working = def;
-      fsPublishWorking().then(function () { try { lvToast('Publicado'); } catch (e) {} })
-        .catch(function (e) { alert('No se pudo publicar: ' + e.message); });
-    }));
+      if (fpsCreatorAllowed()) {
+        card.appendChild(lvBtn('✎', 'rg-btn-small', function () { LEVEL.working = def; LEVEL.menuView = 'editorial'; renderMainMenu(); }));
+        card.appendChild(lvBtn('📤', 'rg-btn-small', function () {
+          LEVEL.working = def;
+          fsPublishWorking().then(function () { try { lvToast('Publicado'); } catch (e) {} })
+            .catch(function (e) { alert('No se pudo publicar: ' + e.message); });
+        }));
+      }
     card.appendChild(lvBtn('🗑', 'rg-btn-small rg-btn-danger', function () { deleteWorld(def); }));
   } else {
     card.appendChild(lvBtn('▶ Jugar', 'rg-btn-small rg-btn-primary', function () {
       fsDownloadShared(def.id).then(function (d) { playLevel(d.id); })
         .catch(function (e) { alert('No se pudo bajar: ' + e.message); });
     }));
-    card.appendChild(lvBtn('➕ Clonar', 'rg-btn-small', function () {
+    if (fpsCreatorAllowed()) card.appendChild(lvBtn('➕ Clonar', 'rg-btn-small', function () {
       fsDownloadShared(def.id).then(function (d) {
         LEVEL.working = {
           id: 'lv_' + Date.now().toString(36), name: d.name + ' (copia)', kind: 'user',
@@ -2496,12 +2514,10 @@ function fpsAutoStartSolo() {
 // no hay botón flotante ni atajo de teclado que lo haga por accidente.
 function fpsExitToSite() {
   var exited = false;
-  var pendingReport = null;
 
   function finishExit() {
     if (exited) return;
     exited = true;
-    try { if (typeof fpsProgressFlush === 'function') fpsProgressFlush(true); } catch (e) {}
     try { if (typeof isGamePaused !== 'undefined') isGamePaused = true; } catch (e) {}
     try { document.exitPointerLock(); } catch (e) {}
     // Desde acá el iframe puede morir: silenciamos los errores de requests
@@ -2519,19 +2535,6 @@ function fpsExitToSite() {
     try { window.location.href = '../../index.html'; } catch (e) {}
   }
 
-  // El reporte de influencia escribe en Firestore: si cerramos el iframe
-  // antes de que termine, el navegador cancela la request y se pierde.
-  // Esperamos la acreditación (máx. 3 s) y recién ahí salimos.
-  try {
-    if (typeof fpsInfluenceReport === 'function') {
-      pendingReport = fpsInfluenceReport(true);
-    }
-  } catch (e) { pendingReport = null; }
-  if (pendingReport && typeof pendingReport.then === 'function') {
-    pendingReport.then(finishExit, finishExit);
-    setTimeout(finishExit, 3000);
-    return;
-  }
   finishExit();
 }
 
@@ -2559,7 +2562,7 @@ function renderLevelsPanel() {
       saveRow.className = 'rg-menubtns';
       saveRow.appendChild(lvBtn('💾 Guardar mundo', 'rg-btn-primary', function () { saveWorkingFromPause(false); }));
       saveRow.appendChild(lvBtn('📤 Guardar y publicar', 'rg-btn-small', function () { saveWorkingFromPause(true); }));
-      saveRow.appendChild(lvBtn('✎ Nombre / puertas', 'rg-btn-small', function () { LEVEL.menuView = 'editorial'; showMainMenu('editorial'); }));
+      if (fpsCreatorAllowed()) saveRow.appendChild(lvBtn('✎ Nombre / puertas', 'rg-btn-small', function () { LEVEL.menuView = 'editorial'; showMainMenu('editorial'); }));
       box.appendChild(saveRow);
       const status = document.createElement('div');
       status.className = 'rg-hint';
@@ -2573,7 +2576,7 @@ function renderLevelsPanel() {
   row.appendChild(lvBtn('🗺 Mis mundos', 'rg-btn-primary', function () { showMainMenu('mine'); }));
   row.appendChild(lvBtn('▶ Playground', 'rg-btn-small', function () { playLevel('playground'); }));
   row.appendChild(lvBtn('Tutorial', 'rg-btn-small', function () { playLevel('tutorial'); }));
-  if (tutorialDone()) row.appendChild(lvBtn('➕ Crear mundo', 'rg-btn-small', function () { showMainMenu('create'); }));
+  if (fpsCreatorAllowed() && tutorialDone()) row.appendChild(lvBtn('➕ Crear mundo', 'rg-btn-small', function () { showMainMenu('create'); }));
   box.appendChild(row);
 }
 

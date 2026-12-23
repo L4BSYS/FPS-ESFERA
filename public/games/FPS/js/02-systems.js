@@ -1599,6 +1599,7 @@ function togglePalette(force) {
   } else if (!paletteOpen && !isGamePaused) {
       lockPointer();
   }
+  try { if (window.__updatePointerHint) window.__updatePointerHint(); } catch (e) {}
 }
 // --- Run stats (session kills, current run timer/spawn) ---
 let enemiesKilled = 0;
@@ -1861,6 +1862,7 @@ function serializeProps(list, isNode) {
       z: Math.round(o.position.z * 100) / 100
     };
     if (o.userData && o.userData.autoResource) d.a = 1;
+    if (o.userData && o.userData.baseMap) d.baseMap = true;
     if (isNode) {
       try {
         if (typeof ensureNodeStableId === 'function') ensureNodeStableId(o);
@@ -1897,13 +1899,15 @@ function clearWorldProps() {
 }
 function snapshotScene() {
   registerExistingProps();
+  const _isBaseMap = (o) => !!(o && o.userData && o.userData.baseMap);
   const benchData = workbenches.map(w => ({
     x: Math.round(w.pos.x * 100) / 100,
     y: Math.round(w.pos.y * 100) / 100,
     z: Math.round(w.pos.z * 100) / 100,
     hp: Math.round(w.hp),
     owner: w.ownerUid || null,
-    bench: (typeof serializedBenchUpgrades === 'function') ? serializedBenchUpgrades(w) : null
+    bench: (typeof serializedBenchUpgrades === 'function') ? serializedBenchUpgrades(w) : null,
+    baseMap: _isBaseMap(w.mesh)
   }));
   return {
     blocks: serializeBlocks(),
@@ -1927,14 +1931,16 @@ function snapshotScene() {
         rot: Math.round((ref.mesh.rotation.y || 0) * 100) / 100,
         cooldown: ref.cooldown,
         stock: ref.stock || null,
-        slots: Array.isArray(ref.slots) ? ref.slots.map(s => s ? Object.assign({}, s) : null) : null
+        slots: Array.isArray(ref.slots) ? ref.slots.map(s => s ? Object.assign({}, s) : null) : null,
+        baseMap: _isBaseMap(ref.mesh)
       };
     }),
     stairs: placedStairs.map(gr => ({
       x: Math.round(gr.position.x * 100) / 100,
       y: Math.round(gr.position.y * 100) / 100,
       z: Math.round(gr.position.z * 100) / 100,
-      rot: Math.round((gr.rotation.y || 0) * 100) / 100
+      rot: Math.round((gr.rotation.y || 0) * 100) / 100,
+      baseMap: _isBaseMap(gr)
     })),
     doors: placedDoors.map(d => {
       try { if (typeof ensureDoorStableId === 'function') ensureDoorStableId(d); } catch (e) {}
@@ -1945,10 +1951,11 @@ function snapshotScene() {
         rot: Math.round((d.rotation.y || 0) * 100) / 100,
         did: d.did || (d.userData && d.userData.did) || null,
         open: !!(d.userData && d.userData.open),
-        locked: !!(d.userData && d.userData.locked)
+        locked: !!(d.userData && d.userData.locked),
+        baseMap: _isBaseMap(d)
       };
     }),
-    spawns: enemySpawns.map(sp => ({ x: sp.x, z: sp.z, faction: sp.faction || null })),
+    spawns: enemySpawns.map(sp => ({ x: sp.x, z: sp.z, faction: sp.faction || null, baseMap: _isBaseMap(sp.marker) })),
     zones: (typeof worldZones !== 'undefined' ? worldZones : []).map(function (z) {
       return {
         id: z.id,
@@ -1996,7 +2003,8 @@ function snapshotScene() {
       y: Math.round(x.mesh.position.y * 100) / 100,
       z: Math.round(x.mesh.position.z * 100) / 100,
       rot: Math.round((x.mesh.rotation.y || 0) * 100) / 100,
-      w: x.w, h: x.h, d: x.d, color: x.color
+      w: x.w, h: x.h, d: x.d, color: x.color,
+      baseMap: _isBaseMap(x.mesh)
     }))
   };
 }
@@ -2489,6 +2497,11 @@ function refreshCraftUI() {
   try { refreshTechTreeState(); } catch (e) {}
 }
 function setCreatorMode(on) {
+  if (on && !(typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin())) {
+    try { setPauseStatus('Modo creador: solo administradores'); } catch (e) {}
+    try { showPlacementMessage('Modo creador: solo administradores'); } catch (e2) {}
+    return;
+  }
   if (on && typeof onlineIsActive === 'function' && onlineIsActive()) {
     try {
       if (typeof onlineToast === 'function') onlineToast('Modo creador no disponible en sala coop');
@@ -2513,6 +2526,7 @@ function setCreatorMode(on) {
       if (typeof player !== 'undefined' && player && typeof player.creatorFly === 'undefined') player.creatorFly = true;
       registerExistingProps();
       grantCreatorHammer();
+      try { if (typeof player !== 'undefined' && player) player.updateToolModelVisibility(); } catch (e) {}
   } else {
       // Al salir del modo creador: devolver el martillo prestado y limpiar modelos huérfanos
       try {

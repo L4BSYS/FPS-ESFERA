@@ -726,7 +726,7 @@ Otros emoji: menús, chat emotes, billetera, mobile, actionBtn.
 
 Visual: shirt + tint tótem/ancla + zona bipolar + menú + card cuadrante.  
 Hive: solo AI (sin mesh).  
-Influence: score/toast/texto — **sin look 3D**.
+Influencia territorial: toast/texto de captura o defensa — **sin look 3D**.
 
 ### Fauna neural
 
@@ -775,7 +775,7 @@ Hoy: **método unificado** (procedural) ≠ **mensaje unificado**.
 | UI dual | Retro fósforo HUD + shell Chakra por bando |
 | Recoil API | Args de magnitud ignorados |
 | Música | “Gotas” casi inaudibles vs bed |
-| Influence | Aporte sin presencia espacial |
+| Influencia | Derivada sólo de tiles controlados (sin playtime/score) |
 | Online bodies | Cápsulas vs dolls locales |
 
 ### Deuda
@@ -784,7 +784,7 @@ Hoy: **método unificado** (procedural) ≠ **mensaje unificado**.
 
 **Mediana:** bible de color · resolver robot vs humano · pass de copy · pares SFX↔VFX faltantes · rediseñar o abrazar música mínima.
 
-**Grande:** identidad de cuerpos en el mundo · atmósfera default Argenlandia/post-apo · texturas/GLB vs procedural · online bodies · influence visible.
+**Grande:** identidad de cuerpos en el mundo · atmósfera default Argenlandia/post-apo · texturas/GLB vs procedural · online bodies · influencia territorial visible.
 
 ### Próximos pasos
 
@@ -897,7 +897,6 @@ Gameplay, net, balance; port del HTML CANTERA; art pass cuerpos; moodboard fotog
 | Fauna | `js/22-neural-fauna.js` |
 | Zonas / contenedores | `js/24-world-zone.js`, `js/23-world-container.js` |
 | Territorio / hive / host | `js/32-faction-territory.js`, `js/33-faction-hive.js`, `js/34-host.js` |
-| Influence | `js/30-influence.js` |
 | Map / wallet / dialog / lore | `js/35-map-view.js`, `js/37-wallet.js`, `js/38-dialog.js`, `js/36-lore.js` |
 | Menú / bando | `js/09-menu.js`, `js/19-levels.js` |
 

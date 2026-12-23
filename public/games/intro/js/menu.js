@@ -158,10 +158,4 @@ function hideGameOver() {
     gameover_menu.style.visibility = "hidden";
     gameover_menu.style.display = "none";
     scoreboard_menu.style.visibility = "hidden";
-    // El desglose de influencia es por run: no debe quedar pegado.
-    var breakdown = document.getElementById('influence-breakdown');
-    if (breakdown) {
-        breakdown.innerHTML = '';
-        breakdown.style.display = 'none';
-    }
 }

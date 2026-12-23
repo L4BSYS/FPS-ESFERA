@@ -47,7 +47,7 @@ Mapa→cuadrante cableado                 →   Núcleo: facción + territorio +
 
 1. Facciones compartidas (`factions.js`).
 2. Mapa → URL cuadrante → `34-host` → captura → refresh — esqueleto del núcleo.
-3. Clientes ya usados por el FPS: `influenceClient`, `territoryClient`, `worldMap`, auth.
+3. Clientes ya usados por el FPS: `territoryClient`, `worldMap`, auth.
 4. Campaña `mundo-1…3` + tutorial → candidata a **demo**.
 5. Skin supervivencia (mesa, claim, anclas, hive) → piel Rust.
 6. Pausa / main menu del FPS → lugar natural para **overlays de país** (mapa, perfil, lore).
@@ -63,7 +63,7 @@ Mapa→cuadrante cableado                 →   Núcleo: facción + territorio +
 | Home FPS con lab/playground/creator/comunidad al mismo nivel | Ensalada |
 | Demo sin etiqueta | Confunde prueba vs territorio |
 | Trial / CheMario / mercado en el frente | Diluyen el país-FPS |
-| Unlock por minutos que suman botones | Premia abrumar |
+| Unlocks atados a tiempo jugado | Premia abrumar (ya retirados) |
 
 ---
 
@@ -105,7 +105,7 @@ El intent pide: **país accesible desde el FPS**. Tres caminos:
 - boot / redirect al FPS,
 - auth / deep links / PWA / (opcional) landing mínima,
 
-y las superficies de país se **absorben por oleadas** como **overlays nativos** del FPS (mismo look que menús del juego), hablando con el **mismo backend** (Firestore, Functions, RTDB, `LaGrietaTerritory`, influence, factions).
+y las superficies de país se **absorben por oleadas** como **overlays nativos** del FPS (mismo look que menús del juego), hablando con el **mismo backend** (Firestore, Functions, RTDB, `LaGrietaTerritory`, influencia por tiles, factions).
 
 No se migra el sitio entero de un saque (vía 1) ni se tira todo el día uno (vía 2). Se **captura esencia** y se **reimplementa por superficie**, empezando por lo que mueve el juego madre:
 
@@ -162,7 +162,7 @@ Objetivo original: el jugador siente que el **hogar es el FPS**, con **dos camin
 | # | Cambio | Estado | Dónde / notas |
 |---|--------|--------|----------------|
 | 0.W.1 | Splash de entrada (logo clickeable; chrome oculto hasta entrar) | **Hecho** | `index.html`, `css/app.css` |
-| 0.W.2 | Home AAA: menú corto + tease mapa / influencia; viewport filled | **Hecho** | `home.html`, `css/home.css`, `js/home.js` |
+| 0.W.2 | Home AAA: menú corto + tease del mapa; viewport filled | **Hecho** | `home.html`, `css/home.css`, `js/home.js` |
 | 0.W.3 | Nav **Inicio → LA GRIETA**; P.U.T.O. solo admin | **Hecho** | `index.html`, `js/app.js` |
 | 0.W.4 | Gate login → facción antes de jugar | **Hecho** | `factionService.js`, home CTA |
 | 0.W.5 | **JUGAR = capital de facción** (`mode=defend`) | **Hecho** | `factions.js` `FACTION_CAPITALS` · `app.js` `openGame` → `playGame('fps', …)` |

@@ -12,7 +12,8 @@
               const hint = document.getElementById('pointerHint');
               if (!hint) return;
               const locked = document.pointerLockElement === canvas;
-              hint.hidden = isGamePaused || locked || isMobile;
+              const paletteOpenNow = (typeof paletteOpen !== 'undefined' && paletteOpen);
+              hint.hidden = isGamePaused || locked || isMobile || paletteOpenNow;
           } catch (e) {}
       }
       window.__updatePointerHint = updatePointerHint;
@@ -188,8 +189,12 @@
           else if (key === 't' && !isTypingTarget(e)) { // Chat de sector
               if (typeof toggleNetChat === 'function') toggleNetChat();
           }
-          else if (key === KeyMap.creator) { // Toggle modo creador
+          else if (key === KeyMap.creator) { // Toggle modo creador (solo admin)
               if (isTypingTarget(e)) return;
+              if (!(typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin())) {
+                  try { showPlacementMessage('Modo creador: solo administradores'); } catch (eAdm) {}
+                  return;
+              }
               if (typeof setCreatorMode === 'function') setCreatorMode(!(typeof creatorMode !== 'undefined' && creatorMode));
           }
           // Barra creador: sin tecla (menú ESC o clic derecho en modo creador).

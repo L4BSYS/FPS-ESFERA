@@ -3,8 +3,8 @@
 // Puente cliente del sistema de cuadrantes. Lo usan el mapa, el host del
 // sitio y el FPS para hablar el mismo idioma:
 //   - leer el estado público de un cuadrante (Firestore `quadrants/{id}`),
-//   - abrir una sesión de juego validada por Cloud Functions,
-//   - reportar una captura o defensa.
+//   - consultar el estado autoritativo validado por Cloud Functions,
+//   - reportar una captura o defensa sin sesiones persistidas.
 //
 // El cliente nunca es autoridad: el servidor decide el dueño, los puntos y
 // si una captura vale. Si Firebase no está disponible, todo degrada a un
@@ -13,7 +13,7 @@
 (function (global) {
     'use strict';
 
-    var VERSION = 3;
+    var VERSION = 4;
     var TILES = 16;
 
     var FACTION_KEYS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
@@ -501,9 +501,9 @@
         try { return fns.httpsCallable(name); } catch (e) { return null; }
     }
 
-    // Abre una sesión de cuadrante. El servidor valida bando, cuadrante y
-    // devuelve la semilla y el estado autoritativo. Nunca lanza: si falla,
-    // el FPS sigue en modo local.
+    // Consulta el estado de cuadrante. El servidor valida bando, cuadrante y
+    // devuelve la semilla y el estado autoritativo sin crear sesiones.
+    // Nunca lanza: si falla, el FPS sigue en modo local.
     function startSession(opts) {
         opts = opts || {};
         var id = normalizeQuadrantId(opts.quadrantId);
@@ -522,7 +522,7 @@
             return result && result.data ? result.data : null;
         }).catch(function (error) {
             if (global.console && console.warn) {
-                console.warn('No se pudo abrir la sesión de cuadrante:', error);
+                console.warn('No se pudo consultar el estado del cuadrante:', error);
             }
             return null;
         });
@@ -533,12 +533,11 @@
     function report(opts) {
         opts = opts || {};
         var id = normalizeQuadrantId(opts.quadrantId);
-        if (!id || !opts.sessionId) return Promise.resolve(null);
+        if (!id) return Promise.resolve(null);
         var call = callable('reportTerritoryEvent');
         if (!call) return Promise.resolve(null);
         var payload = {
             quadrantId: id,
-            sessionId: opts.sessionId,
             type: opts.type === 'defend_anchor' ? 'defend_anchor' : 'capture_anchor'
         };
         var tile = normalizeTile(opts.tile);

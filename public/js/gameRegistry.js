@@ -2,10 +2,10 @@
 //
 // Manifiesto único de juegos de La Grieta. Toma los datos visibles de
 // gameCatalog.js y les agrega el contrato que necesita el host de mundos:
-// modos, jugadores, capacidades, plantillas y scoring.
+// modos, jugadores, capacidades y plantillas.
 //
 // El cliente puede leer esto; el servidor mantiene su propia whitelist en
-// functions/index.js. Este archivo no es autoridad de recompensas.
+// functions/index.js. No hay scoring ni influencia por partidas.
 //
 // Depende de gameCatalog.js (cargarlo antes).
 
@@ -22,18 +22,16 @@
             modes: ['solo'],
             minPlayers: 1,
             maxPlayers: 1,
-            capabilities: ['score', 'missions'],
-            templates: ['arcade-run'],
-            scoring: { maxScore: 1000000, influenceWeight: 0 }
+            capabilities: ['missions'],
+            templates: ['arcade-run']
         },
         fps: {
             version: '1.0.0',
             modes: ['solo', 'coop'],
             minPlayers: 1,
             maxPlayers: 5,
-            capabilities: ['score', 'missions', 'worldState', 'inventory', 'building'],
-            templates: ['fps-base', 'fps-arena', 'hub-plaza'],
-            scoring: { maxScore: 100000000, influenceWeight: 0.01 }
+            capabilities: ['missions', 'worldState', 'inventory', 'building'],
+            templates: ['fps-base', 'fps-arena', 'hub-plaza']
         }
     };
 
@@ -51,7 +49,6 @@
                 era: game.era,
                 eraLabel: game.eraLabel,
                 blurb: game.blurb,
-                how: game.how,
                 status: game.status || 'live',
                 accent: contract.accent || game.accent,
 
@@ -61,9 +58,8 @@
                 modes: contract.modes || ['solo'],
                 minPlayers: contract.minPlayers || 1,
                 maxPlayers: contract.maxPlayers || 1,
-                capabilities: contract.capabilities || (game.scoring ? ['score'] : []),
-                templates: contract.templates || [],
-                scoring: game.scoring ? (contract.scoring || null) : null
+                capabilities: contract.capabilities || [],
+                templates: contract.templates || []
             };
         });
     }

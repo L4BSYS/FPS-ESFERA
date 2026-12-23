@@ -807,6 +807,7 @@ function renderKeyRows() {
   if (!box) return;
   box.innerHTML = '';
   [['interact', 'Usar / interactuar'], ['inventory', 'Mochila'], ['wallet', 'Billetera'], ['reload', 'Recargar arma'], ['creator', 'Modo creador']].forEach(([k, label]) => {
+      if (k === 'creator' && !(typeof fpsIsToolsAdmin === 'function' && fpsIsToolsAdmin())) return;
       const row = document.createElement('div');
       row.className = 'rg-keys-row';
       const lab = document.createElement('span');
@@ -894,22 +895,13 @@ function showPauseTab(name) {
     if (pauseUI.systemBtns[k]) pauseUI.systemBtns[k].classList.toggle('on', k === name);
   }
 }
-// Unlocks: build/online ya no son pestañas propias; se filtran en el menú madre.
+// Build/online ya no son pestañas propias; se filtran en el menú madre.
 function applyPauseUnlocks() {
   if (typeof pauseUI === 'undefined' || !pauseUI) return;
-  const canOnline = (typeof fpsProgressUnlocked !== 'function') || fpsProgressUnlocked('online');
   if (pauseUI.onlineDiv) {
-    const showOnline = canOnline && pauseUI.activeTab === 'settings';
-    pauseUI.onlineDiv.style.display = showOnline ? 'block' : 'none';
-  }
-  if (pauseUI.lockedHint) {
-    pauseUI.lockedHint.style.display =
-      (!canOnline && pauseUI.activeTab === 'settings') ? 'block' : 'none';
+    pauseUI.onlineDiv.style.display = pauseUI.activeTab === 'settings' ? 'block' : 'none';
   }
 }
-document.addEventListener('lagrieta:fps-progress', function () {
-  try { applyPauseUnlocks(); } catch (e) {}
-});
 function refreshCreatorHint() {
   try {
       const h = document.getElementById('creatorKeysHint');
@@ -950,13 +942,9 @@ function showGameOver() {
               let t = '0:00';
               try { t = fmtRunTime(Date.now() - runStartTs); } catch (e) {}
               stats.innerHTML = 'Sobreviviste ' + t + ' &middot; Bajas ' + kills +
-                  ' &middot; Oleada ' + waveTxt + ' &middot; Bloques ' + placedBlocks.length +
-                  (typeof fpsInfluenceScoreText === 'function'
-                    ? '<br>Aporte a la grieta: <b>' + fpsInfluenceScoreText() + '</b>'
-                    : '');
+                  ' &middot; Oleada ' + waveTxt + ' &middot; Bloques ' + placedBlocks.length;
           }
       }
-      try { if (typeof fpsInfluenceReport === 'function') fpsInfluenceReport(true); } catch (e) {}
       go.style.display = 'flex';
   }
   const respawnBtn = document.getElementById('respawnBtn');
@@ -1019,20 +1007,7 @@ function refreshPauseStats() {
   try { if (typeof waveNumber !== 'undefined') waveTxt = '  |  Oleada: ' + waveNumber; } catch (e) {}
   let netTxt = '';
   try { if (typeof netNeighborCount === 'function') { const nb = netNeighborCount(); if (nb > 0) netTxt = '  |  Vecinos: ' + nb; } } catch (e) {}
-  let rankTxt = '';
-  try {
-    if (typeof fpsProgressRank === 'function') {
-      const rank = fpsProgressRank().current;
-      if (rank && rank.name) rankTxt = '  |  Rango: ' + rank.name;
-    }
-  } catch (e) {}
-  let influenceTxt = '';
-  try {
-    if (typeof fpsInfluenceScoreText === 'function') {
-      influenceTxt = '  |  Aporte: ' + fpsInfluenceScoreText();
-    }
-  } catch (e) {}
-  pauseUI.stats.textContent = 'Vida: ' + hp + '  |  Bloques: ' + placedBlocks.length + '  |  Enemigos: ' + alive + waveTxt + netTxt + rankTxt + influenceTxt;
+  pauseUI.stats.textContent = 'Vida: ' + hp + '  |  Bloques: ' + placedBlocks.length + '  |  Enemigos: ' + alive + waveTxt + netTxt;
 }
 function updatePauseAuthUI(user) {
   const name = user ? (user.displayName || user.email || user.uid) : null;

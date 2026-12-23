@@ -27,6 +27,9 @@
   var builtKey = '';
   var floorY = 0.137;
   var layout = null;
+  var tileTypes = [];
+  var tileEmblems = [];
+  var sharedEmblemGeos = {};
   var ctx = {
     quadrantId: null,
     tile: 0,
@@ -92,7 +95,7 @@
     if (!obj) return;
     try {
       obj.traverse(function (o) {
-        if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+        if (o.geometry && !o.geometry.__sharedEmblem && typeof o.geometry.dispose === 'function') o.geometry.dispose();
         if (o.material) {
           if (Array.isArray(o.material)) {
             o.material.forEach(function (m) { try { m.dispose(); } catch (e) {} });
@@ -102,6 +105,123 @@
         }
       });
     } catch (e) {}
+  }
+
+  // ------------------------------------------------------------
+  //  Biome emblems (small data-driven silhouettes, one per tile)
+  // ------------------------------------------------------------
+  function emblemGeo(kind) {
+    if (sharedEmblemGeos[kind]) return sharedEmblemGeos[kind];
+    var THREE = global.THREE;
+    if (!THREE) return null;
+    var g = {};
+    if (kind === 'tree') {
+      g.trunk = new THREE.CylinderGeometry(0.16, 0.22, 1.1, 6);
+      g.crown = new THREE.ConeGeometry(1.15, 2.5, 7);
+    } else if (kind === 'rock') {
+      g.body = new THREE.DodecahedronGeometry(1.25, 0);
+    } else if (kind === 'cactus') {
+      g.body = new THREE.CylinderGeometry(0.3, 0.36, 2.4, 7);
+      g.arm = new THREE.CylinderGeometry(0.15, 0.15, 0.95, 6);
+    } else if (kind === 'water') {
+      g.body = new THREE.CircleGeometry(2.1, 20);
+    } else if (kind === 'city') {
+      g.body = new THREE.BoxGeometry(1.8, 2.6, 1.8);
+      g.roof = new THREE.BoxGeometry(2.2, 0.35, 2.2);
+    } else if (kind === 'snow') {
+      g.body = new THREE.OctahedronGeometry(1.1, 0);
+    } else {
+      g.body = new THREE.ConeGeometry(0.9, 1.5, 5);
+    }
+    Object.keys(g).forEach(function (k) { try { g[k].__sharedEmblem = true; } catch (e) {} });
+    sharedEmblemGeos[kind] = g;
+    return g;
+  }
+
+  function disposeEmblem(em) {
+    if (!em) return;
+    try {
+      em.traverse(function (o) {
+        if (o.material && typeof o.material.dispose === 'function') o.material.dispose();
+      });
+    } catch (e) {}
+  }
+
+  function buildTileEmblem(kind, color, accent) {
+    var THREE = global.THREE;
+    var geo = emblemGeo(kind);
+    if (!THREE || !geo) return null;
+    var em = new THREE.Group();
+    em.name = 'BiomeEmblem';
+    var mats = [];
+    function mat(c, extra) {
+      var m = new THREE.MeshStandardMaterial(Object.assign({
+        color: c, roughness: 0.92, metalness: 0.02
+      }, extra || {}));
+      mats.push(m);
+      return m;
+    }
+    function add(geometry, material, x, y, z) {
+      var mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x || 0, y || 0, z || 0);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.raycast = function () {};
+      em.add(mesh);
+      return mesh;
+    }
+    var base = (typeof color === 'number') ? color : 0x7d9a52;
+    var acc = (typeof accent === 'number') ? accent : 0x5f8a3f;
+    if (kind === 'tree') {
+      add(geo.trunk, mat(0x5a3d24), 0, 0.55, 0);
+      add(geo.crown, mat(acc), 0, 1.75, 0);
+    } else if (kind === 'rock') {
+      add(geo.body, mat(acc, { roughness: 0.8 }), 0, 0.95, 0);
+    } else if (kind === 'cactus') {
+      add(geo.body, mat(acc), 0, 1.2, 0);
+      var arm = add(geo.arm, mat(acc), 0.42, 1.4, 0);
+      arm.rotation.z = -0.35;
+    } else if (kind === 'water') {
+      var plane = add(geo.body, mat(acc, { transparent: true, opacity: 0.6, side: THREE.DoubleSide, roughness: 0.25 }), 0, 0.03, 0);
+      plane.rotation.x = -Math.PI / 2;
+    } else if (kind === 'city') {
+      add(geo.body, mat(base, { roughness: 0.7 }), 0, 1.3, 0);
+      add(geo.roof, mat(acc), 0, 2.78, 0);
+    } else if (kind === 'snow') {
+      add(geo.body, mat(acc, { roughness: 0.5, emissive: acc, emissiveIntensity: 0.12 }), 0, 1.05, 0);
+    } else {
+      add(geo.body, mat(acc), 0, 0.75, 0);
+    }
+    em.userData.mats = mats;
+    return em;
+  }
+
+  function applyTileTypesToLayer() {
+    if (!group || !layout) return;
+    for (var i = 0; i < 16; i++) {
+      if (tileEmblems[i]) {
+        try { group.remove(tileEmblems[i]); } catch (e) {}
+        disposeEmblem(tileEmblems[i]);
+        tileEmblems[i] = null;
+      }
+      var t = tileTypes[i];
+      if (!t || !t.emblem) continue;
+      var em = buildTileEmblem(t.emblem, t.color, t.accent);
+      if (!em) continue;
+      var c = tileCenter(i);
+      em.position.set(c.x + layout.cell * 0.28, floorY, c.z + layout.cell * 0.28);
+      em.name = 'QuadrantTileBiome_' + i;
+      group.add(em);
+      tileEmblems[i] = em;
+    }
+  }
+
+  function setTileTypes(list) {
+    tileTypes = Array.isArray(list) ? list.slice(0, 16) : [];
+    if (group) {
+      applyTileTypesToLayer();
+      applyControl();
+    }
   }
 
   function clear() {
@@ -114,6 +234,7 @@
     group = null;
     floorCells = [];
     markers = [];
+    tileEmblems = [];
     highlight = null;
     builtKey = '';
     layout = null;
@@ -250,6 +371,7 @@
     });
     group.add(highlight);
 
+    applyTileTypesToLayer();
     scene.add(group);
     return true;
   }
@@ -325,15 +447,19 @@
       var land = tileInPerimeter(ctx.quadrantId, i);
       var owner = land ? tileOwnerAt(i) : null;
       var cellMesh = floorCells[i];
+      var ttype = tileTypes[i] || null;
+      var biomeColor = (ttype && typeof ttype.color === 'number') ? ttype.color : NEUTRAL_FILL;
       if (cellMesh && cellMesh.material) {
         if (!land) {
           cellMesh.material.color.setHex(NEUTRAL_FILL);
           cellMesh.material.opacity = 0.05;
         } else {
-          cellMesh.material.color.setHex(owner ? colorHex(owner) : NEUTRAL_FILL);
-          cellMesh.material.opacity = owner ? OWNER_OPACITY : NEUTRAL_OPACITY;
+          cellMesh.material.color.setHex(owner ? colorHex(owner) : biomeColor);
+          cellMesh.material.opacity = owner ? OWNER_OPACITY : (ttype ? 0.24 : NEUTRAL_OPACITY);
         }
       }
+      var emblem = tileEmblems[i];
+      if (emblem) emblem.visible = !!land;
       var marker = markers[i];
       if (!marker) continue;
       marker.visible = land;
@@ -367,6 +493,9 @@
 
   function sync(opts) {
     opts = opts || {};
+    if (opts.quadrantId != null && opts.quadrantId !== ctx.quadrantId) {
+      tileTypes = [];
+    }
     if (opts.quadrantId != null) ctx.quadrantId = opts.quadrantId;
     if (opts.tile != null) {
       var t = Number(opts.tile);
@@ -414,6 +543,8 @@
   global.LaGrietaQuadrantTiles = {
     sync: sync,
     setTile: setTile,
+    setTileTypes: setTileTypes,
+    getTileTypes: function () { return tileTypes.slice(); },
     refresh: refresh,
     clear: clear,
     getInteractables: function () {
