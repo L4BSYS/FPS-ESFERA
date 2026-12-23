@@ -21,7 +21,7 @@
 │         ├─ INTRO CheMario (platformer)                      │
 │         └─ FPS Conurbano Cósmico (shell fullscreen)         │
 │                                                             │
-│  ADMIN — Mundo: mapa, cuadrantes, capitales, lugares       │
+│  ADMIN — Mundo · Usuarios (Auth+Firestore) · Firestore      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -137,11 +137,13 @@ Relación con el hub: está en catálogo/registry como juego live, pero el CTA p
 
 Acceso: `/_admin/admin.html` si `users.isAdmin === true` (si no, redirect). Link ADMIN en perfil.
 
-Vista única **Mundo**: mapa de Argenlandia, cuadrantes/tiles, capitales, lugares canónicos (`worldPlaces`) e inspección/reset/limpieza de la base territorial.
+Panel con tres solapas: **Mundo**, **Usuarios** y **Firestore** (vía callable admin `adminData`, Admin SDK).
 
 | Panel | Poder (producto) |
 |-------|------------------|
 | Mundo | Mapa, editor de cuadrantes/tiles, mapa base FPS, capitales, lugares canónicos y mantenimiento Firestore/RTDB |
+| Usuarios | Listado combinado de Firebase Authentication y perfiles `users/{uid}`; editar/deshabilitar cuenta, contraseña, verificar email, borrar usuario y abrir su documento Firestore |
+| Firestore | Listado de colecciones raíz con conteo, documentos paginados, visor/editor JSON con tipos especiales, creación/edición/borrado y navegación a subcolecciones |
 
 ---
 
@@ -334,7 +336,7 @@ Cosas donde el código, el README y la UI **no cuentan la misma historia**. Úti
 9. **Ancla facción (campaña):** copy anticipa “T3 modal de alianza” no cerrado.
 10. **Oleadas (tótems)** y **territorios/hive** coexisten como dos sensaciones de amenaza (sobre todo fuera de modo cuadrante).
 11. **Versiones `?v=`** desalineadas (catálogo vs `openFps`); SW cache-first antiguo.
-12. **Admin quedó acotado a Mundo** (`worldPlaces`, cuadrantes, capitales, mapas base); ya no edita usuarios ni privilegios desde el browser. `isAdmin` se gestiona fuera de esta vista y las reglas siguen siendo la defensa real.
+12. **Admin tiene Mundo, Usuarios y Firestore**: gestiona cuadrantes/lugares, cuentas de Authentication + perfiles y documentos de Firestore mediante `adminData`. `isAdmin` se cambia desde el perfil o Firestore y las reglas/funciones siguen siendo la defensa real.
 13. **`esfera-static/`** (hermano del monorepo): patio FPS modular con `window.Game` — no es el producto desplegado en `public/`, pero muestra una partición más clara.
 14. **Mapa vs habitación:** el atlas pinta 16 tiles; in-FPS solo hay **N anclas** (una por facción presente), no 16 tótems. Sin `control.tiles` reales (Firestore vacío) el cliente **siembra** 16 tiles del dueño provisional (URL/atlas/región) → se ve mono-ancla aunque el mapa “grande” aún no tenga grilla persistida.
 15. **Billetera / Lore / Mapa in-FPS** son bases vía 3; **Diálogo C** ya tiene motor paralelo (`38-dialog.js`, mocks Lectura+Hablar). Aún pendiente: fusionar/recortar vs `totemModal`, 2-ways wallet, prop mapa, brújula, Biblia, P.U.T.O.
@@ -347,7 +349,7 @@ Cosas donde el código, el README y la UI **no cuentan la misma historia**. Úti
 
 Auth · Firestore · RTDB · Functions. Config **duplicada** en varios entrypoints (shell, FPS, admin, intro, territory).
 
-Callables vistas desde cliente: `chooseFaction`, `requestFactionChange`, `cancelFactionChange`, `resolveFactionChange`, `startGameSession`, `reportTerritoryEvent`, `createSubscription`, `adminRooms`, `adminWorld`.
+Callables vistas desde cliente: `chooseFaction`, `requestFactionChange`, `cancelFactionChange`, `resolveFactionChange`, `startGameSession`, `reportTerritoryEvent`, `createSubscription`, `adminRooms`, `adminWorld`, `adminData`.
 
 ### Puente sitio ↔ juegos
 

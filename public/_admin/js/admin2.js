@@ -1,7 +1,6 @@
 // admin2.js
-// Helpers compartidos del panel admin. La única vista del panel es Mundo
-// (world-admin.js): mapa, cuadrantes, capitales, lugares canónicos y
-// mantenimiento de la base territorial.
+// Helpers compartidos y navegación del panel admin: Mundo (world-admin.js),
+// Usuarios (users-admin.js) y Firestore (data-admin.js).
 
 function setPage(title, subtitle) {
   const titleEl = document.getElementById('admin-page-title');
@@ -94,32 +93,84 @@ function adminStatCard(label, value, hint, tone) {
     '</div>';
 }
 
-(function bootAdminWorld() {
-  let started = false;
-  let attempts = 0;
-  function openWorld() {
-    if (started) return;
-    const api = window.LaGrietaAdminWorld;
-    if (!api || typeof api.open !== 'function') {
-      if (attempts++ < 40) setTimeout(openWorld, 50);
-      return;
+function adminDataCall(action, payload) {
+  const fn = firebase.functions().httpsCallable('adminData');
+  const data = Object.assign({action: action}, payload || {});
+  return fn(data).then(function (res) {
+    return (res && res.data) || {};
+  });
+}
+
+function adminErrorMessage(error) {
+  if (!error) return 'Error desconocido.';
+  const message = error.message || String(error);
+  return message.replace(/^FirebaseError:\s*/i, '');
+}
+
+function adminPrettyJson(value) {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch (e) {
+    return String(value);
+  }
+}
+
+const ADMIN_TAB_MODULES = {
+  world: {global: 'LaGrietaAdminWorld', label: 'Mundo'},
+  users: {global: 'LaGrietaAdminUsers', label: 'Usuarios'},
+  data: {global: 'LaGrietaAdminData', label: 'Firestore'}
+};
+
+function adminSetActiveNav(tab) {
+  ['world', 'users', 'data'].forEach(function (key) {
+    const link = document.getElementById('load-' + key);
+    if (!link) return;
+    link.classList.toggle('active', key === tab);
+  });
+}
+
+function adminOpenTab(tab, attempt) {
+  const key = ADMIN_TAB_MODULES[tab] ? tab : 'world';
+  const spec = ADMIN_TAB_MODULES[key];
+  const moduleApi = window[spec.global];
+  if (!moduleApi || typeof moduleApi.open !== 'function') {
+    if ((attempt || 0) < 40) {
+      setTimeout(function () {
+        adminOpenTab(key, (attempt || 0) + 1);
+      }, 50);
     }
+    return;
+  }
+  adminSetActiveNav(key);
+  moduleApi.open();
+}
+
+$(document).on('click', '#load-world, #load-users, #load-data', function (event) {
+  event.preventDefault();
+  const id = this.id || '';
+  adminOpenTab(id.replace(/^load-/, ''));
+});
+
+(function bootAdminPanel() {
+  let started = false;
+  function openDefault() {
+    if (started) return;
     started = true;
-    api.open();
+    adminOpenTab('world');
   }
   try {
     if (firebase.auth) {
       firebase.auth().onAuthStateChanged(function (user) {
-        if (user) openWorld();
+        if (user) openDefault();
       });
       // Respaldo por si el listener no dispara (sesión ya restaurada).
       setTimeout(function () {
-        if (!started && firebase.auth().currentUser) openWorld();
+        if (!started && firebase.auth().currentUser) openDefault();
       }, 900);
     } else {
-      openWorld();
+      openDefault();
     }
   } catch (e) {
-    openWorld();
+    openDefault();
   }
 })();

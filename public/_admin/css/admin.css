@@ -1405,3 +1405,354 @@ body.admin-modal-open {
 .aw-place-form .aw-bulk-row {
     margin-bottom: 10px;
 }
+
+/* --- Usuarios (Authentication + Firestore) --- */
+
+.ua-search-input {
+    width: 300px;
+    max-width: 100%;
+}
+
+.admin-toolbar .ua-filter-select {
+    width: auto;
+    min-width: 190px;
+}
+
+.ua-stats-grid {
+    margin-bottom: 14px;
+}
+
+.ua-panel .admin-toolbar h3 {
+    margin-bottom: 2px;
+}
+
+.ua-info {
+    margin: 0;
+    font-size: 11px;
+}
+
+.ua-footnote {
+    margin: 12px 0 0;
+    font-size: 11px;
+}
+
+.ua-warning {
+    padding: 8px 12px;
+    font-size: 12px;
+}
+
+.ua-table-wrap {
+    max-height: 540px;
+}
+
+.ua-uid {
+    display: inline-block;
+    max-width: 170px;
+    overflow: hidden;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #f2f2f2;
+    color: #444444;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+.ua-sub {
+    margin-top: 2px;
+    color: #6b6b6b;
+    font-size: 11px;
+    word-break: break-word;
+}
+
+.ua-self {
+    color: #8a6d12;
+    font-weight: 600;
+}
+
+.ua-modal-overlay .ua-modal {
+    width: min(880px, 100%);
+}
+
+.ua-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.ua-badges .aw-pill {
+    margin-left: 0;
+}
+
+.ua-section {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #ececec;
+}
+
+.ua-section:last-of-type {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.ua-section h4 {
+    margin: 0 0 10px;
+    color: #333333;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ua-auth-grid {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.ua-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 4px 0 8px;
+}
+
+.ua-checks .aw-check,
+.ua-section .aw-check {
+    color: #333333;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.ua-kv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.ua-kv {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid #e6e6e6;
+    border-radius: 8px;
+    background: #fafafa;
+}
+
+.ua-kv span {
+    color: #777777;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.ua-kv strong {
+    color: #222222;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.ua-meta {
+    margin: 6px 0;
+    font-size: 11px;
+}
+
+.ua-note {
+    margin: 4px 0 8px;
+    font-size: 11px;
+}
+
+.ua-inline-alert {
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    font-size: 12px;
+}
+
+.ua-empty-small {
+    padding: 14px;
+    font-size: 12px;
+}
+
+.ua-danger-zone {
+    padding: 12px;
+    border: 1px solid #f0d0c8;
+    border-radius: 10px;
+    background: #fffaf8;
+}
+
+.ua-danger-zone h4 {
+    color: #a32d18;
+}
+
+#ua-modal-status.is-error {
+    color: #a32d18;
+}
+
+/* --- Firestore: navegador de colecciones y documentos --- */
+
+.admin-toolbar .da-path-input {
+    width: 320px;
+    max-width: 100%;
+}
+
+.admin-toolbar .da-search-input {
+    width: 220px;
+    max-width: 100%;
+}
+
+.da-preview-cell {
+    max-width: 340px;
+    word-break: break-word;
+}
+
+.da-keys-cell {
+    min-width: 120px;
+}
+
+.da-key {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #eef1f6;
+    color: #44506a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+}
+
+.da-table-wrap {
+    max-height: 520px;
+}
+
+.da-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(0, 0, 0, 0.48);
+    overflow-y: auto;
+}
+
+.da-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(940px, 100%);
+    max-height: calc(100vh - 36px);
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+    text-align: left;
+}
+
+.da-modal-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    border-bottom: 1px solid #e4e4e4;
+    background: #fafafa;
+}
+
+.da-modal-head h3 {
+    margin: 4px 0 0;
+    color: #1b1b1b;
+    font-size: 16px;
+    word-break: break-word;
+}
+
+.da-modal-close {
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: #666666;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.da-modal-body {
+    flex: 1 1 auto;
+    padding: 16px 18px;
+    overflow-y: auto;
+}
+
+.da-modal-foot {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid #e4e4e4;
+    background: #fafafa;
+}
+
+.da-modal-meta {
+    margin: 2px 0 0;
+    font-size: 11px;
+}
+
+.da-modal-subs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.da-modal-merge {
+    margin: 0;
+}
+
+.da-json-editor {
+    width: 100%;
+    min-height: 260px;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #cccccc;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #222222;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    resize: vertical;
+    tab-size: 2;
+}
+
+.da-json-editor:focus {
+    border-color: #8a6d12;
+    outline: 2px solid rgba(201, 162, 39, 0.25);
+    outline-offset: 1px;
+}
+
+@media (max-width: 720px) {
+    .da-modal-overlay {
+        align-items: flex-start;
+        padding: 8px;
+    }
+
+    .da-modal {
+        max-height: calc(100vh - 16px);
+    }
+
+    .ua-search-input,
+    .admin-toolbar .ua-filter-select,
+    .admin-toolbar .da-path-input,
+    .admin-toolbar .da-search-input {
+        width: 100%;
+    }
+}
