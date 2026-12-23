@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const file = path.join(__dirname, '03-worlddata.js');
+const file = path.resolve(__dirname, '../../../public/games/FPS/js/engine/worlddata.js');
 let s = fs.readFileSync(file, 'utf8');
 
 if (!s.includes('function itemModelFromLook')) {

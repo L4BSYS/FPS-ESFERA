@@ -406,17 +406,6 @@
       sceneDiv.appendChild(loadBtn);
       body.appendChild(sceneDiv);
       pauseUI.sceneSection = sceneDiv;
-      const trialDiv = document.createElement('div');
-      trialDiv.className = 'rg-section';
-      trialDiv.style.display = 'none'; // legado: ya no se muestra (los mundos lo reemplazan)
-      const trialTitle = document.createElement('h4');
-      trialTitle.textContent = 'Trial';
-      trialTitle.className = 'rg-h';
-      trialDiv.appendChild(trialTitle);
-      const trialBox = document.createElement('div');
-      trialBox.id = 'trialBox';
-      trialDiv.appendChild(trialBox);
-      body.appendChild(trialDiv);
 
       // --- Mundos (gestor de niveles/portales) ---
       const levelsDiv = document.createElement('div');
@@ -810,14 +799,45 @@
       var slot = pauseUI.argenMapSlot || document.getElementById('pauseArgenMapSlot');
       if (!slot) return false;
       pauseUI.argenMapSlot = slot;
-      // B · Lore: fila Mapa + Lore (mismo peso).
-      if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.mountActions) {
-        LaGrietaLore.mountActions(slot);
-        return true;
+      function paint() {
+        // B · Lore: fila Mapa + Lore (mismo peso).
+        if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.mountActions) {
+          LaGrietaLore.mountActions(slot);
+          return true;
+        }
+        if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.mountInto) {
+          LaGrietaMapView.mountInto(slot);
+          return true;
+        }
+        return false;
       }
-      if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.mountInto) {
-        LaGrietaMapView.mountInto(slot);
-        return true;
+      if (paint()) return true;
+      // Lazy: campaign trae lore (acciones Mapa/Lore). map-view solo con tecla M / ensureMap.
+      if (typeof FPS !== 'undefined' && FPS && typeof FPS.load === 'function') {
+        slot.innerHTML = '<div class="rg-hint">Cargando…</div>';
+        var chain = Promise.resolve();
+        if (!FPS.isPhaseLoaded('campaign')) chain = chain.then(function () { return FPS.load('campaign'); });
+        chain.then(function () {
+          if (paint()) return;
+          slot.innerHTML =
+            '<button type="button" class="rg-btn rg-btn-primary" id="pauseMapRetry">Ver mapa (M)</button>' +
+            '<div class="rg-hint" style="margin-top:8px">Tecla <b>M</b> carga el mapa.</div>';
+          var btn2 = document.getElementById('pauseMapRetry');
+          if (btn2) {
+            btn2.addEventListener('click', function () {
+              FPS.ensureMap().then(function () {
+                mountPauseArgenMap();
+                if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) {
+                  LaGrietaMapView.toggleBig();
+                }
+              }).catch(function (err) { console.error('map phase', err); });
+            });
+          }
+        }).catch(function (err) {
+          console.error('lore/campaign phase', err);
+          slot.innerHTML = '<div class="rg-hint">No se pudo cargar el panel.</div>';
+        });
+        return false;
       }
       slot.innerHTML =
         '<button type="button" class="rg-btn rg-btn-primary" id="pauseMapRetry">Ver mapa (M)</button>' +
@@ -825,8 +845,8 @@
       var btn = document.getElementById('pauseMapRetry');
       if (btn) {
         btn.addEventListener('click', function () {
+          mountPauseArgenMap();
           if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) {
-            mountPauseArgenMap();
             LaGrietaMapView.toggleBig();
           }
         });

@@ -24,8 +24,12 @@ var LEVEL = {
 };
 
 
-// DIRECTOR + tutorial steps: js/26-tutorial-director.js
-
+// DIRECTOR + tutorial steps: modes/tutorial-director.js (fase playground).
+// Stub para que loadLevel/HUD no fallen si la fase aún no cargó.
+if (typeof DIRECTOR === 'undefined') {
+  var DIRECTOR = { active: false };
+  try { window.DIRECTOR = DIRECTOR; } catch (eDir) {}
+}
 
 var roomObjects = [];    // muros + puertas-portal de la celda actual
 var roomGround = null;   // GroundTerrain de la celda actual
@@ -845,8 +849,24 @@ function loadLevel(id, opts) {
     // Ambiente (cielo / luz / oscuridad) y fauna neuronal del mundo
     try { if (typeof applyLevelAmbience === 'function') applyLevelAmbience(def); } catch (e) {}
     // Tutorial paso 0 / lab: sin fauna neuronal (jaula controlada).
-    if (!(def.kind === 'tutorial' || def.kind === 'lab' || DIRECTOR.active)) {
-      try { if (typeof spawnNeuralFauna === 'function') spawnNeuralFauna(def); } catch (e) {}
+    // Fauna: no en tutorial/lab; diferida si el menú madre sigue al frente (holdAtMenu).
+    var skipFauna = def.kind === 'tutorial' || def.kind === 'lab' ||
+      (typeof DIRECTOR !== 'undefined' && DIRECTOR && DIRECTOR.active) ||
+      !!(opts.holdAtMenu || LEVEL.awaitingDeploy);
+    if (!skipFauna) {
+      try {
+        if (typeof spawnNeuralFauna === 'function') {
+          spawnNeuralFauna(def);
+        } else if (typeof FPS !== 'undefined' && FPS && typeof FPS.load === 'function') {
+          var faunaLevelId = def.id;
+          FPS.load('neural').then(function () {
+            if (LEVEL.current === faunaLevelId && typeof spawnNeuralFauna === 'function' &&
+                !LEVEL.awaitingDeploy) {
+              spawnNeuralFauna(def);
+            }
+          }).catch(function (err) { console.warn('neural phase', err); });
+        }
+      } catch (e) {}
     }
     placePlayerAt(opts.spawn || def.spawn);
 
@@ -910,17 +930,42 @@ function loadLevel(id, opts) {
 }
 
 // Inicia la PARTIDA en un mundo: desactiva modo creador y estado de edición.
+// Asegura fases lazy (playground/lab/campaign/neural) antes de construir.
+// Sync cuando las fases ya están cargadas — callers (host totems/anchors,
+// onlineEnsureLevel) asumen loadLevel terminado al retornar.
 function playLevel(id, opts) {
   opts = opts || {};
   if (opts.holdAtMenu === false) {
     LEVEL.awaitingDeploy = false;
   } else if (LEVEL.awaitingDeploy && opts.holdAtMenu == null) {
-    // Rebuilds (34-host) mientras el intro está abierto: no pointer-lock.
+    // Rebuilds (host) mientras el intro está abierto: no pointer-lock.
     opts.holdAtMenu = true;
   }
   try { if (typeof creatorMode !== 'undefined' && creatorMode && typeof setCreatorMode === 'function') setCreatorMode(false); } catch (e) {}
   LEVEL.working = null;
-  loadLevel(id, opts);
+
+  function run() {
+    loadLevel(id, opts);
+  }
+
+  if (typeof FPS !== 'undefined' && FPS && typeof FPS.ensureForLevel === 'function') {
+    var ensureOpts = opts;
+    if (FPS.phasesReadyForLevel && FPS.phasesReadyForLevel(id, ensureOpts)) {
+      run();
+      return Promise.resolve();
+    }
+    return FPS.ensureForLevel(id, ensureOpts).then(run).catch(function (err) {
+      console.error('playLevel ensure', id, err);
+      try {
+        if (typeof lvToast === 'function') lvToast('No se pudo cargar el nivel');
+        else if (typeof onlineToast === 'function') onlineToast('No se pudo cargar el nivel');
+      } catch (eToast) {}
+      // No llamar run(): loadLevel sin fases = escena a medias.
+      throw err;
+    });
+  }
+  run();
+  return Promise.resolve();
 }
 
 // Al llegar por una puerta, aparece del otro lado de ESA puerta mirando al
@@ -1490,7 +1535,19 @@ function renderMainMenu() {
   else if (view === 'social') renderSocialFamily(body);
   else if (view === 'opciones') renderMotherOptions(body);
   else if (view === 'mine') renderMine(body);
-  else if (view === 'online') renderOnlineMenu(body);
+  else if (view === 'online') {
+    if (typeof FPS !== 'undefined' && FPS && typeof FPS.ensureOnline === 'function' &&
+        !FPS.isPhaseLoaded('online')) {
+      body.innerHTML = '<div class="rg-hint">Cargando multijugador…</div>';
+      FPS.ensureOnline().then(function () { renderMainMenu(); })
+        .catch(function (err) {
+          console.error('online phase', err);
+          body.innerHTML = '<div class="rg-hint">No se pudo cargar multijugador.</div>';
+        });
+    } else {
+      renderOnlineMenu(body);
+    }
+  }
   else if (view === 'community') renderCommunity(body);
   else if (view === 'create') {
     if (fpsCreatorAllowed()) renderCreateForm(body); else renderCreatorAdminOnly(body);
@@ -2459,10 +2516,10 @@ function fpsHasQuadrantParam() {
 }
 
 function fpsAutoStartSolo() {
-  try {
-    // Modo cuadrante: 34-host muta doors/spawn y hace UN solo loadLevel.
+  function runSolo() {
+    try {
+    // Modo cuadrante: host muta doors/spawn y hace UN solo loadLevel.
     // Si acá también cargamos, el mundo se rebuildéa dos veces al entrar.
-    // Releer URL por si el flag inline falló (nunca asumir campaña con ?quadrant=).
     var quadrantBoot = false;
     try {
       quadrantBoot = !!(typeof window !== 'undefined' && window.__lagrietaQuadrantMode) ||
@@ -2482,13 +2539,13 @@ function fpsAutoStartSolo() {
         LEVEL.awaitingDeploy = true;
         showMainMenu('jugar');
       }
-      // Señal para 34-host: el auto-start no construyó el mundo.
       try { window.__lagrietaQuadrantAwaitHostLoad = true; } catch (e) {}
       return;
     }
+    var startId = soloStartLevelId();
     if (fpsShouldResumeInWorld()) {
       LEVEL.awaitingDeploy = false;
-      loadLevel(soloStartLevelId(), {
+      loadLevel(startId, {
         holdAtMenu: false,
         preserveInventory: true,
         skipRestore: true,
@@ -2501,13 +2558,28 @@ function fpsAutoStartSolo() {
       return;
     }
     LEVEL.awaitingDeploy = true;
-    loadLevel(soloStartLevelId(), { holdAtMenu: true });
-    showMainMenu('jugar');
-  } catch (e) {
-    console.error('No se pudo preparar el menú madre:', e);
-    LEVEL.awaitingDeploy = false;
-    try { showMainMenu('jugar'); } catch (e2) {}
+    loadLevel(startId, { holdAtMenu: true });
+  } catch (eAuto) {
+    console.error('fpsAutoStartSolo', eAuto);
   }
+  }
+
+  var startId = 'mundo-1';
+  try { startId = soloStartLevelId(); } catch (e) {}
+  if (typeof FPS !== 'undefined' && FPS && typeof FPS.ensureForLevel === 'function') {
+    // Menú madre / holdAtMenu: campaign sí, neural después (al spawn o al Jugar).
+    var autoOpts = { skipNeural: true };
+    if (FPS.phasesReadyForLevel && FPS.phasesReadyForLevel(startId, autoOpts)) {
+      runSolo();
+      return Promise.resolve();
+    }
+    return FPS.ensureForLevel(startId, autoOpts).then(runSolo).catch(function (err) {
+      console.error('auto-start ensure', err);
+      // Sin fases: no construir nivel a medias.
+    });
+  }
+  runSolo();
+  return Promise.resolve();
 }
 
 // Salir del FPS y volver al sitio. Es una acción deliberada del menú:
@@ -2606,24 +2678,34 @@ function saveWorkingFromPause(publish) {
 // ------------------------------------------------------------
 function initLevels() {
   _installLevelSnapshotHooks();
+  // Playground / tutorial / lab: defs stub; el build real llega con la fase lazy
+  // (modes/*). playLevel → FPS.ensureForLevel carga la fase antes de build.
   registerLevel({
     id: 'playground', name: 'Playground', kind: 'playground', size: 100,
     spawn: { x: 0, z: 0, rot: Math.PI }, resetInventory: true, env: 'day',
     doors: { south: { to: 'mundo-1', locked: true, key: 'golden_key' } },
-    build: buildPlaygroundLevel
+    build: function (def) {
+      if (typeof buildPlaygroundLevel === 'function') buildPlaygroundLevel(def);
+      else console.error('[levels] playground phase not loaded');
+    }
   });
-  // Mirando al sur (+Z) hacia el cartel del vestíbulo. Patio apagado hasta el director.
   registerLevel({
     id: 'tutorial', name: 'Tutorial', kind: 'tutorial', size: 100,
     spawn: { x: 0, z: 0, rot: Math.PI }, resetInventory: true, env: 'day',
     doors: { south: { to: 'mundo-1', locked: true, key: 'golden_key' } },
-    build: buildTutorialLevel
+    build: function (def) {
+      if (typeof buildTutorialLevel === 'function') buildTutorialLevel(def);
+      else console.error('[levels] playground/tutorial phase not loaded');
+    }
   });
   registerLevel({
     id: 'combat_lab', name: 'Combat Lab', kind: 'lab', size: 40,
     spawn: { x: 0, z: 0, rot: Math.PI }, resetInventory: true, env: 'day',
     doors: {},
-    build: typeof buildCombatLabLevel === 'function' ? buildCombatLabLevel : function () {}
+    build: function (def) {
+      if (typeof buildCombatLabLevel === 'function') buildCombatLabLevel(def);
+      else console.error('[levels] lab phase not loaded');
+    }
   });
   registerLevel({
     id: 'mundo-1', name: 'La Grieta', kind: 'campaign', size: 160,

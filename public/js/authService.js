@@ -1,22 +1,25 @@
 // authService.js
+// Preferí lagrietaFirebase.js (LAGRIETA_FIREBASE_CONFIG) si ya cargó.
 
-// Firebase initialization and configuration
-var firebaseConfig = {
-    apiKey: "AIzaSyDmRGzi6Vfekya8GkylXpmgMOzqa7npm24",
-    authDomain: "jugandoenlagrieta.firebaseapp.com",
-    databaseURL: "https://jugandoenlagrieta.firebaseio.com",
-    projectId: "jugandoenlagrieta",
-    storageBucket: "jugandoenlagrieta.appspot.com",
-    messagingSenderId: "675383101263",
-    appId: "1:675383101263:web:1f2e7115af91909d3b673a",
-    measurementId: "G-RPB387PVLE"
-};
+var firebaseConfig = (typeof window !== 'undefined' && window.LAGRIETA_FIREBASE_CONFIG)
+    ? window.LAGRIETA_FIREBASE_CONFIG
+    : {
+        apiKey: "AIzaSyDmRGzi6Vfekya8GkylXpmgMOzqa7npm24",
+        authDomain: "jugandoenlagrieta.firebaseapp.com",
+        databaseURL: "https://jugandoenlagrieta.firebaseio.com",
+        projectId: "jugandoenlagrieta",
+        storageBucket: "jugandoenlagrieta.appspot.com",
+        messagingSenderId: "675383101263",
+        appId: "1:675383101263:web:1f2e7115af91909d3b673a",
+        measurementId: "G-RPB387PVLE"
+    };
 
-// Initialize Firebase if not already initialized
 if (!firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
-    firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 }
+try {
+    firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+} catch (ePersist) {}
 
 var uiConfig = {
     signInFlow: 'popup',

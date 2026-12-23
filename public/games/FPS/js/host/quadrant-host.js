@@ -9,7 +9,7 @@
 //   5. cuando destruyen el ancla en modo ataque, reporta la captura.
 //
 // Sin `quadrant` no hace nada: el FPS sigue funcionando standalone.
-// Se carga después de 16-boot.js para que el nivel ya esté construido.
+// Se carga después de fpsBoot() (fase quadrant del loader) para que init/auto-start ya corrió.
 
 (function () {
   'use strict';
@@ -934,11 +934,12 @@
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current !== 'mundo-1' &&
           typeof playLevel === 'function') {
-        playLevel('mundo-1');
+        return playLevel('mundo-1', { skipNeural: true });
       }
     } catch (e) {
       console.warn('No se pudo cargar el nivel base del cuadrante:', e);
     }
+    return Promise.resolve();
   }
 
   // Saca un NPC sin disparar loot, efectos de muerte ni contadores.
@@ -1581,58 +1582,65 @@
     return true;
   }
 
-  // Boot inicial: mutar layout + un solo rebuild (16-boot ya cargó el mundo).
+  // Boot inicial: mutar layout + un solo rebuild (boot ya cargó el mundo).
+  // Devuelve Promise: playLevel puede ser async si faltan fases; post-hooks
+  // (tótems / gov) sólo después de loadLevel.
   function applyQuadrantDoors() {
-    if (doorsApplied) return;
-    if (!mutateQuadrantLayout(params.get('arrive'))) return;
+    if (doorsApplied) return Promise.resolve(false);
+    if (!mutateQuadrantLayout(params.get('arrive'))) return Promise.resolve(false);
+    var resumeWorld = false;
     try {
-      // El estado del cuadrante vive en Firestore, no en el snapshot local:
-      // sin esto, al cruzar una puerta se restaurarían tótems y zonas del
-      // cuadrante anterior dentro del nuevo.
-      var resumeWorld = false;
-      try {
-        resumeWorld = typeof fpsShouldResumeInWorld === 'function' && fpsShouldResumeInWorld();
-      } catch (e) { resumeWorld = false; }
-      playLevel('mundo-1', {
+      resumeWorld = typeof fpsShouldResumeInWorld === 'function' && fpsShouldResumeInWorld();
+    } catch (e) { resumeWorld = false; }
+
+    var rebuild = Promise.resolve();
+    try {
+      // skipNeural: rebuild de puertas no debe esperar fauna; sync si campaign/map/quadrant ya están.
+      rebuild = Promise.resolve(playLevel('mundo-1', {
         preserveInventory: true,
         skipRestore: true,
         transientWorld: true,
+        skipNeural: true,
         holdAtMenu: resumeWorld ? false : undefined
-      });
+      }));
     } catch (e) {
       console.warn('No se pudo reconstruir el cuadrante con puertas:', e);
+      return Promise.resolve(false);
     }
-    // Si el intro madre sigue abierto, refrescar título/sesión tras el rebuild.
-    // No reabrir menú cuando venimos de puerta/resume (ya estábamos in-world).
-    try {
-      if (typeof LEVEL !== 'undefined' && LEVEL.awaitingDeploy &&
-          typeof showMainMenu === 'function' &&
-          !(typeof fpsShouldResumeInWorld === 'function' && fpsShouldResumeInWorld())) {
-        showMainMenu('jugar');
-      }
-    } catch (e) {}
-    // Totems en el mismo tick post-rebuild (sin delay de 900ms).
-    try { placeQuadrantTotems(); } catch (e) {}
-    // Municipio capital: buildWorldLevel ya intenta; reintento post-info por si
-    // __lagrietaQuadrantInfo / place quedó listo recién acá.
-    try {
-      if (typeof tryPlaceGovBuildingForCurrentCapital === 'function' &&
-          typeof scene !== 'undefined' && scene) {
-        var already = false;
-        scene.traverse(function (o) {
-          if (already) return;
-          if (o && o.userData && o.userData.kind === 'govBuilding') already = true;
-        });
-        if (!already) tryPlaceGovBuildingForCurrentCapital();
-        else {
-          try { if (typeof clearGovCapitalPlazaClutter === 'function') clearGovCapitalPlazaClutter(); } catch (eC) {}
-          try { if (typeof placeGovCapitalPlazaExtras === 'function') placeGovCapitalPlazaExtras(); } catch (eX) {}
+
+    return rebuild.then(function () {
+      // Si el intro madre sigue abierto, refrescar título/sesión tras el rebuild.
+      try {
+        if (typeof LEVEL !== 'undefined' && LEVEL.awaitingDeploy &&
+            typeof showMainMenu === 'function' &&
+            !(typeof fpsShouldResumeInWorld === 'function' && fpsShouldResumeInWorld())) {
+          showMainMenu('jugar');
         }
-      }
-    } catch (eGov) { console.warn('[gov] host post-rebuild', eGov); }
-    try { updatePlayerTile(true); } catch (e2) {}
-    try { syncTileLayer(); } catch (e3) {}
-    try { refreshMapViews(); } catch (e4) {}
+      } catch (e) {}
+      try { placeQuadrantTotems(); } catch (e) {}
+      try {
+        if (typeof tryPlaceGovBuildingForCurrentCapital === 'function' &&
+            typeof scene !== 'undefined' && scene) {
+          var already = false;
+          scene.traverse(function (o) {
+            if (already) return;
+            if (o && o.userData && o.userData.kind === 'govBuilding') already = true;
+          });
+          if (!already) tryPlaceGovBuildingForCurrentCapital();
+          else {
+            try { if (typeof clearGovCapitalPlazaClutter === 'function') clearGovCapitalPlazaClutter(); } catch (eC) {}
+            try { if (typeof placeGovCapitalPlazaExtras === 'function') placeGovCapitalPlazaExtras(); } catch (eX) {}
+          }
+        }
+      } catch (eGov) { console.warn('[gov] host post-rebuild', eGov); }
+      try { updatePlayerTile(true); } catch (e2) {}
+      try { syncTileLayer(); } catch (e3) {}
+      try { refreshMapViews(); } catch (e4) {}
+      return true;
+    }).catch(function (err) {
+      console.warn('applyQuadrantDoors rebuild', err);
+      return false;
+    });
   }
 
   function closeTravelOverlays() {
@@ -2288,36 +2296,40 @@
       ensureTravelControl({});
     }
     refreshPlayerFaction();
-    // Las puertas se aplican antes del primer playLevel para reconstruir
-    // el nivel una sola vez (16-boot ya hizo el arranque automático).
-    applyQuadrantDoors();
-    if (!doorsApplied) forceBaseLevel();
-    // Arranque con tiles provisionales; Firestore/loadAll pueden enriquecer.
-    start();
-    if (!territory || !territory.load) return;
-    territory.load(state.quadrantId, ownershipHint({})).then(function (control) {
-      if (!control) return;
-      applyControlToState(control, control.source === 'firestore');
-      refreshPlayerFaction();
-      // Siempre alinear anclas al control con tiles (mono o mixto).
-      var rebuilt = syncTerritoryToOwner();
-      if (!rebuilt && state.anchors && state.anchors.length) {
-        for (var bi = 0; bi < state.anchors.length; bi++) {
-          var ban = state.anchors[bi];
-          if (!ban || !ban.quadrantFactionKey) continue;
-          var hpB = factionAnchorHp(ban.quadrantFactionKey);
-          if (hpB > 0) {
-            ban.maxHp = hpB;
-            ban.hp = Math.min(ban.hp, hpB);
+    // Puertas → rebuild → tótems; start/territorialize sólo después del loadLevel.
+    var doorsP = applyQuadrantDoors();
+    Promise.resolve(doorsP).then(function () {
+      var baseP = (!doorsApplied) ? forceBaseLevel() : Promise.resolve();
+      return Promise.resolve(baseP);
+    }).then(function () {
+      start();
+      if (!territory || !territory.load) return;
+      territory.load(state.quadrantId, ownershipHint({})).then(function (control) {
+        if (!control) return;
+        applyControlToState(control, control.source === 'firestore');
+        refreshPlayerFaction();
+        var rebuilt = syncTerritoryToOwner();
+        if (!rebuilt && state.anchors && state.anchors.length) {
+          for (var bi = 0; bi < state.anchors.length; bi++) {
+            var ban = state.anchors[bi];
+            if (!ban || !ban.quadrantFactionKey) continue;
+            var hpB = factionAnchorHp(ban.quadrantFactionKey);
+            if (hpB > 0) {
+              ban.maxHp = hpB;
+              ban.hp = Math.min(ban.hp, hpB);
+            }
+            try { if (typeof tintFactionAnchor === 'function') tintFactionAnchor(ban); } catch (e) {}
+            try { if (typeof updateFactionAnchorBar === 'function') updateFactionAnchorBar(ban); } catch (e) {}
           }
-          try { if (typeof tintFactionAnchor === 'function') tintFactionAnchor(ban); } catch (e) {}
-          try { if (typeof updateFactionAnchorBar === 'function') updateFactionAnchorBar(ban); } catch (e) {}
+          state.anchor = pickPrimaryAnchor(state.anchors);
         }
-        state.anchor = pickPrimaryAnchor(state.anchors);
-      }
-      publishQuadrantInfo();
-      renderInfo();
-    }).catch(function () {});
+        publishQuadrantInfo();
+        renderInfo();
+      }).catch(function () {});
+    }).catch(function (err) {
+      console.warn('quadrant boot after doors', err);
+      try { start(); } catch (e) {}
+    });
     // Atlas completo → mini-mapa / vecinos / sectores mixtos reales.
     hydrateAtlasControls();
   }

@@ -105,14 +105,26 @@
           // Mapa grande (M) y mini-mapa (N) — también con pausa / menú
           if (!isTypingTarget(e)) {
               var mapKey = (e.key || '').toLowerCase();
-              if (mapKey === 'm' && typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) {
+              if (mapKey === 'm') {
                   e.preventDefault();
-                  LaGrietaMapView.toggleBig();
+                  if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleBig) {
+                      LaGrietaMapView.toggleBig();
+                  } else if (typeof FPS !== 'undefined' && FPS && typeof FPS.ensureMap === 'function') {
+                      FPS.ensureMap().then(function () {
+                          if (LaGrietaMapView && LaGrietaMapView.toggleBig) LaGrietaMapView.toggleBig();
+                      }).catch(function (err) { console.error('map phase', err); });
+                  }
                   return;
               }
-              if (mapKey === 'n' && typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleMini) {
+              if (mapKey === 'n') {
                   e.preventDefault();
-                  LaGrietaMapView.toggleMini();
+                  if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView.toggleMini) {
+                      LaGrietaMapView.toggleMini();
+                  } else if (typeof FPS !== 'undefined' && FPS && typeof FPS.ensureMap === 'function') {
+                      FPS.ensureMap().then(function () {
+                          if (LaGrietaMapView && LaGrietaMapView.toggleMini) LaGrietaMapView.toggleMini();
+                      }).catch(function (err) { console.error('map phase', err); });
+                  }
                   return;
               }
           }

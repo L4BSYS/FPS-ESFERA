@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galería de pisos v2 — La Grieta FPS</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-size: 13px; letter-spacing: 0.04em; }
+  #hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); border: 1px solid #2a4a2a; padding: 6px 12px;
+    max-width: 94vw; text-align: center; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #label { position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.65); border: 1px solid #2a4a2a; padding: 8px 12px;
+    font-size: 12px; line-height: 1.5; }
+  #lock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); cursor: pointer; z-index: 10; }
+  #lock .box { border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 440px; }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">GALERÍA DE PISOS v2 · WASD volar · mouse mirar · Q/E bajar/subir · R repetir 2×2 (test seamless) · Click para capturar mouse</div>
+  <div id="label"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>Galería de pisos v2 — La Grieta FPS</h1>
+    <p>15 planos 2×2 m · Canvas2D procedural · NearestFilter · sin mipmaps</p>
+    <p class="dim">Tokens COLOR + contract de port en <span class="ok">FLOOR_PROPOSED[]</span></p>
+    <p class="dim">WASD volar · Q/E vertical · R test seamless</p>
+    <div class="go">▶ Click para jugar la galería</div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // PURPOSE
+  // =====================================================================
+  // Catálogo visual de TEXTURAS DE PISO para La Grieta FPS: open world,
+  // capital/plaza municipal, build blocks y bordes. Showroom betatest:
+  // volar, mirar, R = test seamless. Sin props 3D nuevos.
+  //
+  // CHANGELOG v1 → v2
+  // - Cada gen pinta desde tokens COLOR vía hexOf(); sin hex sueltos como verdad.
+  // - Nuevas fields por entry: tokens, baseToken, use, roughness, metalness,
+  //   portNotes, seamlessAxis.
+  // - COLOR_FLOOR con 6 tokens nuevos + EXISTING_TOKENS como tabla local del sketch.
+  // - FLOOR_PROPOSED[] exportable a FPS_SKETCH.proposed[] (kind: 'floorTile').
+  // - FLOOR_FOOTSTEP_ALIAS: mud→dirt, asphalt→stone (fallback si FPS no los tiene).
+  // - genTile ahora envuelve px/rect en [0,res) → seamless real con R ×2.
+  //
+  // PORT CONTRACT (documentación — NO implementar acá en el FPS real):
+  //   textureFromFloor(id)  → CanvasTexture (cache por id|res|seed)
+  //   materialFromFloor(id) → MeshStandardMaterial map=tex, roughness/metalness
+  //                           del def; NUNCA mutar shared; clone si se tintea.
+  //   GroundTerrain / parches: userData.floorId + userData.footstepSurface.
+  //   Oleada sugerida: 1) grass,dirt,plaza_tile,asphalt
+  //                    2) cement,sidewalk,dry_grass,gravel
+  //                    3) wood_plank,stone_tile,metal_grate,rubble
+  //                    4) mud,sand,water_edge
+
+  // =====================================================================
+  // COLOR_FLOOR — tokens nuevos (hex/c roughness/metalness/role)
+  // =====================================================================
+  // En el FPS real, estos viven en COLOR (js/00-identity.js). Acá son
+  // fuente provisional hasta que COLOR los absorba.
+  var COLOR_FLOOR = {
+    'floor-dirt':      { hex: '#7a5c3a', roughness: 1.0,  metalness: 0.0,  role: 'world'   },
+    'floor-dry-grass': { hex: '#8a8a4a', roughness: 1.0,  metalness: 0.0,  role: 'world'   },
+    'floor-mud':       { hex: '#4a3a2a', roughness: 1.0,  metalness: 0.0,  role: 'world'   },
+    'floor-asphalt':   { hex: '#3a3a3e', roughness: 0.95, metalness: 0.02, role: 'capital' },
+    'floor-plaza':     { hex: '#c8c0a8', roughness: 0.9,  metalness: 0.02, role: 'capital' },
+    'floor-sand':      { hex: '#c8b878', roughness: 1.0,  metalness: 0.0,  role: 'world'   }
+  };
+
+  // Tokens existentes COLOR (fallbacks locales del sketch — la verdad vive en COLOR).
+  var EXISTING_TOKENS = {
+    'ground':         '#558855',
+    'flora-leaf':     '#4a7a3a',
+    'res-wood':       '#8B5A2B',
+    'res-stone':      '#8a8a80',
+    'res-metal':      '#5a5a5e',
+    'wood-prop':      '#8B5A2B',
+    'wood-haft':      '#6a4a2a',
+    'metal-prop':     '#5a5a5e',
+    'struct-neutral': '#9a9a92',
+    'paper-cream':    '#d8d0b8',
+    'paper-white':    '#e8e4d8',
+    'paper-sign':     '#c8c0a0',
+    'ammo-box':       '#4a4a3a',
+    'accent-red':     '#9a5a4a',
+    'claim-amber':    '#c88a3a'
+  };
+
+  // =====================================================================
+  // Helpers de color (token → hex)
+  // =====================================================================
+  function hexToRgb(h) {
+    h = String(h).replace('#', '');
+    if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    return [parseInt(h.substr(0,2),16), parseInt(h.substr(2,2),16), parseInt(h.substr(4,2),16)];
+  }
+  function rgbToHex(r, g, b) {
+    return '#' + [r,g,b].map(function(v){
+      v = Math.max(0, Math.min(255, Math.round(v)));
+      return ('0'+v.toString(16)).slice(-2);
+    }).join('');
+  }
+  function hexOf(token) {
+    if (COLOR_FLOOR[token]) return COLOR_FLOOR[token].hex;
+    if (EXISTING_TOKENS[token]) return EXISTING_TOKENS[token];
+    console.warn('[floor] token desconocido:', token);
+    return '#ff00ff';
+  }
+  function shade(hex, f) {
+    var c = hexToRgb(hex);
+    if (f >= 0) { c[0]+=(255-c[0])*f; c[1]+=(255-c[1])*f; c[2]+=(255-c[2])*f; }
+    else { var k = 1+f; c[0]*=k; c[1]*=k; c[2]*=k; }
+    return rgbToHex(c[0], c[1], c[2]);
+  }
+  function mix(hexA, hexB, t) {
+    var a = hexToRgb(hexA), b = hexToRgb(hexB);
+    return rgbToHex(a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t);
+  }
+
+  // =====================================================================
+  // PRNG + genTile con WRAP real (seamless de verdad)
+  // =====================================================================
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function genTile(ctx, res, seed, fn) {
+    var rng = mulberry32(seed);
+    var px = function (x, y, c) {
+      x = ((x | 0) % res + res) % res;
+      y = ((y | 0) % res + res) % res;
+      ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1);
+    };
+    var rect = function (x, y, w, h, c) {
+      for (var i = 0; i < w; i++) for (var j = 0; j < h; j++) px(x + i, y + j, c);
+    };
+    var fill = function (c) { ctx.fillStyle = c; ctx.fillRect(0, 0, res, res); };
+    var pick = function (a) { return a[Math.floor(rng() * a.length)]; };
+    var ri = function (n) { return Math.floor(rng() * n); };
+    fn({ px: px, rect: rect, fill: fill, pick: pick, ri: ri, res: res, rng: rng });
+  }
+
+  // =====================================================================
+  // CATALOG — 15 pisos. Tokens-only. Seeds fijas por id.
+  // =====================================================================
+  var CATALOG = {
+
+    'floor:dirt': {
+      nameES: 'Tierra', use: 'world',
+      tokens: ['floor-dirt', 'res-wood'], baseToken: 'floor-dirt',
+      tileM: 2, seamless: true, footstepSurface: 'dirt',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 101,
+      portNotes: 'Default del open world. Reemplaza el material ground plano en bioma tierra.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 101, function (g) {
+          var b = hexOf('floor-dirt');
+          g.fill(b);
+          for (var i = 0; i < 90; i++) g.px(g.ri(res), g.ri(res), g.pick([
+            shade(b, -0.15), shade(b, 0.08), shade(b, -0.28), shade(b, 0.03)
+          ]));
+          for (var k = 0; k < 5; k++) g.rect(g.ri(res), g.ri(res), 2, 2, shade(b, -0.35));
+        });
+      }
+    },
+
+    'floor:grass': {
+      nameES: 'Pasto', use: 'world',
+      tokens: ['ground', 'flora-leaf'], baseToken: 'ground',
+      tileM: 2, seamless: true, footstepSurface: 'dirt',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 202,
+      portNotes: 'Reusa ground (#558855). Briznas verticales 2–3 px. Match directo con GroundTerrain actual.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 202, function (g) {
+          var b = hexOf('ground');
+          var leaf = hexOf('flora-leaf');
+          g.fill(b);
+          for (var i = 0; i < 70; i++) {
+            var c = g.pick([shade(b, 0.15), shade(leaf, 0.05), leaf, shade(b, 0.25)]);
+            g.rect(g.ri(res), g.ri(res - 2), 1, 2 + g.ri(2), c);
+          }
+        });
+      }
+    },
+
+    'floor:dry_grass': {
+      nameES: 'Pasto seco', use: 'world',
+      tokens: ['floor-dry-grass', 'ground'], baseToken: 'floor-dry-grass',
+      tileM: 2, seamless: true, footstepSurface: 'dirt',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 303,
+      portNotes: 'Lectura grieta/sequía. Distinto de grass a 20 m (verde vs amarillo seco).',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 303, function (g) {
+          var b = hexOf('floor-dry-grass');
+          g.fill(b);
+          for (var i = 0; i < 80; i++) {
+            g.rect(g.ri(res), g.ri(res - 2), 1, 2 + g.ri(2), g.pick([
+              shade(b, 0.1), shade(b, -0.15), shade(b, 0.18), shade(b, -0.25)
+            ]));
+          }
+          for (var k = 0; k < 4; k++) g.rect(g.ri(res), g.ri(res - 2), 3, 2, shade(b, -0.3));
+        });
+      }
+    },
+
+    'floor:mud': {
+      nameES: 'Barro', use: 'world',
+      tokens: ['floor-mud', 'wood-prop'], baseToken: 'floor-mud',
+      tileM: 2, seamless: true, footstepSurface: 'mud',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 404,
+      portNotes: 'footstepSurface=mud (extensión). Fallback en FPS actual: dirt. Ver FLOOR_FOOTSTEP_ALIAS.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 404, function (g) {
+          var b = hexOf('floor-mud');
+          g.fill(b);
+          for (var i = 0; i < 50; i++) g.rect(g.ri(res), g.ri(res), 2 + g.ri(2), 2 + g.ri(2), g.pick([
+            shade(b, -0.2), shade(b, 0.15), shade(b, -0.3)
+          ]));
+          for (var k = 0; k < 3; k++) g.rect(g.ri(res), g.ri(res), 2, 1, shade(b, 0.3));
+        });
+      }
+    },
+
+    'floor:gravel': {
+      nameES: 'Ripio', use: 'world',
+      tokens: ['res-stone', 'struct-neutral'], baseToken: 'res-stone',
+      tileM: 2, seamless: true, footstepSurface: 'dirt',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 505,
+      portNotes: 'Guijarros 1–2 px. A 20 m gris cálido. Encaja como banquina / ripio de ruta.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 505, function (g) {
+          var b = hexOf('res-stone');
+          g.fill(b);
+          for (var i = 0; i < 120; i++) g.rect(g.ri(res), g.ri(res), 1 + g.ri(2), 1 + g.ri(2), g.pick([
+            shade(b, -0.2), shade(b, 0.15), shade(b, 0.05), shade(b, -0.3)
+          ]));
+        });
+      }
+    },
+
+    'floor:asphalt': {
+      nameES: 'Asfalto', use: 'capital',
+      tokens: ['floor-asphalt', 'ammo-box'], baseToken: 'floor-asphalt',
+      tileM: 2, seamless: true, footstepSurface: 'asphalt',
+      roughness: 0.95, metalness: 0.02, res: 32, seed: 606,
+      portNotes: 'footstepSurface=asphalt (extensión). Fallback en FPS actual: stone. Grietas 1px + parche municipal.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 606, function (g) {
+          var b = hexOf('floor-asphalt');
+          g.fill(b);
+          for (var i = 0; i < 100; i++) g.px(g.ri(res), g.ri(res), g.pick([
+            shade(b, -0.2), shade(b, 0.15), shade(b, -0.1)
+          ]));
+          for (var k = 0; k < 3; k++) {
+            var x0 = g.ri(res - 6), y0 = g.ri(res);
+            for (var j = 0; j < 8; j++) g.px(x0 + j, y0 + (g.ri(2) - 1), shade(b, -0.4));
+          }
+          g.rect(g.ri(res), g.ri(res), 4, 3, shade(b, -0.2));
+        });
+      }
+    },
+
+    'floor:cement': {
+      nameES: 'Cemento', use: 'capital',
+      tokens: ['struct-neutral', 'paper-sign'], baseToken: 'struct-neutral',
+      tileM: 2, seamless: true, footstepSurface: 'stone',
+      roughness: 0.95, metalness: 0.02, res: 32, seed: 707,
+      portNotes: 'Reusa struct-neutral (#9a9a92). Junta de colado horizontal + 2 grietas finas. Municipal gastado.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 707, function (g) {
+          var b = hexOf('struct-neutral');
+          g.fill(b);
+          for (var i = 0; i < 80; i++) g.px(g.ri(res), g.ri(res), g.pick([
+            shade(b, -0.1), shade(b, 0.08), shade(b, 0.02)
+          ]));
+          g.rect(0, 15, res, 1, shade(b, -0.35));
+          for (var k = 0; k < 2; k++) {
+            var x0 = g.ri(res - 6), y0 = g.ri(res);
+            for (var j = 0; j < 8; j++) g.px(x0 + j, y0, shade(b, -0.35));
+          }
+        });
+      }
+    },
+
+    'floor:plaza_tile': {
+      nameES: 'Baldosa de plaza', use: 'capital',
+      tokens: ['floor-plaza', 'paper-cream', 'struct-neutral'], baseToken: 'floor-plaza',
+      tileM: 2, seamless: true, footstepSurface: 'stone',
+      roughness: 0.9, metalness: 0.02, res: 32, seed: 808,
+      portNotes: 'Damero crema/oscuro con junta oscura. A 20 m lee municipal; a 1 m lee bevel + desgaste.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 808, function (g) {
+          var joint = shade(hexOf('struct-neutral'), -0.35);
+          var tileA = hexOf('floor-plaza');
+          g.fill(joint);
+          var half = res / 2;
+          for (var ty = 0; ty < 2; ty++) for (var tx = 0; tx < 2; tx++) {
+            var X = tx * half + 1, Y = ty * half + 1;
+            var W = half - 1, H = half - 1;
+            var tc = (tx + ty) % 2 === 0 ? tileA : shade(tileA, -0.08);
+            g.rect(X, Y, W, H, tc);
+            g.rect(X, Y, W, 1, shade(tc, 0.15));
+            g.rect(X, Y + H - 1, W, 1, shade(tc, -0.2));
+            for (var k = 0; k < 6; k++) g.px(X + g.ri(W), Y + g.ri(H), shade(tc, -0.15));
+          }
+        });
+      }
+    },
+
+    'floor:sidewalk': {
+      nameES: 'Vereda', use: 'capital',
+      tokens: ['struct-neutral', 'paper-sign'], baseToken: 'struct-neutral',
+      tileM: 2, seamless: true, footstepSurface: 'stone',
+      roughness: 0.95, metalness: 0.02, res: 32, seed: 909,
+      portNotes: 'Losas grises 2×2 con junta oscura. Parecida a plaza_tile pero gris y más "vereda".',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 909, function (g) {
+          var b = hexOf('struct-neutral');
+          var joint = shade(b, -0.4);
+          g.fill(joint);
+          var half = res / 2;
+          for (var ty = 0; ty < 2; ty++) for (var tx = 0; tx < 2; tx++) {
+            var X = tx * half + 1, Y = ty * half + 1;
+            var W = half - 1, H = half - 1;
+            var tc = shade(b, g.pick([-0.05, 0.05, 0.1, -0.1]));
+            g.rect(X, Y, W, H, tc);
+            g.rect(X, Y, W, 1, shade(tc, 0.1));
+            g.rect(X, Y + H - 1, W, 1, shade(tc, -0.15));
+            for (var k = 0; k < 5; k++) g.px(X + g.ri(W), Y + g.ri(H), shade(tc, -0.1));
+          }
+        });
+      }
+    },
+
+    'floor:wood_plank': {
+      nameES: 'Tablón', use: 'build',
+      tokens: ['wood-prop', 'wood-haft', 'res-wood'], baseToken: 'wood-prop',
+      tileM: 2, seamless: true, footstepSurface: 'wood',
+      roughness: 0.9, metalness: 0.02, res: 32, seed: 1010,
+      portNotes: 'Tablón horizontal 4×8 px. Veta + clavos. Reemplaza res-wood/wood-prop en struct:platform de madera.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 1010, function (g) {
+          var b = hexOf('wood-prop');
+          var haft = hexOf('wood-haft');
+          var joint = shade(b, -0.5);
+          g.fill(joint);
+          var rows = 4, rh = res / rows;
+          for (var r = 0; r < rows; r++) {
+            var Y = r * rh + 1;
+            var plank = shade(b, g.pick([-0.05, 0.05, 0.1, 0]));
+            g.rect(0, Y, res, rh - 1, plank);
+            for (var k = 0; k < 4; k++) g.rect(g.ri(res - 8), Y + 1 + g.ri(rh - 2), 4 + g.ri(6), 1, shade(haft, -0.1));
+            g.px(2, Y + Math.floor((rh - 1) / 2), shade(b, -0.55));
+            g.px(res - 3, Y + Math.floor((rh - 1) / 2), shade(b, -0.55));
+          }
+        });
+      }
+    },
+
+    'floor:stone_tile': {
+      nameES: 'Losa de piedra', use: 'build',
+      tokens: ['res-stone', 'struct-neutral'], baseToken: 'res-stone',
+      tileM: 2, seamless: true, footstepSurface: 'stone',
+      roughness: 0.9, metalness: 0.02, res: 32, seed: 1111,
+      portNotes: 'Losa gastada 2×2. Reemplaza res-stone en struct:cube / struct:platform de piedra.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 1111, function (g) {
+          var b = hexOf('res-stone');
+          var joint = shade(b, -0.5);
+          g.fill(joint);
+          var half = res / 2;
+          for (var ty = 0; ty < 2; ty++) for (var tx = 0; tx < 2; tx++) {
+            var X = tx * half + 1, Y = ty * half + 1;
+            var W = half - 1, H = half - 1;
+            var tc = shade(b, g.pick([0, -0.05, 0.05]));
+            g.rect(X, Y, W, H, tc);
+            g.rect(X, Y, W, 1, shade(tc, 0.15));
+            g.rect(X, Y + H - 1, W, 1, shade(tc, -0.2));
+            for (var k = 0; k < 8; k++) g.px(X + g.ri(W), Y + g.ri(H), g.pick([
+              shade(tc, -0.15), shade(tc, 0.1)
+            ]));
+          }
+        });
+      }
+    },
+
+    'floor:metal_grate': {
+      nameES: 'Rejilla metálica', use: 'build',
+      tokens: ['metal-prop', 'res-metal'], baseToken: 'metal-prop',
+      tileM: 1, seamless: true, footstepSurface: 'metal',
+      roughness: 0.55, metalness: 0.5, res: 32, seed: 1212,
+      portNotes: 'Barras 4 px cada 8 px. metalness alto. Reemplaza metal-prop en rejillas de piso / alcantarilla.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 1212, function (g) {
+          var b = hexOf('metal-prop');
+          var hole = shade(b, -0.55);
+          var hi = shade(b, 0.25);
+          var rivet = shade(b, 0.4);
+          g.fill(hole);
+          var step = 8;
+          for (var i = 0; i < 4; i++) {
+            g.rect(i * step, 0, 4, res, b);
+            g.rect(0, i * step, res, 4, b);
+            g.rect(i * step, 0, 1, res, hi);
+            g.rect(0, i * step, res, 1, hi);
+          }
+          for (var a = 0; a < 4; a++) for (var c = 0; c < 4; c++) g.px(a * step + 2, c * step + 2, rivet);
+        });
+      }
+    },
+
+    'floor:rubble': {
+      nameES: 'Escombro', use: 'world',
+      tokens: ['res-stone', 'accent-red', 'wood-prop'], baseToken: 'res-stone',
+      tileM: 2, seamless: true, footstepSurface: 'stone',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 1313,
+      portNotes: 'Escombro de demolición. Ladrillo accent-red + madera rota. Grieta / ruina.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 1313, function (g) {
+          var b = hexOf('res-stone');
+          var brick = hexOf('accent-red');
+          var wood = hexOf('wood-prop');
+          g.fill(shade(b, -0.1));
+          for (var i = 0; i < 60; i++) g.rect(g.ri(res), g.ri(res), 2 + g.ri(3), 2 + g.ri(2), g.pick([
+            shade(b, -0.2), shade(b, 0.1), shade(b, -0.35), shade(b, 0.05)
+          ]));
+          for (var k = 0; k < 4; k++) g.rect(g.ri(res), g.ri(res), 3, 1, brick);
+          for (var k2 = 0; k2 < 2; k2++) g.rect(g.ri(res), g.ri(res), 2, 1, shade(wood, -0.1));
+        });
+      }
+    },
+
+    'floor:sand': {
+      nameES: 'Arena', use: 'world',
+      tokens: ['floor-sand', 'paper-sign'], baseToken: 'floor-sand',
+      tileM: 2, seamless: true, footstepSurface: 'dirt',
+      roughness: 1.0, metalness: 0.0, res: 32, seed: 1414,
+      portNotes: 'Ondulación diagonal 1 px cada 8 px. A 20 m lee playa / médano.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 1414, function (g) {
+          var b = hexOf('floor-sand');
+          g.fill(b);
+          for (var i = 0; i < 80; i++) g.px(g.ri(res), g.ri(res), g.pick([
+            shade(b, 0.1), shade(b, -0.1), shade(b, -0.2)
+          ]));
+          for (var y = 0; y < res; y += 8) for (var x = 0; x < res; x++) {
+            g.px(x, (y + Math.floor(x * 0.5)) % res, shade(b, -0.15));
+          }
+        });
+      }
+    },
+
+    'floor:water_edge': {
+      nameES: 'Borde de agua', use: 'edge',
+      tokens: ['metal-prop', 'flora-leaf', 'ground', 'paper-sign'], baseToken: 'metal-prop',
+      tileM: 1, seamless: false, seamlessAxis: 'x', footstepSurface: 'dirt',
+      roughness: 0.7, metalness: 0.15, res: 32, seed: 1515,
+      portNotes: 'Borde simbólico (franja 1 m). Agua = mix(metal-prop, flora-leaf) → verde-gris. NO agua jugable. Seamless sólo en X.',
+      gen: function (ctx, res) {
+        genTile(ctx, res, 1515, function (g) {
+          var dirt = hexOf('ground');
+          var water = mix(hexOf('metal-prop'), hexOf('flora-leaf'), 0.35);
+          var waterHi = mix(hexOf('metal-prop'), hexOf('flora-leaf'), 0.15);
+          var foam = hexOf('paper-sign');
+          // Mitad superior: tierra/barro
+          g.fill(shade(dirt, -0.1));
+          for (var i = 0; i < 40; i++) g.px(g.ri(res), g.ri(res / 2), shade(dirt, -0.25));
+          // Mitad inferior: agua simbólica
+          g.rect(0, res / 2, res, res / 2, water);
+          // Espuma
+          g.rect(0, res / 2 - 1, res, 2, foam);
+          // Ondas
+          for (var x = 0; x < res; x += 4) g.rect(x, res / 2 + 2 + ((x % 8 === 0) ? 0 : 2), 2, 1, waterHi);
+        });
+      }
+    }
+
+  };
+
+  // =====================================================================
+  // FLOOR_FOOTSTEP_ALIAS — extensiones si el FPS aún no tiene mud/asphalt
+  // =====================================================================
+  var FLOOR_FOOTSTEP_ALIAS = { mud: 'dirt', asphalt: 'stone' };
+
+  // =====================================================================
+  // FLOOR_PROPOSED — listo para FPS_SKETCH.proposed[] (kind: 'floorTile')
+  // =====================================================================
+  var IDS = Object.keys(CATALOG);
+  var FLOOR_PROPOSED = IDS.map(function (id) {
+    var d = CATALOG[id];
+    return {
+      kind: 'floorTile',
+      id: id,
+      nameES: d.nameES,
+      use: d.use,
+      tokens: d.tokens,
+      baseToken: d.baseToken,
+      footstepSurface: d.footstepSurface,
+      tileM: d.tileM,
+      seamless: d.seamless,
+      seamlessAxis: d.seamlessAxis || null,
+      res: d.res,
+      roughness: d.roughness,
+      metalness: d.metalness,
+      portNotes: d.portNotes,
+      status: 'proposed'
+    };
+  });
+
+  // Exports para port / debug
+  window.FLOOR_CATALOG = CATALOG;
+  window.FLOOR_PROPOSED = FLOOR_PROPOSED;
+  window.FLOOR_FOOTSTEP_ALIAS = FLOOR_FOOTSTEP_ALIAS;
+  window.COLOR_FLOOR = COLOR_FLOOR;
+  console.log('[FLOOR v2] catálogo:', IDS.length, 'pisos · propuestos:', FLOOR_PROPOSED.length);
+
+  // =====================================================================
+  // THREE setup
+  // =====================================================================
+  var canvas = document.getElementById('game');
+  var lockEl = document.getElementById('lock');
+  var labelEl = document.getElementById('label');
+
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x1a2028);
+
+  var scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x1a2028, 30, 70);
+
+  var camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(0, 9, 13);
+  camera.rotation.order = 'YXZ';
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.9));
+  var sun = new THREE.DirectionalLight(0xfff2dd, 0.7);
+  sun.position.set(12, 20, 8);
+  scene.add(sun);
+
+  var baseGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshStandardMaterial({ color: 0x0e1216, roughness: 1, metalness: 0 })
+  );
+  baseGround.rotation.x = -Math.PI / 2;
+  baseGround.position.y = -0.05;
+  scene.add(baseGround);
+
+  // =====================================================================
+  // Texturas + galería
+  // =====================================================================
+  function buildTexture(def) {
+    var res = def.res || 32;
+    var c = document.createElement('canvas');
+    c.width = res; c.height = res;
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    def.gen(ctx, res);
+    var tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 1;
+    return tex;
+  }
+
+  function makeLabelTex(id, def) {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 160;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#2a4a2a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 510, 158);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#cfc';
+    ctx.font = 'bold 24px Consolas, monospace';
+    ctx.fillText(id, 256, 38);
+    ctx.font = '16px Consolas, monospace';
+    ctx.fillStyle = '#8a8';
+    ctx.fillText('surface: ' + def.footstepSurface + '  ·  ' + def.nameES, 256, 66);
+    ctx.fillStyle = '#9a9';
+    ctx.fillText('use: ' + def.use + '  ·  base: ' + def.baseToken, 256, 94);
+    ctx.fillStyle = def.seamless ? '#7d7' : '#cc8';
+    var seText = def.seamless ? 'seamless: sí' : 'seamless: parcial';
+    if (!def.seamless && def.seamlessAxis) seText += ' (' + def.seamlessAxis + ')';
+    ctx.fillText(seText + '  ·  tileM: ' + def.tileM, 256, 122);
+    ctx.fillStyle = '#666';
+    ctx.font = '13px Consolas, monospace';
+    ctx.fillText('tokens: ' + def.tokens.join(' · '), 256, 146);
+    var tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    return tex;
+  }
+
+  var COLS = 5, ROWS = 3;
+  var TILE = 2, GAP = 0.7;
+  var SPACING = TILE + GAP;
+  var tiles = [];
+
+  IDS.forEach(function (id, i) {
+    var def = CATALOG[id];
+    var col = i % COLS;
+    var row = Math.floor(i / COLS);
+    var x = (col - (COLS - 1) / 2) * SPACING;
+    var z = (row - (ROWS - 1) / 2) * SPACING;
+
+    var tex = buildTexture(def);
+    tex.repeat.set(TILE / def.tileM, TILE / def.tileM);
+    tex.needsUpdate = true;
+
+    var mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: def.roughness != null ? def.roughness : 0.92,
+      metalness: def.metalness != null ? def.metalness : 0.04,
+      flatShading: true
+    });
+
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(TILE, TILE), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0, z);
+    mesh.userData = {
+      floorId: id,
+      footstepSurface: def.footstepSurface,
+      baseToken: def.baseToken,
+      tokens: def.tokens,
+      def: def
+    };
+    scene.add(mesh);
+
+    var frame = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(TILE, TILE)),
+      new THREE.LineBasicMaterial({ color: 0x2a4a2a })
+    );
+    frame.rotation.x = -Math.PI / 2;
+    frame.position.set(x, 0.005, z);
+    scene.add(frame);
+
+    var labelMat = new THREE.SpriteMaterial({
+      map: makeLabelTex(id, def),
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    });
+    var sprite = new THREE.Sprite(labelMat);
+    sprite.scale.set(2.4, 0.75, 1);
+    sprite.position.set(x, 0.45, z + TILE / 2 + 0.7);
+    scene.add(sprite);
+
+    tiles.push({ id: id, def: def, mesh: mesh, tex: tex, sprite: sprite });
+  });
+
+  // =====================================================================
+  // Controles: fly + mouse-look con pointer lock
+  // =====================================================================
+  var yaw = 0, pitch = -0.72;
+  var keys = Object.create(null);
+  var locked = false;
+  var repeatMult = 1;
+
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+
+  function onLockChange() {
+    locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    keys[e.code] = true;
+    if (e.code === 'KeyR') toggleRepeat();
+  });
+  document.addEventListener('keyup', function (e) { keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (!locked) return;
+    yaw -= e.movementX * 0.0022;
+    pitch -= e.movementY * 0.0022;
+    var maxP = Math.PI / 2.1;
+    if (pitch > maxP) pitch = maxP;
+    if (pitch < -maxP) pitch = -maxP;
+  });
+
+  function toggleRepeat() {
+    repeatMult = repeatMult === 1 ? 2 : 1;
+    tiles.forEach(function (t) {
+      var r = (TILE * repeatMult) / t.def.tileM;
+      t.tex.repeat.set(r, r);
+      t.tex.needsUpdate = true;
+    });
+    updateLabel();
+  }
+
+  function updateLabel() {
+    var seamlessCount = tiles.filter(function (t) { return t.def.seamless; }).length;
+    labelEl.innerHTML =
+      'Pisos: <span class="ok">' + IDS.length + '</span> · ' +
+      'Plano 2×2 m · NearestFilter · sin mipmaps<br>' +
+      'Repeat: <span class="ok">×' + repeatMult + '</span> ' +
+      '(R alterna · test de seamless)<br>' +
+      '<span class="dim">Seamless: ' + seamlessCount + '/' + IDS.length +
+      ' (water_edge = parcial, sólo X)</span><br>' +
+      '<span class="dim">Footstep alias: mud→dirt · asphalt→stone</span>';
+  }
+  updateLabel();
+
+  // =====================================================================
+  // Loop
+  // =====================================================================
+  var clock = new THREE.Clock();
+  var _fwd = new THREE.Vector3();
+  var _right = new THREE.Vector3();
+  var UP = new THREE.Vector3(0, 1, 0);
+
+  function animate() {
+    requestAnimationFrame(animate);
+    var dt = Math.min(0.05, clock.getDelta());
+
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1); else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    var speed = 5.0 * dt;
+    if (keys['KeyW'] || keys['ArrowUp']) camera.position.addScaledVector(_fwd, speed);
+    if (keys['KeyS'] || keys['ArrowDown']) camera.position.addScaledVector(_fwd, -speed);
+    if (keys['KeyD'] || keys['ArrowRight']) camera.position.addScaledVector(_right, speed);
+    if (keys['KeyA'] || keys['ArrowLeft']) camera.position.addScaledVector(_right, -speed);
+    if (keys['KeyQ']) camera.position.y -= speed;
+    if (keys['KeyE']) camera.position.y += speed;
+    if (camera.position.y < 0.5) camera.position.y = 0.5;
+
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  animate();
+})();
+</script>
+</body>
+</html>

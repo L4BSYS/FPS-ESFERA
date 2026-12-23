@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const dir = __dirname;
+// Runtime catalog lives in the FPS js folder; raw inputs stay next to this tool.
+const outDir = path.resolve(dir, '../../../public/games/FPS/js/assets');
 const raw = require(path.join(dir, 'look-gemini-raw.json'));
 const mapFile = require(path.join(dir, 'look-gemini-map.json'));
 const map = mapFile.map || mapFile;
@@ -82,6 +84,7 @@ const body =
   "  try { console.info('[LOOK] catalog merged', Object.keys(DATA).length); } catch (e) {}\n" +
   "})(typeof window !== 'undefined' ? window : this);\n";
 
-fs.writeFileSync(path.join(dir, '00-look-catalog.js'), header + body);
-console.log('wrote', Object.keys(LOOK).length, 'entries', fs.statSync(path.join(dir, '00-look-catalog.js')).size, 'bytes');
+const outFile = path.join(outDir, '00-look-catalog.js');
+fs.writeFileSync(outFile, header + body);
+console.log('wrote', Object.keys(LOOK).length, 'entries', fs.statSync(outFile).size, 'bytes', '→', outFile);
 console.log(Object.keys(LOOK).join(', '));
