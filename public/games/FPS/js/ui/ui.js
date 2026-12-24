@@ -40,8 +40,11 @@ function makeItemSlot(item, opts) {
   if (typeof opts.idx === 'number') el.dataset.idx = String(opts.idx);
   if (opts.refKey) el.dataset.ref = opts.refKey;
   if (opts.key) el.dataset.key = opts.key;
+  if (opts.offerId) el.dataset.offer = String(opts.offerId);
   if (opts.selected) el.classList.add('sel');
   if (opts.equipped) el.classList.add('equipped');
+  if (opts.locked) el.classList.add('locked');
+  if (opts.owned) el.classList.add('owned');
   if (!item) {
     el.classList.add('empty');
     const ico = document.createElement('span');
@@ -75,6 +78,12 @@ function makeItemSlot(item, opts) {
     k.className = 'inv-slot-key';
     k.textContent = opts.keyLabel;
     el.appendChild(k);
+  }
+  if (opts.badge) {
+    const b = document.createElement('span');
+    b.className = 'inv-slot-badge';
+    b.textContent = opts.badge;
+    el.appendChild(b);
   }
   el.title = opts.title || ((item.name || item.id || 'Objeto') + (qty > 1 ? ' ×' + qty : '') + (opts.extraTitle || ''));
   return el;
@@ -205,6 +214,10 @@ function closeTopModal() {
     LaGrietaMapView.closeBig();
     return true;
   }
+  if (typeof marketOpen !== 'undefined' && marketOpen && typeof closeMarket === 'function') {
+    closeMarket();
+    return true;
+  }
   // Billetera: DNI → home → cerrar
   if (typeof LaGrietaWallet !== 'undefined' && LaGrietaWallet.isDniOpen && LaGrietaWallet.isDniOpen()) {
     LaGrietaWallet.closeDni();
@@ -240,6 +253,7 @@ function closeTopModal() {
   }
   if (openModal === 'bench' && typeof toggleBench === 'function') { toggleBench(false); return true; }
   if (openModal === 'container' && typeof toggleContainer === 'function') { toggleContainer(false); return true; }
+  if (openModal === 'market' && typeof closeMarket === 'function') { closeMarket(); return true; }
   if (typeof LEVEL !== 'undefined' && LEVEL.menuOpen && typeof hideMainMenu === 'function') {
       hideMainMenu();
       isGamePaused = false;

@@ -1493,6 +1493,90 @@ input[type="range"] {
   opacity: 0.7;
 }
 .inv-upgrade-tile:hover { opacity: 1; border-color: var(--rg-amber); }
+
+/* Mercado faccional: monedas, progreso, ofertas y trueque de recursos */
+.inv-slot-badge {
+  position: absolute;
+  right: 2px;
+  top: 1px;
+  max-width: 58px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  line-height: 1.1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.75);
+  color: var(--rg-amber);
+  pointer-events: none;
+}
+.inv-slot.locked {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+.inv-slot.owned {
+  border-color: var(--rg-green);
+}
+.inv-slot.owned .inv-slot-badge { color: var(--rg-green); }
+.rg-mcur {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rg-mcur-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 2px solid #2c3a2c;
+  border-radius: 999px;
+  background: #0a0d0a;
+  font-family: 'VT323', monospace;
+  font-size: 17px;
+  line-height: 1.1;
+  color: #cfe3cf;
+  white-space: nowrap;
+}
+.rg-mcur-chip b { font-size: 18px; }
+.rg-mcur-chip.active {
+  background: rgba(255, 179, 0, 0.12);
+  box-shadow: 0 0 8px rgba(255, 179, 0, 0.25);
+  color: #fff;
+}
+.rg-market-prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px;
+  border-bottom: 1px solid var(--rg-line);
+  background: rgba(0, 0, 0, 0.12);
+}
+.rg-market-progtxt {
+  font-family: 'VT323', monospace;
+  font-size: 17px;
+  color: var(--rg-amber);
+  white-space: nowrap;
+}
+.rg-market-progbar {
+  flex: 1;
+  margin: 0;
+  height: 10px;
+}
+.rg-market-progbar .rg-progress-fill.warn {
+  background: linear-gradient(90deg, #8f5e1e, #ffb000);
+}
+.rg-market-msg { color: var(--rg-amber); }
+.rg-market-rates { margin: 0 0 6px; font-size: 16px; }
+.rg-market-offers .inv-slot {
+  min-height: 62px;
+  aspect-ratio: auto;
+  cursor: pointer;
+}
+#marketModal .rg-item-actions .rg-btn { flex: 1 1 auto; }
+#marketModal .rg-item-col { overflow: hidden; }
 #invBelt.rg-belt { justify-content: flex-start; flex-wrap: wrap; margin: 2px 0 6px; }
 #invBelt.rg-belt .inv-slot { width: 52px; height: 52px; aspect-ratio: auto; }
 .rg-inv-detail {

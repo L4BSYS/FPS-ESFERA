@@ -12,6 +12,9 @@ const INV_AMMO_STACK = { pistol: 60, rifle: 120, shotgun: 30, energy: 60 };
 const INV_RESOURCE_NAMES = { wood: 'Madera', stone: 'Piedra', metal: 'Metal' };
 const INV_AMMO_NAMES = { pistol: 'Pistola', rifle: 'Rifle', shotgun: 'Escopeta', energy: 'Energía' };
 const INV_BELT_SLOTS = 5;
+// Economía faccional: una moneda y un progreso de mercado por facción.
+const INV_CURRENCY_KEYS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
+const INV_MARKET_FACTIONS = INV_CURRENCY_KEYS;
 // La mochila arranca con "bolsillos" y cada mejora suma espacios.
 const INV_BAG_TIERS = [
     { tier: 0, name: 'Bolsillos', slots: 8, desc: 'Lo que llevás encima desde el principio.' },
@@ -33,6 +36,7 @@ class Inventory {
         this.selectedSlot = 0;
         this.craftedFlags = {};
         this._keys = [];
+        this._resetEconomy();
         this._suspendPersist = false;
         this._installPools();
         this.updateInventoryUI();
@@ -83,12 +87,24 @@ class Inventory {
 
     serializeProfile() {
         const equipped = this.equippedItem ? this.findSlot(this.equippedItem) : null;
+        const currencies = {};
+        const marketProgress = {};
+        INV_CURRENCY_KEYS.forEach((k) => {
+            currencies[k] = Math.max(0, Math.floor(this.currencies[k] || 0));
+            const p = this.marketProgress && this.marketProgress[k] ? this.marketProgress[k] : null;
+            marketProgress[k] = {
+                xp: Math.max(0, Math.floor(p && p.xp || 0)),
+                trades: Math.max(0, Math.floor(p && p.trades || 0))
+            };
+        });
         return {
             v: 1,
             bagTier: this.bagTier | 0,
             selectedSlot: this.selectedSlot | 0,
             craftedFlags: Object.assign({}, this.craftedFlags || {}),
             keys: (this._keys || []).map(function (k) { return { id: k.id, name: k.name }; }),
+            currencies: currencies,
+            marketProgress: marketProgress,
             bag: this.slots.map((s) => this._packSlot(s)),
             belt: this.quickSlots.map((s) => this._packSlot(s)),
             equipped: equipped ? { area: equipped.area, idx: equipped.idx } : null
@@ -118,6 +134,7 @@ class Inventory {
                 ? data.keys.filter(function (k) { return k && k.id; })
                     .map(function (k) { return { id: k.id, name: k.name || k.id }; })
                 : [];
+            this._hydrateEconomy(data);
             this.selectedSlot = Math.max(0, Math.min(INV_BELT_SLOTS - 1, data.selectedSlot | 0));
             this.equippedItem = null;
             if (data.equipped && (data.equipped.area === 'belt' || data.equipped.area === 'bag')) {
@@ -168,6 +185,76 @@ class Inventory {
 
     clearProfile() {
         try { localStorage.removeItem(INV_PROFILE_KEY); } catch (e) {}
+    }
+
+    // ---------- Economía faccional: monedas + progreso de mercado ----------
+    _resetEconomy() {
+        this.currencies = {};
+        this.marketProgress = {};
+        INV_CURRENCY_KEYS.forEach((k) => {
+            this.currencies[k] = 0;
+            this.marketProgress[k] = { xp: 0, trades: 0 };
+        });
+    }
+
+    _hydrateEconomy(data) {
+        this.currencies = {};
+        this.marketProgress = {};
+        const cur = data && data.currencies && typeof data.currencies === 'object' ? data.currencies : {};
+        const mkt = data && data.marketProgress && typeof data.marketProgress === 'object' ? data.marketProgress : {};
+        INV_CURRENCY_KEYS.forEach((k) => {
+            const n = Number(cur[k]);
+            this.currencies[k] = isFinite(n) && n > 0 ? Math.floor(n) : 0;
+            const p = mkt[k] && typeof mkt[k] === 'object' ? mkt[k] : null;
+            const xp = p ? Number(p.xp) : 0;
+            const trades = p ? Number(p.trades) : 0;
+            this.marketProgress[k] = {
+                xp: isFinite(xp) && xp > 0 ? Math.floor(xp) : 0,
+                trades: isFinite(trades) && trades > 0 ? Math.floor(trades) : 0
+            };
+        });
+    }
+
+    getCurrency(key) {
+        if (!INV_CURRENCY_KEYS.includes(key)) return 0;
+        return Math.max(0, Math.floor(this.currencies[key] || 0));
+    }
+
+    addCurrency(key, amount) {
+        if (!INV_CURRENCY_KEYS.includes(key)) return 0;
+        const add = Math.floor(Number(amount) || 0);
+        if (add <= 0) return 0;
+        this.currencies[key] = this.getCurrency(key) + add;
+        this._changed();
+        return add;
+    }
+
+    spendCurrency(key, amount) {
+        if (!INV_CURRENCY_KEYS.includes(key)) return false;
+        const cost = Math.floor(Number(amount) || 0);
+        if (cost < 0) return false;
+        if (this.getCurrency(key) < cost) return false;
+        this.currencies[key] = this.getCurrency(key) - cost;
+        if (cost > 0) this._changed();
+        return true;
+    }
+
+    getMarketProgress(key) {
+        const p = this.marketProgress && this.marketProgress[key] ? this.marketProgress[key] : null;
+        return {
+            xp: Math.max(0, Math.floor(p && p.xp || 0)),
+            trades: Math.max(0, Math.floor(p && p.trades || 0))
+        };
+    }
+
+    addMarketProgress(key, xpGain, tradeGain) {
+        if (!INV_CURRENCY_KEYS.includes(key)) return null;
+        const p = this.getMarketProgress(key);
+        p.xp += Math.max(0, Math.floor(Number(xpGain) || 0));
+        p.trades += Math.max(0, Math.floor(Number(tradeGain) || 0));
+        this.marketProgress[key] = p;
+        this._changed();
+        return this.getMarketProgress(key);
     }
 
     // ---------- Vistas compatibles: resources / ammo ----------
@@ -695,6 +782,7 @@ class Inventory {
         this.selectedSlot = 0;
         this.craftedFlags = {};
         this._keys = [];
+        this._resetEconomy();
         this._changed();
     }
 
@@ -741,6 +829,7 @@ class Inventory {
         try { this.updateAmmoUI(); } catch (e) {}
         try { this.updateWeaponHUD(); } catch (e) {}
         try { if (typeof updateResourceHUD === 'function') updateResourceHUD(); } catch (e) {}
+        try { if (typeof marketOpen !== 'undefined' && marketOpen && typeof refreshMarketModal === 'function') refreshMarketModal(); } catch (e) {}
         try { if (typeof invOpen !== 'undefined' && invOpen && typeof refreshInvModal === 'function') refreshInvModal(); } catch (e) {}
         try { if (typeof refreshCraftUI === 'function') refreshCraftUI(); } catch (e) {}
         try {

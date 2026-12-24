@@ -241,7 +241,8 @@ function endModalPause() {
   } catch (e) {}
   if ((typeof invOpen !== 'undefined' && invOpen) ||
       (typeof benchOpen !== 'undefined' && benchOpen) ||
-      (typeof containerOpen !== 'undefined' && containerOpen)) {
+      (typeof containerOpen !== 'undefined' && containerOpen) ||
+      (typeof marketOpen !== 'undefined' && marketOpen)) {
     return;
   }
   try {
@@ -260,6 +261,7 @@ function shouldSuppressUnlockPause() {
   if (suppressUnlockPause) return true;
   if (typeof cartelOpen !== 'undefined' && cartelOpen) return true;
   if (typeof totemOpen !== 'undefined' && totemOpen) return true;
+  if (typeof marketOpen !== 'undefined' && marketOpen) return true;
   try {
     if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) return true;
     if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isBigOpen && LaGrietaLore.isBigOpen()) return true;
@@ -271,7 +273,7 @@ function shouldSuppressUnlockPause() {
     if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) return true;
   } catch (e) {}
   try {
-    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet' || openModal === 'dialog')) return true;
+    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet' || openModal === 'dialog' || openModal === 'market')) return true;
   } catch (e) {}
   return false;
 }

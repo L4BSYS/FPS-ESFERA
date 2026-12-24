@@ -138,6 +138,11 @@
     'faction:red': { id: 'faction:red', nameES: 'Rojos', class: 'bando', glyph: '', glyphFuture: null, colorToken: 'faction-red-world' },
     'faction:blue': { id: 'faction:blue', nameES: 'Azules', class: 'bando', glyph: '', glyphFuture: null, colorToken: 'faction-blue-world' },
     'faction:yellow': { id: 'faction:yellow', nameES: 'Amarillos', class: 'bando', glyph: '', glyphFuture: null, colorToken: 'faction-yellow-world' },
+
+    // --- monedas faccionales (economía de mercado) ---
+    'currency:peronia': { id: 'currency:peronia', nameES: 'Peronio', class: 'moneda', glyph: '₱', glyphFuture: null, colorToken: 'faction-red-ui', aliases: ['peronio', 'peronios'] },
+    'currency:chetoslovakia': { id: 'currency:chetoslovakia', nameES: 'Chetodólar', class: 'moneda', glyph: 'C$', glyphFuture: null, colorToken: 'faction-blue-ui', aliases: ['chetodolar', 'chetodolares'] },
+    'currency:franjaDegrassa': { id: 'currency:franjaDegrassa', nameES: 'Grasso', class: 'moneda', glyph: 'G$', glyphFuture: null, colorToken: 'faction-yellow-ui', aliases: ['grasso', 'grassos'] },
     'zone:heal': { id: 'zone:heal', nameES: 'Zona cura', class: 'zona', glyph: '', glyphFuture: null, colorToken: 'zone-heal' },
     'zone:spawn': { id: 'zone:spawn', nameES: 'Zona spawn', class: 'zona', glyph: '', glyphFuture: null, colorToken: 'zone-spawn' },
     'zone:damage': { id: 'zone:damage', nameES: 'Zona daño', class: 'zona', glyph: '', glyphFuture: null, colorToken: 'zone-damage' },

@@ -4,12 +4,12 @@
   'use strict';
 
   var V = {
-    config: 6, identity: 16, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
-    systems: 42, worlddata: 14, vfx: 3, bodyRig: 19, melee: 9,
+    config: 6, identity: 17, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
+    systems: 43, worlddata: 14, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 1, player: 2, npcClass: 1, npcPresence: 35,
-    inventory: 14, entities: 28, spawns: 23, build: 37, containers: 14, zones: 10, tech: 13,
-    menu: 19, wallet: 2, dialog: 14, init: 7, controls: 19, loop: 34, audio: 12,
-    serialize: 7, ui: 25, ambience: 7, levels: 46, cloud: 1, boot: 10,
+    inventory: 15, entities: 28, spawns: 23, build: 37, containers: 14, zones: 10, tech: 13,
+    menu: 19, wallet: 2, dialog: 15, init: 7, controls: 20, loop: 34, audio: 12,
+    serialize: 7, ui: 26, marketUi: 3, ambience: 7, levels: 46, cloud: 1, boot: 10,
     gov: 21, market: 1, house: 4, office: 2, lore: 6, territory: 8, hive: 16,
     playground: 35, tutorial: 10, lab: 12,
     onlineConfig: 1, net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
@@ -58,6 +58,7 @@
         q('js/engine/audio.js', V.audio),
         q('js/persist/serialize.js', V.serialize),
         q('js/ui/ui.js', V.ui),
+        q('js/ui/market.js', V.marketUi),
         q('js/engine/ambience.js', V.ambience),
         q('js/levels/manager.js', V.levels),
         q('js/persist/cloud.js', V.cloud),

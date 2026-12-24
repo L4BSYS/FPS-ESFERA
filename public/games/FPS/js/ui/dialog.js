@@ -101,6 +101,16 @@
           if (LaGrietaWallet.open) LaGrietaWallet.open();
           if (action === 'openDni' && LaGrietaWallet.openDni) LaGrietaWallet.openDni();
         }
+        return;
+      }
+      if (String(action).indexOf('openMarket') === 0) {
+        var mk = String(action);
+        var faction = mk.indexOf(':') >= 0 ? mk.slice(mk.indexOf(':') + 1) : '';
+        if (typeof LaGrietaMarket !== 'undefined' && LaGrietaMarket.open) {
+          LaGrietaMarket.open(faction);
+        } else if (typeof openMarket === 'function') {
+          openMarket(faction);
+        }
       }
     } catch (e) {}
   }
@@ -234,6 +244,11 @@
         toggleInventory();
       }
     } catch (e) {}
+    try {
+      if (typeof marketOpen !== 'undefined' && marketOpen && typeof closeMarket === 'function') {
+        closeMarket();
+      }
+    } catch (eMkt) {}
     // No cerrar ficha Lore si esta Lectura la posee (PR1).
     if (opts.skipLoreText) return;
     try {
@@ -919,11 +934,11 @@
         toast: 'Charla en el Conurbano'
       },
       puesto: {
-        face: ['Verdulería', 'Sin stock', 'E · puesto'],
-        title: 'Puesto · verdulería',
-        prompt: '[E] Puesto',
-        boot: ['> verdulería Conurbano', '> stock: vacío (v1)', '> volvé más tarde'],
-        toast: 'Puesto sin stock'
+        face: ['Feria Peronia', 'Peronios', 'E · mercado'],
+        title: 'Mercado · Feria Peronia',
+        prompt: '[E] Mercado',
+        boot: ['> Feria Peronia (Conurbano)', '> moneda local: Peronio (₱)', '> comprá, vendé recursos y mejorá tu equipo'],
+        toast: 'Mercado Peronia'
       }
     },
     chetoslovakia: {
@@ -949,11 +964,11 @@
         toast: 'Charla en Cheto Hills'
       },
       puesto: {
-        face: ['Boutique', 'Closed', 'E · puesto'],
-        title: 'Puesto · boutique',
-        prompt: '[E] Puesto',
-        boot: ['> boutique Cheto Hills', '> stock: coming soon', '> thank you for waiting'],
-        toast: 'Boutique cerrada'
+        face: ['Boutique', 'Chetodólares', 'E · mercado'],
+        title: 'Mercado · Boutique Cheto Hills',
+        prompt: '[E] Mercado',
+        boot: ['> Boutique Cheto Hills', '> moneda local: Chetodólar (C$)', '> stock premium, mejoras y trueque de recursos'],
+        toast: 'Mercado Chetoslovakia'
       }
     },
     franjaDegrassa: {
@@ -974,16 +989,16 @@
         title: 'Portero de Villa Esperanza',
         prompt: '[E] Hablar',
         hola: 'Ey. Primera vez en Esperanza, ¿no? Acá sobrevivimos con estilo. ¿Qué buscás?',
-        mirar: 'Ancla al medio, puertas a pelear tiles, ventanilla de la junta. La feria todavía sin mercadería.',
+        mirar: 'Ancla al medio, puertas a pelear tiles, ventanilla de la junta. La feria compra recursos del afuera y vende mejoras.',
         laburo: 'El taller llega. Por ahora mirá la plaza y bancá el barrio.',
         toast: 'Charla en Villa Esperanza'
       },
       puesto: {
-        face: ['Trueque', 'Cerrado', 'E · puesto'],
-        title: 'Puesto · trueque',
-        prompt: '[E] Puesto',
-        boot: ['> feria Villa Esperanza', '> trueque: sin mercadería (v1)', '> volvé cuando haya stock'],
-        toast: 'Trueque cerrado'
+        face: ['Trueque', 'Grassos', 'E · mercado'],
+        title: 'Mercado · Trueque Villa Esperanza',
+        prompt: '[E] Mercado',
+        boot: ['> Trueque Villa Esperanza', '> moneda local: Grasso (G$)', '> traé recursos del afuera y canjeá por mejoras'],
+        toast: 'Mercado Franja'
       }
     }
   };
@@ -1129,15 +1144,13 @@
         boot: {
           message: p.boot,
           options: [
-            { label: '[1] consultar stock', next: 'stock' },
+            {
+              label: '[1] abrir mercado',
+              next: null,
+              action: 'openMarket:' + fk,
+              feedback: { flag: 'hub_puesto_ok_' + fk, toast: p.toast }
+            },
             { label: '[2] salir', next: null, feedback: { toast: p.toast } }
-          ]
-        },
-        stock: {
-          message: ['> sin mercadería en v1', '> flag puesto_ok', '> volvé más adelante'],
-          options: [
-            { label: '[volver]', next: 'boot', feedback: { flag: 'hub_puesto_ok_' + fk } },
-            { label: '[salir]', next: null, feedback: { toast: p.toast } }
           ]
         }
       }

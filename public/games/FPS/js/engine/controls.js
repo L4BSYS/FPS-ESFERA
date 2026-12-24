@@ -154,6 +154,7 @@
           }
           if (typeof benchOpen !== 'undefined' && benchOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleBench(false); return; }
           if (typeof containerOpen !== 'undefined' && containerOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleContainer(false); return; }
+          if (typeof marketOpen !== 'undefined' && marketOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleMarket(false); return; }
           if (isGamePaused) return; // Ignore game keys if paused
 
           // Combat Lab restart (F8) — before lowercasing (e.key is 'F8')
