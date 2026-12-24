@@ -426,6 +426,12 @@ function buildQuadrantLevel(def) {
       placeGovBuildingForCapital(factionKey);
     }
   } catch (e) { console.warn('gov_building capital', e); }
+  // Casa faccional después del scrub natural del municipio.
+  try {
+    if (typeof tryPlaceFactionHouseForCurrentCapital === 'function') {
+      tryPlaceFactionHouseForCurrentCapital({ faction: factionKey });
+    }
+  } catch (eHouse) { console.warn('faction house capital', eHouse); }
 }
 
 // ------------------------------------------------------------
@@ -848,11 +854,12 @@ function loadLevel(id, opts) {
     }
     // Ambiente (cielo / luz / oscuridad) y fauna neuronal del mundo
     try { if (typeof applyLevelAmbience === 'function') applyLevelAmbience(def); } catch (e) {}
-    // Tutorial paso 0 / lab: sin fauna neuronal (jaula controlada).
-    // Fauna: no en tutorial/lab; diferida si el menú madre sigue al frente (holdAtMenu).
+    // Tutorial/lab: sin fauna. Capital urbana: sin fauna de harvest/ambiente.
+    // Diferida si el menú madre sigue al frente (holdAtMenu).
     var skipFauna = def.kind === 'tutorial' || def.kind === 'lab' ||
       (typeof DIRECTOR !== 'undefined' && DIRECTOR && DIRECTOR.active) ||
-      !!(opts.holdAtMenu || LEVEL.awaitingDeploy);
+      !!(opts.holdAtMenu || LEVEL.awaitingDeploy) ||
+      (typeof isGovCapitalSession === 'function' && isGovCapitalSession());
     if (!skipFauna) {
       try {
         if (typeof spawnNeuralFauna === 'function') {
@@ -1032,6 +1039,21 @@ function goThroughDoor(door) {
   const rootSpec = (rootDoor && rootDoor.userData && rootDoor.userData.target) ||
     (door && door.userData && door.userData.target);
   if (!rootSpec || !rootSpec.to) return;
+  // Oficina municipal: pocket in-scene (no loadLevel / no tirar host cuadrante).
+  if (rootSpec.to === 'gov_office' || rootSpec.to === 'gov_office_exit') {
+    try {
+      if (rootSpec.to === 'gov_office_exit') {
+        if (typeof exitGovOfficePocket === 'function') exitGovOfficePocket();
+        else if (typeof lvToast === 'function') lvToast('Salida de oficina no disponible');
+      } else {
+        if (typeof enterGovOfficePocket === 'function') enterGovOfficePocket();
+        else if (typeof lvToast === 'function') lvToast('Oficina no cargada');
+      }
+    } catch (eOffice) {
+      console.warn('[door] gov office pocket', eOffice);
+    }
+    return;
+  }
   // Puerta entre cuadrantes: soft travel en la misma sesión (fade + loadLevel).
   // Fallback a full reload sólo si el host de cuadrante no está montado.
   if (rootSpec.quadrant) {

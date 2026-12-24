@@ -399,6 +399,9 @@
         npc: { dx: xI, dz: rowZ, rotY: 0 },
         puesto: { dx: xO, dz: rowZ, rotY: 0 }
       },
+      // Casa faccional: oeste de la plaza, visible al acercarse desde el sur.
+      // Más cerca que -14 para no quedar “fuera de cámara” en el approach.
+      house: { x: doorX - 10, z: doorZ + 4.5, rotY: 0 },
       anchor: { x: doorX, z: anchorZ }
     };
   }
@@ -448,9 +451,11 @@
     mesh.isStatic = true;
     mesh.userData.solid = true;
 
-    // Collider cuerpo (sin plaza/escalones). IMPORTANTE: visible=true + opacity 0
-    // — resolveCollisions saltea !obj.visible y te dejan meter adentro del mesh.
-    var fp = mesh.userData.footprint || { w: 16, d: 10, h: 10 };
+    // Collider cuerpo + escalones (estilo casa): no dejar caminar “adentro” del mesh.
+    // Deja un hueco fino en la puerta para el portal. visible=true + opacity 0
+    // (resolveCollisions saltea !obj.visible).
+    var fp = mesh.userData.footprint || { w: 16, d: 10, h: 10, front: 2.55 };
+    var front = typeof fp.front === 'number' ? fp.front : 2.55;
     var hit = mesh.userData.collideMesh || null;
     if (!hit) {
       var hitMat = new THREE.MeshBasicMaterial({
@@ -459,15 +464,19 @@
         depthWrite: false,
         color: 0xff00ff
       });
+      // Profundidad = cuerpo + ~70% de escalones; shift +Z hacia la fachada.
+      var colD = (fp.d || 10) + front * 0.7;
+      var colZ = front * 0.32;
       hit = new THREE.Mesh(
-        new THREE.BoxGeometry(fp.w * 0.98, fp.h * 0.92, fp.d * 0.98),
+        new THREE.BoxGeometry((fp.w || 16) * 0.96, (fp.h || 10) * 0.9, colD),
         hitMat
       );
-      hit.position.set(0, fp.h * 0.46, 0);
+      hit.position.set(0, (fp.h || 10) * 0.45, colZ);
       hit.name = 'GovBuildingCollider';
       hit.visible = true;
       hit.userData.solid = true;
       hit.userData.govCollider = true;
+      hit.userData.lookCollider = true;
       hit.isStatic = true;
       mesh.add(hit);
       mesh.userData.collideMesh = hit;
@@ -476,6 +485,7 @@
     hit.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
     hit.userData.solid = true;
     hit.userData.govCollider = true;
+    hit.userData.lookCollider = true;
     hit.isStatic = true;
     mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(hit);
 
@@ -496,27 +506,34 @@
       } catch (e) {}
     }
 
-    // Portal: hitbox solo en el hueco (visible=true + opacity 0 para pasar el filtro de raycast).
-    var doorTo = opts.doorTo != null ? opts.doorTo : 'tutorial';
+    // Portal generoso EN LA PLAZA frente a la puerta (no solo el hueco puntual).
+    // visible=true + opacity 0 para raycast/E.
+    var doorTo = opts.doorTo != null ? opts.doorTo : 'gov_office';
     var da = mesh.userData.doorAnchor;
     var door = null;
     var invisiblePortal = opts.invisiblePortal !== false;
     if (da && typeof createLockedDoor === 'function' && doorTo) {
       var cfgDoor = GOV_VARIANTS[variant] || GOV_VARIANTS.middle;
-      var local = new THREE.Vector3(da.x, Math.max(1.2, (cfgDoor.doorH || 3.2) * 0.5), da.z + 0.15);
+      // Adelante de la fachada (~2 m hacia la plaza) + centro a altura torso.
+      var local = new THREE.Vector3(
+        da.x,
+        Math.max(1.35, (cfgDoor.doorH || 3.2) * 0.45),
+        da.z + 2.1
+      );
       mesh.localToWorld(local);
       door = createLockedDoor(local);
       door.rotation.y = rotY + (da.rotY || 0);
-      // Geo base 2×4×0.2 → aproximar doorW×doorH del prop
-      var sx = (cfgDoor.doorW || 2.6) / 2;
-      var sy = (cfgDoor.doorH || 3.2) / 4;
-      door.scale.set(sx, sy, 1.2);
+      // Geo base 2×4×0.2 → volumen generoso (~5 m ancho × ~3.2 alto × ~3.5 profundo).
+      var sx = Math.max(2.4, (cfgDoor.doorW || 2.6) * 1.9) / 2;
+      var sy = Math.max(3.0, (cfgDoor.doorH || 3.2) * 1.05) / 4;
+      var sz = 3.5 / 0.2;
+      door.scale.set(sx, sy, sz);
       door.updateMatrixWorld(true);
       door.userData.portal = true;
       door.userData.locked = false;
       door.userData.requiredKey = null;
       door.userData.target = { to: doorTo };
-      door.userData.targetName = doorTo;
+      door.userData.targetName = doorTo === 'gov_office' ? 'Oficina' : doorTo;
       door.userData.govBuilding = true;
       door.name = 'GovPortalDoor';
       if (invisiblePortal) {
@@ -638,18 +655,27 @@
 
   function _govClutterProtected(obj) {
     if (!obj) return true;
-    var ud = obj.userData || {};
-    if (ud.govPlazaShowcase || ud.govCapitalDecor || ud.govCapitalFloor || ud.isFloorPatch) return true;
-    if (ud.kind === 'govBuilding' || ud.govBuilding || ud.govCollider || ud.govPlaza === false) return true;
-    if (ud.portal || obj.isDoor || ud.isDoor) return true;
-    if (ud.isTotem || ud.kind === 'totem' || ud.totem) return true;
-    if (ud.isCartel || ud.kind === 'cartel' || ud.cartel) return true;
-    if (ud.factionAnchor || ud.kind === 'factionAnchor' || ud.isFactionAnchor) return true;
-    if (ud.capitalHub || ud.hubSlot || ud.dialogProp || ud.hubNpc) return true;
-    if (ud.kind === 'workbench' || ud.isWorkbench) return true;
-    if (ud.kind === 'chest' || ud.isChest || ud.kind === 'dispenser' || ud.isDispenser) return true;
-    if (ud.kind === 'npc' || ud.isNpc) return true;
-    if (obj.name && /^(Gov|FactionAnchor|Portal|Totem|Cartel|Hub)/i.test(String(obj.name))) return true;
+    // Subir por padres: el scrub no debe vaciar hijos de casa/mercado/gov.
+    var node = obj;
+    var hops = 0;
+    while (node && hops < 12) {
+      var ud = node.userData || {};
+      if (ud.govPlazaShowcase || ud.govCapitalDecor || ud.govCapitalFloor || ud.isFloorPatch) return true;
+      if (ud.urbanMarket || ud.kind === 'urbanMarket') return true;
+      if (ud.urbanHouse || ud.kind === 'urbanHouse') return true;
+      if (ud.kind === 'govBuilding' || ud.govBuilding || ud.govCollider || ud.govPlaza === false) return true;
+      if (ud.portal || node.isDoor || ud.isDoor) return true;
+      if (ud.isTotem || ud.kind === 'totem' || ud.totem) return true;
+      if (ud.isCartel || ud.kind === 'cartel' || ud.cartel) return true;
+      if (ud.factionAnchor || ud.kind === 'factionAnchor' || ud.isFactionAnchor) return true;
+      if (ud.capitalHub || ud.hubSlot || ud.dialogProp || ud.isDialogProp || ud.hubNpc) return true;
+      if (ud.kind === 'workbench' || ud.isWorkbench) return true;
+      if (ud.kind === 'chest' || ud.isChest || ud.kind === 'dispenser' || ud.isDispenser) return true;
+      if (ud.kind === 'npc' || ud.isNpc) return true;
+      if (node.name && /^(Gov|FactionAnchor|Portal|Totem|Cartel|Hub|house_|market_)/i.test(String(node.name))) return true;
+      node = node.parent;
+      hops++;
+    }
     return false;
   }
 
@@ -682,17 +708,30 @@
     return true;
   }
 
+  function _govIsNaturalClutterId(id) {
+    id = String(id || '');
+    return /^(decor:tree|decor:rock|decor:mushroom|decor:house|tutorial_crate|node:|branch|pebble|scrap)$/.test(id) ||
+      /^node:/.test(id);
+  }
+
+  function _govIsNaturalLooseKey(key) {
+    return /^(branch|pebble|scrap|food|toxin|bandage|pistolAmmo|pistol_ammo)$/.test(String(key || ''));
+  }
+
   /**
-   * Saca nodos, ramitas/piedras/chatarras y decor sólido de la plaza+ancla
-   * para no trabar NPCs que salen del tótem.
+   * Saca nodos / loose / decor natural.
+   * opts.wholeMap — todo el nivel (capital urbana).
+   * Sin wholeMap — solo plaza+ancla (keep-out) para no trabar NPCs del tótem.
    */
   function clearGovCapitalPlazaClutter(opts) {
     opts = opts || {};
-    var keep = opts.keepOut || getGovCapitalKeepOut(opts.layout);
+    var wholeMap = !!opts.wholeMap;
+    var keep = wholeMap ? null : (opts.keepOut || getGovCapitalKeepOut(opts.layout));
     var removed = 0;
     var _wp = null;
 
     function inZone(obj) {
+      if (wholeMap) return !!obj;
       if (!obj) return false;
       try {
         if (typeof THREE !== 'undefined' && obj.getWorldPosition) {
@@ -703,12 +742,6 @@
         if (obj.position) return pointInGovCapitalKeepOut(obj.position.x, obj.position.z, keep);
       } catch (e) {}
       return false;
-    }
-
-    function isClutterId(id) {
-      id = String(id || '');
-      return /^(decor:tree|decor:rock|decor:mushroom|decor:house|tutorial_crate|node:|branch|pebble|scrap)$/.test(id) ||
-        /^node:/.test(id);
     }
 
     if (typeof resourceNodes !== 'undefined' && resourceNodes) {
@@ -722,7 +755,7 @@
         var key = (it.userData && (it.userData.itemKey || it.userData.lookId)) || it.name || '';
         var clutterPickup = !!(it.isPickupable || it.isCollectible ||
           (it.userData && (it.userData.autoResource || it.userData.autoLoose)) ||
-          /^(branch|pebble|scrap|food|toxin|bandage|pistolAmmo|pistol_ammo)$/.test(String(key)));
+          _govIsNaturalLooseKey(key));
         if (clutterPickup && _govScrubClutterObject(it)) removed++;
       });
     }
@@ -734,8 +767,11 @@
         if (!inZone(o)) return;
         var ud = o.userData || {};
         var id = ud.lookId || ud.identityId || '';
-        var clutter = !!(o.isResourceNode || ud.autoResource || ud.autoLoose || isClutterId(id) ||
-          (ud.solid && isClutterId(ud.lookId || ud.identityId || o.name)));
+        // wholeMap: solo naturales/harvest (no decor showcase protegido arriba).
+        var clutter = !!(o.isResourceNode || ud.autoResource || ud.autoLoose ||
+          (wholeMap
+            ? (/^node:/.test(id) || _govIsNaturalLooseKey(id) || _govIsNaturalLooseKey(o.name))
+            : (_govIsNaturalClutterId(id) || (ud.solid && _govIsNaturalClutterId(ud.lookId || ud.identityId || o.name)))));
         if (!clutter) return;
         doomed.push(o);
       });
@@ -749,9 +785,20 @@
       });
     }
     try {
-      console.warn('[gov] plaza clutter cleared', { removed: removed, keep: keep });
+      console.warn(wholeMap ? '[gov] capital natural scrub' : '[gov] plaza clutter cleared', {
+        removed: removed,
+        wholeMap: wholeMap,
+        keep: keep
+      });
     } catch (eLog) {}
     return removed;
+  }
+
+  /** Capital urbana: limpia nodos/loose en todo el footprint. */
+  function clearGovCapitalNaturalResources(opts) {
+    opts = opts || {};
+    opts.wholeMap = true;
+    return clearGovCapitalPlazaClutter(opts);
   }
 
   /**
@@ -780,16 +827,17 @@
       x: layout.building.x,
       z: layout.building.z,
       rotY: layout.building.rotY,
-      doorTo: 'tutorial',
+      doorTo: 'gov_office',
       factionBand: band,
       invisiblePortal: true
     });
-    // Primero basura procedural; después piso plaza + showcase (protegido del clear).
-    try { clearGovCapitalPlazaClutter({ layout: layout }); } catch (eCl) {}
+    // Primero naturales de todo el sector; después piso plaza + showcase (protegido).
+    try { clearGovCapitalNaturalResources({ layout: layout }); } catch (eCl) {}
     try {
       if (typeof placeGovCapitalPlazaFloors === 'function') placeGovCapitalPlazaFloors(layout);
     } catch (eFl) {}
     try { placeGovCapitalPlazaExtras({ layout: layout, factionBand: band }); } catch (ePl) {}
+    // Casa: tryPlaceFactionHouseForCurrentCapital (después del scrub de totems/host).
     try {
       console.warn('[gov] capital placed', {
         variant: variant,
@@ -939,4 +987,5 @@
   global.pointInGovCapitalKeepOut = pointInGovCapitalKeepOut;
   global.isGovCapitalKeepOutActive = isGovCapitalKeepOutActive;
   global.clearGovCapitalPlazaClutter = clearGovCapitalPlazaClutter;
+  global.clearGovCapitalNaturalResources = clearGovCapitalNaturalResources;
 })(typeof window !== 'undefined' ? window : this);

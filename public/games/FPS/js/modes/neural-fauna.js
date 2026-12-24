@@ -398,6 +398,10 @@ function clearNeuralFauna() {
 function spawnNeuralFauna(def) {
   clearNeuralFauna();
   if (typeof scene === 'undefined' || !scene) return;
+  // Capital faccional: asentamiento urbano, sin fauna neural.
+  try {
+    if (typeof isGovCapitalSession === 'function' && isGovCapitalSession()) return;
+  } catch (eCap) {}
   const size = (def && def.size) || 120;
   const half = Math.max(8, size / 2 - 10);
   const dark = neuralIsDark();

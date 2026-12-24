@@ -1185,6 +1185,14 @@
       if (opts.clear) clearAutoResources();
       if (typeof createResourceNode !== 'function' || typeof scene === 'undefined') return { nodes: 0, loose: 0 };
 
+      // Capital faccional = asentamiento urbano: recolección afuera del sector.
+      try {
+          if (typeof isGovCapitalSession === 'function' && isGovCapitalSession()) {
+              try { console.warn('[resources] skipped: capital'); } catch (eLog) {}
+              return { nodes: 0, loose: 0, skipped: 'capital' };
+          }
+      } catch (eCap) {}
+
       const size = Math.max(40, (def && def.size) || 120);
       const level = (def && def.resourceLevel) || 'normal';
       const target = resourceTargetCount(size, level);

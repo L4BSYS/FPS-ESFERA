@@ -1531,6 +1531,11 @@
     var base = LEVEL.defs['mundo-1'];
     var herePlace = placeNameOf(placeForQuadrant(state.quadrantId));
     base.name = 'Cuadrante ' + state.quadrantId + ' · tile ' + currentTileIndex() + (herePlace ? ' · ' + herePlace : '');
+    // Capital = urbano: sin recursos procedurales (recolección afuera).
+    try {
+      if (!base._resourceLevelDefault) base._resourceLevelDefault = base.resourceLevel || 'normal';
+      base.resourceLevel = capitalOwnerOf(state.quadrantId) ? 'none' : base._resourceLevelDefault;
+    } catch (eRes) {}
     var arrive = (arriveOverride || params.get('arrive') || '').toLowerCase();
     if (SIDE_ORDER.indexOf(arrive) === -1) {
       // Entrada desde el mapa (sin puerta de origen): usamos la puerta sur,
@@ -1628,7 +1633,10 @@
           });
           if (!already) tryPlaceGovBuildingForCurrentCapital();
           else {
-            try { if (typeof clearGovCapitalPlazaClutter === 'function') clearGovCapitalPlazaClutter(); } catch (eC) {}
+            try {
+              if (typeof clearGovCapitalNaturalResources === 'function') clearGovCapitalNaturalResources();
+              else if (typeof clearGovCapitalPlazaClutter === 'function') clearGovCapitalPlazaClutter({ wholeMap: true });
+            } catch (eC) {}
             try { if (typeof placeGovCapitalPlazaExtras === 'function') placeGovCapitalPlazaExtras(); } catch (eX) {}
           }
         }
@@ -1799,6 +1807,13 @@
     }
     if (typeof LEVEL === 'undefined' || !LEVEL) return false;
     if (LEVEL.transitioning || LEVEL.loading) return false;
+    // Si el jugador está en la oficina pocket, salir antes de viajar.
+    try {
+      if (typeof isGovOfficePocketActive === 'function' && isGovOfficePocketActive() &&
+          typeof exitGovOfficePocket === 'function') {
+        exitGovOfficePocket();
+      }
+    } catch (eOfficeTravel) {}
     if (opts.quadrantId === state.quadrantId &&
         (opts.tile == null || opts.tile === state.tile) && !opts.force) {
       return false;
@@ -1911,6 +1926,18 @@
           if (!hasGov) tryPlaceGovBuildingForCurrentCapital();
         }
       } catch (eGov2) { console.warn('[gov] soft-travel', eGov2); }
+      try {
+        if (capitalOwnerOf(state.quadrantId) &&
+            typeof clearGovCapitalNaturalResources === 'function') {
+          clearGovCapitalNaturalResources();
+        }
+      } catch (eNat) {}
+      try {
+        if (capitalOwnerOf(state.quadrantId) &&
+            typeof tryPlaceFactionHouseForCurrentCapital === 'function') {
+          tryPlaceFactionHouseForCurrentCapital();
+        }
+      } catch (eHouse2) {}
       try { updatePlayerTile(true); } catch (eTile) {}
       try { syncTileLayer(); } catch (eLayer) {}
       try { refreshMapViews(); } catch (eMap) {}
@@ -2172,13 +2199,21 @@
       }
     } catch (e) {}
 
-    // Segunda pasada: nodos/ramitas/decor que hayan quedado en plaza+ancla.
+    // Capital urbana: scrub naturales en todo el footprint (no solo plaza).
     if (isCapitalSector) {
       try {
-        if (typeof clearGovCapitalPlazaClutter === 'function') {
-          clearGovCapitalPlazaClutter({ layout: govLayout || undefined });
+        if (typeof clearGovCapitalNaturalResources === 'function') {
+          clearGovCapitalNaturalResources({ layout: govLayout || undefined });
+        } else if (typeof clearGovCapitalPlazaClutter === 'function') {
+          clearGovCapitalPlazaClutter({ layout: govLayout || undefined, wholeMap: true });
         }
       } catch (eClr) {}
+      // Casa DESPUÉS del scrub (no la vacíe el traverse de hijos).
+      try {
+        if (typeof tryPlaceFactionHouseForCurrentCapital === 'function') {
+          tryPlaceFactionHouseForCurrentCapital();
+        }
+      } catch (eHouse) { console.warn('[host] house after scrub', eHouse); }
     }
 
     totemsPlaced = true;

@@ -4,17 +4,17 @@
   'use strict';
 
   var V = {
-    config: 6, identity: 14, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, icons: 4,
+    config: 6, identity: 16, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
     systems: 42, worlddata: 14, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 1, player: 1, npcClass: 1, npcPresence: 35,
-    inventory: 14, entities: 28, spawns: 23, build: 36, containers: 14, zones: 10, tech: 13,
-    menu: 19, wallet: 2, dialog: 12, init: 7, controls: 19, loop: 34, audio: 12,
-    serialize: 7, ui: 25, ambience: 7, levels: 43, cloud: 1, boot: 10,
-    gov: 14, lore: 6, territory: 8, hive: 16,
+    inventory: 14, entities: 28, spawns: 23, build: 37, containers: 14, zones: 10, tech: 13,
+    menu: 19, wallet: 2, dialog: 14, init: 7, controls: 19, loop: 34, audio: 12,
+    serialize: 7, ui: 25, ambience: 7, levels: 46, cloud: 1, boot: 10,
+    gov: 21, market: 1, house: 4, office: 2, lore: 6, territory: 8, hive: 16,
     playground: 35, tutorial: 10, lab: 12,
     onlineConfig: 1, net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
-    neural: 6, fauna: 6, map: 19,
-    territoryClient: 6, tiles: 3, host: 56, authoring: 1
+    neural: 6, fauna: 7, map: 19,
+    territoryClient: 6, tiles: 3, host: 60, authoring: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -30,6 +30,8 @@
         q('js/assets/look.js', V.look),
         q('js/assets/look-catalog.js', V.lookCatalog),
         q('js/assets/look-gov.js', V.lookGov),
+        q('js/assets/look-urban.js', V.lookUrban),
+        q('js/assets/look-urban-houses.js', V.lookUrbanHouses),
         q('js/assets/icons.js', V.icons),
         q('js/engine/systems.js', V.systems),
         q('js/engine/worlddata.js', V.worlddata),
@@ -70,6 +72,9 @@
         q('js/world/faction-territory.js', V.territory),
         q('js/world/faction-hive.js', V.hive),
         q('js/world/gov-building.js', V.gov),
+        q('js/world/market-building.js', V.market),
+        q('js/world/house-building.js', V.house),
+        q('js/world/office-building.js', V.office),
         q('js/levels/templates/campaign.js', 1)
       ]
     },

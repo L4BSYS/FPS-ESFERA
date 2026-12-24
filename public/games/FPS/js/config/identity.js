@@ -70,6 +70,62 @@
       colorToken: ['struct-neutral', 'paper-cream', 'paper-sign', 'gold-key', 'res-stone', 'accent-red'],
       aliases: ['struct:gov_building', 'struct:municipio', 'municipio', 'tramites', 'cerrado']
     },
+    // Puestos urbanos capital (CANTERA prop mercado x faccion) — mesh: market-building.js
+    'urban:market_franja': {
+      id: 'urban:market_franja',
+      nameES: 'Kiosco Franja',
+      class: 'prop-base',
+      glyph: '🏪',
+      glyphFuture: null,
+      colorToken: ['wood-prop', 'metal-prop', 'faction-yellow-world', 'paper-sign'],
+      aliases: ['market_franja']
+    },
+    'urban:market_peronia': {
+      id: 'urban:market_peronia',
+      nameES: 'Feria Peronia',
+      class: 'prop-base',
+      glyph: '🧺',
+      glyphFuture: null,
+      colorToken: ['wood-haft', 'paper-cream', 'faction-red-world', 'food'],
+      aliases: ['market_peronia']
+    },
+    'urban:market_chetos': {
+      id: 'urban:market_chetos',
+      nameES: 'Isla Chetos',
+      class: 'prop-base',
+      glyph: '🏧',
+      glyphFuture: null,
+      colorToken: ['struct-neutral', 'paper-white', 'faction-blue-world', 'metal-prop'],
+      aliases: ['market_chetos']
+    },
+    // Viviendas urbanas capital (CANTERA prop casa faccion) — mesh: house-building.js
+    'urban:house_franja': {
+      id: 'urban:house_franja',
+      nameES: 'Casa Franja',
+      class: 'prop-base',
+      glyph: '🏚️',
+      glyphFuture: null,
+      colorToken: ['paper-sign', 'metal-prop', 'faction-yellow-world', 'ground'],
+      aliases: ['house_franja']
+    },
+    'urban:house_peronia': {
+      id: 'urban:house_peronia',
+      nameES: 'Casa Peronia',
+      class: 'prop-base',
+      glyph: '🏠',
+      glyphFuture: null,
+      colorToken: ['paper-cream', 'wood-haft', 'faction-red-world', 'flora-leaf'],
+      aliases: ['house_peronia']
+    },
+    'urban:house_chetos': {
+      id: 'urban:house_chetos',
+      nameES: 'Casa Chetos',
+      class: 'prop-base',
+      glyph: '🏡',
+      glyphFuture: null,
+      colorToken: ['paper-white', 'struct-neutral', 'faction-blue-world', 'metal-prop'],
+      aliases: ['house_chetos']
+    },
     'enemy:spawn': { id: 'enemy:spawn', nameES: 'Spawn enemigo', class: 'ui-meta', glyph: '👾', glyphFuture: null, colorToken: 'zone-spawn' },
     'erase:erase': { id: 'erase:erase', nameES: 'Sacar', class: 'ui-meta', glyph: '❌', glyphFuture: null, colorToken: 'zone-damage' },
 

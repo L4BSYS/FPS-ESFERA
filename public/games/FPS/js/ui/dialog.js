@@ -1149,8 +1149,50 @@
     Object.keys(HUB_PACKS).forEach(function (k) { registerHubScriptsFor(k); });
   }
 
+  /** Adjunta un mesh ya colocado (casa/mercado) al raycast de diálogo. */
+  function attachPropMesh(mesh, opts) {
+    opts = opts || {};
+    if (!mesh) return null;
+    var dialogId = opts.dialogId || opts.scriptId;
+    if (!dialogId) return null;
+    if (!getScript(dialogId)) {
+      try { console.warn('[dialog] attachPropMesh: script missing', dialogId); } catch (e) {}
+    }
+    var mask = normalizeMask(opts.mask || (getScript(dialogId) && getScript(dialogId).mask) || 'lectura');
+    var ref = {
+      dialogId: String(dialogId),
+      mask: mask,
+      mesh: mesh,
+      prompt: opts.prompt || '[E] Diálogo',
+      pos: mesh.position ? mesh.position.clone() : new THREE.Vector3()
+    };
+    mesh.userData.isDialogProp = true;
+    mesh.userData.dialogRef = ref;
+    mesh.userData.solid = true;
+    props.push(ref);
+    return ref;
+  }
+
   // Mocks sueltos (dev); en capital los reemplaza placeCapitalHub.
   function registerSamples() {
+    register('house_visit', {
+      mask: 'lectura',
+      title: 'Casa faccional',
+      face: ['Casa', 'Timbre', 'E · visitar'],
+      start: 'door',
+      steps: {
+        door: {
+          message: [
+            'Timbre · nadie atiende (v1).',
+            'La puerta queda para más adelante — hoy solo el skin de la casa.'
+          ],
+          options: [
+            { label: '[tocar de nuevo]', next: 'door', feedback: { toast: 'Nadie' } },
+            { label: '[irse]', next: null }
+          ]
+        }
+      }
+    });
     register('mock.lectura.aviso', {
       mask: 'lectura',
       title: 'Aviso del sector',
@@ -1243,12 +1285,49 @@
       pack.npc.face,
       pack.npc.prompt
     ));
-    placed.props.push(slot(
-      'puesto',
-      'hub.puesto.' + faction,
-      pack.puesto.face,
-      pack.puesto.prompt
-    ));
+
+    // Puesto = building de mercado faccional (CANTERA); fallback cartel stub.
+    var puestoSlot = slotMap.puesto;
+    var puestoDialogId = 'hub.puesto.' + faction;
+    var puestoRef = null;
+    if (puestoSlot && typeof placeMarketBuilding === 'function') {
+      try {
+        var market = placeMarketBuilding({
+          faction: faction,
+          x: cx + puestoSlot.dx,
+          z: cz + puestoSlot.dz,
+          rotY: puestoSlot.rotY || 0,
+          dialogId: puestoDialogId,
+          scale: 0.88
+        });
+        if (market) {
+          var maskP = normalizeMask((getScript(puestoDialogId) && getScript(puestoDialogId).mask) || 'terminal');
+          puestoRef = {
+            dialogId: puestoDialogId,
+            mask: maskP,
+            mesh: market,
+            prompt: pack.puesto.prompt || '[E] Puesto',
+            pos: market.position.clone()
+          };
+          market.userData.isDialogProp = true;
+          market.userData.dialogRef = puestoRef;
+          market.userData.solid = true;
+          props.push(puestoRef);
+        }
+      } catch (eMkt) {
+        try { console.warn('[dialog] market puesto', eMkt); } catch (e) {}
+        puestoRef = null;
+      }
+    }
+    if (!puestoRef) {
+      puestoRef = slot(
+        'puesto',
+        puestoDialogId,
+        pack.puesto.face,
+        pack.puesto.prompt
+      );
+    }
+    placed.props.push(puestoRef);
 
     try { console.log('[dialog] capital hub', pack.capital, faction); } catch (e) {}
     return placed;
@@ -1272,6 +1351,7 @@
     setValue: setValue,
     clearValues: clearValues,
     placeProp: placeProp,
+    attachPropMesh: attachPropMesh,
     clearProps: clearProps,
     placeMocksNear: placeMocksNear,
     placeCapitalHub: placeCapitalHub,
