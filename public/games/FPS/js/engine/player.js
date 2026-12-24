@@ -993,8 +993,13 @@
                   if (target.material && !target.userData.originalMaterial) {
                       target.userData.originalMaterial = target.material;
                       target.material = target.material.clone();
-                      target.material.emissive = new THREE.Color(0x888800);
-                      target.material.emissiveIntensity = 0.5;
+                      // Only lit materials expose an `emissive` uniform. Adding the
+                      // property to MeshBasicMaterial makes Three look up a missing
+                      // uniform and throw every frame while the target is highlighted.
+                      if (target.material.emissive && target.material.emissive.isColor) {
+                          target.material.emissive.setHex(0x888800);
+                          target.material.emissiveIntensity = 0.5;
+                      }
                   }
                   let promptText = '';
                   if (target.userData?.isDoor) {
