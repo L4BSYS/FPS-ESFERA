@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biblia La Grieta — prototipo</title>
+<style>html,body{margin:0;background:#0e1322}</style></head>
+<body>
+<link rel="stylesheet" href="biblia.css">
+<div id="lagrieta-biblia-root" class="lagrieta-biblia">
+  <nav class="lgb-nav" aria-label="Navegación principal">
+    <a href="#brochure" data-v="brochure">Brochure</a>
+    <a href="#pasillo" data-v="pasillo">Pasillo</a>
+    <a href="#contrato/nucleo" data-v="contrato">Leer</a>
+    <a href="#loco" data-v="loco">El Loco</a>
+    <a href="#mas" data-v="mas">Leer más…</a>
+  </nav>
+  <section class="lgb-view" data-view="brochure"></section>
+  <section class="lgb-view" data-view="pasillo"></section>
+  <section class="lgb-view" data-view="contrato"></section>
+  <section class="lgb-view" data-view="mas"></section>
+  <aside class="lgb-drawer" role="dialog" aria-modal="true" aria-label="Detalle del nudo" tabindex="-1"></aside>
+  <div class="lgb-loco" role="dialog" aria-modal="true" aria-label="El Loco"></div>
+  <footer class="lgb-foot" data-slot="footer"></footer>
+</div>
+<script src="biblia-data.js"></script>
+<script src="biblia-brutos.js"></script>
+<script src="biblia.js"></script>
+<script>LaGrietaBiblia.init(document.getElementById("lagrieta-biblia-root"));</script>
+</body></html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Grieta · Burbuja (mock)</title>
+<style>
+:root{--bg:#0d1017;--panel:#161b25;--ink:#e8e3d6;--mute:#8d93a0;--line:#2a3140;--f:#e8e3d6;--sky1:#17233a;--sky2:#2d3f63;--ground:#232a36;--lamp:#ffd27a;--fx:none;
+--peronia:#5bb8e8;--chetos:#c98af5;--franja:#e6a93a;--yermo:#a8663a}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:background .5s}
+body[data-faction=peronia]{--f:var(--peronia)}body[data-faction=chetos]{--f:var(--chetos)}body[data-faction=franja]{--f:var(--franja)}
+body[data-era=antes]{--bg:#1b150e;--ink:#eadcc0;--panel:#2a2016;--line:#4a3a26;--sky1:#6b5236;--sky2:#c79a5a;--ground:#3a2d1d;--lamp:#fff3c4;--mute:#a8967a}
+body[data-era=grieta]{--bg:#12000f;--ink:#ffd9f7;--panel:#240420;--line:#ff2bd6;--sky1:#2a0030;--sky2:#00e5c8;--ground:#1a0016;--lamp:#00ffe0;--mute:#c98ab8}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;line-height:1.15;margin:0 0 .5em}
+h1{font-size:clamp(2rem,7vw,3.4rem)}h2{font-size:1.6rem}h3{font-size:1.1rem}
+p{margin:.4em 0 1em;max-width:62ch}
+a{color:var(--f)}
+button{font:inherit;cursor:pointer;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.65em 1em;min-height:44px}
+button:hover{border-color:var(--f)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--f);outline-offset:2px}
+button.cta{background:var(--f);color:#0d1017;border-color:var(--f);font-weight:700}
+button:disabled{opacity:.4;cursor:not-allowed}
+header{display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.6rem 1rem;border-bottom:2px solid var(--f);background:var(--panel);position:sticky;top:0;z-index:5}
+header .brand{font-family:Georgia,serif;font-weight:700}
+.badge{border:2px solid var(--f);color:var(--f);border-radius:99px;padding:.15em .8em;font-weight:700;font-size:.9rem}
+.res{color:var(--mute);font-size:.9rem}
+main{max-width:760px;margin:0 auto;padding:1.2rem 1rem 4rem}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}
+.card{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--f);border-radius:6px;padding:.9rem 1rem;margin:.7rem 0}
+.card p{margin:.2em 0 .6em}
+.mute{color:var(--mute)}
+.brochure{border:1px solid var(--line);padding:1.4rem;background:linear-gradient(160deg,#1c2230,#0d1017);border-radius:4px}
+.brochure small{display:block;color:var(--mute);margin-top:1.2rem;font-size:.8rem}
+.facs{display:grid;gap:.8rem}
+.fac{text-align:left;border-left:8px solid var(--c);padding:1rem}
+.fac b{font-family:Georgia,serif;font-size:1.25rem;color:var(--c)}
+/* mapa */
+.mapbox{position:relative;width:min(100%,360px);aspect-ratio:3/4;margin:0 auto;background:#0a0d13;border:1px solid var(--line)}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+.grid{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
+.cell{border:1px dashed #ffffff22;border-radius:0;background:transparent;padding:.2rem;font-size:.72rem;line-height:1.2;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;position:relative}
+.cell.bubble{background:color-mix(in srgb,var(--c) 22%,transparent);border:2px solid var(--c)}
+.cell.yermo{background:#a8663a1c}
+.cell.here::after{content:"●";position:absolute;top:4px;right:6px;color:#fff;font-size:1rem;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.2}}
+.legend{display:flex;gap:1rem;justify-content:center;font-size:.8rem;margin:.6rem 0;color:var(--mute);flex-wrap:wrap}
+/* plaza */
+.plaza{width:100%;height:190px;display:block;border:1px solid var(--line);border-radius:6px;margin:.4rem 0 1rem;transition:filter .4s}
+body[data-era=antes] .plaza{filter:sepia(.8) contrast(1.05)}
+body[data-era=grieta] .plaza{animation:glitch 2.2s infinite steps(1)}
+@keyframes glitch{0%,100%{transform:none}8%{transform:translateX(-5px) skewX(2deg)}10%{transform:translateX(6px)}12%{transform:none}60%{transform:translateX(3px);filter:hue-rotate(60deg)}62%{transform:none}}
+.eratag{display:inline-block;padding:.15em .7em;border:2px solid var(--f);margin-bottom:.5rem;font-weight:700}
+body[data-era=grieta] main{background:repeating-linear-gradient(0deg,#ffffff08 0 2px,transparent 2px 4px)}
+/* overlay */
+.ov{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:#000d;padding:1rem}
+.ov.on{display:flex}
+.ov .box{background:var(--panel);border:2px solid var(--f);border-radius:8px;padding:1.4rem;max-width:460px}
+#flash{background:#fff;color:#000;flex-direction:column;text-align:center;font-family:Georgia,serif;animation:fl .15s 3 alternate}
+#flash b{font-size:clamp(2rem,10vw,4rem)}
+@keyframes fl{to{background:#000;color:#fff}}
+.q-done{opacity:.55}
+.toast{color:var(--f);min-height:1.5em;font-weight:700}
+.fork{display:grid;gap:.8rem}
+textarea{width:100%;min-height:90px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:.6rem;font:inherit}
+.foot{margin-top:3rem;font-size:.8rem;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Argentek · Agente de campo</span>
+  <span id="hud"></span>
+</header>
+<main id="app"></main>
+<div class="ov" id="flash" role="alert"><b>Limbo</b><span>El Loco te mira. No parpadees.</span></div>
+
+<script>
+/* ============ DATOS: la UI lee SOLO de este objeto ============ */
+(function(){
+  var NB=function(x,y){var r=[];for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){var a=x+dx,b=y+dy;if((dx||dy)&&a>=0&&a<3&&b>=0&&b<3)r.push("c"+a+b)}return r};
+  var E=function(p,a,g){return [{id:"presente",label:p},{id:"antes",label:a},{id:"grieta",label:g}]};
+  var C=function(x,y,kind,name,layer,eras,tag){return {id:"c"+x+y,x:x,y:y,kind:kind,namePresent:name,layer:layer,faction:tag||null,eras:eras,neighbors:NB(x,y)}};
+  window.LA_GRIETA_BURBUJA_MOCK={
+    factions:[
+      {id:"peronia",name:"Peronia",tag:"Costa este. Burbuja del bombo y el balcón.",resource:"Chatarra"},
+      {id:"chetos",name:"Chetoslovaquia",tag:"Costa oeste. Burbuja del outlet y la reposera.",resource:"Chatarra"},
+      {id:"franja",name:"Franja de Grasa",tag:"Centro. Burbuja del asado industrial.",resource:"Chatarra"}
+    ],
+    cells:[
+      C(0,0,"yermo","Yermo Noroeste","Placeholder: forestaciones → ruta cortada",E("Yermo (presente)","Antes: monte y campos","Grieta: ruido blanco")),
+      C(1,0,"yermo","Yermo Norte","Forestaciones → Brasil → inundación",E("Yermo: agua hasta la rodilla","Antes: plantaciones","Grieta: Brasil sumergido")),
+      C(2,0,"yermo","Yermo Noreste","Placeholder: litoral anegado",E("Yermo (presente)","Antes: puerto fluvial","Grieta: eco de sirenas")),
+      C(0,1,"bubble","Plaza de Chetoslovaquia","Córdoba → Chetoslovaquia",E("Chetoslovaquia: neón y reposeras","Córdoba: plaza con palomas","Grieta: la plaza sin cielo"),"chetos"),
+      C(1,1,"bubble","Plaza de la Franja","Rosario → Franja de Grasa",E("Franja: humo de parrilla","Rosario: plaza del monumento","Grieta: parrilla sin fuego"),"franja"),
+      C(2,1,"bubble","Plaza de Peronia","Buenos Aires → Peronia",E("Peronia: balcón y bombo","Buenos Aires: plaza de mayo, otra tarde","Grieta: balcón vacío"),"peronia"),
+      C(0,2,"yermo","Yermo Suroeste","Placeholder: viento y alambrado",E("Yermo (presente)","Antes: estancias","Grieta: viento con voz")),
+      C(1,2,"yermo","Yermo Sur","Patagonia → Nueva Israel → yermo",E("Yermo: arena y carteles","Nueva Israel: cartel de bienvenida","Patagonia: hielo antes del hielo")),
+      C(2,2,"yermo","Yermo Sureste","Placeholder: costa abandonada",E("Yermo (presente)","Antes: balneario","Grieta: marea al revés"))
+    ],
+    questsByFaction:{
+      peronia:[{id:"p1",title:"Reparto de viandas",text:"Llevá viandas a un barrio sin luz. Hay que parecer solidario y salir en la foto.",reward:3},{id:"p2",title:"Acto sin micrófono",text:"Conseguí un parlante para el acto. El último que lo tuvo está en el Yermo.",reward:4}],
+      chetos:[{id:"c1",title:"Outlet de lo que sobra",text:"Cobrá la entrada a una reposera. Nadie sabe de dónde salió la reposera.",reward:3},{id:"c2",title:"Ciudadanía express",text:"Un turista quiere ser chetoslovaco antes del almuerzo. Hay un formulario.",reward:4}],
+      franja:[{id:"f1",title:"Grasa de contrato",text:"Entregá una parrilla portátil a la cuadrilla de turno noche. Con chimichurri.",reward:3},{id:"f2",title:"Humo en la frontera",text:"Alguien se queja del olor. Argentek dice que es un servicio.",reward:4}]
+    },
+    encounterTable:[
+      "Un colectivo sin chofer te cruza de frente. Frena. Te saluda con las balizas.",
+      "Un vendedor de pilas ofrece garantía \"hasta que cambie el clima\". Cambia.",
+      "Una radio a lo lejos repite tu nombre con otro apellido. La apagás.",
+      "Un perro con chaleco de Argentek te acompaña media cuadra y se va sin cobrar."
+    ]
+  };
+})();
+
+/* ============ ESTADO EN MEMORIA ============ */
+var D=window.LA_GRIETA_BURBUJA_MOCK;
+var S={faction:null,res:10,items:0,done:{},pos:"c11",dest:null,visits:0,encs:0,eras:0};
+try{S.faction=localStorage.getItem("grieta_faccion")||null}catch(e){}
+var $=function(s){return document.querySelector(s)};
+var cell=function(id){return D.cells.filter(function(c){return c.id===id})[0]};
+var fac=function(id){return D.factions.filter(function(f){return f.id===id})[0]};
+var COL={peronia:"var(--peronia)",chetos:"var(--chetos)",franja:"var(--franja)"};
+
+function hud(){
+  var h=S.faction?'<span class="badge">'+fac(S.faction).name+'</span> ':'';
+  h+=S.faction?'<span class="res">Chatarra '+S.res+' · Cachivaches '+S.items+'</span>':'';
+  $("#hud").innerHTML=h;
+  document.body.dataset.faction=S.faction||"";
+}
+function go(h){location.hash=h}
+
+/* ============ PLAZA (SVG; cambia por era) ============ */
+function plazaSVG(c,era){
+  var lamp=era==="grieta"?"#00ffe0":era==="antes"?"#fff3c4":"#ffd27a";
+  var water=era==="grieta"?"":'<ellipse cx="160" cy="150" rx="40" ry="9" fill="#6aa7d8" opacity=".6"/><rect x="156" y="125" width="8" height="25" fill="#6aa7d8" opacity=".6"/>';
+  var tint=c.kind==="bubble"?COL[c.faction]:"#a8663a";
+  var sun=era==="antes"?'<circle cx="260" cy="40" r="22" fill="#ffe9a8"/>':era==="grieta"?'<rect x="230" y="20" width="60" height="4" fill="#ff2bd6"/><rect x="236" y="34" width="50" height="4" fill="#00ffe0"/>':'<circle cx="260" cy="38" r="12" fill="#e8e3d6" opacity=".85"/>';
+  return '<svg class="plaza" viewBox="0 0 320 190" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Plaza, '+era+'">'+
+   '<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sky1)"/><stop offset="1" stop-color="var(--sky2)"/></linearGradient></defs>'+
+   '<rect width="320" height="190" fill="url(#sk)"/>'+sun+
+   '<rect y="140" width="320" height="50" fill="var(--ground)"/>'+
+   '<rect x="20" y="70" width="46" height="70" fill="#000" opacity=".35"/><rect x="250" y="85" width="40" height="55" fill="#000" opacity=".35"/>'+
+   '<rect x="30" y="80" width="6" height="8" fill="'+lamp+'"/><rect x="48" y="100" width="6" height="8" fill="'+lamp+'"/>'+
+   (c.kind==="bubble"?'<rect x="90" y="60" width="4" height="80" fill="'+tint+'"/><path d="M94 62h40v22H94z" fill="'+tint+'"/>':'<path d="M95 140l8-50 8 50z" fill="#000" opacity=".4"/>')+
+   '<circle cx="215" cy="100" r="5" fill="'+lamp+'"/><rect x="213" y="104" width="4" height="36" fill="#000" opacity=".5"/>'+
+   water+'<ellipse cx="160" cy="152" rx="46" ry="10" fill="none" stroke="'+tint+'" stroke-width="3"/></svg>';
+}
+
+/* ============ PANTALLAS ============ */
+var R={
+ boot:function(){
+  return '<div class="brochure"><h1>Argentek te necesita<br>(en el terreno).</h1>'+
+  '<p>Entre la burbuja y el Yermo hay una grieta. Nosotros la cubrimos con un contrato. Lea la letra chica, o no; el resultado es el mismo.</p>'+
+  '<div class="row"><button class="cta" id="sign">Firmar contrato de agente</button></div>'+
+  '<small>Argentek S.A. no se responsabiliza por eras, facciones ni por el Limbo. Esto es un mockup, no el juego.</small></div>';
+ },
+ faccion:function(){
+  return '<h2>Elegí tu facción. Una sola vez.</h2><p class="mute">Tiñe tus misiones y tu insignia. No hay devolución.</p><div class="facs">'+
+  D.factions.map(function(f){return '<button class="fac" style="--c:'+COL[f.id]+'" data-f="'+f.id+'"><b>'+f.name+'</b><br><span class="mute">'+f.tag+'</span></button>'}).join("")+'</div>';
+ },
+ mapa:function(){
+  var g=D.cells.slice().sort(function(a,b){return a.y-b.y||a.x-b.x}).map(function(c){
+    var st=c.kind==="bubble"?' style="--c:'+COL[c.faction]+'"':'';
+    return '<button class="cell '+c.kind+(S.pos===c.id?' here':'')+'"'+st+' data-c="'+c.id+'" aria-label="'+c.namePresent+'"><b>'+(c.kind==="bubble"?fac(c.faction).name:"Yermo")+'</b>'+c.layer.split("→")[0]+'</button>';
+  }).join("");
+  return '<h2>Mapa de contrato</h2><p class="mute">Eje oeste–centro–este: la burbuja habitada. Todo lo demás es Yermo.</p>'+
+  '<div class="mapbox"><svg viewBox="0 0 300 400" aria-hidden="true"><path d="M150 8 L215 30 L262 78 L240 130 L252 170 L205 205 L190 250 L170 300 L165 360 L148 392 L122 360 L128 290 L108 232 L70 190 L62 130 L82 70 L118 30Z" fill="#1d2432" stroke="#3b465c" stroke-width="2"/><text x="150" y="212" font-size="9" fill="#556" text-anchor="middle">silueta placeholder</text></svg><div class="grid">'+g+'</div></div>'+
+  '<div class="legend"><span style="color:var(--peronia)">■ Peronia (E)</span><span style="color:var(--franja)">■ Franja (C)</span><span style="color:var(--chetos)">■ Chetoslovaquia (O)</span><span style="color:var(--yermo)">■ Yermo</span></div>'+
+  '<div class="row"><button data-open="'+S.pos+'">Entrar a '+cell(S.pos).namePresent+'</button><button id="end">Terminar demo</button></div>';
+ },
+ celda:function(id){
+  var c=cell(id);S.pos=id;
+  var qs=D.questsByFaction[S.faction],f=fac(S.faction);
+  var hint=c.kind==="bubble"&&c.faction===S.faction?"Tu burbuja. Acá te conocen.":c.kind==="bubble"?"Burbuja ajena. Te miran el badge.":"Yermo. Nadie mira nada, por eso es peligroso.";
+  return '<span class="eratag">Presente</span><h2>'+c.namePresent+'</h2>'+plazaSVG(c,"presente")+
+  '<p class="mute">Capa: '+c.layer+'. '+hint+'</p>'+
+  '<h3>Misiones de '+f.name+'</h3>'+
+  qs.map(function(q){var d=S.done[q.id];return '<div class="card '+(d?'q-done':'')+'"><b>'+q.title+'</b><p>'+q.text+'</p><button data-q="'+q.id+'" '+(d?'disabled':'')+'>'+(d?'Cumplida':'Cumplir (+'+q.reward+' chatarra)')+'</button></div>'}).join("")+
+  '<div class="row"><button data-craft>Craft: gastar 3 chatarra → cachivache</button></div><div class="toast" id="toast"></div>'+
+  '<h3>Ir a una celda vecina</h3><div class="row">'+c.neighbors.map(function(n){return '<button data-go="'+n+'">'+cell(n).namePresent+'</button>'}).join("")+'</div>'+
+  '<div class="row"><button class="cta" data-tm="'+id+'">Máquina del tiempo</button><button data-nav="#mapa">Volver al mapa</button></div>';
+ },
+ era:function(id,eid){
+  var c=cell(id),e=c.eras.filter(function(x){return x.id===eid})[0]||c.eras[0];
+  var q=D.questsByFaction[S.faction][0];
+  var voz={antes:"Misma plaza, otra gente. Tu facción todavía no existía; tu badge es un souvenir.",grieta:"Misma plaza, sin reglas. Las misiones llegan torcidas."};
+  return '<span class="eratag">'+e.label+'</span><h2>'+c.namePresent+'</h2>'+plazaSVG(c,eid)+
+  '<p>'+(voz[eid]||"Presente.")+'</p>'+
+  '<div class="card"><b>'+q.title+' (versión '+(eid==="grieta"?"glitch":"vintage")+')</b><p>'+q.text+'</p><span class="mute">Te lo pide '+fac(S.faction).name+', pero desde otro año.</span></div>'+
+  '<div class="row">'+c.eras.filter(function(x){return x.id!==eid&&x.id!=="presente"}).map(function(x){return '<button data-era="'+id+'/'+x.id+'">Saltar a: '+x.label+'</button>'}).join("")+'</div>'+
+  '<div class="row"><button class="cta" data-nav="#celda/'+id+'">Volver al presente de esta celda</button></div>';
+ },
+ encuentro:function(){
+  var t=D.encounterTable[Math.floor(Math.random()*D.encounterTable.length)];S.encs++;
+  return '<div class="ov on" id="enc"><div class="box"><h3>Encuentro en el camino</h3><p>'+t+'</p><button class="cta" id="cont">Continuar</button></div></div>';
+ },
+ cierre:function(){
+  return '<h2>¿Cómo se presenta La Grieta al público?</h2>'+
+  '<p>Recorriste '+S.visits+' celdas, '+S.encs+' encuentros y '+S.eras+' saltos de era. El mock que acabás de jugar es la tesis de B.</p>'+
+  '<div class="fork"><div class="card"><b>A) Catálogo / portal</b><p>Muchos jueguitos atados por lore, como jugandoenlagrieta.web.app.</p></div>'+
+  '<div class="card"><b>B) Un solo juego de contrato único</b><p>Mapa + facciones + quests + eras, estilo mundo abierto chico.</p></div></div>'+
+  '<p><b>Pedido al lead:</b> elegí A, B, o un híbrido con regla explícita (ejemplo: "B es el producto; A son demos que cuelgan de una celda").</p>'+
+  '<div class="row"><button data-v="A">Voto A</button><button data-v="B" class="cta">Voto B</button><button data-v="H">Híbrido</button></div>'+
+  '<textarea id="regla" placeholder="Si elegís híbrido, escribí la regla acá."></textarea><div class="toast" id="vote"></div>'+
+  '<div class="row"><button data-nav="#mapa">Volver al mapa</button></div>';
+ }
+};
+
+/* ============ ROUTER ============ */
+function render(){
+  var p=location.hash.slice(1).split("/"),k=p[0]||"boot",app=$("#app");
+  if(k!=="boot"&&!S.faction&&k!=="faccion"){return go("#boot")}
+  if(k==="faccion"&&S.faction){return go("#mapa")}
+  if((k==="celda"||k==="era")&&!cell(p[1])){return go("#mapa")}
+  if(k==="encuentro"&&!S.dest){return go("#mapa")}
+  document.body.dataset.era=k==="era"?p[2]:"presente";
+  hud();window.scrollTo(0,0);
+  if(!R[k]){return go("#boot")}
+  app.innerHTML=R[k](p[1],p[2]);
+  if(k==="era"&&p[2]!=="presente"&&S.flashFor!==location.hash){S.flashFor=location.hash;S.eras++;flash()}
+}
+function flash(){var f=$("#flash");f.classList.add("on");setTimeout(function(){f.classList.remove("on")},900)}
+function travel(id){
+  S.visits++;S.dest=id;
+  if(Math.random()<0.3){go("#encuentro")}else{S.dest=null;go("#celda/"+id)}
+}
+
+/* ============ EVENTOS (delegados) ============ */
+document.addEventListener("click",function(ev){
+  var b=ev.target.closest("button");if(!b)return;var d=b.dataset;
+  if(b.id==="sign"){return go(S.faction?"#mapa":"#faccion")}
+  if(d.f){S.faction=d.f;try{localStorage.setItem("grieta_faccion",d.f)}catch(e){}return go("#mapa")}
+  if(d.c){return go("#celda/"+d.c)}
+  if(d.open){return go("#celda/"+d.open)}
+  if(d.go){return travel(d.go)}
+  if(d.tm){return go("#era/"+d.tm+"/antes")}
+  if(d.era){S.flashFor=null;return go("#era/"+d.era)}
+  if(d.nav){return go(d.nav)}
+  if(b.id==="end"){return go("#cierre")}
+  if(b.id==="cont"){var t=S.dest;S.dest=null;return go("#celda/"+t)}
+  if(d.q){var q=D.questsByFaction[S.faction].filter(function(x){return x.id===d.q})[0];S.done[q.id]=1;S.res+=q.reward;hud();return render()}
+  if(b.hasAttribute("data-craft")){var t=$("#toast");if(S.res<3){t.textContent="No alcanza la chatarra. Argentek no fía.";return}S.res-=3;S.items++;hud();t.textContent="Cachivache fabricado. Total: "+S.items+".";return}
+  if(d.v){var r=$("#regla").value.trim();$("#vote").textContent="Registrado: "+({A:"A (portal)",B:"B (juego único)",H:"Híbrido"}[d.v])+(d.v==="H"&&r?". Regla: "+r:"")+". Copiá esto y mandalo."}
+});
+window.addEventListener("hashchange",render);
+render();
+</script>
+</body>
+</html>

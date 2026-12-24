@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixel Art Master 3000</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f9f9f9; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+    h1 { margin-bottom: 10px; cursor: pointer; }
+    .controls, .save-controls { margin-bottom: 20px; text-align: center; }
+    .controls div { margin: 2px 0; }
+    .edit-panel { margin-top: 20px; border-top: 1px solid #ddd; padding-top: 10px; width: 100%; text-align: center; }
+    input, button { margin: 3px; font-size: 1rem; padding: 4px; }
+    input[type=number] { width: 4.5em; }
+    input[type=text] { width: 11em; }
+    canvas { border: 1px solid #ccc; margin: 10px 0; max-width: 100%; height: auto; image-rendering: pixelated; }
+    #reflectionCanvas {
+      background-color: #fff;
+      background-image: linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%), linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%);
+      background-size: 16px 16px; background-position: 0 0, 8px 8px; cursor: crosshair;
+    }
+    #tileCanvas { display: none; }
+    #origCanvas { cursor: crosshair; touch-action: none; background-color: #fff;
+      background-image: linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%), linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%);
+      background-size: 16px 16px; background-position: 0 0, 8px 8px; }
+    .orig-panel { text-align: center; margin-bottom: 10px; max-width: 100%; }
+    #instructionPopup { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border: 2px solid #333; padding: 20px; display: none; z-index: 100; max-width: 80%; max-height: 80%; overflow: auto; }
+    #instructionPopup h2 { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <h1 id="appName">Pixel Art Master 3000</h1>
+
+  <div id="instructionPopup">
+    <h2>Instrucciones de Pixel Art Master 3000</h2>
+    <p>
+      1. Carga una imagen (JPG, PNG o WebP; la transparencia se respeta). Se muestra en "Imagen original", donde puedes editarla antes de convertir: <strong>Borrador</strong> y <strong>Pincel</strong> (tamaño en px de la imagen), <strong>Varita</strong> (borra una zona de color parecido; la tolerancia define cuánto), <strong>Recorte</strong> (arrastra un rectángulo y pulsa "Aplicar recorte"), "Ajustar tamaño" (lado mayor en px), rotar y voltear. Cada cambio se puede deshacer (Ctrl+Z / Ctrl+Y actúan sobre lo último que tocaste).<br>
+      2. Tamaño en celdas: ancho y alto. "Mantener proporción" calcula el otro lado; "Potencia de 2" redondea a 2…256. "Tileable" mezcla los bordes opuestos para que la textura se repita sin costuras (usa promedio, no color más frecuente).<br>
+      3. Imagen: brillo, contraste y saturación en % (100 = sin cambio).<br>
+      4. Paleta: "Usar paleta del juego" ajusta cada celda al color más cercano. "Color más frecuente" elige el color dominante de la celda en vez del promedio. "Dithering" (0–100) agrega tramado ordenado Bayer para degradados (usa promedio). "Máx. colores" usa solo los N colores de la paleta que mejor representan la imagen (0 = todos). "Solo estos" limita a una lista de hex separados por coma.<br>
+      5. Fondo: umbral, color manual y "solo conectado al borde" (no borra zonas internas parecidas al fondo).<br>
+      6. Pulsa "Crear". Edita con Cambiar / Borrar / Restablecer; Voltear, Rotar y Contorno transforman el patrón.<br>
+      7. Exporta PNG a tamaño real o con escala entera, JSON (paleta global del juego, -1 = transparente) o un lote: spritesheet con varios anchos (ej. 16,32,64) y su JSON de coordenadas.
+    </p>
+    <button id="closePopup">Cerrar</button>
+  </div>
+
+  <div class="controls">
+    <div><input type="file" id="imageLoader" accept="image/*"></div>
+    <div>
+      Ancho: <input type="number" id="gridWidthInput" value="32" min="2" max="256">
+      Alto: <input type="number" id="gridHeightInput" value="32" min="2" max="256">
+      <input type="checkbox" id="keepRatio" checked><label for="keepRatio">Mantener proporción</label>
+      <input type="checkbox" id="snapPow2"><label for="snapPow2">Potencia de 2</label>
+      <input type="checkbox" id="tileable"><label for="tileable">Tileable</label>
+    </div>
+    <div>
+      Brillo %: <input type="number" id="adjBright" value="100" min="0" max="300">
+      Contraste %: <input type="number" id="adjContrast" value="100" min="0" max="300">
+      Saturación %: <input type="number" id="adjSat" value="100" min="0" max="300">
+    </div>
+    <div>
+      <input type="checkbox" id="usePalette" checked><label for="usePalette">Usar paleta del juego</label>
+      <input type="checkbox" id="modeSample" checked><label for="modeSample">Color más frecuente</label>
+      Dithering: <input type="number" id="ditherAmt" value="0" min="0" max="100">
+      Máx. colores: <input type="number" id="maxColors" value="0" min="0" max="43">
+      Solo estos: <input type="text" id="onlyColors" placeholder="#8B6B4A, #558855">
+    </div>
+    <div>
+      <input type="checkbox" id="applyBgDetector"><label for="applyBgDetector">Detector de fondo</label>
+      <input type="checkbox" id="bgConnected" checked><label for="bgConnected">Solo conectado al borde</label>
+      Umbral: <input type="number" id="bgThreshold" value="50" min="0" max="441">
+      <input type="checkbox" id="bgManual"><label for="bgManual">Fondo manual</label>
+      <input type="color" id="bgPicker" value="#FFFFFF">
+    </div>
+    <div><button id="crearButton">Crear</button></div>
+  </div>
+
+  <div class="orig-panel">
+    <h3>Imagen original <span id="origInfo"></span></h3>
+    <div>
+      <input type="radio" name="origTool" id="oBorrar" value="borrador" checked><label for="oBorrar">Borrador</label>
+      <input type="radio" name="origTool" id="oPincel" value="pincel"><label for="oPincel">Pincel</label>
+      <input type="color" id="origColor" value="#000000">
+      <input type="radio" name="origTool" id="oVarita" value="varita"><label for="oVarita">Varita</label>
+      <input type="radio" name="origTool" id="oRecorte" value="recorte"><label for="oRecorte">Recorte</label>
+      Tamaño: <input type="number" id="origSize" value="20" min="1" max="500">
+      Tolerancia %: <input type="number" id="origTol" value="20" min="0" max="100">
+    </div>
+    <div>
+      <button id="origCropApply">Aplicar recorte</button>
+      Lado mayor (px): <input type="number" id="origMax" value="512" min="2" max="8192">
+      <button id="origResize">Ajustar tamaño</button>
+      <button id="origRot">Rotar 90°</button><button id="origFlipH">Voltear H</button><button id="origFlipV">Voltear V</button>
+      <button id="origUndo">Deshacer</button><button id="origRedo">Rehacer</button>
+    </div>
+    <canvas id="origCanvas"></canvas>
+  </div>
+  <h3>Pixel art</h3>
+  <canvas id="gridCanvas"></canvas>
+  <canvas id="reflectionCanvas"></canvas>
+  <div><input type="checkbox" id="showTiles"><label for="showTiles">Vista en mosaico 3×3</label></div>
+  <canvas id="tileCanvas"></canvas>
+
+  <div class="save-controls">
+    Escala de exportación (×): <input type="number" id="exportScale" value="1" min="1" max="64"><br>
+    <button id="guardarButton">Guardar Patrón</button>
+    <button id="guardarSinFondo">Guardar Patrón sin fondo</button><br>
+    <button id="exportJsonButton">Exportar JSON</button>
+    <button id="importJsonButton">Importar JSON</button>
+    <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none"><br>
+    Lote (anchos): <input type="text" id="batchWidths" value="16,32,64">
+    <button id="exportBatchButton">Exportar lote</button>
+  </div>
+
+  <div class="edit-panel">
+    <h2>Modo Edición</h2>
+    <input type="radio" name="editTool" id="toolCambiar" value="cambiar" checked><label for="toolCambiar">Cambiar Color</label>
+    <input type="radio" name="editTool" id="toolBorrar" value="borrar"><label for="toolBorrar">Borrar</label>
+    <input type="radio" name="editTool" id="toolRestablecer" value="restablecer"><label for="toolRestablecer">Restablecer</label>
+    <div id="colorSelector"><label for="editColor">Color:</label><input type="color" id="editColor" value="#FF0000"></div>
+    <div>
+      <button id="flipH">Voltear H</button><button id="flipV">Voltear V</button>
+      <button id="rot90">Rotar 90°</button><button id="outlineBtn">Contorno</button>
+      <button id="patUndo">Deshacer patrón</button><button id="patRedo">Rehacer patrón</button>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const gridCanvas = $('gridCanvas'), reflectionCanvas = $('reflectionCanvas'), tileCanvas = $('tileCanvas');
+    const gridCtx = gridCanvas.getContext('2d'), reflectionCtx = reflectionCanvas.getContext('2d'), tileCtx = tileCanvas.getContext('2d');
+    const widthInput = $('gridWidthInput'), heightInput = $('gridHeightInput');
+    const MAX_CELLS = 256, PREVIEW_PX = 640;
+    const BAYER = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+
+    // Paleta del juego (43 hex únicos)
+    const GAME_PALETTE = [
+      "#8B6B4A","#8D9094","#6B7278","#FFB300","#A53A3A","#3A5A8A","#D6B73A","#C53A27","#3B6FE0","#D3A928",
+      "#7DD34A","#4CAF50","#FF9800","#F44336","#C4A574","#8B5A2B","#9AA2AB","#7C828A","#6B4A2A","#6D7278",
+      "#808080","#FFD700","#3D8B3D","#FF6600","#5A5A5A","#3D5A3D","#F4EFE4","#D9CBB5","#F5F5F5","#FF4444",
+      "#33FF66","#0B0E0B","#12160F","#D6FFD6","#558855","#66FF99","#3F7A35","#7A5C3A","#8A8A4A","#4A3A2A",
+      "#3A3A3E","#C8C0A8","#C8B878"
+    ];
+    const GAME_INDEX = new Map(GAME_PALETTE.map((c, i) => [c, i]));
+
+    // Estado. Celdas: "#RRGGBB" o null (transparente). bgMask: celda considerada fondo.
+    let loadedImage = null, sourceCanvas = null;
+    let original = null, edited = null, touched = null, bgMask = null;
+    let gw = 0, gh = 0, cell = 1;
+
+    $('appName').addEventListener('click', () => { $('instructionPopup').style.display = 'block'; });
+    $('closePopup').addEventListener('click', () => { $('instructionPopup').style.display = 'none'; });
+
+    // ---------- Utilidades ----------
+    const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+    const num = (id, def, lo, hi) => { const v = parseFloat($(id).value); return clamp(isNaN(v) ? def : v, lo, hi); };
+    const nearestPow2 = n => clamp(Math.pow(2, Math.round(Math.log2(Math.max(1, n)))), 2, MAX_CELLS);
+    const rgbToHex = (r, g, b) => "#" + ((1 << 24) + (Math.round(r) << 16) + (Math.round(g) << 8) + Math.round(b)).toString(16).slice(1).toUpperCase();
+    function hexToRgb(hex) {
+      const n = parseInt(hex.replace('#', ''), 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+    function labRgb(r, g, b) { // CIELAB: más cercano a la percepción que RGB
+      const lin = v => { v /= 255; return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92; };
+      const R = lin(r), G = lin(g), B = lin(b);
+      const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+      const x = f((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047);
+      const y = f(R * 0.2126 + G * 0.7152 + B * 0.0722);
+      const z = f((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883);
+      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+    }
+    // Devuelve snap(r,g,b) -> índice del color más cercano de pal (con caché a 6 bits por canal)
+    function makeSnapper(pal) {
+      const labs = pal.map(h => { const c = hexToRgb(h); return labRgb(c.r, c.g, c.b); });
+      const memo = new Map();
+      return (r, g, b) => {
+        r = clamp(Math.round(r), 0, 255); g = clamp(Math.round(g), 0, 255); b = clamp(Math.round(b), 0, 255);
+        const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+        let idx = memo.get(key);
+        if (idx === undefined) {
+          const l = labRgb(r, g, b);
+          let bestD = Infinity; idx = 0;
+          for (let i = 0; i < labs.length; i++) {
+            const d = (l[0] - labs[i][0]) ** 2 + (l[1] - labs[i][1]) ** 2 + (l[2] - labs[i][2]) ** 2;
+            if (d < bestD) { bestD = d; idx = i; }
+          }
+          memo.set(key, idx);
+        }
+        return idx;
+      };
+    }
+    const gameSnap = makeSnapper(GAME_PALETTE);
+    const DARKEST = GAME_PALETTE.reduce((best, h) => { const c = hexToRgb(h), cb = hexToRgb(best); return labRgb(c.r, c.g, c.b)[0] < labRgb(cb.r, cb.g, cb.b)[0] ? h : best; });
+    const snapHex = hex => { const c = hexToRgb(hex); return GAME_PALETTE[gameSnap(c.r, c.g, c.b)]; };
+
+    // ---------- Dimensiones ----------
+    function syncDims(from) { // 'w'/'h' = campo que manda al mantener proporción; null = solo validar
+      let w = parseInt(widthInput.value, 10) || 32, h = parseInt(heightInput.value, 10) || 32;
+      if (from && $('keepRatio').checked && loadedImage) {
+        const ratio = loadedImage.height / loadedImage.width;
+        if (from === 'h') w = Math.round(h / ratio); else h = Math.round(w * ratio);
+      }
+      w = clamp(w, 2, MAX_CELLS); h = clamp(h, 2, MAX_CELLS);
+      if ($('snapPow2').checked) { w = nearestPow2(w); h = nearestPow2(h); }
+      widthInput.value = w; heightInput.value = h;
+      return { w, h };
+    }
+    widthInput.addEventListener('change', () => syncDims('w'));
+    heightInput.addEventListener('change', () => syncDims('h'));
+    $('keepRatio').addEventListener('change', () => syncDims('w'));
+    $('snapPow2').addEventListener('change', () => syncDims('w'));
+
+    // ---------- Editor de la imagen original ----------
+    const origCanvas = $('origCanvas'), origCtx = origCanvas.getContext('2d');
+    let histO = [], idxO = -1, cropRect = null, dragStart = null, activeStack = 'o';
+    const MAX_HIST_O = 15;
+    function pushO() {
+      histO = histO.slice(0, idxO + 1);
+      histO.push(sourceCanvas.getContext('2d').getImageData(0, 0, sourceCanvas.width, sourceCanvas.height));
+      if (histO.length > MAX_HIST_O) histO.shift();
+      idxO = histO.length - 1;
+    }
+    function gotoO(i) {
+      if (i < 0 || i >= histO.length) return;
+      idxO = i;
+      const im = histO[i];
+      sourceCanvas.width = im.width; sourceCanvas.height = im.height;
+      sourceCanvas.getContext('2d').putImageData(im, 0, 0);
+      cropRect = null; refreshOriginal(); syncDims('w');
+    }
+    function refreshOriginal() {
+      origCanvas.width = sourceCanvas.width; origCanvas.height = sourceCanvas.height;
+      origCtx.drawImage(sourceCanvas, 0, 0);
+      if (cropRect) {
+        origCtx.save();
+        origCtx.lineWidth = Math.max(2, origCanvas.width / 300);
+        origCtx.setLineDash([origCtx.lineWidth * 4, origCtx.lineWidth * 3]);
+        origCtx.strokeStyle = "#e0f"; origCtx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+        origCtx.restore();
+      }
+      $('origInfo').textContent = `(${sourceCanvas.width}×${sourceCanvas.height} px)`;
+    }
+    const origTool = () => document.querySelector('input[name="origTool"]:checked').value;
+    function origPos(e) {
+      const r = origCanvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * origCanvas.width / r.width, y: (e.clientY - r.top) * origCanvas.height / r.height };
+    }
+    function paintTo(a, b) {
+      const ctx = sourceCanvas.getContext('2d');
+      ctx.save();
+      ctx.globalCompositeOperation = origTool() === 'borrador' ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = $('origColor').value; ctx.lineWidth = num('origSize', 20, 1, 500); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.restore();
+      refreshOriginal();
+    }
+    function wand(x, y) { // vuelve transparente la zona contigua de color parecido al clic
+      const w = sourceCanvas.width, h = sourceCanvas.height;
+      if (x < 0 || y < 0 || x >= w || y >= h) return false;
+      const ctx = sourceCanvas.getContext('2d'), im = ctx.getImageData(0, 0, w, h), d = im.data;
+      const s0 = (y * w + x) * 4;
+      if (d[s0 + 3] === 0) return false;
+      const sr = d[s0], sg = d[s0 + 1], sb = d[s0 + 2], thr = num('origTol', 20, 0, 100) * 4.41;
+      const seen = new Uint8Array(w * h), stack = [y * w + x];
+      seen[y * w + x] = 1;
+      while (stack.length) {
+        const p = stack.pop(), i = p * 4, px = p % w, py = (p - px) / w;
+        d[i + 3] = 0;
+        for (const q of [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, py > 0 ? p - w : -1, py < h - 1 ? p + w : -1]) {
+          if (q < 0 || seen[q]) continue;
+          seen[q] = 1;
+          const j = q * 4;
+          if (d[j + 3] > 0 && Math.hypot(d[j] - sr, d[j + 1] - sg, d[j + 2] - sb) <= thr) stack.push(q);
+        }
+      }
+      ctx.putImageData(im, 0, 0);
+      return true;
+    }
+    origCanvas.addEventListener('pointerdown', e => {
+      if (!sourceCanvas) return;
+      activeStack = 'o';
+      const p = origPos(e), t = origTool();
+      if (t === 'varita') { if (wand(Math.floor(p.x), Math.floor(p.y))) { pushO(); refreshOriginal(); } return; }
+      origCanvas.setPointerCapture(e.pointerId);
+      dragStart = p;
+      if (t === 'recorte') { cropRect = { x: p.x, y: p.y, w: 0, h: 0 }; refreshOriginal(); }
+      else paintTo(p, p);
+    });
+    origCanvas.addEventListener('pointermove', e => {
+      if (!dragStart) return;
+      const p = origPos(e);
+      if (origTool() === 'recorte') {
+        cropRect = { x: Math.min(dragStart.x, p.x), y: Math.min(dragStart.y, p.y), w: Math.abs(p.x - dragStart.x), h: Math.abs(p.y - dragStart.y) };
+        refreshOriginal();
+      } else { paintTo(dragStart, p); dragStart = p; }
+    });
+    const endDrag = () => { if (!dragStart) return; if (origTool() !== 'recorte') pushO(); dragStart = null; };
+    origCanvas.addEventListener('pointerup', endDrag);
+    origCanvas.addEventListener('pointercancel', endDrag);
+
+    function withSource(fn) { // aplica una operación sobre la original y la guarda en el historial
+      if (!sourceCanvas) return;
+      const t = document.createElement('canvas');
+      t.width = sourceCanvas.width; t.height = sourceCanvas.height;
+      t.getContext('2d').drawImage(sourceCanvas, 0, 0);
+      const ctx = sourceCanvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      fn(t, ctx);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      cropRect = null; activeStack = 'o';
+      pushO(); refreshOriginal(); syncDims('w');
+    }
+    $('origCropApply').addEventListener('click', () => {
+      if (!cropRect || cropRect.w < 2 || cropRect.h < 2) { alert("Primero elige la herramienta Recorte y arrastra un rectángulo sobre la imagen."); return; }
+      const x = Math.max(0, Math.round(cropRect.x)), y = Math.max(0, Math.round(cropRect.y));
+      const w = Math.min(sourceCanvas.width - x, Math.round(cropRect.w)), h = Math.min(sourceCanvas.height - y, Math.round(cropRect.h));
+      if (w < 1 || h < 1) return;
+      withSource((t, ctx) => { sourceCanvas.width = w; sourceCanvas.height = h; ctx.drawImage(t, x, y, w, h, 0, 0, w, h); });
+    });
+    $('origResize').addEventListener('click', () => {
+      const side = num('origMax', 512, 2, 8192);
+      withSource((t, ctx) => {
+        const k = side / Math.max(t.width, t.height);
+        const nw = Math.max(1, Math.round(t.width * k)), nh = Math.max(1, Math.round(t.height * k));
+        sourceCanvas.width = nw; sourceCanvas.height = nh;
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(t, 0, 0, nw, nh);
+      });
+    });
+    $('origRot').addEventListener('click', () => withSource((t, ctx) => {
+      sourceCanvas.width = t.height; sourceCanvas.height = t.width;
+      ctx.translate(t.height, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(t, 0, 0);
+    }));
+    $('origFlipH').addEventListener('click', () => withSource((t, ctx) => {
+      ctx.clearRect(0, 0, t.width, t.height); ctx.translate(t.width, 0); ctx.scale(-1, 1); ctx.drawImage(t, 0, 0);
+    }));
+    $('origFlipV').addEventListener('click', () => withSource((t, ctx) => {
+      ctx.clearRect(0, 0, t.width, t.height); ctx.translate(0, t.height); ctx.scale(1, -1); ctx.drawImage(t, 0, 0);
+    }));
+    $('origUndo').addEventListener('click', () => { activeStack = 'o'; gotoO(idxO - 1); });
+    $('origRedo').addEventListener('click', () => { activeStack = 'o'; gotoO(idxO + 1); });
+
+    // ---------- Historial del pixel art ----------
+    let undoP = [], redoP = [];
+    const copy2 = m => m.map(r => r.slice());
+    const snapP = () => ({ gw, gh, original: copy2(original), edited: copy2(edited), touched: copy2(touched), bgMask: copy2(bgMask) });
+    function pushP() { if (!edited) return; undoP.push(snapP()); if (undoP.length > 60) undoP.shift(); redoP = []; }
+    function restoreP(st) {
+      ({ gw, gh, original, edited, touched, bgMask } = st);
+      widthInput.value = gw; heightInput.value = gh;
+      setCanvasSizes(); refresh();
+    }
+    function undoPat() { activeStack = 'p'; if (!undoP.length) return; redoP.push(snapP()); restoreP(undoP.pop()); }
+    function redoPat() { activeStack = 'p'; if (!redoP.length) return; undoP.push(snapP()); restoreP(redoP.pop()); }
+    $('patUndo').addEventListener('click', undoPat);
+    $('patRedo').addEventListener('click', redoPat);
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const tag = e.target.tagName, type = e.target.type;
+      if (tag === 'INPUT' && (type === 'text' || type === 'number')) return;
+      const k = e.key.toLowerCase();
+      const undo = k === 'z' && !e.shiftKey, redo = k === 'y' || (k === 'z' && e.shiftKey);
+      if (!undo && !redo) return;
+      e.preventDefault();
+      if (activeStack === 'o') { if (sourceCanvas) gotoO(idxO + (undo ? -1 : 1)); }
+      else if (undo) undoPat(); else redoPat();
+    });
+
+    // ---------- Carga ----------
+    $('imageLoader').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          sourceCanvas = document.createElement('canvas');
+          sourceCanvas.width = img.width; sourceCanvas.height = img.height;
+          sourceCanvas.getContext('2d').drawImage(img, 0, 0);
+          loadedImage = sourceCanvas; // la "original" editable: de acá se genera el pixel art
+          gridCanvas.width = gridCanvas.height = reflectionCanvas.width = reflectionCanvas.height = 0;
+          original = edited = touched = bgMask = null;
+          undoP = []; redoP = []; histO = []; idxO = -1; cropRect = null;
+          $('origSize').value = Math.max(2, Math.round(Math.max(img.width, img.height) / 40));
+          $('origMax').value = Math.min(512, Math.max(img.width, img.height));
+          pushO(); refreshOriginal(); syncDims('w');
+        };
+        img.onerror = () => alert("No se pudo leer la imagen.");
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // ---------- Dibujo (celdas siempre cuadradas) ----------
+    function setCanvasSizes() {
+      cell = Math.max(1, Math.floor(PREVIEW_PX / Math.max(gw, gh)));
+      gridCanvas.width = reflectionCanvas.width = gw * cell;
+      gridCanvas.height = reflectionCanvas.height = gh * cell;
+    }
+    function paintCells(ctx, scale) {
+      for (let r = 0; r < gh; r++) for (let c = 0; c < gw; c++) {
+        if (edited[r][c] === null) continue;
+        ctx.fillStyle = edited[r][c];
+        ctx.fillRect(c * scale, r * scale, scale, scale);
+      }
+    }
+    function drawGridPreview() {
+      gridCtx.fillStyle = "#FFFFFF";
+      gridCtx.fillRect(0, 0, gridCanvas.width, gridCanvas.height);
+      paintCells(gridCtx, cell);
+      if (cell < 4) return;
+      gridCtx.strokeStyle = "rgba(0,0,0,0.3)"; gridCtx.lineWidth = 1;
+      for (let i = 0; i <= gw; i++) { gridCtx.beginPath(); gridCtx.moveTo(i * cell + 0.5, 0); gridCtx.lineTo(i * cell + 0.5, gh * cell); gridCtx.stroke(); }
+      for (let i = 0; i <= gh; i++) { gridCtx.beginPath(); gridCtx.moveTo(0, i * cell + 0.5); gridCtx.lineTo(gw * cell, i * cell + 0.5); gridCtx.stroke(); }
+    }
+    function drawReflection() {
+      reflectionCtx.clearRect(0, 0, reflectionCanvas.width, reflectionCanvas.height);
+      paintCells(reflectionCtx, cell);
+    }
+    function drawTiles() {
+      const on = $('showTiles').checked && edited;
+      tileCanvas.style.display = on ? 'block' : 'none';
+      if (!on) return;
+      const tc = Math.max(1, Math.floor(PREVIEW_PX / (3 * Math.max(gw, gh))));
+      const one = document.createElement('canvas');
+      one.width = gw * tc; one.height = gh * tc;
+      const saved = cell; // paintCells usa solo el factor recibido
+      paintCells(one.getContext('2d'), tc);
+      tileCanvas.width = 3 * one.width; tileCanvas.height = 3 * one.height;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) tileCtx.drawImage(one, i * one.width, j * one.height);
+    }
+    function refresh() { drawGridPreview(); drawReflection(); drawTiles(); }
+    $('showTiles').addEventListener('change', drawTiles);
+
+    // ---------- Crear patrón ----------
+    function adjustPixels(d, br, co, sa) {
+      if (br === 100 && co === 100 && sa === 100) return;
+      const b = br / 100, c = co / 100, s = sa / 100;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i] * b, g = d[i + 1] * b, bl = d[i + 2] * b;
+        r = (r - 128) * c + 128; g = (g - 128) * c + 128; bl = (bl - 128) * c + 128;
+        const gray = 0.299 * r + 0.587 * g + 0.114 * bl;
+        d[i] = gray + (r - gray) * s; d[i + 1] = gray + (g - gray) * s; d[i + 2] = gray + (bl - gray) * s;
+      }
+    }
+    function choosePalette(d, W, H) {
+      let pal = GAME_PALETTE;
+      const listed = ($('onlyColors').value.match(/#?[0-9a-fA-F]{6}/g) || []).map(h => "#" + h.replace('#', '').toUpperCase()).filter(h => GAME_INDEX.has(h));
+      if (listed.length) pal = [...new Set(listed)];
+      const maxN = num('maxColors', 0, 0, GAME_PALETTE.length);
+      if (maxN > 0 && maxN < pal.length) {
+        const snap = makeSnapper(pal), counts = new Array(pal.length).fill(0);
+        const step = Math.max(1, Math.floor(W * H / 200000));
+        for (let p = 0; p < W * H; p += step) { const i = p * 4; if (d[i + 3] >= 128) counts[snap(d[i], d[i + 1], d[i + 2])]++; }
+        pal = pal.map((h, i) => ({ h, n: counts[i] })).sort((a, b) => b.n - a.n).slice(0, maxN).filter(o => o.n > 0).map(o => o.h);
+        if (!pal.length) pal = GAME_PALETTE;
+      }
+      return pal;
+    }
+    function detectBg(d, W, H) { // color dominante del borde (el promedio falla si el sujeto toca el borde)
+      if ($('bgManual').checked) return $('bgPicker').value.toUpperCase();
+      const buckets = new Map();
+      const add = (x, y) => {
+        const i = (y * W + x) * 4;
+        if (d[i + 3] < 128) return;
+        const k = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4);
+        let o = buckets.get(k);
+        if (!o) { o = { n: 0, r: 0, g: 0, b: 0 }; buckets.set(k, o); }
+        o.n++; o.r += d[i]; o.g += d[i + 1]; o.b += d[i + 2];
+      };
+      for (let x = 0; x < W; x++) { add(x, 0); add(x, H - 1); }
+      for (let y = 0; y < H; y++) { add(0, y); add(W - 1, y); }
+      let best = null;
+      for (const o of buckets.values()) if (!best || o.n > best.n) best = o;
+      return best ? rgbToHex(best.r / best.n, best.g / best.n, best.b / best.n) : null;
+    }
+    function makeTileable(avg) { // mezcla los bordes opuestos para que la textura se repita sin costura
+      const k = Math.max(1, Math.round(Math.min(gw, gh) / 6));
+      const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+      for (let r = 0; r < gh; r++) for (let i = 0; i < k && i < gw / 2; i++) {
+        const t = 0.5 * (1 - i / k), L = avg[r][i], R = avg[r][gw - 1 - i];
+        if (L && R) { avg[r][i] = mix(L, R, t); avg[r][gw - 1 - i] = mix(R, L, t); }
+      }
+      for (let c = 0; c < gw; c++) for (let i = 0; i < k && i < gh / 2; i++) {
+        const t = 0.5 * (1 - i / k), T = avg[i][c], B = avg[gh - 1 - i][c];
+        if (T && B) { avg[i][c] = mix(T, B, t); avg[gh - 1 - i][c] = mix(B, T, t); }
+      }
+    }
+
+    function crearPatron() {
+      if (!loadedImage) { alert("Por favor, carga primero una imagen."); return; }
+      pushP(); // antes de reemplazar el patrón actual
+      const dims = syncDims(null);
+      gw = dims.w; gh = dims.h;
+      const W = loadedImage.width, H = loadedImage.height;
+      const d = sourceCanvas.getContext('2d').getImageData(0, 0, W, H).data; // una sola lectura
+      adjustPixels(d, num('adjBright', 100, 0, 300), num('adjContrast', 100, 0, 300), num('adjSat', 100, 0, 300));
+
+      const usePal = $('usePalette').checked;
+      const pal = usePal ? choosePalette(d, W, H) : null;
+      const snap = usePal ? makeSnapper(pal) : null;
+      const dith = num('ditherAmt', 0, 0, 100), tile = $('tileable').checked;
+      const modeOn = usePal && $('modeSample').checked && dith === 0 && !tile;
+
+      // Muestreo por celda: promedio (+ conteo por color de paleta si modeOn)
+      const avg = [], modeIdx = [], transp = [];
+      const counts = modeOn ? new Uint32Array(pal.length) : null;
+      for (let r = 0; r < gh; r++) {
+        avg[r] = []; modeIdx[r] = []; transp[r] = [];
+        const y0 = Math.min(H - 1, Math.floor(r * H / gh)), y1 = clamp(Math.round((r + 1) * H / gh), y0 + 1, H);
+        for (let c = 0; c < gw; c++) {
+          const x0 = Math.min(W - 1, Math.floor(c * W / gw)), x1 = clamp(Math.round((c + 1) * W / gw), x0 + 1, W);
+          let sr = 0, sg = 0, sb = 0, n = 0, t = 0;
+          if (modeOn) counts.fill(0);
+          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            const i = (y * W + x) * 4;
+            if (d[i + 3] < 128) { t++; continue; }
+            sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; n++;
+            if (modeOn) counts[snap(d[i], d[i + 1], d[i + 2])]++;
+          }
+          transp[r][c] = t > n;
+          avg[r][c] = n ? [sr / n, sg / n, sb / n] : null;
+          if (modeOn) { let b = 0; for (let k = 1; k < counts.length; k++) if (counts[k] > counts[b]) b = k; modeIdx[r][c] = b; }
+        }
+      }
+      if (tile) makeTileable(avg);
+
+      // Fondo
+      const rawBg = detectBg(d, W, H);
+      const rb = rawBg ? hexToRgb(rawBg) : null;
+      const thr = num('bgThreshold', 50, 0, 441);
+      const near = (r, c) => transp[r][c] || (rb && avg[r][c] &&
+        Math.hypot(avg[r][c][0] - rb.r, avg[r][c][1] - rb.g, avg[r][c][2] - rb.b) < thr);
+      const mask = Array.from({ length: gh }, () => new Array(gw).fill(false));
+      if ($('bgConnected').checked) { // relleno desde los bordes
+        const stack = [];
+        const push = (r, c) => { if (r >= 0 && r < gh && c >= 0 && c < gw && !mask[r][c] && near(r, c)) { mask[r][c] = true; stack.push([r, c]); } };
+        for (let c = 0; c < gw; c++) { push(0, c); push(gh - 1, c); }
+        for (let r = 0; r < gh; r++) { push(r, 0); push(r, gw - 1); }
+        while (stack.length) { const [r, c] = stack.pop(); push(r + 1, c); push(r - 1, c); push(r, c + 1); push(r, c - 1); }
+        for (let r = 0; r < gh; r++) for (let c = 0; c < gw; c++) if (transp[r][c]) mask[r][c] = true;
+      } else {
+        for (let r = 0; r < gh; r++) for (let c = 0; c < gw; c++) mask[r][c] = !!near(r, c);
+      }
+
+      // Color final de cada celda
+      const applyBg = $('applyBgDetector').checked;
+      const grid = [];
+      for (let r = 0; r < gh; r++) {
+        grid[r] = [];
+        for (let c = 0; c < gw; c++) {
+          const a = avg[r][c];
+          if (transp[r][c] || !a || (applyBg && mask[r][c])) { grid[r][c] = null; continue; }
+          if (modeOn) grid[r][c] = pal[modeIdx[r][c]];
+          else if (usePal) {
+            const off = (BAYER[r % 4][c % 4] / 16 - 0.5) * dith * 1.28; // tramado ordenado
+            grid[r][c] = pal[snap(a[0] + off, a[1] + off, a[2] + off)];
+          } else grid[r][c] = rgbToHex(a[0], a[1], a[2]);
+        }
+      }
+      original = grid;
+      edited = grid.map(row => row.slice());
+      touched = grid.map(row => row.map(() => false));
+      bgMask = mask;
+      setCanvasSizes();
+      refresh();
+    }
+    $('crearButton').addEventListener('click', crearPatron);
+
+    // ---------- Exportar PNG ----------
+    const exportScale = () => clamp(parseInt($('exportScale').value, 10) || 1, 1, 64);
+    function download(href, name) {
+      const a = document.createElement('a');
+      a.href = href; a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+    function downloadText(text, name, type) {
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      download(url, name);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function renderOut(skipBackground, s) { // 1 celda = s×s píxeles exactos
+      const out = document.createElement('canvas');
+      out.width = gw * s; out.height = gh * s;
+      const ctx = out.getContext('2d');
+      for (let r = 0; r < gh; r++) for (let c = 0; c < gw; c++) {
+        if (edited[r][c] === null) continue;
+        if (skipBackground && bgMask[r][c] && !touched[r][c]) continue; // lo pintado a mano no se borra
+        ctx.fillStyle = edited[r][c];
+        ctx.fillRect(c * s, r * s, s, s);
+      }
+      return out;
+    }
+    function exportPNG(skipBackground) {
+      if (!edited) { alert("Primero crea el patrón."); return; }
+      const s = exportScale();
+      download(renderOut(skipBackground, s).toDataURL("image/png"), `patron${skipBackground ? "_sin_fondo" : ""}_${gw}x${gh}_x${s}.png`);
+    }
+    $('guardarButton').addEventListener('click', () => exportPNG(false));
+    $('guardarSinFondo').addEventListener('click', () => exportPNG(true));
+
+    // ---------- JSON ----------
+    function exportJSON() {
+      if (!edited) { alert("Primero crea el patrón."); return; }
+      const inGame = edited.every(row => row.every(c => c === null || GAME_INDEX.has(c)));
+      let palette;
+      if (inGame) palette = GAME_PALETTE.slice(); // índices globales: el mismo color tiene siempre el mismo índice
+      else {
+        const counts = new Map();
+        edited.forEach(row => row.forEach(c => { if (c !== null) counts.set(c, (counts.get(c) || 0) + 1); }));
+        palette = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+      }
+      const index = new Map(palette.map((c, i) => [c, i]));
+      const rows = edited.map(row => JSON.stringify(row.map(c => c === null ? -1 : index.get(c))));
+      downloadText(`{\n"format": "pixel-art-master-3000",\n"version": 1,\n"width": ${gw},\n"height": ${gh},\n"transparentIndex": -1,\n` +
+        `"paletteType": "${inGame ? "game-global" : "custom"}",\n"palette": ${JSON.stringify(palette)},\n"data": [\n${rows.join(",\n")}\n]\n}\n`,
+        `patron_${gw}x${gh}.json`, "application/json");
+    }
+    function importJSON(text) {
+      let j;
+      try { j = JSON.parse(text); } catch (e) { alert("El archivo no es un JSON válido."); return; }
+      const ok = j && j.format === "pixel-art-master-3000" && Array.isArray(j.palette) && Array.isArray(j.data) &&
+        Number.isInteger(j.width) && Number.isInteger(j.height) && j.width >= 1 && j.height >= 1 && j.width <= MAX_CELLS && j.height <= MAX_CELLS &&
+        j.palette.every(c => /^#[0-9a-f]{6}$/i.test(c)) && j.data.length === j.height &&
+        j.data.every(row => Array.isArray(row) && row.length === j.width && row.every(i => Number.isInteger(i) && i >= -1 && i < j.palette.length));
+      if (!ok) { alert("El JSON no tiene el formato de Pixel Art Master 3000."); return; }
+      pushP();
+      gw = j.width; gh = j.height;
+      edited = j.data.map(row => row.map(i => i === -1 ? null : j.palette[i].toUpperCase()));
+      original = edited.map(row => row.slice());
+      touched = edited.map(row => row.map(() => false));
+      bgMask = edited.map(row => row.map(() => false));
+      widthInput.value = gw; heightInput.value = gh;
+      setCanvasSizes(); refresh();
+    }
+    $('exportJsonButton').addEventListener('click', exportJSON);
+    $('importJsonButton').addEventListener('click', () => $('importJsonInput').click());
+    $('importJsonInput').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => importJSON(reader.result);
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    // ---------- Lote: spritesheet con varios anchos + JSON de coordenadas ----------
+    function exportBatch() {
+      if (!loadedImage) { alert("Primero carga una imagen."); return; }
+      const widths = ($('batchWidths').value.match(/\d+/g) || []).map(Number).filter(n => n >= 2 && n <= MAX_CELLS);
+      if (!widths.length) { alert("Escribe anchos válidos, por ejemplo 16,32,64."); return; }
+      const keep = { w: widthInput.value, h: heightInput.value }, s = exportScale();
+      const frames = [];
+      for (const w of widths) {
+        widthInput.value = w; syncDims('w'); crearPatron();
+        frames.push({ name: `${gw}x${gh}`, canvas: renderOut(false, s) });
+      }
+      const sheet = document.createElement('canvas');
+      sheet.width = frames.reduce((a, f) => a + f.canvas.width, 0) + (frames.length - 1);
+      sheet.height = Math.max(...frames.map(f => f.canvas.height));
+      const ctx = sheet.getContext('2d'), meta = {};
+      let x = 0;
+      for (const f of frames) {
+        ctx.drawImage(f.canvas, x, 0);
+        meta[f.name] = { x, y: 0, w: f.canvas.width, h: f.canvas.height };
+        x += f.canvas.width + 1;
+      }
+      download(sheet.toDataURL("image/png"), "spritesheet.png");
+      downloadText(JSON.stringify({ image: "spritesheet.png", scale: s, frames: meta }, null, 1), "spritesheet.json", "application/json");
+      widthInput.value = keep.w; heightInput.value = keep.h; crearPatron();
+      undoP = []; redoP = []; // el lote no deja pasos intermedios en el historial
+    }
+    $('exportBatchButton').addEventListener('click', exportBatch);
+
+    // ---------- Transformaciones ----------
+    function transform(fn) {
+      if (!edited) return;
+      pushP();
+      [original, edited, touched, bgMask] = [original, edited, touched, bgMask].map(fn);
+      gh = edited.length; gw = edited[0].length;
+      widthInput.value = gw; heightInput.value = gh;
+      setCanvasSizes(); refresh();
+    }
+    $('flipH').addEventListener('click', () => transform(m => m.map(r => r.slice().reverse())));
+    $('flipV').addEventListener('click', () => transform(m => m.slice().reverse().map(r => r.slice())));
+    $('rot90').addEventListener('click', () => transform(m => m[0].map((_, c) => m.map(row => row[c]).reverse())));
+    $('outlineBtn').addEventListener('click', () => {
+      if (!edited) return;
+      if (gw + 2 > MAX_CELLS || gh + 2 > MAX_CELLS) { alert("No hay espacio: el máximo es " + MAX_CELLS + " celdas por lado."); return; }
+      pushP();
+      const W = gw + 2, H = gh + 2;
+      const blank = v => Array.from({ length: H }, () => new Array(W).fill(v));
+      const ed = blank(null), or = blank(null), to = blank(false), bm = blank(true);
+      for (let r = 0; r < gh; r++) for (let c = 0; c < gw; c++) {
+        ed[r + 1][c + 1] = edited[r][c]; or[r + 1][c + 1] = original[r][c];
+        to[r + 1][c + 1] = touched[r][c]; bm[r + 1][c + 1] = bgMask[r][c];
+      }
+      const edge = [];
+      for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+        if (ed[r][c] !== null) continue;
+        if ((r > 0 && ed[r - 1][c] !== null) || (r < H - 1 && ed[r + 1][c] !== null) || (c > 0 && ed[r][c - 1] !== null) || (c < W - 1 && ed[r][c + 1] !== null)) edge.push([r, c]);
+      }
+      for (const [r, c] of edge) { ed[r][c] = or[r][c] = DARKEST; to[r][c] = true; bm[r][c] = false; }
+      original = or; edited = ed; touched = to; bgMask = bm;
+      gw = W; gh = H;
+      widthInput.value = gw; heightInput.value = gh;
+      setCanvasSizes(); refresh();
+    });
+
+    // ---------- Edición ----------
+    reflectionCanvas.addEventListener('click', e => {
+      if (!edited) return;
+      const rect = reflectionCanvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (reflectionCanvas.width / rect.width);
+      const y = (e.clientY - rect.top) * (reflectionCanvas.height / rect.height);
+      const c = Math.floor(x / cell), r = Math.floor(y / cell);
+      if (r < 0 || r >= gh || c < 0 || c >= gw) return;
+      const tool = document.querySelector('input[name="editTool"]:checked').value;
+      activeStack = 'p'; pushP();
+      if (tool === "cambiar") {
+        let color = $('editColor').value.toUpperCase();
+        if ($('usePalette').checked) { color = snapHex(color); $('editColor').value = color.toLowerCase(); }
+        edited[r][c] = color; touched[r][c] = true;
+      } else if (tool === "borrar") { edited[r][c] = null; touched[r][c] = false; }
+      else { edited[r][c] = original[r][c]; touched[r][c] = false; }
+      reflectionCtx.clearRect(c * cell, r * cell, cell, cell);
+      if (edited[r][c] !== null) { reflectionCtx.fillStyle = edited[r][c]; reflectionCtx.fillRect(c * cell, r * cell, cell, cell); }
+      drawGridPreview(); drawTiles();
+    });
+    document.querySelectorAll('input[name="editTool"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        $('colorSelector').style.display = document.querySelector('input[name="editTool"]:checked').value === "cambiar" ? "inline-block" : "none";
+      });
+    });
+  </script>
+</body>
+</html>

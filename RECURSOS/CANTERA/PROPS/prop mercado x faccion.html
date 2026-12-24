@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — mercado faccional</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 92vw; text-align: center; color: #8a8;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); border: 1px solid #3a5a3a; padding: 5px 10px;
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 440px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  SKETCH FPS — MERCADO FACCIONAL
+  ==============================
+  PURPOSE: building de mercado / puesto urbano para capitales faccionales (3 skins).
+  EXTENDS: props, lookVisual, levelLayout
+  PROPOSED_SURFACE: FPS_SKETCH.proposed[] (kind urbanMarket)
+  DATE: 2026-12-16
+  BASE: derivado de sketch-fps-base-NOTOCAR.html (v2). No edita el base sagrado.
+
+  REGLAS DE PORTEO
+  - IDs nuevos viven solo en FPS_SKETCH.proposed[] con status: "proposed".
+  - Colores mapeados a tokens COLOR (colorTokensHint); hex = fallback documentado.
+  - Mesh del sketch = stub (BoxGeometry + CanvasTexture NearestFilter).
+  - En el FPS real, portar a IDENTITY + LOOK (layers25d / billboard2d) + placeLookProp.
+  - Sin Firebase, ES modules, bundler, servidor ni assets externos. Doble click / file://.
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">SHOWROOM MERCADO · WASD mover · Shift correr · Space saltar · mouse mirar · E interactuar en puesto</div>
+  <div id="crosshair">+</div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — mercado faccional</h1>
+    <p>Showroom de 3 skins sobre la misma tipología de puesto/isla comercial:<br>
+      <span class="warn">franja</span> (choto) · <span class="ok">peronia</span> (feria) · <span style="color:#8cf">chetos</span> (ATM/heladera).
+    </p>
+    <p class="dim">Acercate a un puesto y presioná E para probar el stub de diálogo.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // TOKENS COLOR (fallback hex documentado para el sketch; SSOT en FPS COLOR)
+  // =====================================================================
+  const TOKEN_FALLBACK_HEX = {
+    'res-wood': 0x7c4e24,
+    'res-stone': 0x8d8f91,
+    'res-metal': 0x6f7780,
+    'wood-prop': 0x6d4726,
+    'wood-haft': 0x9b6b3b,
+    'metal-prop': 0x5c636b,
+    'metal-tool': 0x7c848e,
+    'metal-gun': 0x2c3038,
+    'struct-neutral': 0xc8ccd0,
+    'claim-amber': 0xc88a28,
+    'gold-key': 0xd4af37,
+    'skin': 0xd6a682,
+    'food': 0xd66838,
+    'toxin': 0x52a838,
+    'flame': 0xf08a24,
+    'fauna': 0x8a5a3a,
+    'flora-leaf': 0x3b8a3e,
+    'ok-green': 0x55bb55,
+    'ok-green-world': 0x3d9944,
+    'accent-red': 0xb83232,
+    'ammo-box': 0x3b6e4c,
+    'gear-bag': 0x6a5a42,
+    'paper-white': 0xe8eaec,
+    'paper-cream': 0xe6dcc2,
+    'paper-sign': 0xd8c398,
+    'faction-red-world': 0xc42b2b,
+    'faction-blue-world': 0x2b7de0,
+    'faction-yellow-world': 0xd8b428,
+    'ground': 0x585e54
+  };
+
+  function tokenHex(token) {
+    return TOKEN_FALLBACK_HEX[token] !== undefined ? TOKEN_FALLBACK_HEX[token] : 0xff00ff;
+  }
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 2,
+      kind: 'sketch',
+      purpose: 'Building de mercado / puesto urbano para capitales faccionales (3 skins)',
+      extends: ['props', 'lookVisual', 'levelLayout'],
+      proposedSurface: 'FPS_SKETCH.proposed[] (kind urbanMarket)',
+      target: 'public/games/FPS/',
+      title: 'SKETCH FPS — mercado faccional',
+      updated: '2026-12-16',
+      portNotes: [
+        '1. IDENTITY (js/00-identity.js): registrar los 3 IDs canónicos en placeables / urbanProps: urban:market_franja, urban:market_peronia, urban:market_chetos (con aliases market_franja, market_peronia, market_chetos).',
+        '2. COLOR (js/00-identity.js): usar los tokens declarados en paletteTokens y look.palette (no copiar los fallback hex literales).',
+        '3. LOOK (js/00-look.js + look-catalog): copiar el bloque look{} de cada entrada en proposed[] (mode: layers25d cerca, lodFar: billboard2d a ~22 m).',
+        '4. PLACEMENT / PLAZA CAPITAL: instanciar con placeLookProp() en plaza de cada capital faccional (franjaDegrassa -> qc5r27 Villa Esperanza; peronia -> qc5r18 Conurbano; chetoslovakia -> qc14r11 Cheto Hills).',
+        '5. INTERACCIÓN: usar footprint {w:4.2, d:3.0, h:3.2, front:"+z"} para collider y clearance >= 1.5 m delante de interactAnchor {x:0, y:0.9, z:2.0}; conectar E -> dialogId "market_trade".',
+        '6. MATERIALES: si el port usa tint o highlight al apuntar, usar siempre materialCloneFromToken() / .clone() (prohibido mutar materiales cacheados).'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3', 'combat_lab'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        nodes: ['node:wood', 'node:stone', 'node:metal'],
+        ammoKeys: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'torch', 'food', 'toxin', 'bandage',
+          'pistolAmmo', 'key_golden', 'branch', 'pebble', 'scrap',
+          'backpack1', 'backpack2', 'backpack3', 'tutorial_bag',
+          'chest', 'dispenser', 'workbench'
+        ],
+        itemAliases: {
+          pistol_ammo: 'pistolAmmo',
+          golden_key: 'key_golden',
+          backpack_lona: 'backpack1',
+          backpack_reforzada: 'backpack2',
+          backpack_explorador: 'backpack3',
+          bench: 'workbench'
+        },
+        placeables: ['workbench', 'chest', 'dispenser', 'cartel', 'totem', 'gov_building', 'struct:stairs', 'struct:door', 'struct:platform', 'struct:cube', 'struct:wall'],
+        decor: ['decor:tree'],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dawn', 'dusk', 'night', 'cycle', 'blood', 'void'],
+        resourceLevels: ['none', 'low', 'normal', 'high'],
+        factions: ['red', 'blue', 'yellow'],
+        bandos: ['bando:neutro', 'bando:peronia', 'bando:chetoslovaquia', 'bando:franja']
+      },
+      colorTokensHint: [
+        'res-wood', 'res-stone', 'res-metal', 'wood-prop', 'wood-haft', 'metal-prop', 'metal-tool', 'metal-gun',
+        'struct-neutral', 'claim-amber', 'gold-key', 'skin', 'food', 'toxin', 'flame', 'fauna', 'flora-leaf',
+        'ok-green', 'ok-green-world', 'accent-red', 'ammo-box', 'gear-bag',
+        'paper-white', 'paper-cream', 'paper-sign',
+        'faction-red-world', 'faction-blue-world', 'faction-yellow-world',
+        'faction-red-ui', 'faction-blue-ui', 'faction-yellow-ui',
+        'zone-heal', 'zone-spawn', 'zone-damage', 'ground'
+      ],
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      lookShapeHint: ['id', 'mode', 'size', 'pixelSize', 'grid', 'layers', 'palette', 'collideRadius'],
+      lookModesHint: ['primitives', 'billboard2d', 'cross2d', 'layers25d'],
+      playerConfigMirror: {
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3.5,
+        blockReach: 5
+      },
+      allowedExtensions: [
+        'props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog',
+        'vfxFeel', 'audioStub', 'zoneLayout', 'lookVisual'
+      ],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld',
+        'parallelColorBible',
+        'mutateSharedMaterials'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos → proposed[] con status:"proposed" y campos espejo del schema real / IDENTITY.',
+        'Preferir tokens COLOR de colorTokensHint; hex solo como fallback documentado.',
+        'Mutar materiales en runtime = siempre instancia propia / clone.'
+      ]
+    },
+
+    level: {
+      id: 'sketch-market-showroom',
+      name: 'Showroom Mercado Faccional',
+      kind: 'sketch',
+      size: 40,
+      spawn: { x: 0, z: 8, rot: 0 }, // yaw=0 mira hacia -Z (directo al trío en z=-4)
+      env: 'day',
+      resourceLevel: 'none',
+      resetInventory: true,
+      doors: {
+        north: { to: 'playground', locked: false, key: null }
+      },
+      status: 'sketch-only',
+      note: 'Celda showroom urbana. No portar la celda entera; portar solo proposed[] a plazas capitales.'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'hands',
+      config: null
+    },
+
+    tools: {
+      hands: { id: 'hands', label: 'Manos', key: '1' }
+    },
+
+    items: {},
+
+    world: {
+      groundToken: 'ground',
+      wallToken: 'res-stone',
+      plazaTileToken: 'struct-neutral',
+      showroomPlacements: [
+        { variant: 'franja', x: -9.5, z: -4, rotY: 0, sign: 'FRANJA DE GRASA' },
+        { variant: 'peronia', x: 0, z: -4, rotY: 0, sign: 'PERONIA' },
+        { variant: 'chetos', x: 9.5, z: -4, rotY: 0, sign: 'CHETOSLOVAQUIA' }
+      ]
+    },
+
+    hud: {
+      slots: ['crosshair', 'hint', 'msg', 'stats', 'toolHud']
+    },
+
+    // ===================================================================
+    // PROPOSED — Única superficie nueva para porteo a IDENTITY + LOOK
+    // ===================================================================
+    proposed: [
+      {
+        status: 'proposed',
+        id: 'urban:market_franja',
+        identityId: 'urban:market_franja',
+        aliases: ['market_franja'],
+        kind: 'urbanMarket',
+        variant: 'franja',
+        factionKey: 'franjaDegrassa',
+        bandoId: 'bando:franja',
+        capitalRef: 'Villa Esperanza / qc5r27',
+        label: 'Kiosco Franja',
+        dialogId: 'market_trade',
+        footprint: { w: 4.2, d: 3.0, h: 3.2, front: '+z' },
+        interactAnchor: { x: 0, y: 0.9, z: 2.0, rotY: 0 },
+        paletteTokens: {
+          frame: 'wood-prop',
+          blocks: 'res-stone',
+          roofSheet: 'metal-prop',
+          counter: 'wood-prop',
+          signBoard: 'paper-sign',
+          signInk: 'accent-red',
+          tarpAccent: 'faction-yellow-world',
+          crateTape: 'claim-amber',
+          plinth: 'ground'
+        },
+        look: {
+          id: 'urban:market_franja',
+          mode: 'layers25d',
+          lodFar: 'billboard2d',
+          lodDistance: 22,
+          size: { w: 4.2, h: 3.2, d: 3.0 },
+          pixelSize: 0.25,
+          collideRadius: 2.1,
+          palette: {
+            'Y': { token: 'faction-yellow-world', fallback: 0xd8b428 },
+            'M': { token: 'metal-prop', fallback: 0x5c636b },
+            'W': { token: 'wood-prop', fallback: 0x6d4726 },
+            'S': { token: 'res-stone', fallback: 0x8d8f91 },
+            'P': { token: 'paper-sign', fallback: 0xd8c398 },
+            'R': { token: 'accent-red', fallback: 0xb83232 },
+            'A': { token: 'claim-amber', fallback: 0xc88a28 },
+            'G': { token: 'ground', fallback: 0x585e54 }
+          },
+          // 3 capas (back / mid / front) en 16x13 celdas (~4.0 x 3.25 m a pixelSize 0.25)
+          layers: [
+            // Back: chapas desparejas + fondo oscuro
+            [
+              '....MMMMMMM.....',
+              '..MMMMMMMMMMMM..',
+              '.MMYYMMMMMYYMMM.',
+              '.W............M.',
+              '.W..PPPPPP....M.',
+              '.W..PRRRRP....M.',
+              '.W............M.',
+              '.W..WWWWWW....S.',
+              '.W..WAAWAA....S.',
+              '.S..WWWWWW....S.',
+              '.S..W....W....S.',
+              'GGGGGGGGGGGGGGGG'
+            ],
+            // Mid: mostrador improvisado + mercadería amontonada
+            [
+              '................',
+              '..YYYY..MMMM....',
+              '.YY..YYYY..MM...',
+              '................',
+              '................',
+              '................',
+              '...AA..RR..YY...',
+              '..WWWWWWWWWWWW..',
+              '..WAAWWWWWWAAW..',
+              '..WW..PPPP..WW..',
+              '..SS..WAAW..SS..',
+              'GGGGGGGGGGGGGGGG'
+            ],
+            // Front: toldo nylon roto + cartel choto + pilotes
+            [
+              '.....PPPPPP.....',
+              '....PRRRRRRP....',
+              '.YYYY..YY..YYY..',
+              '.YY..........Y..',
+              '.W............W.',
+              '................',
+              '....SS....AA....',
+              '..WWWWWWWWWWWW..',
+              '....AA....PP....',
+              '..S..........S..',
+              '..S..........S..',
+              'GGGGGGGGGGGGGGGG'
+            ]
+          ],
+          gridFar: [
+            '.....PPPPPP.....',
+            '..YYYYMMMMYYYY..',
+            '.YYMMMMMMMMMMYY.',
+            '.W..PPPPPP....W.',
+            '.W..PRRRRP....W.',
+            '.W............W.',
+            '..WWWWWWWWWWWW..',
+            '..WAAWWWWWWAAW..',
+            '..SS..AAAA..SS..',
+            'GGGGGGGGGGGGGGGG'
+          ]
+        }
+      },
+
+      {
+        status: 'proposed',
+        id: 'urban:market_peronia',
+        identityId: 'urban:market_peronia',
+        aliases: ['market_peronia'],
+        kind: 'urbanMarket',
+        variant: 'peronia',
+        factionKey: 'peronia',
+        bandoId: 'bando:peronia',
+        capitalRef: 'Conurbano / qc5r18',
+        label: 'Feria Peronia',
+        dialogId: 'market_trade',
+        footprint: { w: 4.2, d: 3.0, h: 3.2, front: '+z' },
+        interactAnchor: { x: 0, y: 0.9, z: 2.0, rotY: 0 },
+        paletteTokens: {
+          frame: 'wood-haft',
+          deck: 'wood-prop',
+          awningA: 'faction-red-world',
+          awningB: 'paper-cream',
+          buntingA: 'faction-red-world',
+          buntingB: 'paper-cream',
+          produceA: 'food',
+          produceB: 'flora-leaf',
+          signBoard: 'paper-sign',
+          signInk: 'accent-red'
+        },
+        look: {
+          id: 'urban:market_peronia',
+          mode: 'layers25d',
+          lodFar: 'billboard2d',
+          lodDistance: 22,
+          size: { w: 4.2, h: 3.2, d: 3.0 },
+          pixelSize: 0.25,
+          collideRadius: 2.1,
+          palette: {
+            'R': { token: 'faction-red-world', fallback: 0xc42b2b },
+            'C': { token: 'paper-cream', fallback: 0xe6dcc2 },
+            'H': { token: 'wood-haft', fallback: 0x9b6b3b },
+            'W': { token: 'wood-prop', fallback: 0x6d4726 },
+            'P': { token: 'paper-sign', fallback: 0xd8c398 },
+            'F': { token: 'food', fallback: 0xd66838 },
+            'L': { token: 'flora-leaf', fallback: 0x3b8a3e },
+            'A': { token: 'accent-red', fallback: 0xb83232 }
+          },
+          layers: [
+            // Back: postes madera + lona trasera
+            [
+              '....RRRRRRRR....',
+              '..RRCCRRCCRRCC..',
+              '.H............H.',
+              '.H..PPPPPPPP..H.',
+              '.H..PAAAAAAAP.H.',
+              '.H..PPPPPPPP..H.',
+              '.H............H.',
+              '.H..WWWWWWWW..H.',
+              '.H..WCCCCCCW..H.',
+              '.H..WRRRRRRW..H.',
+              '.H............H.',
+              'WWWWWWWWWWWWWWWW'
+            ],
+            // Mid: cajones con fruta/hoja + mostrador madera
+            [
+              '...CCCCCCCCCC...',
+              '..RRCCRRCCRRCC..',
+              '.H............H.',
+              '................',
+              '................',
+              '....FF....LL....',
+              '...FFFF..LLLL...',
+              '..HHHHHHHHHHHH..',
+              '..WCCRRRRRRCCW..',
+              '..WFFWWWWWWLLW..',
+              '..W..WWWWWW..W..',
+              'WWWWWWWWWWWWWWWW'
+            ],
+            // Front: toldo rayado + banderines + mantel
+            [
+              '....PPPPPPPP....',
+              '.RRCCRRCCRRCCRR.',
+              '.RC.CR.RC.CR.RC.',
+              '.H............H.',
+              '................',
+              '................',
+              '...FF..PP..LL...',
+              '..HHHHHHHHHHHH..',
+              '..WRRCCCCCCRRW..',
+              '..H..CCCCCC..H..',
+              '..H..........H..',
+              'WWWWWWWWWWWWWWWW'
+            ]
+          ],
+          gridFar: [
+            '....PPPPPPPP....',
+            '.RRCCRRCCRRCCRR.',
+            '.RC.CR.RC.CR.RC.',
+            '.H............H.',
+            '.H..FF....LL..H.',
+            '..HHHHHHHHHHHH..',
+            '..WRRCCCCCCRRW..',
+            '..W..CCCCCC..W..',
+            'WWWWWWWWWWWWWWWW'
+          ]
+        }
+      },
+
+      {
+        status: 'proposed',
+        id: 'urban:market_chetos',
+        identityId: 'urban:market_chetos',
+        aliases: ['market_chetos'],
+        kind: 'urbanMarket',
+        variant: 'chetos',
+        factionKey: 'chetoslovakia',
+        bandoId: 'bando:chetoslovaquia',
+        capitalRef: 'Cheto Hills / qc14r11',
+        label: 'ATM Chetos',
+        dialogId: 'market_trade',
+        footprint: { w: 4.2, d: 3.0, h: 3.2, front: '+z' },
+        interactAnchor: { x: 0, y: 0.9, z: 2.0, rotY: 0 },
+        paletteTokens: {
+          shell: 'struct-neutral',
+          trim: 'paper-white',
+          ledAccent: 'faction-blue-world',
+          screenBg: 'metal-gun',
+          keypad: 'metal-prop',
+          cardSlot: 'claim-amber',
+          goodsA: 'ammo-box',
+          goodsB: 'paper-white',
+          plinth: 'metal-prop'
+        },
+        look: {
+          id: 'urban:market_chetos',
+          mode: 'layers25d',
+          lodFar: 'billboard2d',
+          lodDistance: 22,
+          size: { w: 4.2, h: 3.2, d: 3.0 },
+          pixelSize: 0.25,
+          collideRadius: 2.1,
+          palette: {
+            'N': { token: 'struct-neutral', fallback: 0xc8ccd0 },
+            'W': { token: 'paper-white', fallback: 0xe8eaec },
+            'B': { token: 'faction-blue-world', fallback: 0x2b7de0 },
+            'D': { token: 'metal-gun', fallback: 0x2c3038 },
+            'M': { token: 'metal-prop', fallback: 0x5c636b },
+            'A': { token: 'claim-amber', fallback: 0xc88a28 },
+            'G': { token: 'ammo-box', fallback: 0x3b6e4c }
+          },
+          layers: [
+            // Back: chasis isla corporativa
+            [
+              '..WWWWWWWWWWWW..',
+              '.BBBBBBBBBBBBBB.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WNNNNNNNNNNNNW.',
+              '.MMMMMMMMMMMMMM.',
+              'MMMMMMMMMMMMMMMM'
+            ],
+            // Mid: interior heladera + chasis ATM
+            [
+              '..WWWWWWWWWWWW..',
+              '.WBBBBBBBBBBBBW.',
+              '.WNDDDDNDDDDDDW.',
+              '.WNDBBDNDGWGWNW.',
+              '.WNDBBDNDDDDDDW.',
+              '.WNDDDDNDWGWGNW.',
+              '.WNMMMANDDDDDDW.',
+              '.WNMMMANDMMMMMW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WBBBBBBBBBBBBW.',
+              '.MMMMMMMMMMMMMM.',
+              'MMMMMMMMMMMMMMMM'
+            ],
+            // Front: LED fascia + pantalla ATM + vitrina productos
+            [
+              '..BBBBBBBBBBBB..',
+              '.WWWWWWWWWWWWWW.',
+              '.WNDDDDNDDDDDDW.',
+              '.WNDBBDNDGBWBNW.',
+              '.WNDBBDNDDDDDDW.',
+              '.WNDDDDNDWBGBNW.',
+              '.WNMMMANDDDDDDW.',
+              '.WNDDDANDMMMMMW.',
+              '.WNNNNNNNNNNNNW.',
+              '.WBBBBBBBBBBBBW.',
+              '.MMMMMMMMMMMMMM.',
+              'MMMMMMMMMMMMMMMM'
+            ]
+          ],
+          gridFar: [
+            '..BBBBBBBBBBBB..',
+            '.WWWWWWWWWWWWWW.',
+            '.WNDDDDNDDDDDDW.',
+            '.WNDBBDNDGBWBNW.',
+            '.WNDDDDNDWBGBNW.',
+            '.WNMMMANDDDDDDW.',
+            '.WNNNNNNNNNNNNW.',
+            '.WBBBBBBBBBBBBW.',
+            'MMMMMMMMMMMMMMMM'
+          ]
+        }
+      }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // PIXEL TEXTURE FACTORY (NearestFilter, sin assets externos)
+  // =====================================================================
+  function makePixelTexture(rows, paletteMap, opts) {
+    opts = opts || {};
+    const h = rows.length;
+    const w = rows[0].length;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    for (let y = 0; y < h; y++) {
+      const row = rows[y];
+      for (let x = 0; x < w; x++) {
+        const ch = row[x];
+        if (!ch || ch === '.' || ch === ' ') continue;
+        const col = paletteMap[ch];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    if (opts.repeatX || opts.repeatY) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(opts.repeatX || 1, opts.repeatY || 1);
+    }
+    return tex;
+  }
+
+  function hexCss(hex) {
+    return '#' + ('000000' + (hex >>> 0).toString(16)).slice(-6);
+  }
+
+  function matFromToken(token, extra) {
+    const opts = Object.assign({
+      color: tokenHex(token),
+      flatShading: true,
+      roughness: 0.88,
+      metalness: 0.04
+    }, extra || {});
+    return new THREE.MeshStandardMaterial(opts);
+  }
+
+  function makeBoxMesh(w, h, d, x, y, z, mat, opts) {
+    opts = opts || {};
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    if (opts.rx) m.rotation.x = opts.rx;
+    if (opts.ry) m.rotation.y = opts.ry;
+    if (opts.rz) m.rotation.z = opts.rz;
+    return m;
+  }
+
+  // =====================================================================
+  // BUILDING FACTORY — createMarketBuilding(variantKey) -> THREE.Group
+  // =====================================================================
+  function createMarketBuilding(variantKey) {
+    const spec = FPS_SKETCH.proposed.find(function (p) { return p.variant === variantKey; });
+    if (!spec) throw new Error('Unknown market variant: ' + variantKey);
+
+    const group = new THREE.Group();
+    group.name = 'market_' + variantKey;
+    group.userData = {
+      kind: 'urbanMarket',
+      variant: spec.variant,
+      factionKey: spec.factionKey,
+      label: spec.label,
+      footprint: Object.assign({}, spec.footprint),
+      interactAnchor: Object.assign({}, spec.interactAnchor),
+      dialogId: spec.dialogId,
+      paletteTokens: Object.assign({}, spec.paletteTokens)
+    };
+
+    // Paletas CSS rápidas desde tokens
+    const C = {
+      yellow: hexCss(tokenHex('faction-yellow-world')),
+      yellowDark: '#8c7218',
+      red: hexCss(tokenHex('faction-red-world')),
+      redDark: hexCss(tokenHex('accent-red')),
+      blue: hexCss(tokenHex('faction-blue-world')),
+      blueLight: '#7ac4ff',
+      wood: hexCss(tokenHex('wood-prop')),
+      woodLight: hexCss(tokenHex('wood-haft')),
+      stone: hexCss(tokenHex('res-stone')),
+      metal: hexCss(tokenHex('metal-prop')),
+      dark: hexCss(tokenHex('metal-gun')),
+      neutral: hexCss(tokenHex('struct-neutral')),
+      white: hexCss(tokenHex('paper-white')),
+      cream: hexCss(tokenHex('paper-cream')),
+      sign: hexCss(tokenHex('paper-sign')),
+      amber: hexCss(tokenHex('claim-amber')),
+      food: hexCss(tokenHex('food')),
+      leaf: hexCss(tokenHex('flora-leaf')),
+      ammo: hexCss(tokenHex('ammo-box')),
+      ground: hexCss(tokenHex('ground'))
+    };
+
+    // -------------------------------------------------------------------
+    // 1) FRANJA DE GRASA — puesto improvisado, choto, chapas y nylon
+    // -------------------------------------------------------------------
+    if (variantKey === 'franja') {
+      const texChapa = makePixelTexture([
+        'MMMMMMMMMMMMMMMM',
+        'MMmMMmMMMMmMMmMM',
+        'MmMMMmMMmMMMmMMM',
+        'MMmAAmMMMMmMMmMM',
+        'MmMMMmMMmMMmAMMM',
+        'MMmMMmMMMmMMmMMM',
+        'MmMMmMMmMMMMmMMM',
+        'MMMMMMMMmMMmMMMM'
+      ], { M: C.metal, m: '#444a50', A: C.amber });
+
+      const texNylon = makePixelTexture([
+        'YYYYYYYYYYYYYYYY',
+        'YyYYYYyYYYYYYYYy',
+        'YYYYyYYYYyYY.YYY',
+        'YyYYYYYYYYYYYYyY',
+        'YYYY.YYYYyYYYYYY',
+        'YYyYYYY.YYYYyYYY',
+        'YYYY..YYYY.YYYYY',
+        'Y.Y....YY...Y..Y'
+      ], { Y: C.yellow, y: C.yellowDark });
+
+      const texCarton = makePixelTexture([
+        'WWWWWWWWWWWWWWWW',
+        'WAAAAAAAAAAAAAAW',
+        'WwwwwwwwwwwwwwwW',
+        'WwwWAAAAAAAAWwwW',
+        'WwwWwwwwwwwwWwwW',
+        'WwwWwwwwwwwwWwwW',
+        'WAAAAAAAAAAAAAAW',
+        'WWWWWWWWWWWWWWWW'
+      ], { W: C.woodLight, w: C.wood, A: C.amber });
+
+      const texSign = makePixelTexture([
+        'PPPPPPPPPPPPPPPPPPPPPPPP',
+        'PRRRPPPPPPRRRPPRRRPPPRPP',
+        'PRPRPRRRPPRPPPPRPRPRPRPP',
+        'PRPRPRPPPPRRRPPRRRPPPRPP',
+        'PRRRPRRPPPRPPPPRPRPPPRPP',
+        'PPPPPRPPPPPRPPPRPRPPPRPP',
+        'PPYYYYYYYYYYYYYYYYYYYYPP',
+        'PPPPPPPPPPPPPPPPPPPPPPPP'
+      ], { P: C.sign, R: C.redDark, Y: C.yellow });
+
+      // Zócalo irregular de tierra/escombro (tocando y=0)
+      group.add(makeBoxMesh(4.1, 0.14, 2.9, 0, 0.07, 0, matFromToken('ground')));
+
+      // Pilotes desparejos: ladrillos abajo + maderas torcidas
+      const stoneMat = matFromToken('res-stone');
+      const woodMat = matFromToken('wood-prop');
+      [
+        [-1.85, -1.2], [1.85, -1.2], [-1.85, 1.15], [1.85, 1.15]
+      ].forEach(function (pt, idx) {
+        group.add(makeBoxMesh(0.36, 0.35, 0.36, pt[0], 0.31, pt[1], stoneMat));
+        const tilt = (idx % 2 === 0 ? 1 : -1) * 0.04;
+        group.add(makeBoxMesh(0.18, 2.35, 0.18, pt[0], 1.5, pt[1], woodMat, { rz: tilt }));
+      });
+
+      // Fondo trasero de chapas torcidas
+      const chapaMat = matFromToken('metal-prop', { map: texChapa });
+      group.add(makeBoxMesh(2.05, 1.85, 0.1, -0.95, 1.25, -1.22, chapaMat, { rz: 0.03 }));
+      group.add(makeBoxMesh(2.05, 1.75, 0.1, 0.98, 1.2, -1.16, chapaMat, { rz: -0.05, ry: 0.06 }));
+
+      // Mostrador improvisado: tablón chueco sobre cajones/bloques
+      group.add(makeBoxMesh(1.1, 0.85, 0.95, -1.2, 0.56, 0.65, matFromToken('wood-haft', { map: texCarton }), { ry: 0.06 }));
+      group.add(makeBoxMesh(1.0, 0.82, 0.9, 1.15, 0.55, 0.68, stoneMat, { ry: -0.05 }));
+      group.add(makeBoxMesh(0.95, 0.8, 0.85, 0.0, 0.54, 0.65, woodMat));
+      group.add(makeBoxMesh(4.05, 0.14, 1.15, 0, 1.04, 0.72, woodMat, { rz: -0.015 }));
+
+      // Mercadería amontonada (cajas/latas/cinta)
+      const cartonMat = matFromToken('wood-haft', { map: texCarton });
+      group.add(makeBoxMesh(0.55, 0.45, 0.45, -1.25, 1.32, 0.7, cartonMat, { ry: 0.25 }));
+      group.add(makeBoxMesh(0.42, 0.36, 0.38, -1.18, 1.72, 0.68, cartonMat, { ry: -0.3 }));
+      group.add(makeBoxMesh(0.28, 0.38, 0.28, -0.25, 1.29, 0.8, matFromToken('faction-yellow-world')));
+      group.add(makeBoxMesh(0.24, 0.3, 0.24, 0.12, 1.25, 0.76, matFromToken('accent-red')));
+      group.add(makeBoxMesh(0.52, 0.4, 0.42, 1.2, 1.3, 0.65, cartonMat, { ry: -0.18 }));
+
+      // Techo mixto: 2 chapas torcidas + nylon amarillo roto colgando adelante
+      group.add(makeBoxMesh(2.4, 0.08, 3.1, -0.95, 2.66, 0.0, chapaMat, { rx: 0.1, rz: 0.07 }));
+      group.add(makeBoxMesh(2.3, 0.08, 3.0, 1.0, 2.58, 0.04, chapaMat, { rx: 0.14, rz: -0.08 }));
+
+      const nylonMat = matFromToken('faction-yellow-world', { map: texNylon, alphaTest: 0.4, side: THREE.DoubleSide });
+      group.add(makeBoxMesh(3.9, 0.58, 0.06, -0.05, 2.38, 1.36, nylonMat, { rx: -0.18, rz: -0.03 }));
+      group.add(makeBoxMesh(1.4, 0.75, 0.06, -1.3, 2.08, 1.28, nylonMat, { rz: 0.12 }));
+
+      // Cartel mal pintado arriba, ligeramente chueco
+      const signMat = matFromToken('paper-sign', { map: texSign });
+      group.add(makeBoxMesh(2.35, 0.68, 0.1, 0.1, 2.98, 1.22, signMat, { rz: -0.06, ry: 0.04 }));
+      group.add(makeBoxMesh(0.1, 0.45, 0.1, -0.7, 2.68, 1.18, woodMat));
+      group.add(makeBoxMesh(0.1, 0.45, 0.1, 0.85, 2.62, 1.18, woodMat));
+    }
+
+    // -------------------------------------------------------------------
+    // 2) PERONIA — feria artesanal (madera, rayas, banderines, cajones)
+    // -------------------------------------------------------------------
+    else if (variantKey === 'peronia') {
+      const texAwning = makePixelTexture([
+        'RRCCRRCCRRCCRRCC',
+        'RRCCRRCCRRCCRRCC',
+        'RRCCRRCCRRCCRRCC',
+        'rrccrrccrrccrrcc'
+      ], { R: C.red, C: C.cream, r: C.redDark, c: '#cabda0' }, { repeatX: 2, repeatY: 2 });
+
+      const texBunting = makePixelTexture([
+        'RRRR.CCCC.RRRR.CCCC.RRRR.CCCC.',
+        'RRRR.CCCC.RRRR.CCCC.RRRR.CCCC.',
+        '.RR...CC...RR...CC...RR...CC..',
+        '.RR...CC...RR...CC...RR...CC..',
+        '..R....C....R....C....R....C..'
+      ], { R: C.red, C: C.cream });
+
+      const texWood = makePixelTexture([
+        'HHHHHHHHHHHHHHHH',
+        'wwwwwwwwwwwwwwww',
+        'HHHHHHHHHHHHHHHH',
+        'HHHHHHHHHHHHHHHH',
+        'wwwwwwwwwwwwwwww',
+        'HHHHHHHHHHHHHHHH'
+      ], { H: C.woodLight, w: C.wood });
+
+      const texSign = makePixelTexture([
+        'PPPPPPPPPPPPPPPPPPPPPPPP',
+        'PPRRRPPRRRPPRRRPPRPPPRPP',
+        'PPRPPPPRPPPPRPRPRRPPPRPP',
+        'PPRRRPPRRRPPRRRPPRPRPRPP',
+        'PPRPPPPRPPPPRRPPPRPPPRPP',
+        'PPRPPPPRRRPPRPRPRRPPPRPP',
+        'PPCCCCCCCCCCCCCCCCCCCCPP',
+        'PPPPPPPPPPPPPPPPPPPPPPPP'
+      ], { P: C.sign, R: C.redDark, C: C.red });
+
+      const deckMat = matFromToken('wood-prop', { map: texWood });
+      const postMat = matFromToken('wood-haft');
+
+      // Tarima de madera tocando y=0
+      group.add(makeBoxMesh(4.1, 0.16, 2.9, 0, 0.08, 0, deckMat));
+
+      // 4 postes parejos y limpios + travesaños
+      [[-1.88, -1.25], [1.88, -1.25], [-1.88, 1.1], [1.88, 1.1]].forEach(function (pt) {
+        group.add(makeBoxMesh(0.18, 2.45, 0.18, pt[0], 1.38, pt[1], postMat));
+      });
+      group.add(makeBoxMesh(3.9, 0.14, 0.14, 0, 2.55, 1.1, postMat));
+      group.add(makeBoxMesh(3.9, 0.14, 0.14, 0, 2.68, -1.25, postMat));
+
+      // Tela trasera cálida
+      group.add(makeBoxMesh(3.7, 1.75, 0.08, 0, 1.55, -1.22, matFromToken('paper-cream')));
+
+      // Mostrador madera + mantel rojo/crema
+      group.add(makeBoxMesh(3.6, 0.92, 0.95, 0, 0.62, 0.68, deckMat));
+      group.add(makeBoxMesh(3.74, 0.1, 1.08, 0, 1.12, 0.68, postMat));
+      group.add(makeBoxMesh(2.3, 0.72, 0.06, 0, 0.66, 1.18, matFromToken('faction-red-world')));
+      group.add(makeBoxMesh(1.5, 0.56, 0.07, 0, 0.68, 1.2, matFromToken('paper-cream')));
+
+      // Cajones artesanales inclinados con mercadería (food + flora-leaf)
+      const crateMat = matFromToken('wood-haft');
+      const foodMat = matFromToken('food');
+      const leafMat = matFromToken('flora-leaf');
+      [-1.15, 1.15].forEach(function (cx, idx) {
+        group.add(makeBoxMesh(0.92, 0.24, 0.68, cx, 1.28, 0.68, crateMat, { rx: 0.2 }));
+        const gMat = idx === 0 ? foodMat : leafMat;
+        group.add(makeBoxMesh(0.26, 0.22, 0.24, cx - 0.22, 1.42, 0.68, gMat, { rx: 0.2 }));
+        group.add(makeBoxMesh(0.26, 0.24, 0.24, cx + 0.14, 1.44, 0.64, idx === 0 ? leafMat : foodMat, { rx: 0.2 }));
+      });
+      // Pan / artesanías al centro
+      group.add(makeBoxMesh(0.45, 0.2, 0.35, -0.1, 1.26, 0.66, matFromToken('paper-sign')));
+      group.add(makeBoxMesh(0.24, 0.28, 0.24, 0.35, 1.3, 0.7, matFromToken('claim-amber')));
+
+      // Toldo inclinado a rayas rojo/crema
+      const awningMat = matFromToken('paper-cream', { map: texAwning, side: THREE.DoubleSide });
+      group.add(makeBoxMesh(4.15, 0.1, 3.0, 0, 2.74, 0.05, awningMat, { rx: 0.16 }));
+
+      // Cenefa de banderines pixel al frente
+      const buntingMat = matFromToken('paper-white', { map: texBunting, alphaTest: 0.45, side: THREE.DoubleSide });
+      group.add(makeBoxMesh(3.85, 0.5, 0.04, 0, 2.28, 1.38, buntingMat));
+
+      // Cartel artesanal arriba
+      const signMat = matFromToken('paper-sign', { map: texSign });
+      group.add(makeBoxMesh(2.2, 0.6, 0.1, 0, 3.06, 0.95, signMat));
+    }
+
+    // -------------------------------------------------------------------
+    // 3) CHETOSLOVAQUIA — ATM / heladera dispenser de mall (frío, corporate)
+    // -------------------------------------------------------------------
+    else {
+      const texScreen = makePixelTexture([
+        'BBBBBBBBBBBBBBBB',
+        'BDDDDDDDDDDDDDDB',
+        'BDBWWBWWWBWWWBDB',
+        'BDDDDDDDDDDDDDDB',
+        'BDLLLLLLLLLLLLDB',
+        'BDDDDDDDDDDDDDDB',
+        'BDBBDDDDDDWWWBDB',
+        'BDBBDDDDDDAAABDB',
+        'BDDDDDDDDDDDDDDB',
+        'BBBBBBBBBBBBBBBB'
+      ], { B: C.blue, D: C.dark, W: C.white, L: C.blueLight, A: C.amber });
+
+      const texKeypad = makePixelTexture([
+        'MMMMMMMMMMMM',
+        'MNNMNMMNMMAM',
+        'MNNMNMMNMMRM',
+        'MNNMNMMNMMGM',
+        'MMMMMMMMMMMM',
+        'MDDDDDDDDDDM',
+        'MMMMMMMMMMMM'
+      ], { M: C.metal, N: C.neutral, A: C.amber, R: C.red, G: C.ammo, D: C.dark });
+
+      const texFridge = makePixelTexture([
+        'BBBBBBBBBBBBBBBB',
+        'BDDDDDDDDDDDDDDB',
+        'BDWWBDGGBDBBBDDB',
+        'BDWWBDGGBDBBBDDB',
+        'BMMMMMMMMMMMMMMB',
+        'BDDDDDDDDDDDDDDB',
+        'BDBBBDWWBDAAADDB',
+        'BDBBBDWWBDAAADDB',
+        'BMMMMMMMMMMMMMMB',
+        'BDDDDDDDDDDDDDDB',
+        'BDGGBDBBBDWWBDDB',
+        'BDGGBDBBBDWWBDDB',
+        'BDDDDDDDDDDDDDDB',
+        'BBBBBBBBBBBBBBBB'
+      ], { B: C.blue, D: C.dark, W: C.white, G: C.ammo, M: C.metal, A: C.amber });
+
+      const texFascia = makePixelTexture([
+        'BBBBBBBBBBBBBBBBBBBBBBBB',
+        'BLLLLLLLLLLLLLLLLLLLLLLB',
+        'BLWWWWLWWWLWWWLWWWLWWWLb',
+        'BLWLLWLWLLLWLLWLWLLWLLLb',
+        'BLLLLLLLLLLLLLLLLLLLLLLB',
+        'BBBBBBBBBBBBBBBBBBBBBBBB'
+      ], { B: C.blue, b: C.blue, L: C.blueLight, W: C.white });
+
+      const plinthMat = matFromToken('metal-prop');
+      const shellMat = matFromToken('struct-neutral');
+      const whiteMat = matFromToken('paper-white');
+      const ledMat = matFromToken('faction-blue-world', {
+        emissive: tokenHex('faction-blue-world'),
+        emissiveIntensity: 0.45
+      });
+
+      // Zócalo metálico limpio tocando y=0
+      group.add(makeBoxMesh(4.1, 0.22, 2.85, 0, 0.11, 0, plinthMat));
+
+      // Cuerpo isla mall (dos módulos unidos: izquierda ATM + derecha heladera dispenser)
+      group.add(makeBoxMesh(3.85, 2.42, 2.25, 0, 1.43, -0.1, shellMat));
+      // Paneles laterales blancos corporate
+      group.add(makeBoxMesh(0.14, 2.44, 2.34, -1.96, 1.43, -0.1, whiteMat));
+      group.add(makeBoxMesh(0.14, 2.44, 2.34, 1.96, 1.43, -0.1, whiteMat));
+
+      // Repisa/mostrador frontal de apoyo para tarjetas/productos
+      group.add(makeBoxMesh(3.86, 0.12, 0.65, 0, 0.96, 1.25, whiteMat));
+      group.add(makeBoxMesh(3.86, 0.74, 0.45, 0, 0.54, 1.12, plinthMat));
+
+      // Módulo izquierdo: pantalla pixel ATM + teclado + slot tarjeta
+      const screenMat = matFromToken('paper-white', {
+        map: texScreen,
+        emissive: 0x163a66,
+        emissiveIntensity: 0.55
+      });
+      group.add(makeBoxMesh(1.38, 1.02, 0.08, -0.92, 1.88, 1.04, screenMat));
+      group.add(makeBoxMesh(0.75, 0.42, 0.1, -1.1, 1.16, 1.16, matFromToken('metal-prop', { map: texKeypad }), { rx: -0.35 }));
+      // Slot tarjeta iluminado ámbar
+      group.add(makeBoxMesh(0.32, 0.22, 0.1, -0.45, 1.22, 1.08, matFromToken('claim-amber')));
+      group.add(makeBoxMesh(0.22, 0.05, 0.12, -0.45, 1.24, 1.1, matFromToken('metal-gun')));
+
+      // Módulo derecho: puerta heladera con "productos" blocky (CanvasTexture + volumen interior)
+      const fridgeMat = matFromToken('paper-white', {
+        map: texFridge,
+        emissive: 0x123255,
+        emissiveIntensity: 0.35
+      });
+      group.add(makeBoxMesh(1.52, 1.56, 0.1, 0.95, 1.72, 1.06, fridgeMat));
+      // Manija metálica + tira LED vertical fría
+      group.add(makeBoxMesh(0.08, 0.65, 0.12, 0.28, 1.72, 1.14, plinthMat));
+      group.add(makeBoxMesh(0.08, 2.38, 0.08, 0.02, 1.44, 1.06, ledMat));
+
+      // Cenefa superior azul LED + cartel mall
+      group.add(makeBoxMesh(4.12, 0.44, 2.52, 0, 2.86, -0.02, whiteMat));
+      const fasciaMat = matFromToken('faction-blue-world', {
+        map: texFascia,
+        emissive: 0x1a56b0,
+        emissiveIntensity: 0.45
+      });
+      group.add(makeBoxMesh(3.92, 0.34, 0.08, 0, 2.86, 1.25, fasciaMat));
+      // Tira LED perimetral inferior del techo
+      group.add(makeBoxMesh(4.16, 0.07, 2.56, 0, 2.63, -0.02, ledMat));
+    }
+
+    return group;
+  }
+
+  // =====================================================================
+  // RUNTIME — celda showroom mínima (base preserved)
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 28, 74);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 120);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.7);
+  sun.position.set(16, 28, 14);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      flatShading: true,
+      roughness: 0.9,
+      metalness: 0.04
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso plaza urbano
+  const groundTex = makePixelTexture([
+    'GGGGGGGGGGGGGGGG',
+    'GGGGgGGGGGGgGGGG',
+    'GGGGGGGGGGGGGGGG',
+    'ggGGGGGGGGGGGGgg',
+    'GGGGGGGGGGGGGGGG',
+    'GGGGgGGGGGGgGGGG',
+    'GGGGGGGGGGGGGGGG',
+    'GGGGGGGGgGGGGGGG'
+  ], { G: hexCss(tokenHex(SK.world.groundToken)), g: '#4b5047' }, { repeatX: 16, repeatY: 16 });
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: groundTex, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // Muros de la celda showroom
+  const wallH = 3.5, wallT = 1;
+  const wallC = tokenHex(SK.world.wallToken);
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC);
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, -half - wallT / 2, wallC);
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC);
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC);
+
+  // Cartel pixel sobre canvas para identificar cada variante en el showroom
+  function makeLabelSprite(title, sub, accentToken) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#101410';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = hexCss(tokenHex(accentToken));
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 60);
+    ctx.fillStyle = '#eef4ee';
+    ctx.font = 'bold 20px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, 128, 28);
+    ctx.fillStyle = hexCss(tokenHex(accentToken));
+    ctx.font = '15px Consolas, monospace';
+    ctx.fillText(sub, 128, 50);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    const mat = new THREE.MeshBasicMaterial({ map: tex });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), mat);
+    return mesh;
+  }
+
+  // Instanciar las 3 variantes en showroom
+  const markets = [];
+  SK.world.showroomPlacements.forEach(function (pl) {
+    const building = createMarketBuilding(pl.variant);
+    building.position.set(pl.x, 0, pl.z);
+    building.rotation.y = pl.rotY || 0;
+    scene.add(building);
+
+    // Collider único usando footprint del edificio
+    const fp = building.userData.footprint;
+    const colBox = new THREE.Box3(
+      new THREE.Vector3(pl.x - fp.w / 2, 0, pl.z - fp.d / 2),
+      new THREE.Vector3(pl.x + fp.w / 2, fp.h, pl.z + fp.d / 2)
+    );
+    const colStub = new THREE.Object3D();
+    colStub.position.set(pl.x, 0, pl.z);
+    colStub.userData = { worldBoundingBox: colBox, marketRef: building };
+    scene.add(colStub);
+    colliders.push(colStub);
+
+    // Pad visual en interactAnchor (clearance >= 1.5 m)
+    const anc = building.userData.interactAnchor;
+    const padColor = tokenHex(building.userData.paletteTokens.tarpAccent || building.userData.paletteTokens.awningA || building.userData.paletteTokens.ledAccent);
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.04, 0.8),
+      new THREE.MeshStandardMaterial({ color: padColor, flatShading: true, roughness: 0.9 })
+    );
+    pad.position.set(pl.x + anc.x, 0.02, pl.z + anc.z);
+    pad.userData = { interactMarket: building };
+    scene.add(pad);
+
+    // Cartel frente al zócalo para lectura rápida del showroom
+    const accentTok = pl.variant === 'franja'
+      ? 'faction-yellow-world'
+      : (pl.variant === 'peronia' ? 'faction-red-world' : 'faction-blue-world');
+    const labelMesh = makeLabelSprite(pl.variant + ' · ' + building.userData.label, pl.sign + ' [E]', accentTok);
+    labelMesh.position.set(pl.x, 0.42, pl.z + anc.z + 0.95);
+    labelMesh.rotation.x = -0.35;
+    scene.add(labelMesh);
+
+    markets.push(building);
+  });
+
+  // Player state
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    tool: SK.player.tool,
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null),
+    lastMarket: '—'
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.6;
+  }
+
+  function refreshHud(nearest) {
+    statsEl.innerHTML =
+      'Showroom: 3 variantes (franja | peronia | chetos)<br>' +
+      'Cerca: ' + (nearest ? '<span class="ok">' + nearest.userData.variant + ' (' + nearest.userData.label + ')</span>' : '<span class="dim">ninguno</span>') + '<br>' +
+      'Último stub E: ' + player.lastMarket;
+    toolEl.innerHTML =
+      'Modo: inspección<br>' +
+      'Acción: <span class="ok">[E]</span> en mostrador/slot';
+  }
+  refreshHud(null);
+
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    const locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const maxP = CFG.maxPitch;
+    if (player.pitch > maxP) player.pitch = maxP;
+    if (player.pitch < -maxP) player.pitch = -maxP;
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+  const _ancWorld = new THREE.Vector3();
+
+  function findTargetMarket() {
+    // 1) Raycast directo al edificio dentro de interactionReach
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = CFG.interactionReach;
+    const hits = raycaster.intersectObjects(markets, true);
+    if (hits.length > 0) {
+      let o = hits[0].object;
+      while (o) {
+        if (o.userData && o.userData.kind === 'urbanMarket') return o;
+        o = o.parent;
+      }
+    }
+    // 2) Proximidad al interactAnchor (y ≈ 0..1.2 frente al puesto)
+    let best = null;
+    let bestD2 = 2.4 * 2.4;
+    for (let i = 0; i < markets.length; i++) {
+      const m = markets[i];
+      const anc = m.userData.interactAnchor;
+      _ancWorld.set(m.position.x + anc.x, anc.y, m.position.z + anc.z);
+      const dx = camera.position.x - _ancWorld.x;
+      const dz = camera.position.z - _ancWorld.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  function tryInteract() {
+    const m = findTargetMarket();
+    if (!m) {
+      flash('Acercate al frente de un puesto y presioná E');
+      return;
+    }
+    const ud = m.userData;
+    player.lastMarket = ud.variant + ' (' + ud.factionKey + ')';
+    flash('Mercado · ' + ud.label + ' [' + ud.factionKey + '] · (stub ' + ud.dialogId + ')');
+    refreshHud(m);
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const body = new THREE.Box3(
+      new THREE.Vector3(nextX - r, 0.1, nextZ - r),
+      new THREE.Vector3(nextX + r, CFG.height, nextZ + r)
+    );
+    for (let i = 0; i < colliders.length; i++) {
+      const bb = colliders[i].userData.worldBoundingBox;
+      if (bb && body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.5) return true;
+    if (Math.abs(nextZ) > half - 0.5) return true;
+    return false;
+  }
+
+  const clock = new THREE.Clock();
+  let hudTick = 0;
+
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    hudTick += dt;
+    if (hudTick > 0.15) {
+      hudTick = 0;
+      refreshHud(findTargetMarket());
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Self-check de contrato + proposed[]
+  (function selfCheck() {
+    const issues = [];
+    const tokens = SK.contract.colorTokensHint;
+    const bandos = SK.contract.frozenIds.bandos;
+
+    SK.proposed.forEach(function (entry, idx) {
+      if (entry.status !== 'proposed') issues.push('proposed[' + idx + '] missing status:proposed');
+      if (bandos.indexOf(entry.bandoId) < 0) issues.push('proposed[' + idx + '] invalid bandoId: ' + entry.bandoId);
+      if (!entry.look || !entry.look.layers || !entry.look.palette) {
+        issues.push('proposed[' + idx + '] missing look block');
+      } else {
+        Object.keys(entry.look.palette).forEach(function (ch) {
+          const tok = entry.look.palette[ch].token;
+          if (tokens.indexOf(tok) < 0) issues.push('proposed[' + idx + '] unknown token: ' + tok);
+        });
+      }
+      Object.keys(entry.paletteTokens || {}).forEach(function (k) {
+        const tok = entry.paletteTokens[k];
+        if (tokens.indexOf(tok) < 0) issues.push('proposed[' + idx + '] paletteTokens.' + k + ' unknown: ' + tok);
+      });
+    });
+
+    if (issues.length) console.warn('[SKETCH MERCADO] contract issues:', issues);
+    else console.log('[SKETCH MERCADO] contract self-check ok (' + SK.proposed.length + ' proposed variants)');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

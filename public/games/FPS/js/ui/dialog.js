@@ -30,6 +30,7 @@
   var closeOnClose = null;
   var ownedByLore = false;
   var closingGuard = false;
+  var currentPortraitId = null; // líder: media en Lectura
   var CARTEL_SCRIPT_ID = '__cartel.live';
   var LECTURA_SCRIPT_ID = '__lectura.live';
 
@@ -355,11 +356,36 @@
 
     var lines = messageLines(step);
     if (bodyEl) {
-      var html = lines.map(function (l) {
+      var html = '';
+      if (currentPortraitId && typeof LaGrietaLeaderPortraits !== 'undefined' &&
+          LaGrietaLeaderPortraits.makePortraitCanvas) {
+        try {
+          var pc = LaGrietaLeaderPortraits.makePortraitCanvas(currentPortraitId, 5);
+          if (pc) {
+            pc.className = 'dlg-portrait';
+            pc.setAttribute('aria-hidden', 'true');
+            html += '<div class="dlg-portrait-wrap"></div>';
+          }
+        } catch (ePort) {}
+      }
+      html += lines.map(function (l) {
         return '<div class="dlg-line">' + esc(interpolateText(l)) + '</div>';
       }).join('');
       html += renderInputsHtml(step);
       bodyEl.innerHTML = html;
+      if (currentPortraitId && typeof LaGrietaLeaderPortraits !== 'undefined' &&
+          LaGrietaLeaderPortraits.makePortraitCanvas) {
+        try {
+          var wrap = bodyEl.querySelector('.dlg-portrait-wrap');
+          if (wrap) {
+            var canvas = LaGrietaLeaderPortraits.makePortraitCanvas(currentPortraitId, 5);
+            if (canvas) {
+              canvas.className = 'dlg-portrait';
+              wrap.appendChild(canvas);
+            }
+          }
+        } catch (ePort2) {}
+      }
     }
 
     var opts = Array.isArray(step.options) ? step.options : [];
@@ -471,6 +497,7 @@
     currentProp = null;
     currentCartelRef = null;
     currentTotemRef = null;
+    currentPortraitId = null;
     var ret = closeReturnTo;
     var cb = closeOnClose;
     closeReturnTo = null;
@@ -505,6 +532,10 @@
       lines = ['(Sin texto)'];
     }
     var flagId = opts.flag ? String(opts.flag) : null;
+    var portraitId = opts.portraitId ||
+      (opts.prop && opts.prop.cartelRef && opts.prop.cartelRef.portraitId) ||
+      null;
+    currentPortraitId = portraitId || null;
     register(LECTURA_SCRIPT_ID, {
       mask: 'lectura',
       title: title,
@@ -564,9 +595,11 @@
       lines: lines,
       flag: flagId,
       force: true,
+      portraitId: ref.portraitId || null,
       prop: { dialogId: LECTURA_SCRIPT_ID, cartelRef: ref, mask: 'lectura' },
       onClose: function () {
         currentCartelRef = null;
+        currentPortraitId = null;
         if (userOnClose) try { userOnClose(); } catch (e2) {}
       }
     });

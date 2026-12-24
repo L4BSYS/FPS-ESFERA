@@ -2101,6 +2101,23 @@
             extraDetail: centerDetail
           });
         }
+        try {
+          if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalLeaderPoster) {
+            var leadSlot = (govLayout && govLayout.leaderPoster) || null;
+            var lx = leadSlot ? leadSlot.x : (cx + 3.4);
+            var lz = leadSlot ? leadSlot.z : cz;
+            var lr = leadSlot ? (leadSlot.rotY || 0) : plazaRotY;
+            LaGrietaLore.placeCapitalLeaderPoster({
+              quadrantId: state.quadrantId,
+              placeId: placeId,
+              x: lx,
+              z: lz,
+              rotY: lr
+            });
+          }
+        } catch (eLead) {
+          try { console.warn('[lore] leader poster', eLead); } catch (eL2) {}
+        }
       } catch (eWel) { capitalWelcome = null; }
     }
 

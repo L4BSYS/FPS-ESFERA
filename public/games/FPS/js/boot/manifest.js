@@ -5,16 +5,17 @@
 
   var V = {
     config: 6, identity: 17, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
-    systems: 43, worlddata: 14, vfx: 3, bodyRig: 19, melee: 9,
+    systems: 44, worlddata: 14, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 1, player: 4, npcClass: 1, npcPresence: 35,
     inventory: 15, entities: 28, spawns: 23, build: 38, containers: 14, zones: 10, tech: 13,
-    menu: 20, wallet: 2, dialog: 15, init: 8, controls: 20, loop: 34, audio: 12,
+    menu: 20, wallet: 2, dialog: 16, init: 8, controls: 20, loop: 34, audio: 12,
     serialize: 7, ui: 27, marketUi: 3, hud: 1, ambience: 7, levels: 47, cloud: 1, boot: 10,
-    gov: 21, market: 1, house: 4, office: 2, lore: 6, territory: 8, hive: 16,
+    gov: 22, market: 1, house: 4, office: 2, lore: 7, territory: 8, hive: 16,
+    leaderPortraits: 1,
     playground: 35, tutorial: 10, lab: 12,
     onlineConfig: 1, net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 7, map: 19,
-    territoryClient: 6, tiles: 3, host: 60, authoring: 1
+    territoryClient: 6, tiles: 3, host: 61, authoring: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -70,6 +71,7 @@
       id: 'campaign',
       when: 'play:campaign|quadrant',
       scripts: [
+        q('js/assets/leader-portraits.js', V.leaderPortraits),
         q('js/ui/lore.js', V.lore),
         q('js/world/faction-territory.js', V.territory),
         q('js/world/faction-hive.js', V.hive),

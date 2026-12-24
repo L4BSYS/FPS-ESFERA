@@ -66,25 +66,34 @@ function makeCartelTexture(lines) {
 // opts: { x, y, z, rotY, width, height, style: 'pared'|'poste', detail: string[] }
 function placeCartel(lines, opts) {
   opts = opts || {};
-  const width = (typeof opts.width === 'number') ? opts.width : 2.2;
-  const height = (typeof opts.height === 'number') ? opts.height : 1.35;
+  const isPortrait = !!(opts.portraitTexture || opts.portraitId);
+  const width = (typeof opts.width === 'number') ? opts.width : (isPortrait ? 1.15 : 2.2);
+  const height = (typeof opts.height === 'number') ? opts.height : (isPortrait ? 1.72 : 1.35);
   const x = (typeof opts.x === 'number') ? opts.x : 0;
   const z = (typeof opts.z === 'number') ? opts.z : 0;
   const rotY = (typeof opts.rotY === 'number') ? opts.rotY : 0;
   const style = opts.style || 'pared';
   const y = (typeof opts.y === 'number') ? opts.y : (style === 'poste' ? 0 : 1.7);
   const detail = Array.isArray(opts.detail) ? opts.detail.slice(0, 14).map(function (l) { return String(l == null ? '' : l); }) : null;
+  const portraitId = opts.portraitId || null;
 
   let g = null;
-  const tex = makeCartelTexture(lines);
+  let tex = null;
+  if (opts.portraitTexture) {
+    tex = opts.portraitTexture;
+  } else if (portraitId && typeof LaGrietaLeaderPortraits !== 'undefined' &&
+             LaGrietaLeaderPortraits.makePortraitTexture) {
+    tex = LaGrietaLeaderPortraits.makePortraitTexture(portraitId, 4);
+  }
+  if (!tex) tex = makeCartelTexture(lines);
   const faceMat = materialCloneFromToken('paper-sign', { roughness: 0.75, metalness: 0 });
   faceMat.map = tex;
-  faceMat.emissive.setHex(0x1a1510);
-  faceMat.emissiveIntensity = 0.25;
+  faceMat.emissive.setHex(isPortrait ? 0x0a0806 : 0x1a1510);
+  faceMat.emissiveIntensity = isPortrait ? 0.12 : 0.25;
 
   let face = null;
   let usedLook = false;
-  // LOOK cartelProp = poste + tabla + LOD far; la cara de texto sigue dinámica en near.
+  // LOOK cartelProp = poste + tabla + LOD far; la cara (texto o retrato) va en near.
   if (style === 'poste' && typeof meshWorldFromLook === 'function') {
     try {
       g = meshWorldFromLook('cartel');
@@ -97,8 +106,10 @@ function placeCartel(lines, opts) {
               !(o.userData && o.userData.lookCollider)) toRemove.push(o);
         });
         toRemove.forEach(function (o) { if (o.parent) o.parent.remove(o); });
-        face = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.72), faceMat);
-        face.position.set(0, 1.45, 0.07);
+        const fw = isPortrait ? Math.min(width, 1.2) : 1.32;
+        const fh = isPortrait ? Math.min(height, 1.8) : 0.72;
+        face = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), faceMat);
+        face.position.set(0, isPortrait ? 1.55 : 1.45, 0.07);
         near.add(face);
       }
     } catch (eLookCartel) { usedLook = false; g = null; }
@@ -111,11 +122,11 @@ function placeCartel(lines, opts) {
     const poleMat = materialFromToken('wood-prop', { roughness: 0.9, metalness: 0.02 });
     let plateY = 0;
     if (style === 'poste') {
-      plateY = 1.65;
+      plateY = isPortrait ? 1.85 : 1.65;
       const boardBottom = plateY - height / 2;
       const poleBack = -0.14;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, boardBottom, 8), poleMat);
-      pole.position.set(0, boardBottom / 2, poleBack);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, Math.max(0.4, boardBottom), 8), poleMat);
+      pole.position.set(0, Math.max(0.2, boardBottom / 2), poleBack);
       pole.castShadow = true;
       g.add(pole);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.12, 10), frameMat);
@@ -139,7 +150,7 @@ function placeCartel(lines, opts) {
 
   g.position.set(x, y, z);
   g.rotation.y = rotY;
-  g.name = 'Cartel';
+  g.name = isPortrait ? 'PosterLider' : 'Cartel';
   g.isStatic = true;
   g.userData.isCartel = true;
   g.userData.solid = true;
@@ -153,7 +164,8 @@ function placeCartel(lines, opts) {
     face: face,
     faceMat: faceMat,
     pos: new THREE.Vector3(x, y, z),
-    style: style
+    style: style,
+    portraitId: portraitId || null
   };
   g.userData.cartelRef = ref;
   g.userData.isCartel = true;

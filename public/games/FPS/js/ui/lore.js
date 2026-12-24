@@ -60,13 +60,61 @@
         'Si llegaste caminando, ya entendés algo del país.',
         'Esta lectura queda en Lore (ESC → Argenlandia) para volver a leerla.'
       ]
+    },
+    'capital-leader-peronia': {
+      id: 'capital-leader-peronia',
+      factionKey: 'peronia',
+      portraitId: 'peronia',
+      title: 'Perron · Líder de Peronia',
+      ico: '🐕',
+      sub: 'Poster en Conurbano Profundo',
+      unlockHint: 'Leé el poster de Perron en la capital Peronia (Conurbano Profundo).',
+      face: ['Perron', 'Líder de Peronia', 'E — mirar'],
+      body: [
+        'Perron te mira desde la pared.',
+        'Orejas de perro, hocico de líder: vivo, muerto u holograma, acá al que salva se lo sigue.',
+        'El pueblo pega el poster donde hace falta; el mito hace el resto.'
+      ]
+    },
+    'capital-leader-chetoslovakia': {
+      id: 'capital-leader-chetoslovakia',
+      factionKey: 'chetoslovakia',
+      portraitId: 'chetoslovakia',
+      title: 'BigotIA · Líder de Chetoslovaquia',
+      ico: '🤖',
+      sub: 'Poster en Cheto Hills',
+      unlockHint: 'Leé el poster de BigotIA en la capital Chetoslovaquia (Cheto Hills).',
+      face: ['BigotIA', 'Orden del Litoral', 'E — mirar'],
+      body: [
+        'BigotIA te observa.',
+        'Un ojo de carne, otro de orden: el minimalismo puede ser belleza, o violencia limpia.',
+        'En Cheto Hills el silencio también es propaganda.'
+      ]
+    },
+    'capital-leader-franjaDegrassa': {
+      id: 'capital-leader-franjaDegrassa',
+      factionKey: 'franjaDegrassa',
+      portraitId: 'franjaDegrassa',
+      title: 'Doña María · Líder de la Franja',
+      ico: '👵',
+      sub: 'Poster en Villa Esperanza',
+      unlockHint: 'Leé el poster de Doña María en la capital Franja (Villa Esperanza).',
+      face: ['Doña María', 'Matrona del barrio', 'E — mirar'],
+      body: [
+        'Doña María te mira desde la pared.',
+        'Media curandera, media matrona: con dos gritos te organiza el barrio.',
+        'En Villa Esperanza el poder no usa uniforme: usa delantal.'
+      ]
     }
   };
 
   var ENTRY_ORDER = [
     'capital-welcome-peronia',
+    'capital-leader-peronia',
     'capital-welcome-franjaDegrassa',
-    'capital-welcome-chetoslovakia'
+    'capital-leader-franjaDegrassa',
+    'capital-welcome-chetoslovakia',
+    'capital-leader-chetoslovakia'
   ];
 
   // Placeholders bloqueados (dilución futura).
@@ -149,6 +197,7 @@
       force: true,
       ownedByLore: true,
       returnTo: returnTo,
+      portraitId: opts.portraitId || null,
       onClose: function () {
         loreModalOpen = false;
         modalFromLoreBig = false;
@@ -199,6 +248,7 @@
       ], opts);
       return;
     }
+    if (e.portraitId) opts.portraitId = e.portraitId;
     openText('📜 ' + e.title, e.body, opts);
   }
 
@@ -408,10 +458,8 @@
     return { row: row };
   }
 
-  // Capital welcome cartel for current quadrant (34-host).
-  function placeCapitalWelcomeCartel(opts) {
+  function resolveCapitalFactionKey(opts) {
     opts = opts || {};
-    if (typeof placeCartel !== 'function') return null;
     var caps = global.LaGrietaFactions && global.LaGrietaFactions.FACTION_CAPITALS;
     if (!caps) return null;
     var qid = opts.quadrantId || null;
@@ -423,6 +471,19 @@
       if (qid && c.quadrant === qid) key = k;
       else if (placeId && c.place === placeId) key = k;
     });
+    return key;
+  }
+
+  function leaderEntryForFaction(factionKey) {
+    if (!factionKey) return null;
+    return ENTRIES['capital-leader-' + factionKey] || null;
+  }
+
+  // Capital welcome cartel for current quadrant (34-host).
+  function placeCapitalWelcomeCartel(opts) {
+    opts = opts || {};
+    if (typeof placeCartel !== 'function') return null;
+    var key = resolveCapitalFactionKey(opts);
     if (!key) return null;
     var entry = entryForFaction(key);
     if (!entry) return null;
@@ -452,6 +513,35 @@
     return ref;
   }
 
+  // Poster del líder carismático (retrato pixel + lore).
+  function placeCapitalLeaderPoster(opts) {
+    opts = opts || {};
+    if (typeof placeCartel !== 'function') return null;
+    var key = resolveCapitalFactionKey(opts);
+    if (!key) return null;
+    var entry = leaderEntryForFaction(key);
+    if (!entry) return null;
+    var x = typeof opts.x === 'number' ? opts.x : 0;
+    var z = typeof opts.z === 'number' ? opts.z : 0;
+    var rotY = typeof opts.rotY === 'number' ? opts.rotY : 0;
+    var ref = placeCartel(entry.face || [entry.title], {
+      x: x,
+      z: z,
+      rotY: rotY,
+      style: 'poste',
+      portraitId: entry.portraitId || key,
+      detail: (entry.body || []).slice(),
+      width: 1.15,
+      height: 1.72
+    });
+    if (ref) {
+      ref.loreId = entry.id;
+      ref.loreTitle = entry.title;
+      ref.portraitId = entry.portraitId || key;
+    }
+    return ref;
+  }
+
   loadFlags();
 
   // Escape lo resuelve closeTopModal / 11-controls; no capturar E acá
@@ -475,6 +565,8 @@
     mountActions: mountActions,
     refreshPanel: refreshPanel,
     placeCapitalWelcomeCartel: placeCapitalWelcomeCartel,
-    entryForFaction: entryForFaction
+    placeCapitalLeaderPoster: placeCapitalLeaderPoster,
+    entryForFaction: entryForFaction,
+    leaderEntryForFaction: leaderEntryForFaction
   };
 })(window);

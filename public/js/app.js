@@ -219,7 +219,7 @@ function loadHome() {
 }
 
 function loadTimeline() {
-	/* Misma salida del home fixed que la pestaña HISTORIA del nav. */
+	/* Historia = libro embebido (paridad Mapa) + archivo wiki opcional. */
 	try { document.body.classList.remove('lagrieta-home'); } catch (e) {}
 	try { document.getElementById('login').style.display = 'none'; } catch (e) {}
 	try { document.getElementById('profile').style.display = 'none'; } catch (e) {}
@@ -233,26 +233,22 @@ function loadTimeline() {
 	document.getElementById('loader').style.display = 'block';
 	window.scrollTo(0, 0);
 
-	$.ajax({
-		url: 'historia.html?v=5',
-		type: 'get',
-		dataType: 'html',
-		success: function (output) {
-			document.getElementById('loader').style.display = 'none';
-			if (content) {
-				content.style.display = 'block';
-				content.style.opacity = '1';
-				content.innerHTML = output;
-			}
-		},
-		error: function (xhr, status, err) {
-			console.error('No se pudo cargar historia.html:', status, err);
-			document.getElementById('loader').style.display = 'none';
-			if (content) {
-				content.innerHTML = '<p style="color:#fff;padding:24px;text-align:center">No se pudo cargar Historia.</p>';
-			}
-		}
-	});
+	var libroSrc = 'historia/libro.html?embed=1&v=10';
+
+	if (!content) {
+		document.getElementById('loader').style.display = 'none';
+		return;
+	}
+
+	content.innerHTML =
+		'<section class="site-historia" id="site-historia">' +
+			'<div class="site-historia-frame" id="historia-frame">' +
+				'<iframe src="' + libroSrc + '" title="Libro interactivo de La Grieta" id="historia-libro-iframe"></iframe>' +
+			'</div>' +
+		'</section>';
+
+	document.getElementById('loader').style.display = 'none';
+	try { animateCSS('#content', 'fadeInDown'); } catch (eAnim) {}
 }
 
 
@@ -272,7 +268,9 @@ function loadMap() {
 	document.getElementById('loader').style.display = 'block';
 	window.scrollTo(0, 0);
 	isAdmin().then(function (admin) {
-		var src = 'mapa/?embed=1&v=8' + (admin ? '&admin=1' : '');
+		var embedSrc = 'mapa/?embed=1&v=9' + (admin ? '&admin=1' : '');
+		/* Pestaña nueva: sin embed, con chrome propio + botón cerrar. */
+		var tabSrc = 'mapa/?v=9' + (admin ? '&admin=1' : '');
 		content.innerHTML =
 			'<section class="site-map" id="site-map">' +
 				'<div class="site-map-head">' +
@@ -281,10 +279,10 @@ function loadMap() {
 						'<h1>Mapa de La Grieta</h1>' +
 						'<p>Arrastrá, pellizcá y tocá un lugar para leer su historia y ver qué se juega ahí.</p>' +
 					'</div>' +
-					'<a class="site-map-open" href="' + src + '" target="_blank" rel="noopener">Abrir en pestaña ↗</a>' +
+					'<a class="site-map-open" href="' + tabSrc + '" target="_blank" rel="noopener">Abrir en pestaña ↗</a>' +
 				'</div>' +
 				'<div class="site-map-frame">' +
-					'<iframe src="' + src + '" title="Mapa interactivo de Argenlandia"></iframe>' +
+					'<iframe src="' + embedSrc + '" title="Mapa interactivo de Argenlandia"></iframe>' +
 				'</div>' +
 			'</section>';
 		document.getElementById('loader').style.display = 'none';

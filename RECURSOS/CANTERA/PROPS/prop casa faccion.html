@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKETCH FPS — casas faccionales</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0c0a; color: #9f9; font-family: Consolas, "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #cfc; opacity: 0.85; font-size: 18px; line-height: 1;
+  }
+  #stats {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px; line-height: 1.45;
+  }
+  #toolHud {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 8px 10px;
+  }
+  #hint {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); border: 1px solid #2a4a2a; padding: 6px 10px;
+    max-width: 92vw; text-align: center; color: #8a8;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.7); border: 1px solid #4a6a3a; padding: 5px 12px;
+    color: #ffb; text-shadow: 0 0 6px #000; opacity: 0; transition: opacity 0.2s;
+  }
+  #lock {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.72); pointer-events: auto; cursor: pointer;
+  }
+  #lock .box {
+    border: 1px solid #3a5a3a; background: #101610; padding: 22px 28px; text-align: center; max-width: 440px;
+  }
+  #lock h1 { margin: 0 0 8px; font-size: 16px; color: #b6f5b6; font-weight: normal; }
+  #lock p { margin: 6px 0; color: #8a8; font-size: 12px; line-height: 1.5; }
+  #lock .go { margin-top: 14px; color: #cfc; border-top: 1px solid #2a4a2a; padding-top: 10px; }
+  .ok { color: #7d7; } .warn { color: #cc8; } .dim { color: #575; }
+</style>
+</head>
+<body>
+<!--
+  SKETCH FPS — CASAS FACCIONALES
+  ==============================
+  PURPOSE: vivienda / casa urbana toyscale para capitales faccionales (3 skins).
+  EXTENDS: props, lookVisual, levelLayout
+  PROPOSED_SURFACE: FPS_SKETCH.proposed[] (kind urbanHouse / house_building)
+  DATE: 2026-12-16
+  BASE: copiado desde sketch-fps-base-NOTOCAR.html (contrato preservado intacto).
+-->
+
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="hint">CASAS FACCIONALES · WASD mover · mouse mirar · Space saltar · E interactuar puerta/timbre · 1 manos · 2 pistola</div>
+  <div id="crosshair">+</div>
+  <div id="stats"></div>
+  <div id="toolHud"></div>
+  <div id="msg"></div>
+</div>
+<div id="lock">
+  <div class="box">
+    <h1>SKETCH FPS — casas faccionales</h1>
+    <p>Showroom de viviendas urbanas por facción:<br><span class="warn">Franja de Grasa</span> · <span class="ok">Peronia</span> · <span class="ok">Chetoslovaquia</span></p>
+    <p class="dim">Acercate a las puertas y presioná <b>E</b> para probar el stub de interacción.</p>
+    <div class="go">▶ Click para jugar</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // DATA CONTRACT — fuente de verdad del sketch
+  // =====================================================================
+  window.FPS_SKETCH = {
+    meta: {
+      version: 2,
+      kind: 'sketch',
+      target: 'public/games/FPS/',
+      title: 'SKETCH FPS — casas faccionales',
+      updated: '2026-12-16',
+      note: 'Showroom de 3 skins de casa urbana faccional: rancho chico a un agua (franja), barrio 1 planta (peronia), duplex 2 pisos opulento (chetos).',
+      portNotes: [
+        'IDENTITY (js/00-identity.js): registrar urban:house_franja, urban:house_peronia, urban:house_chetos (aliases: house_franja, house_peronia, house_chetos). NO pisar decor:house ni gov_building ni urban:market_*.',
+        'LOOK (js/00-look.js + look-catalog): copiar bloques look{} de proposed[] (mode layers25d near, lodFar billboard2d a ~22m) usando palette[] mapeada a COLOR tokens.',
+        'BUILDER (world/house-building.js o similar): portar createFactionHouse(variantKey) usando materialCloneFromToken() y CanvasTexture nearest; devolver footprint, doorAnchor e interactAnchor en userData.',
+        'LEVEL / PLAZA CAPITAL: ubicar via placeFactionHouse(bando, slot) en periferia/manzanas de capitales (Franja=Esperanza/qc5r27, Peronia=Conurbano/qc5r18, Chetos=Cheto Hills/qc14r11), lejos del municipio (gov_building) y del slot puesto/mercado.',
+        'INTERACT: enlazar interactAnchor + doorAnchor al stub dialogId "house_visit" (sin interior caminable ni economía en esta fase).'
+      ]
+    },
+
+    contract: {
+      frozenIds: {
+        levels: ['playground', 'tutorial', 'mundo-1', 'mundo-2', 'mundo-3', 'combat_lab'],
+        tools: ['hands', 'gun', 'hammer', 'axe', 'pickaxe', 'torch'],
+        resources: ['wood', 'stone', 'metal'],
+        nodes: ['node:wood', 'node:stone', 'node:metal'],
+        ammoKeys: ['pistol', 'rifle', 'shotgun', 'energy'],
+        items: [
+          'pistol', 'hammer', 'axe', 'pickaxe', 'torch', 'food', 'toxin', 'bandage',
+          'pistolAmmo', 'key_golden', 'branch', 'pebble', 'scrap',
+          'backpack1', 'backpack2', 'backpack3', 'tutorial_bag',
+          'chest', 'dispenser', 'workbench'
+        ],
+        itemAliases: {
+          pistol_ammo: 'pistolAmmo',
+          golden_key: 'key_golden',
+          backpack_lona: 'backpack1',
+          backpack_reforzada: 'backpack2',
+          backpack_explorador: 'backpack3',
+          bench: 'workbench'
+        },
+        placeables: ['workbench', 'chest', 'dispenser', 'cartel', 'totem', 'gov_building', 'struct:stairs', 'struct:door', 'struct:platform', 'struct:cube', 'struct:wall'],
+        decor: ['decor:tree'],
+        blocks: ['wood', 'stone', 'metal'],
+        doorSides: ['north', 'south', 'east', 'west'],
+        envs: ['day', 'dawn', 'dusk', 'night', 'cycle', 'blood', 'void'],
+        resourceLevels: ['none', 'low', 'normal', 'high'],
+        factions: ['red', 'blue', 'yellow'],
+        bandos: ['bando:neutro', 'bando:peronia', 'bando:chetoslovaquia', 'bando:franja']
+      },
+      colorTokensHint: [
+        'res-wood', 'res-stone', 'res-metal', 'wood-prop', 'wood-haft', 'metal-prop', 'metal-tool', 'metal-gun',
+        'struct-neutral', 'claim-amber', 'gold-key', 'skin', 'food', 'toxin', 'flame', 'fauna', 'flora-leaf',
+        'ok-green', 'ok-green-world', 'accent-red', 'ammo-box', 'gear-bag',
+        'paper-white', 'paper-cream', 'paper-sign',
+        'faction-red-world', 'faction-blue-world', 'faction-yellow-world',
+        'faction-red-ui', 'faction-blue-ui', 'faction-yellow-ui',
+        'zone-heal', 'zone-spawn', 'zone-damage', 'ground'
+      ],
+      levelDefShape: ['id', 'name', 'kind', 'size', 'spawn', 'doors', 'env', 'resourceLevel', 'resetInventory'],
+      doorShape: ['to', 'locked', 'key'],
+      lookShapeHint: ['id', 'mode', 'size', 'pixelSize', 'grid', 'layers', 'palette', 'collideRadius'],
+      lookModesHint: ['primitives', 'billboard2d', 'cross2d', 'layers25d'],
+      playerConfigMirror: {
+        height: 1.6,
+        radius: 0.3,
+        speed: 7.0,
+        sprintMultiplier: 1.6,
+        jumpSpeed: 5.0,
+        gravity: -10.0,
+        sensitivity: 0.002,
+        maxPitch: Math.PI / 2.1,
+        interactionReach: 3.4,
+        blockReach: 5
+      },
+      allowedExtensions: [
+        'props', 'hudChrome', 'enemyLook', 'levelLayout', 'playerFeel', 'itemCatalog',
+        'vfxFeel', 'audioStub', 'zoneLayout', 'lookVisual'
+      ],
+      forbidden: [
+        'renameIds',
+        'newPhysicsAxes',
+        'firebase',
+        'esmodules',
+        'bundler',
+        'requireServer',
+        'sphereWorld',
+        'parallelColorBible',
+        'mutateSharedMaterials'
+      ],
+      rules: [
+        'Leer contenido solo desde FPS_SKETCH.',
+        'IDs nuevos → proposed[] con status:"proposed" y campos espejo del schema real / IDENTITY.',
+        'Preferir ids canónicos (pistolAmmo, key_golden). Aliases solo si documentás el mapeo.',
+        'createModel / mesh del sketch = stub; el FPS real tiene factory + createModel / LOOK.',
+        'Si proponés material/tint: colorToken de colorTokensHint (o hex marcado provisional).',
+        'lookVisual es extensión OPCIONAL — no obligues pixel/2D en sketches de feel/HUD/layout.',
+        'Puertas: sides north/south/east/west; destino por id de level congelado o proposed.',
+        'Al portar: no mutar materialFromToken compartido; usar materialCloneFromToken / .clone().'
+      ]
+    },
+
+    level: {
+      id: 'sketch-cell',
+      name: 'Showroom Casas Faccionales',
+      kind: 'sketch',
+      size: 56,
+      spawn: { x: 0, z: 13, rot: 0 }, // mirando -Z hacia el trío de casas
+      env: 'day',
+      resourceLevel: 'none',
+      resetInventory: true,
+      doors: {
+        north: { to: 'mundo-1', locked: false, key: 'key_golden' }
+      },
+      status: 'sketch-only',
+      note: 'Celda showroom de 3 casas lado a lado (espaciadas 12m).'
+    },
+
+    player: {
+      hp: 100,
+      maxHp: 100,
+      tool: 'hands',
+      config: null
+    },
+
+    tools: {
+      hands: { id: 'hands', label: 'Manos', key: '1' },
+      gun: { id: 'gun', label: 'Pistola', key: '2', itemId: 'pistol', ammoType: 'pistol', damage: 15 }
+    },
+
+    items: {
+      pistol: { id: 'pistol', name: 'Pistola', type: 'weapon', toolType: 'gun', status: 'frozen', colorToken: 'metal-gun' },
+      key_golden: { id: 'key_golden', name: 'Llave dorada', type: 'key', status: 'frozen', colorToken: 'gold-key', aliases: ['golden_key'] },
+      wood: { id: 'wood', name: 'Madera', type: 'resource', status: 'frozen', colorToken: 'res-wood' }
+    },
+
+    world: {
+      groundColor: 0x455a3b,
+      wallColor: 0x7d8285,
+      showroomPositions: [
+        { variant: 'franja', x: -12, z: -4, rotY: 0 },
+        { variant: 'peronia', x: 0, z: -4, rotY: 0 },
+        { variant: 'chetos', x: 12, z: -4, rotY: 0 }
+      ],
+      props: []
+    },
+
+    hud: {
+      slots: ['hp', 'tool', 'crosshair', 'hint', 'msg']
+    },
+
+    // ===================================================================
+    // PROPOSED[] — único lugar de IDs nuevos (status: "proposed")
+    // ===================================================================
+    proposed: [
+      {
+        id: 'urban:house_franja',
+        identityId: 'urban:house_franja',
+        aliases: ['house_franja'],
+        status: 'proposed',
+        kind: 'urbanHouse',
+        variant: 'franja',
+        factionKey: 'franjaDegrassa',
+        bando: 'bando:franja',
+        label: 'Franja de Grasa',
+        footprint: { w: 4.8, d: 4.2, h: 3.1, front: '+Z' },
+        doorAnchor: { x: -0.6, y: 0.16, z: 1.77, rotY: 0, width: 0.95, height: 1.9 },
+        interactAnchor: { x: -0.6, y: 0.16, z: 2.55, rotY: 0 },
+        dialogId: 'house_visit',
+        paletteTokens: {
+          wall: 'paper-sign',
+          brick: 'accent-red',
+          roof: 'metal-prop',
+          tarp: 'metal-gun',
+          trim: 'wood-prop',
+          door: 'wood-prop',
+          accent: 'faction-yellow-world',
+          rust: 'claim-amber',
+          plinth: 'res-stone',
+          sign: 'paper-sign',
+          groundDetail: 'ground'
+        },
+        look: {
+          id: 'urban:house_franja',
+          mode: 'layers25d',
+          lodFar: 'billboard2d',
+          lodDistance: 22,
+          size: { w: 4.8, h: 3.1, d: 4.2 },
+          collideRadius: 2.5,
+          palette: {
+            '.': null,
+            'Y': { token: 'faction-yellow-world', fallback: 0xd4aa22 },
+            'R': { token: 'metal-prop', fallback: 0x6c7278 },
+            'O': { token: 'claim-amber', fallback: 0xb56d2a },
+            'N': { token: 'metal-gun', fallback: 0x2b2d33 },
+            'W': { token: 'paper-sign', fallback: 0xc9b98b },
+            'B': { token: 'accent-red', fallback: 0x9b3b2c },
+            'D': { token: 'wood-prop', fallback: 0x6b4526 },
+            'S': { token: 'res-stone', fallback: 0x7d7a74 },
+            'G': { token: 'ground', fallback: 0x455a3b }
+          },
+          // 16x12 rancho chico con techo a un agua
+          grid: [
+            '..........N.....',
+            '.........NNN....',
+            '..RRRRROORRNNN..',
+            '..RRRRROORRNNN..',
+            '..WWBWWYYYYWBW..',
+            '..WBWDDWWNWNBW..',
+            '..WWWDYDWNWNWW..',
+            '..BWWDDDWWWWBW..',
+            '..WWWDWDWWWBWW..',
+            '..BBWDDDGGGGWW..',
+            '..SSSSSSSSSSSS..',
+            '.DD..........OO.'
+          ],
+          layers: [
+            {
+              zOffset: -1.35,
+              grid: [
+                '..........N.....',
+                '.........NNN....',
+                '..RRRRROORRNNN..',
+                '..WWWWBWWWWWBW..',
+                '..WWWWWWWWWWWW..',
+                '..BWWWWWWWWWBW..',
+                '..WWWWWWWWWWWW..',
+                '..WWWWWWWWWWWW..',
+                '..WWWWWWWWWWWW..',
+                '..BBWWWWWWWWWW..',
+                '..SSSSSSSSSSSS..',
+                '................'
+              ]
+            },
+            {
+              zOffset: 0.0,
+              grid: [
+                '................',
+                '................',
+                '..RRRRROORRNNN..',
+                '..RRRRROORRNNN..',
+                '..WWBWWYYYYWBW..',
+                '..WBWWWWWNWNBW..',
+                '..WWWWWWWNWNWW..',
+                '..BWWWWWWWWWBW..',
+                '..WWWWWWWWWWWW..',
+                '..BBWWWWWWWWWW..',
+                '..SSSSSSSSSSSS..',
+                '................'
+              ]
+            },
+            {
+              zOffset: 1.35,
+              grid: [
+                '................',
+                '................',
+                '................',
+                '..RRRRROORRNNN..',
+                '......YYYY......',
+                '....DDD..NNWN...',
+                '....DYD..NNWN...',
+                '....DDD.........',
+                '....DWD.........',
+                '....DDD.........',
+                '..SSSSSSSSSSSS..',
+                '.DD..........OO.'
+              ]
+            }
+          ]
+        }
+      },
+
+      {
+        id: 'urban:house_peronia',
+        identityId: 'urban:house_peronia',
+        aliases: ['house_peronia'],
+        status: 'proposed',
+        kind: 'urbanHouse',
+        variant: 'peronia',
+        factionKey: 'peronia',
+        bando: 'bando:peronia',
+        label: 'Peronia',
+        footprint: { w: 6.4, d: 5.6, h: 4.4, front: '+Z' },
+        doorAnchor: { x: -0.7, y: 0.25, z: 2.32, rotY: 0, width: 1.1, height: 2.1 },
+        interactAnchor: { x: -0.7, y: 0.25, z: 3.15, rotY: 0 },
+        dialogId: 'house_visit',
+        paletteTokens: {
+          wall: 'paper-cream',
+          roof: 'struct-neutral',
+          trim: 'wood-haft',
+          door: 'wood-prop',
+          accent: 'faction-red-world',
+          stripe: 'paper-white',
+          grille: 'metal-prop',
+          flora: 'flora-leaf',
+          plinth: 'struct-neutral',
+          lantern: 'claim-amber'
+        },
+        look: {
+          id: 'urban:house_peronia',
+          mode: 'layers25d',
+          lodFar: 'billboard2d',
+          lodDistance: 22,
+          size: { w: 6.4, h: 4.4, d: 5.6 },
+          collideRadius: 3.2,
+          palette: {
+            '.': null,
+            'C': { token: 'paper-cream', fallback: 0xe6dcc5 },
+            'W': { token: 'paper-white', fallback: 0xf2f2ec },
+            'R': { token: 'faction-red-world', fallback: 0xb83232 },
+            'G': { token: 'struct-neutral', fallback: 0x7b8086 },
+            'M': { token: 'metal-prop', fallback: 0x454a50 },
+            'D': { token: 'wood-prop', fallback: 0x6b4526 },
+            'H': { token: 'wood-haft', fallback: 0x8d6239 },
+            'L': { token: 'flora-leaf', fallback: 0x3b7a3b },
+            'A': { token: 'claim-amber', fallback: 0xd99b26 }
+          },
+          grid: [
+            '.....GGGG...M...',
+            '.....GGGG..MMM..',
+            '.....M..M...M...',
+            '.HHHHHHHHHHHHHH.',
+            'GGGGGGGGGGGGGGGG',
+            '.CCCCCCCCCCCCCC.',
+            '.CCCACCCCWRWRWR.',
+            '.CCCDDDCCMMMMMM.',
+            '.CCCDHDCCMMMMMM.',
+            '.CCCDDDCCMMMMMM.',
+            '.CCCDDDLLLLCCCC.',
+            '.GGCDDDCRRCCGGG.',
+            'GGGGGGGGGGGGGGGG',
+            '................'
+          ],
+          layers: [
+            {
+              zOffset: -1.8,
+              grid: [
+                '.....GGGG...M...',
+                '.....GGGG..MMM..',
+                '.....M..M...M...',
+                '.HHHHHHHHHHHHHH.',
+                'GGGGGGGGGGGGGGGG',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCCCCCC.',
+                '.GGGGGGGGGGGGGG.',
+                'GGGGGGGGGGGGGGGG',
+                '................'
+              ]
+            },
+            {
+              zOffset: 0.0,
+              grid: [
+                '................',
+                '................',
+                '................',
+                '.HHHHHHHHHHHHHH.',
+                'GGGGGGGGGGGGGGGG',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCCCCCC.',
+                '.CCCCCCCCCWWWWC.',
+                '.CCCCCCCCCMMMMC.',
+                '.CCCCCCCCCMMMMC.',
+                '.CCCCCCCCCCCCCC.',
+                '.GGGGGGGGGGGGGG.',
+                'GGGGGGGGGGGGGGGG',
+                '................'
+              ]
+            },
+            {
+              zOffset: 1.8,
+              grid: [
+                '................',
+                '................',
+                '................',
+                '................',
+                '................',
+                '................',
+                '....A....WRWRWR.',
+                '...DDD...MMMMMM.',
+                '...DHD...MMMMMM.',
+                '...DDD...MMMMMM.',
+                '...DDD..LLL.....',
+                '...DDD..RRR.....',
+                '..GGGGGGGGGGGG..',
+                '................'
+              ]
+            }
+          ]
+        }
+      },
+
+      {
+        id: 'urban:house_chetos',
+        identityId: 'urban:house_chetos',
+        aliases: ['house_chetos'],
+        status: 'proposed',
+        kind: 'urbanHouse',
+        variant: 'chetos',
+        factionKey: 'chetoslovakia',
+        bando: 'bando:chetoslovaquia',
+        label: 'Chetoslovaquia',
+        footprint: { w: 6.6, d: 5.8, h: 6.4, front: '+Z' },
+        doorAnchor: { x: -0.7, y: 0.25, z: 2.32, rotY: 0, width: 1.1, height: 2.1 },
+        interactAnchor: { x: -0.7, y: 0.25, z: 3.15, rotY: 0 },
+        dialogId: 'house_visit',
+        paletteTokens: {
+          wall: 'paper-white',
+          roof: 'struct-neutral',
+          trim: 'metal-prop',
+          door: 'metal-gun',
+          accent: 'faction-blue-world',
+          glass: 'metal-gun',
+          panel: 'ammo-box',
+          turf: 'ok-green-world',
+          hedge: 'flora-leaf',
+          plinth: 'struct-neutral',
+          led: 'faction-blue-world'
+        },
+        look: {
+          id: 'urban:house_chetos',
+          mode: 'layers25d',
+          lodFar: 'billboard2d',
+          lodDistance: 22,
+          size: { w: 6.6, h: 6.4, d: 5.8 },
+          collideRadius: 3.4,
+          palette: {
+            '.': null,
+            'W': { token: 'paper-white', fallback: 0xf4f6f8 },
+            'G': { token: 'struct-neutral', fallback: 0xc2c8cf },
+            'M': { token: 'metal-prop', fallback: 0x555d66 },
+            'D': { token: 'metal-gun', fallback: 0x222830 },
+            'B': { token: 'faction-blue-world', fallback: 0x2f7be5 },
+            'P': { token: 'ammo-box', fallback: 0x3b4f6e },
+            'V': { token: 'ok-green-world', fallback: 0x3cb35a },
+            'L': { token: 'flora-leaf', fallback: 0x3b7a3b }
+          },
+          // 16x18 duplex 2 pisos opulento
+          grid: [
+            '................',
+            '..PPPPPP.PPPPPP.',
+            '..WWWWWWWWWWWWWW',
+            '..BBBBBBBBBBBBBB',
+            '..WWWWBBWWWWWWMM',
+            '..WWDDDDDDDDDDDM',
+            '..WWDDWWDDDDWWDD',
+            '..WWDDDDDDDDDDDD',
+            '.WWWWWWWWWWWWWWW',
+            '.BBBBBBBBBBBBBBB',
+            '.GGGGGGGGGGGGGGG',
+            '.WWWWWWWWWWWWWW.',
+            '.WWBDDBWWDDDDDD.',
+            '.WWBDDDWBDDWWDD.',
+            '.WWBDDDBWDDDDDD.',
+            '.LLBDDDBWWWWWWL.',
+            'GGGGGGGGGGGGGGGG',
+            '.VVVVVVVVVVVVVV.'
+          ],
+          layers: [
+            {
+              zOffset: -1.8,
+              grid: [
+                '................',
+                '..PPPPPP.PPPPPP.',
+                '..WWWWWWWWWWWWWW',
+                '..GGGGGGGGGGGGGG',
+                '..WWWWWWWWWWWWWW',
+                '..WWWWWWWWWWWWWW',
+                '..WWWWWWWWWWWWWW',
+                '..WWWWWWWWWWWWWW',
+                '.WWWWWWWWWWWWWWW',
+                '.GGGGGGGGGGGGGGG',
+                '.GGGGGGGGGGGGGGG',
+                '.WWWWWWWWWWWWWW.',
+                '.WWWWWWWWWWWWWW.',
+                '.WWWWWWWWWWWWWW.',
+                '.WWWWWWWWWWWWWW.',
+                '.GGGGGGGGGGGGGG.',
+                'GGGGGGGGGGGGGGGG',
+                '................'
+              ]
+            },
+            {
+              zOffset: 0.0,
+              grid: [
+                '................',
+                '................',
+                '..WWWWWWWWWWWWWW',
+                '..GGGGGGGGGGGGGG',
+                '..WWWWWWWWWWWWWW',
+                '..WWDDDDDDDDDDDD',
+                '..WWDDWWDDDDWWDD',
+                '..WWDDDDDDDDDDDD',
+                '.WWWWWWWWWWWWWWW',
+                '.GGGGGGGGGGGGGGG',
+                '.GGGGGGGGGGGGGGG',
+                '.WWWWWWWWWWWWWW.',
+                '.WWWWWWWWDDDDDD.',
+                '.WWWWWWWWDDWWDD.',
+                '.WWWWWWWWDDDDDD.',
+                '.GGGGGGGGGGGGGG.',
+                'GGGGGGGGGGGGGGGG',
+                '................'
+              ]
+            },
+            {
+              zOffset: 1.9,
+              grid: [
+                '................',
+                '................',
+                '..WWWWWWWWWWWWWW',
+                '..BBBBBBBBBBBBBB',
+                '......BB......MM',
+                '..............DM',
+                '................',
+                '................',
+                '.WWWWWWWWWWWWWWW',
+                '.BBBBBBBBBBBBBBB',
+                '.MMMMMMMMMMMMMMM',
+                '................',
+                '...BDDB..DDDDDD.',
+                '...BDDD.BDDWWDD.',
+                '...BDDDB.DDDDDD.',
+                '.LLBDDDB......L.',
+                '..GGGGGGGGGGGG..',
+                '.VVVVVVVVVVVVVV.'
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  };
+
+  FPS_SKETCH.player.config = Object.assign({}, FPS_SKETCH.contract.playerConfigMirror);
+
+  // =====================================================================
+  // PALETA DE TOKENS (resuelve tokens COLOR → hex local de sketch)
+  // =====================================================================
+  const COLOR_TOKEN_HEX = {
+    'res-wood': 0x7c532e,
+    'res-stone': 0x87857f,
+    'res-metal': 0x8f98a3,
+    'wood-prop': 0x6b4526,
+    'wood-haft': 0x8d6239,
+    'metal-prop': 0x5c636b,
+    'metal-tool': 0x7a828a,
+    'metal-gun': 0x262a30,
+    'struct-neutral': 0x9aa0a6,
+    'claim-amber': 0xc87f28,
+    'gold-key': 0xd4af37,
+    'skin': 0xd9a982,
+    'food': 0xc4583c,
+    'toxin': 0x76b83f,
+    'flame': 0xe87b24,
+    'fauna': 0x8b6747,
+    'flora-leaf': 0x3b7a3b,
+    'ok-green': 0x45b858,
+    'ok-green-world': 0x3ba850,
+    'accent-red': 0xa43b2e,
+    'ammo-box': 0x3c526e,
+    'gear-bag': 0x6a5c44,
+    'paper-white': 0xf0f2f4,
+    'paper-cream': 0xe4dac2,
+    'paper-sign': 0xc9b98b,
+    'faction-red-world': 0xc23535,
+    'faction-blue-world': 0x2d78e0,
+    'faction-yellow-world': 0xd6ac24,
+    'faction-red-ui': 0xe04646,
+    'faction-blue-ui': 0x4a94f5,
+    'faction-yellow-ui': 0xf0c83c,
+    'zone-heal': 0x38b878,
+    'zone-spawn': 0x3888c8,
+    'zone-damage': 0xc83838,
+    'ground': 0x455a3b
+  };
+
+  function tokenCss(token) {
+    const hex = COLOR_TOKEN_HEX[token] !== undefined ? COLOR_TOKEN_HEX[token] : 0xff00ff;
+    return '#' + hex.toString(16).padStart(6, '0');
+  }
+
+  function makeTokenMat(token, opts) {
+    opts = opts || {};
+    const hex = COLOR_TOKEN_HEX[token] !== undefined ? COLOR_TOKEN_HEX[token] : 0xff00ff;
+    const params = {
+      color: hex,
+      flatShading: true,
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.88,
+      metalness: opts.metalness !== undefined ? opts.metalness : 0.06
+    };
+    if (opts.map) {
+      params.map = opts.map;
+      params.color = opts.tint !== undefined ? opts.tint : 0xffffff;
+    }
+    if (opts.emissiveToken) {
+      params.emissive = new THREE.Color(COLOR_TOKEN_HEX[opts.emissiveToken] || 0x000000);
+      params.emissiveIntensity = opts.emissiveIntensity !== undefined ? opts.emissiveIntensity : 0.55;
+    }
+    return new THREE.MeshStandardMaterial(params);
+  }
+
+  function makePixelCanvasTex(w, h, drawFn) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    drawFn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    return tex;
+  }
+
+  // =====================================================================
+  // TEXTURAS PIXEL-ART POR FACCIÓN
+  // =====================================================================
+  function buildFranjaTextures() {
+    const wallTex = makePixelCanvasTex(28, 20, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('paper-sign');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('ground');
+      for (let x = 0; x < w; x += 2) {
+        const hh = 2 + ((x * 5) % 3);
+        ctx.fillRect(x, h - hh, 2, hh);
+      }
+      const patches = [[2, 3, 6, 5], [17, 9, 8, 6], [9, 1, 5, 4]];
+      patches.forEach(function (p) {
+        ctx.fillStyle = tokenCss('accent-red');
+        ctx.fillRect(p[0], p[1], p[2], p[3]);
+        ctx.fillStyle = tokenCss('wood-prop');
+        for (let yy = p[1]; yy < p[1] + p[3]; yy += 2) {
+          ctx.fillRect(p[0], yy, p[2], 1);
+        }
+      });
+      // Franja mugrienta amarilla pintada a mano
+      ctx.fillStyle = tokenCss('faction-yellow-world');
+      ctx.fillRect(0, 11, w, 3);
+      ctx.fillStyle = tokenCss('claim-amber');
+      ctx.fillRect(4, 12, 5, 2);
+      ctx.fillRect(16, 11, 5, 3);
+    });
+
+    const roofTex = makePixelCanvasTex(28, 24, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('metal-prop');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('res-metal');
+      for (let x = 0; x < w; x += 3) ctx.fillRect(x, 0, 1, h);
+      // Óxido abundante
+      ctx.fillStyle = tokenCss('claim-amber');
+      ctx.fillRect(2, 4, 8, 7);
+      ctx.fillRect(15, 13, 9, 7);
+      ctx.fillStyle = tokenCss('wood-prop');
+      ctx.fillRect(4, 6, 4, 3);
+      // Nylon azul/negro atado
+      ctx.fillStyle = tokenCss('metal-gun');
+      ctx.fillRect(17, 2, 10, 9);
+      ctx.fillStyle = tokenCss('ammo-box');
+      ctx.fillRect(18, 3, 8, 7);
+    });
+
+    const signTex = makePixelCanvasTex(32, 12, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('paper-sign');
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = tokenCss('wood-prop');
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+      ctx.fillStyle = tokenCss('accent-red');
+      ctx.font = 'bold 8px monospace';
+      ctx.fillText('NO ROVAR', 2, 9);
+    });
+
+    return { wallTex: wallTex, roofTex: roofTex, signTex: signTex };
+  }
+
+  function buildPeroniaTextures() {
+    const wallTex = makePixelCanvasTex(32, 24, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('paper-cream');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('struct-neutral');
+      ctx.fillRect(0, h - 5, w, 5);
+      ctx.fillStyle = tokenCss('res-stone');
+      for (let x = 0; x < w; x += 4) ctx.fillRect(x, h - 5, 1, 5);
+      ctx.fillStyle = tokenCss('paper-white');
+      ctx.fillRect(0, h - 6, w, 1);
+    });
+
+    const awningTex = makePixelCanvasTex(24, 12, function (ctx, w, h) {
+      for (let x = 0; x < w; x += 4) {
+        ctx.fillStyle = (x % 8 === 0) ? tokenCss('faction-red-world') : tokenCss('paper-white');
+        ctx.fillRect(x, 0, 4, h);
+      }
+      ctx.fillStyle = tokenCss('wood-haft');
+      ctx.fillRect(0, h - 2, w, 2);
+    });
+
+    const grilleWinTex = makePixelCanvasTex(16, 16, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('metal-gun');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('ammo-box');
+      ctx.fillRect(2, 2, w - 4, h - 4);
+      ctx.fillStyle = tokenCss('metal-prop');
+      for (let x = 3; x < w - 2; x += 3) ctx.fillRect(x, 1, 1, h - 2);
+      ctx.fillRect(1, 7, w - 2, 1);
+    });
+
+    return { wallTex: wallTex, awningTex: awningTex, grilleWinTex: grilleWinTex };
+  }
+
+  function buildChetosTextures() {
+    const wallTex = makePixelCanvasTex(32, 24, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('paper-white');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('struct-neutral');
+      ctx.fillRect(0, 11, w, 1);
+      ctx.fillRect(15, 0, 1, h);
+      ctx.fillRect(0, h - 3, w, 3);
+      ctx.fillStyle = tokenCss('faction-blue-world');
+      ctx.fillRect(0, 2, w, 1);
+    });
+
+    const smartWinTex = makePixelCanvasTex(20, 12, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('metal-gun');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('ammo-box');
+      ctx.fillRect(1, 1, w - 2, h - 2);
+      // Reflejos diagonales opacos
+      ctx.fillStyle = tokenCss('paper-white');
+      ctx.fillRect(3, 2, 2, 2);
+      ctx.fillRect(5, 4, 2, 2);
+      ctx.fillRect(7, 6, 2, 2);
+      ctx.fillRect(12, 2, 2, 2);
+      ctx.fillRect(14, 4, 2, 2);
+      ctx.fillStyle = tokenCss('faction-blue-world');
+      ctx.fillRect(0, h - 1, w, 1);
+    });
+
+    const solarTex = makePixelCanvasTex(20, 14, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('metal-gun');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('ammo-box');
+      ctx.fillRect(1, 1, w - 2, h - 2);
+      ctx.fillStyle = tokenCss('faction-blue-world');
+      for (let x = 4; x < w - 1; x += 4) ctx.fillRect(x, 1, 1, h - 2);
+      for (let y = 4; y < h - 1; y += 4) ctx.fillRect(1, y, w - 2, 1);
+    });
+
+    const badgeTex = makePixelCanvasTex(24, 10, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('metal-gun');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss('faction-blue-world');
+      ctx.fillRect(0, 0, w, 1);
+      ctx.fillRect(0, h - 1, w, 1);
+      ctx.fillStyle = tokenCss('paper-white');
+      ctx.font = 'bold 7px monospace';
+      ctx.fillText('CH·VIP', 1, 8);
+    });
+
+    return { wallTex: wallTex, smartWinTex: smartWinTex, solarTex: solarTex, badgeTex: badgeTex };
+  }
+
+  function makeLabelBoardTex(title, sub, accentToken) {
+    return makePixelCanvasTex(96, 36, function (ctx, w, h) {
+      ctx.fillStyle = tokenCss('metal-gun');
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = tokenCss(accentToken);
+      ctx.fillRect(0, 0, w, 5);
+      ctx.fillRect(0, h - 3, w, 3);
+      ctx.fillStyle = tokenCss('paper-white');
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(title, 5, 18);
+      ctx.fillStyle = tokenCss('paper-sign');
+      ctx.font = '9px monospace';
+      ctx.fillText(sub, 5, 29);
+    });
+  }
+
+  // =====================================================================
+  // FACTORY DEL PROP — createFactionHouse(variantKey)
+  // =====================================================================
+  function addPart(group, w, h, d, x, y, z, mat, opts) {
+    opts = opts || {};
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotX) mesh.rotation.x = opts.rotX;
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    if (opts.rotZ) mesh.rotation.z = opts.rotZ;
+    if (opts.subKind) mesh.userData.subKind = opts.subKind;
+    if (opts.collide) mesh.userData.isCollider = true;
+    group.add(mesh);
+    return mesh;
+  }
+
+  function createFactionHouse(variantKey) {
+    const spec = FPS_SKETCH.proposed.find(function (p) { return p.variant === variantKey; });
+    if (!spec) throw new Error('Unknown faction house variant: ' + variantKey);
+
+    const g = new THREE.Group();
+    g.name = 'house_' + variantKey;
+
+    g.userData = {
+      kind: 'urbanHouse',
+      variant: spec.variant,
+      factionKey: spec.factionKey,
+      label: spec.label,
+      footprint: Object.assign({}, spec.footprint),
+      doorAnchor: Object.assign({}, spec.doorAnchor),
+      interactAnchor: Object.assign({}, spec.interactAnchor),
+      dialogId: spec.dialogId,
+      paletteTokens: Object.assign({}, spec.paletteTokens)
+    };
+
+    const pt = spec.paletteTokens;
+    const doorX = spec.doorAnchor.x;
+    const doorW = spec.doorAnchor.width;
+    const doorH = spec.doorAnchor.height;
+
+    // -----------------------------------------------------------------
+    // 1) FRANJA DE GRASA — rancho chico + techo a un agua (villa miseria)
+    // -----------------------------------------------------------------
+    if (variantKey === 'franja') {
+      const tx = buildFranjaTextures();
+      const wallMat = makeTokenMat(pt.wall, { map: tx.wallTex });
+
+      // Contrapiso petiso e irregular tocando y=0
+      addPart(g, 4.6, 0.16, 4.0, 0, 0.08, 0.15, makeTokenMat(pt.plinth));
+
+      // Cuerpo chico: 4.1 x 2.15 x 3.5 (más bajo adelante, sube atrás con el techo a un agua)
+      addPart(g, 4.1, 2.15, 3.5, 0, 0.16 + 1.075, 0, wallMat, { collide: true });
+      // Cerramiento trasero/lateral escalonado para acompañar la pendiente a un agua (sin huecos)
+      addPart(g, 4.1, 0.62, 1.4, 0, 2.48, -1.05, makeTokenMat(pt.wall, { map: tx.wallTex }));
+      addPart(g, 4.1, 0.34, 1.1, 0, 2.34, 0.15, makeTokenMat(pt.wall, { map: tx.wallTex }));
+
+      // Escalón roto frente a puerta
+      addPart(g, 1.15, 0.12, 0.55, doorX + 0.06, 0.06, 2.38, makeTokenMat('res-stone'), { rotY: 0.09 });
+
+      // Puerta chueca de madera vieja (más chica)
+      addPart(g, doorW + 0.14, doorH + 0.1, 0.14, doorX, 0.16 + doorH / 2, 1.76, makeTokenMat('wood-prop'));
+      addPart(g, doorW - 0.04, doorH - 0.04, 0.11, doorX, 0.16 + doorH / 2, 1.80, makeTokenMat('claim-amber'), { rotZ: 0.035, subKind: 'door' });
+      addPart(g, 0.1, 0.1, 0.07, doorX + 0.3, 1.08, 1.87, makeTokenMat('metal-prop'));
+
+      // Ventana chica derecha con tablas clavadas cruzadas
+      addPart(g, 1.25, 0.85, 0.12, 0.95, 1.42, 1.77, makeTokenMat('metal-gun'));
+      addPart(g, 1.42, 0.14, 0.1, 0.95, 1.56, 1.83, makeTokenMat('wood-haft'), { rotZ: -0.18 });
+      addPart(g, 1.38, 0.14, 0.1, 0.95, 1.26, 1.85, makeTokenMat('wood-prop'), { rotZ: 0.14 });
+
+      // TECHO A UN AGUA (inclinado hacia +Z: alto atrás -Z ~2.85, bajo adelante +Z ~2.20)
+      addPart(g, 4.65, 0.12, 4.15, 0, 2.58, 0.08, makeTokenMat(pt.roof, { map: tx.roofTex }), { rotX: 0.18 });
+      // Chapa secundaria superpuesta torcida + ladrillos haciendo peso para que no se vuele
+      addPart(g, 2.2, 0.09, 2.4, 1.05, 2.68, -0.35, makeTokenMat('claim-amber'), { rotX: 0.18, rotZ: -0.03 });
+      addPart(g, 0.38, 0.2, 0.28, -1.2, 2.62, 0.95, makeTokenMat('accent-red'), { rotX: 0.18 });
+      addPart(g, 0.34, 0.18, 0.26, 0.9, 2.86, -0.65, makeTokenMat('res-stone'), { rotX: 0.18 });
+
+      // Antena torcida + cable colgando
+      addPart(g, 0.08, 1.05, 0.08, 1.15, 3.18, -0.85, makeTokenMat('metal-prop'), { rotZ: -0.24, rotX: 0.1 });
+      addPart(g, 0.72, 0.05, 0.05, 1.28, 3.55, -0.88, makeTokenMat('metal-tool'), { rotZ: 0.16 });
+      addPart(g, 0.04, 0.95, 0.04, 2.0, 2.05, 1.7, makeTokenMat('metal-gun'), { rotZ: 0.15 });
+
+      // Cartel "NO ROVAR" colgado torcido
+      addPart(g, 1.1, 0.42, 0.07, 0.95, 2.04, 1.83, makeTokenMat('paper-sign', { map: tx.signTex }), { rotZ: -0.08, subKind: 'bell' });
+
+      // Silla rota afuera (izquierda) + perro blocky (derecha)
+      addPart(g, 0.48, 0.07, 0.48, -1.75, 0.52, 2.1, makeTokenMat('wood-prop'), { rotZ: -0.15, collide: true });
+      addPart(g, 0.08, 0.36, 0.08, -1.92, 0.34, 2.26, makeTokenMat('wood-prop'));
+      addPart(g, 0.08, 0.36, 0.08, -1.56, 0.34, 1.92, makeTokenMat('wood-prop'));
+      addPart(g, 0.48, 0.54, 0.07, -1.75, 0.78, 1.88, makeTokenMat('wood-haft'), { rotZ: -0.12 });
+
+      addPart(g, 0.48, 0.28, 0.24, 1.72, 0.42, 2.15, makeTokenMat('claim-amber'), { rotY: -0.4 });
+      addPart(g, 0.22, 0.22, 0.22, 1.52, 0.60, 2.25, makeTokenMat('claim-amber'), { rotY: -0.4 });
+      addPart(g, 0.07, 0.2, 0.07, 1.58, 0.26, 2.08, makeTokenMat('wood-prop'));
+      addPart(g, 0.07, 0.2, 0.07, 1.86, 0.26, 2.2, makeTokenMat('wood-prop'));
+    }
+
+    // -----------------------------------------------------------------
+    // 2) PERONIA — mediopelo clase media (sin cambios, aprobada)
+    // -----------------------------------------------------------------
+    if (variantKey === 'peronia') {
+      const tx = buildPeroniaTextures();
+      addPart(g, 6.4, 0.25, 5.6, 0, 0.125, 0.2, makeTokenMat(pt.plinth));
+      addPart(g, 5.8, 2.9, 4.6, 0, 1.7, 0, makeTokenMat(pt.wall, { map: tx.wallTex }), { collide: true });
+
+      addPart(g, doorW + 0.22, doorH + 0.14, 0.16, doorX, 0.25 + doorH / 2, 2.31, makeTokenMat('wood-haft'));
+      addPart(g, doorW - 0.04, doorH - 0.02, 0.12, doorX, 0.25 + doorH / 2, 2.35, makeTokenMat('wood-prop'), { subKind: 'door' });
+      addPart(g, 0.18, 0.24, 0.18, doorX - 0.78, 2.1, 2.42, makeTokenMat('claim-amber', { emissiveToken: 'claim-amber', emissiveIntensity: 0.45 }), { subKind: 'bell' });
+
+      addPart(g, 1.9, 1.15, 0.14, 1.15, 1.72, 2.32, makeTokenMat('metal-prop', { map: tx.grilleWinTex }));
+      addPart(g, 2.15, 0.14, 0.78, 1.15, 2.42, 2.66, makeTokenMat('faction-red-world', { map: tx.awningTex }), { rotX: 0.32 });
+
+      addPart(g, 0.48, 0.42, 0.48, 0.26, 0.46, 2.7, makeTokenMat('faction-red-world'), { collide: true });
+      addPart(g, 0.56, 0.45, 0.56, 0.26, 0.85, 2.7, makeTokenMat('flora-leaf'));
+
+      addPart(g, 6.2, 0.26, 5.1, 0, 3.28, 0, makeTokenMat('struct-neutral'));
+      addPart(g, 6.3, 0.12, 5.2, 0, 3.16, 0, makeTokenMat('wood-haft'));
+
+      addPart(g, 0.12, 0.55, 0.12, -1.65, 3.68, -0.7, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.55, 0.12, -0.85, 3.68, -0.7, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.55, 0.12, -1.65, 3.68, 0.1, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.55, 0.12, -0.85, 3.68, 0.1, makeTokenMat('metal-prop'));
+      addPart(g, 1.05, 0.95, 1.05, -1.25, 4.35, -0.3, makeTokenMat('struct-neutral'));
+      addPart(g, 1.12, 0.12, 1.12, -1.25, 4.85, -0.3, makeTokenMat('metal-prop'));
+
+      addPart(g, 0.07, 1.15, 0.07, 1.75, 3.95, -0.8, makeTokenMat('metal-prop'));
+      addPart(g, 0.9, 0.05, 0.05, 1.75, 4.45, -0.8, makeTokenMat('res-metal'));
+      addPart(g, 0.55, 0.05, 0.05, 1.75, 4.25, -0.8, makeTokenMat('res-metal'));
+    }
+
+    // -----------------------------------------------------------------
+    // 3) CHETOSLOVAQUIA — 2 pisos / duplex tecno-snob opulento
+    // -----------------------------------------------------------------
+    if (variantKey === 'chetos') {
+      const tx = buildChetosTextures();
+      const wallMat1 = makeTokenMat(pt.wall, { map: tx.wallTex });
+      const wallMat2 = makeTokenMat(pt.wall, { map: tx.wallTex });
+
+      // Plinto / vereda premium tocando y=0 + césped plástico + setos cúbicos
+      addPart(g, 6.6, 0.25, 5.8, 0, 0.125, 0.2, makeTokenMat(pt.plinth));
+      addPart(g, 6.0, 0.06, 0.95, 0, 0.28, 2.8, makeTokenMat('ok-green-world'));
+      addPart(g, 0.52, 0.52, 0.52, -2.55, 0.54, 2.75, makeTokenMat('flora-leaf'), { collide: true });
+      addPart(g, 0.52, 0.52, 0.52, 2.55, 0.54, 2.75, makeTokenMat('flora-leaf'), { collide: true });
+
+      // PLANTA BAJA (y = 0.25..3.15)
+      addPart(g, 5.9, 2.9, 4.6, 0, 1.7, 0, wallMat1, { collide: true });
+
+      // Puerta smart + marco LED azul + timbre LED
+      addPart(g, doorW + 0.22, doorH + 0.16, 0.14, doorX, 0.25 + doorH / 2, 2.31, makeTokenMat('faction-blue-world', { emissiveToken: 'faction-blue-world', emissiveIntensity: 0.45 }));
+      addPart(g, doorW, doorH, 0.16, doorX, 0.25 + doorH / 2, 2.34, makeTokenMat('metal-gun'), { subKind: 'door' });
+      addPart(g, 0.12, 0.22, 0.08, doorX + 0.72, 1.35, 2.36, makeTokenMat('faction-blue-world', { emissiveToken: 'faction-blue-world', emissiveIntensity: 0.8 }), { subKind: 'bell' });
+
+      // Ventanal smart planta baja
+      addPart(g, 2.2, 1.25, 0.12, 1.2, 1.72, 2.32, makeTokenMat('metal-gun', { map: tx.smartWinTex }));
+
+      // LOSA INTERMEDIA + BALCÓN EN VOLADIZO (marca fuerte de 2 pisos)
+      addPart(g, 6.45, 0.28, 5.5, 0, 3.24, 0.3, makeTokenMat('paper-white'));
+      addPart(g, 6.35, 0.08, 0.12, 0, 3.12, 3.0, makeTokenMat('faction-blue-world', { emissiveToken: 'faction-blue-world', emissiveIntensity: 0.65 }));
+
+      // Baranda del balcón frontal (piso 2)
+      addPart(g, 6.1, 0.42, 0.1, 0, 3.6, 2.95, makeTokenMat('ammo-box'));
+      addPart(g, 6.2, 0.08, 0.14, 0, 3.85, 2.95, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.52, 0.12, -3.0, 3.64, 2.95, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.52, 0.12, 0.0, 3.64, 2.95, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.52, 0.12, 3.0, 3.64, 2.95, makeTokenMat('metal-prop'));
+
+      // PLANTA ALTA (voladizo desplazado hacia +X para look duplex moderno)
+      addPart(g, 5.4, 2.55, 4.1, 0.25, 4.65, -0.15, wallMat2);
+      // Columna lateral decorativa en voladizo
+      addPart(g, 0.32, 2.9, 0.32, -2.85, 1.7, 2.25, makeTokenMat('struct-neutral'));
+
+      // Ventanal panorámico opaco en planta alta + monograma CH·VIP arriba
+      addPart(g, 3.6, 1.45, 0.14, 0.4, 4.65, 1.91, makeTokenMat('metal-gun', { map: tx.smartWinTex }));
+      addPart(g, 1.25, 0.46, 0.08, -1.65, 5.48, 1.94, makeTokenMat('paper-white', { map: tx.badgeTex }));
+
+      // Techo plano superior con alero + tira LED azul alta
+      addPart(g, 6.0, 0.3, 4.8, 0.25, 6.05, 0.0, makeTokenMat('paper-white'));
+      addPart(g, 5.9, 0.08, 0.12, 0.25, 5.9, 2.36, makeTokenMat('faction-blue-world', { emissiveToken: 'faction-blue-world', emissiveIntensity: 0.7 }));
+
+      // Doble panel solar falso en azotea (ostentación eco-snob)
+      addPart(g, 2.0, 0.1, 1.35, -0.85, 6.4, -0.15, makeTokenMat('ammo-box', { map: tx.solarTex }), { rotX: 0.34 });
+      addPart(g, 2.0, 0.1, 1.35, 1.45, 6.4, -0.15, makeTokenMat('ammo-box', { map: tx.solarTex }), { rotX: 0.34 });
+      addPart(g, 0.12, 0.3, 0.12, -1.5, 6.26, -0.5, makeTokenMat('metal-prop'));
+      addPart(g, 0.12, 0.3, 0.12, 1.8, 6.26, -0.5, makeTokenMat('metal-prop'));
+
+      // Cámara de seguridad blocky vigilando desde la esquina del 2do piso
+      addPart(g, 0.18, 0.18, 0.42, 2.75, 5.65, 2.08, makeTokenMat('paper-white'), { rotY: -0.35, rotX: 0.35 });
+      addPart(g, 0.1, 0.1, 0.06, 2.81, 5.58, 2.27, makeTokenMat('faction-blue-world', { emissiveToken: 'faction-blue-world', emissiveIntensity: 0.85 }));
+    }
+
+    return g;
+  }
+
+  // =====================================================================
+  // RUNTIME — celda jugable mínima (showroom de 3 casas)
+  // =====================================================================
+  const SK = FPS_SKETCH;
+  const CFG = SK.player.config;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const canvas = document.getElementById('game');
+  const statsEl = document.getElementById('stats');
+  const toolEl = document.getElementById('toolHud');
+  const msgEl = document.getElementById('msg');
+  const lockEl = document.getElementById('lock');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x87a0c0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87a0c0, 32, 85);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 140);
+  camera.position.set(SK.level.spawn.x, CFG.height, SK.level.spawn.z);
+
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x334422, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 0.65);
+  sun.position.set(20, 30, 18);
+  scene.add(sun);
+
+  const half = SK.level.size / 2;
+  const colliders = [];
+
+  function addBox(w, h, d, x, y, z, color, opts) {
+    opts = opts || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      flatShading: true,
+      roughness: 0.88,
+      metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    if (opts.rotY) mesh.rotation.y = opts.rotY;
+    mesh.userData = Object.assign({}, opts.userData || {});
+    scene.add(mesh);
+    if (opts.collide !== false) {
+      mesh.updateMatrixWorld(true);
+      mesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(mesh);
+      colliders.push(mesh);
+    }
+    return mesh;
+  }
+
+  // Piso
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(SK.level.size + 8, SK.level.size + 8),
+    new THREE.MeshStandardMaterial({ color: SK.world.groundColor, flatShading: true, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // Vereda showroom frente a las 3 casas
+  const walkway = new THREE.Mesh(
+    new THREE.BoxGeometry(36, 0.06, 3.2),
+    makeTokenMat('struct-neutral')
+  );
+  walkway.position.set(0, 0.03, 1.4);
+  scene.add(walkway);
+
+  // Muros de la celda + portal norte
+  const wallH = 4, wallT = 1, gap = 3.5;
+  const wallC = SK.world.wallColor;
+  addBox(SK.level.size + wallT * 2, wallH, wallT, 0, wallH / 2, half + wallT / 2, wallC, { userData: { kind: 'wall', side: 'south' } });
+  addBox(wallT, wallH, SK.level.size, -half - wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'west' } });
+  addBox(wallT, wallH, SK.level.size, half + wallT / 2, wallH / 2, 0, wallC, { userData: { kind: 'wall', side: 'east' } });
+  {
+    const seg = half - gap / 2;
+    const center = (half + gap / 2) / 2;
+    addBox(seg, wallH, wallT, -center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+    addBox(seg, wallH, wallT, center, wallH / 2, -half - wallT / 2, wallC, { userData: { kind: 'wall', side: 'north' } });
+  }
+
+  const doorSpec = SK.level.doors.north;
+  const portal = addBox(gap * 0.9, wallH * 0.85, 0.35, 0, wallH * 0.45, -half - wallT / 2, 0x33aa66, {
+    collide: false,
+    userData: { kind: 'portal', side: 'north', to: doorSpec.to, locked: !!doorSpec.locked, key: doorSpec.key || null }
+  });
+  portal.material.emissive = new THREE.Color(0x115533);
+  portal.material.emissiveIntensity = 0.5;
+
+  // Instanciar el trío de casas del showroom
+  const showroomHouses = [];
+  const labelTokens = {
+    franja: { title: 'FRANJA DE GRASA', sub: 'urban:house_franja', token: 'faction-yellow-world' },
+    peronia: { title: 'PERONIA', sub: 'urban:house_peronia', token: 'faction-red-world' },
+    chetos: { title: 'CHETOSLOVAQUIA', sub: 'urban:house_chetos', token: 'faction-blue-world' }
+  };
+
+  SK.world.showroomPositions.forEach(function (entry) {
+    const house = createFactionHouse(entry.variant);
+    house.position.set(entry.x, 0, entry.z);
+    house.rotation.y = entry.rotY || 0;
+    scene.add(house);
+    house.updateMatrixWorld(true);
+    showroomHouses.push(house);
+
+    house.traverse(function (child) {
+      if (child.isMesh && child.userData && child.userData.isCollider) {
+        child.userData.worldBoundingBox = new THREE.Box3().setFromObject(child);
+        colliders.push(child);
+      }
+    });
+
+    const info = labelTokens[entry.variant];
+    const post = addBox(0.14, 1.35, 0.14, entry.x + 2.8, 0.675, entry.z + 4.4, COLOR_TOKEN_HEX['wood-prop'], {
+      userData: { kind: 'cartel', text: info.title + ' · ' + info.sub }
+    });
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(2.0, 0.78, 0.12),
+      makeTokenMat('paper-white', { map: makeLabelBoardTex(info.title, info.sub, info.token) })
+    );
+    board.position.set(entry.x + 2.8, 1.48, entry.z + 4.4);
+    board.userData = { kind: 'cartel', text: info.title + ' (' + info.sub + ')' };
+    scene.add(board);
+    post.userData.board = board;
+  });
+
+  // Viewmodel stub (pistola box)
+  const viewRoot = new THREE.Group();
+  camera.add(viewRoot);
+  const gunMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.12, 0.4),
+    makeTokenMat('metal-gun', { metalness: 0.55, roughness: 0.4 })
+  );
+  gunMesh.position.set(0.22, -0.18, -0.45);
+  viewRoot.add(gunMesh);
+
+  // Player state
+  const player = {
+    hp: SK.player.hp,
+    maxHp: SK.player.maxHp,
+    tool: SK.player.tool,
+    yaw: SK.level.spawn.rot || 0,
+    pitch: 0,
+    velY: 0,
+    onGround: true,
+    keys: Object.create(null)
+  };
+
+  let msgTimer = 0;
+  function flash(text) {
+    msgEl.textContent = text;
+    msgEl.style.opacity = '1';
+    msgTimer = 2.6;
+  }
+
+  function setTool(id) {
+    if (!SK.tools[id]) return;
+    player.tool = id;
+    gunMesh.visible = id === 'gun';
+    refreshHud();
+  }
+
+  function refreshHud() {
+    statsEl.innerHTML =
+      'Showroom: 3 casas faccionales<br>' +
+      'Franja (rancho) · Peronia (1P) · Chetos (2P)<br>' +
+      '<span class="ok">E</span> en puerta/timbre = stub dialogId';
+    const t = SK.tools[player.tool];
+    toolEl.innerHTML = 'Herramienta: ' + (t ? t.label : player.tool);
+  }
+  refreshHud();
+  setTool(player.tool);
+
+  // Pointer lock
+  lockEl.addEventListener('click', function () {
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+  });
+  function onLockChange() {
+    const locked = document.pointerLockElement === canvas;
+    lockEl.style.display = locked ? 'none' : 'flex';
+  }
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('mozpointerlockchange', onLockChange);
+
+  document.addEventListener('keydown', function (e) {
+    player.keys[e.code] = true;
+    if (e.code === 'Digit1') setTool('hands');
+    if (e.code === 'Digit2') setTool('gun');
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.addEventListener('keyup', function (e) { player.keys[e.code] = false; });
+
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * CFG.sensitivity;
+    player.pitch -= e.movementY * CFG.sensitivity;
+    const maxP = CFG.maxPitch;
+    if (player.pitch > maxP) player.pitch = maxP;
+    if (player.pitch < -maxP) player.pitch = -maxP;
+  });
+
+  const raycaster = new THREE.Raycaster();
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _wish = new THREE.Vector3();
+  const _worldAnchor = new THREE.Vector3();
+
+  function aimRay(reach) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    raycaster.far = reach;
+    return raycaster.intersectObjects(scene.children, true);
+  }
+
+  function resolveUserData(hit) {
+    let o = hit.object;
+    while (o) {
+      if (o.userData && o.userData.kind) return o;
+      o = o.parent;
+    }
+    return hit.object;
+  }
+
+  function tryInteract() {
+    const hits = aimRay(CFG.interactionReach);
+    for (let i = 0; i < hits.length; i++) {
+      const obj = resolveUserData(hits[i]);
+      const ud = obj.userData || {};
+      if (ud.kind === 'urbanHouse') {
+        flash('Casa · ' + ud.label + ' · (stub ' + ud.dialogId + ')');
+        return;
+      }
+      if (ud.kind === 'cartel') {
+        flash(ud.text || 'Cartel');
+        return;
+      }
+      if (ud.kind === 'portal') {
+        flash('Portal → ' + ud.to + ' (stub sketch)');
+        return;
+      }
+    }
+
+    for (let i = 0; i < showroomHouses.length; i++) {
+      const h = showroomHouses[i];
+      const ia = h.userData.interactAnchor;
+      _worldAnchor.set(ia.x, ia.y + 1.0, ia.z).applyMatrix4(h.matrixWorld);
+      if (camera.position.distanceTo(_worldAnchor) < 2.2) {
+        flash('Casa · ' + h.userData.label + ' · (stub ' + h.userData.dialogId + ')');
+        return;
+      }
+    }
+    flash('Acercate a una puerta y presioná E');
+  }
+
+  function collideHorizontal(nextX, nextZ) {
+    const r = CFG.radius;
+    const eye = CFG.height;
+    const bodyMin = new THREE.Vector3(nextX - r, 0.28, nextZ - r);
+    const bodyMax = new THREE.Vector3(nextX + r, eye, nextZ + r);
+    const body = new THREE.Box3(bodyMin, bodyMax);
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (!c.parent) continue;
+      const bb = c.userData.worldBoundingBox;
+      if (!bb) continue;
+      if (body.intersectsBox(bb)) return true;
+    }
+    if (Math.abs(nextX) > half - 0.4) return true;
+    if (nextZ > half - 0.4) return true;
+    if (nextZ < -half - 1.2) return true;
+    return false;
+  }
+
+  const clock = new THREE.Clock();
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+
+    if (msgTimer > 0) {
+      msgTimer -= dt;
+      if (msgTimer <= 0) msgEl.style.opacity = '0';
+    }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    else _fwd.normalize();
+    _right.crossVectors(_fwd, UP).normalize();
+
+    let f = 0, s = 0;
+    if (player.keys['KeyW'] || player.keys['ArrowUp']) f += 1;
+    if (player.keys['KeyS'] || player.keys['ArrowDown']) f -= 1;
+    if (player.keys['KeyD'] || player.keys['ArrowRight']) s += 1;
+    if (player.keys['KeyA'] || player.keys['ArrowLeft']) s -= 1;
+    const sprint = !!(player.keys['ShiftLeft'] || player.keys['ShiftRight']);
+    const speed = CFG.speed * (sprint ? CFG.sprintMultiplier : 1);
+
+    _wish.set(0, 0, 0);
+    if (f || s) {
+      _wish.addScaledVector(_fwd, f).addScaledVector(_right, s);
+      if (_wish.lengthSq() > 1e-6) _wish.normalize().multiplyScalar(speed * dt);
+    }
+
+    const nx = camera.position.x + _wish.x;
+    const nz = camera.position.z + _wish.z;
+    if (!collideHorizontal(nx, camera.position.z)) camera.position.x = nx;
+    if (!collideHorizontal(camera.position.x, nz)) camera.position.z = nz;
+
+    if (player.onGround && (player.keys['Space'] || player.keys['Numpad0'])) {
+      player.velY = CFG.jumpSpeed;
+      player.onGround = false;
+    }
+    player.velY += CFG.gravity * dt;
+    camera.position.y += player.velY * dt;
+    if (camera.position.y <= CFG.height) {
+      camera.position.y = CFG.height;
+      player.velY = 0;
+      player.onGround = true;
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // =====================================================================
+  // SELF-CHECK DE CONTRATO Y TOKENS
+  // =====================================================================
+  (function selfCheck() {
+    const fr = SK.contract.frozenIds;
+    const validTokens = SK.contract.colorTokensHint;
+    const issues = [];
+
+    const d = SK.level.doors.north;
+    if (d && fr.levels.indexOf(d.to) < 0) issues.push('door.to not frozen: ' + d.to);
+
+    Object.keys(COLOR_TOKEN_HEX).forEach(function (tok) {
+      if (validTokens.indexOf(tok) < 0) issues.push('COLOR_TOKEN_HEX unknown token: ' + tok);
+    });
+
+    const forbiddenOverlap = ['decor:house', 'gov_building'];
+    SK.proposed.forEach(function (p) {
+      if (p.status !== 'proposed') issues.push(p.id + ' status != proposed');
+      if (forbiddenOverlap.indexOf(p.id) >= 0 || fr.placeables.indexOf(p.id) >= 0 || fr.decor.indexOf(p.id) >= 0) {
+        issues.push('ID collision: ' + p.id);
+      }
+      if (!p.footprint || !p.doorAnchor || !p.interactAnchor) {
+        issues.push(p.id + ' missing footprint/doorAnchor/interactAnchor');
+      }
+      Object.keys(p.paletteTokens || {}).forEach(function (k) {
+        const tok = p.paletteTokens[k];
+        if (validTokens.indexOf(tok) < 0) issues.push(p.id + ' paletteTokens.' + k + ' invalid token: ' + tok);
+      });
+      if (p.look && p.look.palette) {
+        Object.keys(p.look.palette).forEach(function (ch) {
+          const entry = p.look.palette[ch];
+          if (entry && validTokens.indexOf(entry.token) < 0) {
+            issues.push(p.id + ' look.palette[' + ch + '] invalid token: ' + entry.token);
+          }
+        });
+        (p.look.grid || []).forEach(function (row, rIdx) {
+          for (let c = 0; c < row.length; c++) {
+            if (!(row[c] in p.look.palette)) {
+              issues.push(p.id + ' look.grid[' + rIdx + '] unknown char: ' + row[c]);
+            }
+          }
+        });
+      }
+    });
+
+    showroomHouses.forEach(function (h) {
+      const bb = new THREE.Box3().setFromObject(h);
+      if (bb.min.y < -0.05 || bb.min.y > 0.05) {
+        issues.push(h.name + ' not grounded (minY=' + bb.min.y.toFixed(2) + ')');
+      }
+    });
+
+    if (issues.length) console.warn('[SKETCH CASAS] contract/token issues:', issues);
+    else console.log('[SKETCH CASAS] self-check OK — 3 variantes + tokens + LOOK listos');
+    document.documentElement.dataset.sketch = issues.length ? 'warn' : 'ok';
+    document.documentElement.dataset.sketchCell = SK.level.id;
+  })();
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -60,6 +60,11 @@ header>*{pointer-events:auto}
 :root[data-embed="1"] #ctl .btn{background:rgba(29,29,29,.94);border:1px solid var(--line)}
 :root[data-embed="1"] #card{border:1px solid var(--line)}
 :root[data-embed="1"] .box{box-shadow:none}
+/* Pestaña completa (no iframe): siempre se puede cerrar / volver */
+#map-close{display:none;font-size:14px;font-weight:700;letter-spacing:.04em;min-width:auto;padding:0 12px}
+:root[data-standalone="1"] #map-close{display:inline-flex;align-items:center;gap:4px}
+:root[data-embed="1"][data-standalone="1"] header{display:flex}
+:root[data-embed="1"][data-standalone="1"] .title{display:none}
 /* Preview del home: pan/zoom OK · sin HUD · sin fichas/entrar */
 :root[data-preview="1"] #ctl,
 :root[data-preview="1"] #card,
@@ -77,7 +82,11 @@ header>*{pointer-events:auto}
 <canvas id="cv"></canvas>
 <header>
   <div class="title box"><h1>🗺️ Argenlandia · LaGrieta</h1><p>Tocá un cuadrante para entrar a su mundo · cada zona tiene dueño</p></div>
-  <div class="tools"><button class="btn" id="lore" title="Lore">📜</button><button class="btn" id="theme" title="Tema">🌓</button></div>
+  <div class="tools">
+    <button class="btn" id="lore" title="Lore">📜</button>
+    <button class="btn" id="theme" title="Tema">🌓</button>
+    <button class="btn" id="map-close" type="button" title="Cerrar y volver">✕ Cerrar</button>
+  </div>
 </header>
 <div id="hud" class="box">
   <div><i style="background:var(--r1)"></i>Peronia</div>
@@ -109,6 +118,8 @@ const EMBED=_params.has('embed');
 const PREVIEW=_params.has('preview');
 const FPS=_params.has('fps');
 const ADMIN=_params.get('admin')==='1';
+let FRAMED=false;
+try{FRAMED=window.parent!==window;}catch(eFrame){FRAMED=true;}
 let sessionQ=(_params.get('quadrant')||'').trim()||null;
 let sessionTile=_params.get('tile')!=null&&_params.get('tile')!==''?Number(_params.get('tile')):null;
 let sessionHeading=null;
@@ -116,6 +127,17 @@ if(EMBED||FPS){document.documentElement.dataset.embed='1';document.documentEleme
 if(PREVIEW){document.documentElement.dataset.preview='1';document.documentElement.dataset.embed='1';document.documentElement.dataset.theme='dark'}
 if(FPS)document.documentElement.dataset.fps='1';
 if(ADMIN)document.documentElement.dataset.admin='1';
+/* Pestaña completa (Abrir ↗): botón Cerrar visible aunque venga ?embed=1 viejo. */
+if(!FRAMED&&!FPS&&!PREVIEW){document.documentElement.dataset.standalone='1';}
+function cerrarMapaStandalone(){
+  try{if(window.opener&&!window.opener.closed){window.close();return;}}catch(e0){}
+  try{window.close();}catch(e1){}
+  setTimeout(function(){
+    try{if(!document.hidden)location.href='/?nosplash=1';}catch(e2){}
+  },120);
+}
+const _mapCloseBtn=$('map-close');
+if(_mapCloseBtn)_mapCloseBtn.addEventListener('click',cerrarMapaStandalone);
 function updateFpsYouLabel(){
   const el=$('fps-you');
   if(!el)return;

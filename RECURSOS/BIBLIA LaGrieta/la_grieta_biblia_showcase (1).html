@@ -1,0 +1,1932 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Grieta · Biblia y Documentos</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--rg-text:#dcdfd3;--rg-ok:#8be04e;--rg-danger:#d2501f;--rg-ui:'Chakra Petch','Segoe UI',system-ui,sans-serif;--rg-mono:'JetBrains Mono',Consolas,monospace;color-scheme:dark}
+/* BANDOS: mismo sistema de tokens que la-grieta-menu-flavor-v2.html */
+body,body[data-bando=neutro]{--rg-accent:#7dd34a;--rg-accent-text:#9be86a;--rg-on-accent:#0b1405;--rg-rgb:125,211,74}
+body[data-bando=peronia]{--rg-accent:#c53a27;--rg-accent-text:#ff8a72;--rg-on-accent:#fff;--rg-rgb:197,58,39}
+body[data-bando=chetoslovaquia]{--rg-accent:#3b6fe0;--rg-accent-text:#86adff;--rg-on-accent:#fff;--rg-rgb:59,111,224}
+body[data-bando=franja]{--rg-accent:#d3a928;--rg-accent-text:#ecc84e;--rg-on-accent:#14100a;--rg-rgb:211,169,40}
+body{--rg-bg:color-mix(in srgb,var(--rg-accent) 4%,#090a08);--rg-panel:color-mix(in srgb,var(--rg-accent) 6%,#0e100c);--rg-panel2:color-mix(in srgb,var(--rg-accent) 10%,#13160f);--rg-line:color-mix(in srgb,var(--rg-accent) 24%,#22251d);--rg-dim:color-mix(in srgb,var(--rg-accent) 14%,#8a8d84)}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{min-height:100%;background:#050704;color:var(--rg-text);font-family:var(--rg-ui);font-size:16px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--rg-accent);outline-offset:2px}
+
+/* Barra superior de bandos */
+.bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:center;padding:.7rem;font-family:var(--rg-mono);font-size:.75rem;color:var(--rg-dim)}
+.bar button{min-height:40px;padding:0 1rem;border:1px solid var(--rg-line);background:var(--rg-panel);text-transform:uppercase;letter-spacing:.1em}
+.bar .sw{display:inline-flex;align-items:center;gap:.5rem}.bar .sw i{width:14px;height:14px;border-radius:3px;background:var(--c)}
+.bar button[aria-pressed=true]{border-color:var(--rg-accent);color:var(--rg-accent-text)}
+
+/* Escena y cáscara */
+.stage{margin:0 auto;width:min(1220px,100%);padding:clamp(8px,2vw,24px);height:calc(100vh - 64px);min-height:560px;display:flex;
+background:linear-gradient(180deg,color-mix(in srgb,var(--rg-accent) 14%,#0c0e0a) 0%,color-mix(in srgb,var(--rg-accent) 24%,#1a1c15) 48%,#0d0b07 48.2%,#050504 100%);transition:background .3s}
+.shell{display:grid;grid-template-columns:280px 1fr;width:100%;height:100%;background:color-mix(in srgb,var(--rg-bg) 95%,transparent);border:1px solid var(--rg-line);
+box-shadow:0 0 0 1px #000,0 20px 60px rgba(0,0,0,.7);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px));overflow:hidden}
+.shell.dragover{outline:2px dashed var(--rg-accent);outline-offset:-6px}
+
+/* RAIL */
+.rail{display:flex;flex-direction:column;gap:4px;padding:14px;background:var(--rg-panel);border-right:1px solid var(--rg-line);min-height:0;overflow-y:auto}
+.brand{font-weight:700;letter-spacing:.2em;font-size:.95rem;color:var(--rg-accent-text);padding:4px 6px 12px;border-bottom:1px dashed var(--rg-line);margin-bottom:6px}
+.brand small{display:block;font-family:var(--rg-mono);font-weight:400;font-size:.6rem;letter-spacing:.1em;color:var(--rg-dim);margin-top:2px}
+
+.search-wrap{position:relative;margin-bottom:6px}
+.search{width:100%;min-height:38px;padding:0 30px 0 10px;background:#050704;border:1px solid var(--rg-line);color:var(--rg-text);font-family:var(--rg-mono);font-size:.74rem}
+.search::placeholder{color:var(--rg-dim)}
+.search:focus{outline:none;border-color:var(--rg-accent)}
+.search-clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:26px;height:26px;display:grid;place-items:center;color:var(--rg-dim);font-family:var(--rg-mono);font-size:.8rem}
+.search-clear:hover{color:var(--rg-accent-text)}
+
+.rail-label{font-family:var(--rg-mono);font-size:.64rem;letter-spacing:.22em;text-transform:uppercase;color:var(--rg-dim);padding:8px 8px 4px;display:flex;justify-content:space-between;align-items:center}
+.rail-btn{display:flex;align-items:flex-start;gap:10px;min-height:42px;padding:8px 10px;border-left:3px solid transparent;text-transform:uppercase;letter-spacing:.06em;font-weight:600;font-size:.8rem;color:var(--rg-dim);transition:background .12s,color .12s;width:100%}
+.rail-btn:hover{color:var(--rg-text);background:var(--rg-panel2)}
+.rail-btn.on{color:#fff;border-left-color:var(--rg-accent);background:linear-gradient(90deg,rgba(var(--rg-rgb),.16),transparent)}
+.rail-btn .sub{display:block;font-family:var(--rg-mono);font-size:.62rem;font-weight:400;color:var(--rg-dim);text-transform:none;letter-spacing:.03em;margin-top:2px;line-height:1.25}
+.ico{width:18px;text-align:center;font-size:.92rem;flex-shrink:0;color:var(--rg-accent-text);margin-top:1px}
+
+.toc{display:flex;flex-direction:column;gap:2px;margin-top:2px;padding-top:6px;border-top:1px dashed var(--rg-line)}
+.toc-btn{display:block;width:100%;padding:5px 10px;font-family:var(--rg-mono);font-size:.71rem;color:var(--rg-dim);border-left:2px solid transparent;line-height:1.3}
+.toc-btn.lvl3{padding-left:20px;font-size:.66rem;opacity:.85}
+.toc-btn:hover{color:var(--rg-text);background:var(--rg-panel2)}
+.toc-btn.on{color:var(--rg-accent-text);border-left-color:var(--rg-accent);background:rgba(var(--rg-rgb),.08);opacity:1}
+
+.spacer{flex:1}
+.chrome.foot{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;margin-top:10px;border:1px solid var(--rg-line);color:var(--rg-dim);text-transform:uppercase;letter-spacing:.1em;font-size:.75rem;font-weight:600;transition:all .12s;flex-shrink:0}
+.chrome.foot:hover{border-color:var(--rg-accent);background:rgba(var(--rg-rgb),.1);color:var(--rg-accent-text)}
+
+/* HEAD */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:12px 22px;border-bottom:1px solid var(--rg-line);background:var(--rg-panel2)}
+.head-left{min-width:0}
+.head h1{font-size:1.05rem;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head h1::before{content:"// ";color:var(--rg-accent-text)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px;font-family:var(--rg-mono);font-size:.67rem;color:var(--rg-dim)}
+.pill{padding:2px 7px;border:1px solid var(--rg-line);color:var(--rg-accent-text);background:var(--rg-panel);text-transform:uppercase}
+.pill.warn{border-color:var(--rg-accent)}
+.system{display:flex;gap:4px;flex-shrink:0}
+.sys{height:38px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rg-line);background:var(--rg-panel);color:var(--rg-dim);font-family:var(--rg-mono);font-size:.71rem;text-transform:uppercase;letter-spacing:.08em}
+.sys:hover{color:var(--rg-text);border-color:var(--rg-dim)}
+.sys.on{color:var(--rg-accent-text);border-color:var(--rg-accent)}
+
+/* DISPLAY */
+.display{flex:1;min-height:0;overflow-y:auto;padding:clamp(18px,3vw,34px);scroll-behavior:smooth}
+.doc{max-width:76ch;display:flex;flex-direction:column;gap:1.05rem;animation:in .2s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+
+/* Tipografía y bloques Markdown */
+.doc-kicker{font-family:var(--rg-mono);font-size:.72rem;letter-spacing:.28em;text-transform:uppercase;color:var(--rg-accent-text)}
+.doc h1.md-h1{font-size:clamp(1.45rem,3vw,2.2rem);font-weight:700;line-height:1.15;text-transform:uppercase;letter-spacing:.06em;padding-bottom:.8rem;border-bottom:1px solid var(--rg-line)}
+.doc h2.md-h2{margin-top:1.1rem;padding:8px 14px;background:var(--rg-panel2);border:1px solid var(--rg-line);border-left:4px solid var(--rg-accent);font-size:1.02rem;letter-spacing:.18em;text-transform:uppercase;color:#fff;scroll-margin-top:14px}
+.doc h2.md-h2::before{content:"// ";color:var(--rg-accent-text)}
+.doc h3.md-h3{margin-top:.6rem;font-family:var(--rg-mono);font-size:.84rem;letter-spacing:.16em;text-transform:uppercase;color:var(--rg-accent-text);padding-bottom:4px;border-bottom:1px dashed var(--rg-line);scroll-margin-top:14px}
+.doc p{line-height:1.65;color:var(--rg-text);max-width:66ch}
+.doc strong{color:#fff}
+.doc em{color:var(--rg-accent-text);font-style:italic}
+.doc ul,.doc ol{display:flex;flex-direction:column;gap:8px;padding-left:0;list-style:none}
+.doc ul li,.doc ol li{position:relative;padding:10px 14px 10px 28px;background:var(--rg-panel);border:1px solid var(--rg-line);line-height:1.55}
+.doc ul li::before{content:"▸";position:absolute;left:11px;top:10px;color:var(--rg-accent-text);font-family:var(--rg-mono)}
+.doc ol{counter-reset:item}
+.doc ol li{counter-increment:item;padding-left:36px}
+.doc ol li::before{content:counter(item,decimal-leading-zero);position:absolute;left:10px;top:12px;font-family:var(--rg-mono);font-size:.72rem;color:var(--rg-accent-text)}
+.doc li strong.kv{color:var(--rg-accent-text);font-family:var(--rg-mono);font-size:.84em;letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
+
+.doc blockquote{padding:14px 18px;background:linear-gradient(90deg,rgba(var(--rg-rgb),.1),var(--rg-panel));border:1px solid var(--rg-line);border-left:3px solid var(--rg-accent);color:var(--rg-text);line-height:1.6}
+.doc hr{border:0;border-top:1px dashed var(--rg-line);margin:.6rem 0}
+.doc code.inline{font-family:var(--rg-mono);font-size:.84em;padding:2px 7px;border:1px solid var(--rg-line);background:var(--rg-panel2);color:var(--rg-accent-text)}
+.doc pre{padding:14px;background:#050704;border:1px solid var(--rg-line);font-family:var(--rg-mono);font-size:.82rem;line-height:1.5;overflow-x:auto;color:var(--rg-text)}
+.doc a{color:var(--rg-accent-text);text-decoration:none;border-bottom:1px dashed var(--rg-accent)}
+.doc a:hover{background:rgba(var(--rg-rgb),.12)}
+
+/* Tablas */
+.table-wrap{overflow-x:auto;border:1px solid var(--rg-line);background:var(--rg-panel)}
+.doc table{width:100%;border-collapse:collapse;font-size:.9rem}
+.doc th{text-align:left;padding:10px 14px;background:var(--rg-panel2);border-bottom:1px solid var(--rg-accent);font-family:var(--rg-mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--rg-accent-text)}
+.doc td{padding:10px 14px;border-top:1px solid var(--rg-line);line-height:1.45;vertical-align:top}
+.doc tr:hover td{background:rgba(var(--rg-rgb),.05)}
+
+/* Resultados de búsqueda global */
+.search-results{max-width:76ch;display:flex;flex-direction:column;gap:10px}
+.sr-head{display:flex;justify-content:space-between;align-items:center;font-family:var(--rg-mono);font-size:.75rem;color:var(--rg-accent-text);text-transform:uppercase;letter-spacing:.14em;padding-bottom:8px;border-bottom:1px dashed var(--rg-line)}
+.sr-item{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--rg-panel);border:1px solid var(--rg-line);border-left:3px solid var(--rg-accent);transition:background .12s,transform .12s}
+.sr-item:hover{background:var(--rg-panel2);transform:translateX(3px)}
+.sr-meta{font-family:var(--rg-mono);font-size:.68rem;color:var(--rg-accent-text);text-transform:uppercase;letter-spacing:.1em}
+.sr-snip{font-size:.88rem;line-height:1.45;color:var(--rg-text)}
+.sr-snip mark{background:rgba(var(--rg-rgb),.28);color:#fff;padding:0 3px}
+
+/* Vista RAW y aviso */
+.raw{font-family:var(--rg-mono);font-size:.84rem;line-height:1.6;white-space:pre-wrap;padding:18px;background:var(--rg-panel);border:1px solid var(--rg-line);color:var(--rg-text);max-width:86ch}
+.notice{margin-bottom:14px;padding:10px 14px;border:1px dashed var(--rg-line);background:var(--rg-panel);font-family:var(--rg-mono);font-size:.71rem;color:var(--rg-dim);line-height:1.5;max-width:76ch}
+.notice b{color:var(--rg-accent-text)}
+
+@media(max-width:820px){
+  .stage{height:auto;min-height:calc(100vh - 64px)}
+  .shell{grid-template-columns:1fr;height:auto}
+  .rail{border-right:0;border-bottom:1px solid var(--rg-line);max-height:300px}
+}
+
+/* ================= SHOWCASE NARBs 2D ================= */
+.sc-toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:14px;font-family:var(--rg-mono);font-size:.7rem;color:var(--rg-dim)}
+.sc-toolbar .sc-lbl{text-transform:uppercase;letter-spacing:.18em;color:var(--rg-accent-text);font-size:.64rem;margin-right:4px}
+.sc-chip{min-height:32px;padding:0 10px;border:1px solid var(--rg-line);background:var(--rg-panel);color:var(--rg-dim);text-transform:uppercase;letter-spacing:.08em;font-size:.66rem}
+.sc-chip:hover{color:var(--rg-text);border-color:var(--rg-dim)}
+.sc-chip.on{color:var(--rg-accent-text);border-color:var(--rg-accent);background:rgba(var(--rg-rgb),.1)}
+.sc-count{font-family:var(--rg-mono);font-size:.66rem;color:var(--rg-dim);margin-left:auto}
+
+.sc-group-title{font-family:var(--rg-mono);font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:var(--rg-accent-text);padding:6px 0 8px;border-bottom:1px dashed var(--rg-line);margin:18px 0 10px}
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.sc-card{display:flex;flex-direction:column;gap:8px;background:var(--rg-panel);border:1px solid var(--rg-line);border-left:3px solid var(--rg-accent);padding:12px}
+.sc-card[data-estado=placeholder]{border-left-style:dashed;border-left-color:var(--rg-dim)}
+.sc-card[data-estado=existente]{border-left-color:var(--rg-ok)}
+.sc-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sc-code{font-family:var(--rg-mono);font-size:.86rem;font-weight:700;letter-spacing:.12em;color:var(--rg-accent-text)}
+.sc-estado{font-family:var(--rg-mono);font-size:.58rem;text-transform:uppercase;letter-spacing:.1em;padding:2px 6px;border:1px solid var(--rg-line);color:var(--rg-dim)}
+.sc-card[data-estado=existente] .sc-estado{color:var(--rg-ok);border-color:var(--rg-ok)}
+.sc-name{font-weight:600;font-size:.92rem;color:#fff;line-height:1.25}
+.sc-fac{font-family:var(--rg-mono);font-size:.64rem;text-transform:uppercase;letter-spacing:.12em;color:var(--rg-dim)}
+.sc-fac b{color:var(--rg-accent-text)}
+.sc-art{position:relative;display:grid;place-items:center;min-height:150px;background:#050704;border:1px solid var(--rg-line);overflow:hidden;padding:8px}
+.sc-art canvas{image-rendering:pixelated;image-rendering:crisp-edges;max-width:100%;height:auto;display:block}
+.sc-ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;height:100%;min-height:132px;border:1px dashed var(--rg-dim);color:var(--rg-dim);font-family:var(--rg-mono);font-size:.62rem;text-transform:uppercase;letter-spacing:.12em;text-align:center;padding:10px}
+.sc-ph b{color:var(--rg-accent-text);letter-spacing:.2em}
+.sc-ph .sc-ph-sub{text-transform:none;letter-spacing:.02em;font-size:.66rem;color:var(--rg-dim);max-width:22ch;line-height:1.35}
+.sc-meta{display:flex;flex-direction:column;gap:4px;font-family:var(--rg-mono);font-size:.66rem;line-height:1.45;color:var(--rg-dim)}
+.sc-meta .k{color:var(--rg-accent-text);text-transform:uppercase;letter-spacing:.1em;font-size:.58rem}
+.sc-meta .row{display:flex;gap:6px;flex-wrap:wrap}
+.sc-meta .tag{padding:1px 6px;border:1px solid var(--rg-line);background:var(--rg-panel2);color:var(--rg-text);font-size:.6rem;text-transform:uppercase;letter-spacing:.06em}
+.sc-unlock{margin-top:2px;padding:6px 8px;border:1px dashed var(--rg-line);background:#050704;color:var(--rg-text);font-size:.68rem;line-height:1.4}
+.sc-unlock .k{display:block;color:var(--rg-accent-text);font-size:.56rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:2px}
+.sc-hihojas{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.sc-hihojas .hoja{font-family:var(--rg-mono);font-size:.6rem;padding:2px 6px;border:1px solid var(--rg-line);background:var(--rg-panel2);color:var(--rg-text);position:relative}
+.sc-hihojas .hoja::before{content:"#";color:var(--rg-accent-text)}
+.sc-json-note{margin-top:6px;padding:8px;border:1px dashed var(--rg-line);background:#050704;font-family:var(--rg-mono);font-size:.62rem;color:var(--rg-dim);line-height:1.5;white-space:pre-wrap}
+.sc-json-note.err{border-color:var(--rg-danger);color:var(--rg-danger)}
+.sc-json-note.ok{border-color:var(--rg-ok);color:var(--rg-ok)}
+.sc-variantes{display:flex;flex-wrap:wrap;gap:8px}
+.sc-variante{flex:1 1 90px;min-width:90px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px dashed var(--rg-line);background:#050704;text-align:center}
+.sc-variante b{font-family:var(--rg-mono);font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--rg-accent-text)}
+.sc-variante span{font-family:var(--rg-mono);font-size:.58rem;color:var(--rg-dim);text-transform:uppercase}
+.sc-demo{margin-top:10px;border:1px dashed var(--rg-accent);background:rgba(var(--rg-rgb),.06);padding:12px}
+.sc-demo .sc-name{color:var(--rg-accent-text)}
+</style>
+<style>
+.sc-props{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:flex-end}
+.sc-prop{margin:0;padding:8px;background:#000;text-align:center;min-width:96px}
+.sc-prop canvas,.sc-art canvas{image-rendering:pixelated;max-width:100%;height:auto!important}
+.sc-prop figcaption{font:11px monospace;color:#cfc;margin-top:6px}
+.sc-art[data-formato="montado"] canvas{width:160px}
+</style>
+</head>
+<body data-bando="neutro">
+
+<div class="bar">
+  <span>BANDO:</span>
+  <button class="sw" data-bando-set="neutro" aria-pressed="true" style="--c:#7dd34a"><i></i>Sin bando</button>
+  <button class="sw" data-bando-set="peronia" aria-pressed="false" style="--c:#c53a27"><i></i>Peronia</button>
+  <button class="sw" data-bando-set="chetoslovaquia" aria-pressed="false" style="--c:#3b6fe0"><i></i>Chetoslovaquia</button>
+  <button class="sw" data-bando-set="franja" aria-pressed="false" style="--c:#d3a928"><i></i>Franja Degrassa</button>
+</div>
+
+<div class="stage">
+  <section class="shell" id="shell">
+    <aside class="rail" aria-label="Documentos e índice">
+      <div class="brand">LA GRIETA<small data-bando-name>ARCHIVO · SIN BANDO</small></div>
+
+      <div class="search-wrap">
+        <input type="search" class="search" id="search-input" placeholder="Buscar en los 5 .md y NARBs (/)" aria-label="Buscar en todos los documentos">
+        <button class="search-clear" id="search-clear" title="Limpiar búsqueda" hidden>×</button>
+      </div>
+
+      <div class="rail-label"><span>Documentos</span><span id="doc-count">6</span></div>
+      <div id="doc-list"></div>
+
+      <button class="rail-btn" id="nav-showcase" title="Showcase NARBs en 2D">
+        <span class="ico">◫</span>
+        <span>Showcase NARBs<small class="sub">Fichas 2D · coleccionables y ambientales</small></span>
+      </button>
+
+      <div class="rail-label" style="margin-top:8px">Secciones</div>
+      <nav id="toc" class="toc" aria-label="Secciones del documento"></nav>
+
+      <div class="spacer"></div>
+      <input type="file" id="file-picker" accept=".md,.markdown,.txt" multiple hidden>
+      <button class="chrome foot" id="btn-load" title="Cargar archivos .md locales (o arrastralos sobre la ventana)">
+        <span class="ico">+</span><span>Cargar / sumar .md</span>
+      </button>
+    </aside>
+
+    <div class="main">
+      <header class="head">
+        <div class="head-left">
+          <h1 id="doc-title">Cargando...</h1>
+          <div class="meta">
+            <span class="pill" id="doc-file">archivo.md</span>
+            <span class="pill warn" id="doc-mode">INIT</span>
+            <span id="doc-stats">0 secciones</span>
+          </div>
+        </div>
+        <div class="system">
+          <button class="sys on" id="btn-view-render" title="Vista formateada">Vista</button>
+          <button class="sys" id="btn-view-raw" title="Ver Markdown crudo">Raw</button>
+          <button class="sys" id="btn-top" title="Volver arriba">↑</button>
+        </div>
+      </header>
+
+      <div class="display" id="display">
+        <div id="cors-notice" class="notice" hidden>
+          <b>MODO EMBEBIDO (file://):</b> El navegador bloquea <code>fetch()</code> entre archivos vecinos cuando abrís con doble clic. Estás viendo las copias embebidas actualizadas. Con un servidor local (<code>python -m http.server</code> o Live Server) lee los <code>.md</code> vivos de la carpeta; sin servidor podés arrastrar nuevos <code>.md</code> acá o usar <b>+ Cargar / sumar .md</b>.
+        </div>
+        <div class="search-results" id="search-results" hidden></div>
+        <article class="doc" id="doc-render"></article>
+        <pre class="raw" id="doc-raw" hidden></pre>
+        <section id="showcase-root" hidden></section>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ================= COPIAS EMBEBIDAS ACTUALIZADAS ================= -->
+
+<script type="text/markdown" id="embed-narbs">
+# NARBs — propuesta
+
+## Coleccionables
+
+| Código | NARB | Se desbloquea con | Documento |
+| --- | --- | --- | --- |
+| PE-01 | Peronia: mapa e identidad | Cartel de bienvenida de Lujania | Presente faccional |
+| PE-02 | Fervor al líder salvador | Póster de Perón | Presente faccional |
+| CH-01 | Chetoslovaquia: mapa e identidad | Cartel de bienvenida de su capital | Presente faccional |
+| CH-02 | Política: el orden como moral | Póster de BigotIA | Presente faccional |
+| FG-01 | Franja de Grasa: mapa e identidad | Cartel de Villa Esperanza | Presente faccional |
+| FG-02 | Política: cada quien por su cuenta | Póster del Ángel de la Bicicleta | Presente faccional |
+| JU-01 | DNI faccional | Trámite en la oficina municipal | Worldbuilding |
+| HI-01 | Libro de historia de la Grieta | Hojas #1 a #9 a la bibliotecaria | Línea de tiempo |
+| AR-01 | M.A.D.O. | Mapa marcado | Argentek |
+| AR-02 | Proyecto Jano | Carpeta o pizarrón | Argentek |
+| AR-03 | Estampita del Gauchito Gil | Pickup | Argentek |
+| AR-04 | La máquina y la mentira | Documento asociado a Jano | Argentek |
+
+## Ambientales
+
+Identidad, historia, negocio y relaciones de Argentek, el secreto en disputa, la main-quest y la diferencia entre capitales y yermo.
+
+## A definir
+
+- **Capital de Chetoslovaquia:** falta el nombre.
+- **Pasajes:** hoy el precio está en chalines y cada facción tiene su moneda. Propuesta: la facción paga el trabajo en su moneda y Argentek solo cobra en chalines.
+- **Estampita:** propuesta: viajes gratis limitados. Si fueran ilimitados, se rompe el ciclo de trabajar para pagar pasajes. Además, si sin ella la máquina no anda, levantarla podría apagar la red: buen disparador para el final.
+- **Ángel de la Bicicleta y «cada quien por su cuenta»:** si remite a Pocho Lepratti, conviene que el póster muestre la tensión con la semilla cooperativa.
+</script>
+
+<script type="text/markdown" id="embed-presente-faccional">
+# Presente faccional — documento madre
+
+Año 2630. Peronia, Chetoslovaquia y la Franja de Grasa pujan por ver quién unifica el territorio.
+
+> **Cómo leer los NARBs:** **coleccionable** se desbloquea con una acción del jugador y queda registrado. **Ambiental** se cuenta con decorado, props y diálogos, sin registro.
+
+## El mapa
+
+El país de antes ya no existe: se fragmentó en tres.
+
+| Territorio | Capital (provisoria) | Grito de guerra |
+| --- | --- | --- |
+| Peronia | Lujania | Compañeros o muerte! |
+| Chetoslovaquia | A nombrar, en el Litoral | Fachos y a conciencia. |
+| Franja de Grasa | Villa Esperanza | Manejate, gato! |
+
+## Capitales y yermo
+
+| | Capitales | Yermo |
+| --- | --- | --- |
+| Qué es | Zona urbanizada de cada facción | El mundo exterior: tierra virgen para conquistar o explotar |
+| Qué hay | Municipio, portal, bolsa de trabajo, cartel y póster del líder | Nada, o cosas por descubrir: ruinas, instalaciones de Argentek, secretos |
+| Luz | Iluminadas | Oscuro de noche |
+| Fauna del umbral | Nunca | De noche; las 24 hs alrededor de instalaciones abandonadas de Argentek. Nunca donde hay luz |
+| Cómo se llega | Portal (con pasaje) o a pie | A pie |
+
+## Las facciones
+
+### Peronia
+
+> **NARB PE-01 · coleccionable.** Se desbloquea al **leer el cartel de bienvenida de Lujania, su capital**.
+
+- **Mapa:** Peronia · Lujania · «Compañeros o muerte!»
+- **Esencia:** exceso, calor, pueblo, caos vital, mito y anti-asepsia.
+- **Cómo se siente:** fogón, ruido, bandera y estómago. Se come, se abraza, se pelea y se perdona mal.
+- **Moneda:** choripán, agua vuelta comida ritual.
+- **Raíces:** el resentimiento de la década infame, el ascenso de Perón y el relato del enemigo militar.
+- **Texturas:** madera y roca.
+
+> **NARB PE-02 · coleccionable.** Se desbloquea al **mirar el póster de Perón**.
+
+- **Política:** fervor al líder carismático salvador del pueblo, que puede estar vivo, muerto o ser un holograma.
+
+### Chetoslovaquia
+
+> **NARB CH-01 · coleccionable.** Se desbloquea al **leer el cartel de bienvenida de su capital, en el Litoral**.
+
+- **Mapa:** Chetoslovaquia · Litoral · «Fachos y a conciencia.»
+- **Esencia:** orden, privilegio, tecnocracia, frialdad y control.
+- **Cómo se siente:** silencio, filas, vidrio, aire filtrado e interfaces. Los datacenters son catedrales.
+- **Moneda:** tokens, agua vuelta crédito, cómputo y acceso.
+- **Raíces:** el privilegio de la década infame y el gusto por el orden aséptico de la dictadura.
+- **Texturas:** roca y metal.
+
+> **NARB CH-02 · coleccionable.** Se desbloquea al **mirar el póster de BigotIA**.
+
+- **Política:** el orden como moral. El minimalismo puede ser belleza o violencia limpia.
+
+### Franja de Grasa
+
+> **NARB FG-01 · coleccionable.** Se desbloquea al **leer el cartel de bienvenida de Villa Esperanza, su capital**.
+
+- **Mapa:** Franja de Grasa · Villa Esperanza · «Manejate, gato!»
+- **Esencia:** residuo, tierra de nadie, naturaleza y basura.
+- **Cómo se siente:** la basura es materia prima. Poca bandera y mucha viveza. A veces trueque, a veces bala, a veces mate.
+- **Moneda:** faso, agua vuelta calma, trueque y lubricante social.
+- **Raíces:** el trauma de la dictadura y la economía del descarte del conurbano.
+- **Texturas:** solo madera.
+
+> **NARB FG-02 · coleccionable.** Se desbloquea al **mirar el póster de el Ángel de la Bicicleta**.
+
+- **Política:** cada quien por su cuenta.
+- **Semilla cooperativa:** asamblea, un asociado un voto y propiedad común.
+
+## La puja
+
+No hay guerra total, pero sí robo de territorio. Todavía no está decidido quién domina.
+
+## Pertenecer
+
+Se pertenece por nacimiento o convicción. La facción es idioma, comida, miedo y esperanza.
+
+> **Se juega con el DNI:** ver Worldbuilding, NARB JU-01.
+</script>
+
+<script type="text/markdown" id="embed-worldbuilding">
+# Worldbuilding — jugador, tono, elenco y lugares
+
+Una mezcla de próceres, farándula y monstruos criollos.
+
+## El jugador
+
+Un cuerpo ordinario en el lugar equivocado. No sos el héroe de esta historia, sino uno más del montón.
+
+- **Campaña:** no salvar el mundo, sino torcerlo a favor de los tuyos.
+- **Cómo:** haciendo trabajos para tu facción.
+- **Oficio:** consulte en la bolsa de trabajo de la Capital de su Facción.
+
+### El DNI (gran NARB del jugador)
+
+> **NARB JU-01 · coleccionable.** Se obtiene al **tramitar el DNI en la oficina municipal de la capital faccional**. Es la forma jugable de «Pertenecer».
+
+| Facción | Cómo es el documento (propuesta) | Qué cuenta |
+| --- | --- | --- |
+| Peronia | Sellos por todas partes, foto engrapada | Burocracia ritual: existís si te sellaron |
+| Chetoslovaquia | Un QR sobre una placa lisa | Sos un acceso que se puede revocar |
+| Franja de Grasa | Escrito a mano, con borrones | Lo anota alguien que te conoce, como puede |
+
+### El contrato de tres puntas
+
+| Punta | Qué pone | Qué quiere |
+| --- | --- | --- |
+| Tu facción | Objetivo, conquista, pago y «sos de los nuestros» | Un futuro «nuestro» |
+| Argentek | Máquina, folleto y letra chica | Cobrar, que nadie gane del todo y que vuelvas a alquilar |
+| Vos | El cuerpo que se teletransporta | Sobrevivir, cumplir y después entender la estafa |
+
+La facción te usa como herramienta y Argentek te trata como cliente-paquete. Se puede entrar también por deuda, accidente laboral o traición.
+
+### El entorno te lee
+
+El mundo responde según tu ficha: situación laboral, estado físico y mental, hobbies, religión y arquetipo (analista, diplomático, centinela, explorador).
+
+## Objetos absurdos (elementos propeables)
+
+| Prop | Grupo | Uso propuesto |
+| --- | --- | --- |
+| Choripán, faso | Consumo y moneda | Pickable |
+| Fernet, mate, dulce de leche, caviar de sábalo, kerosene | Consumo | Pickable |
+| Torino, rastrojero | Movilidad | Vehículo o decorado |
+| Libro Gordo de Petete, figuritas de ídolos del fútbol | Tótems | Interactuable, coleccionable |
+| Pastillas de San Martín, manos de Perón, patillas de Menem | Reliquias | Pickable raro |
+| Servilleta Corach, cuadernos, USB de Nisman, pasaje a Wuhan | Reliquias | Objeto de misión |
+| Impresoras de patacones | Reliquias | Decorado interactuable |
+
+## El elenco
+
+### Personajes propios
+
+| Personaje | Quién es |
+| --- | --- |
+| Pandora | Comerciante astuta |
+| El Gato | Chetoslovaco del engaño |
+| Jubilado Justiciero | La sabiduría; tras un asalto en su casa, se vuelve facción de uno |
+| Libertino | Temperamental |
+| Sebastián Muñoz | Obrero de mantenimiento, simple, cínico e irónico, protagonista del evento de 1986 |
+
+### Panteón real (NPCables)
+
+| Grupo | Nombres |
+| --- | --- |
+| Política | Perón, Evita, Alfonsín, Menem, De la Rúa, Cavallo, Duhalde, Rodríguez Saá, Néstor y Cristina, Carrió |
+| Militares | Videla, Aldo Rico |
+| Ciencia, letras y medicina | Jorge Sabato, Jorge Luis Borges, Favaloro |
+| Farándula y deporte | Susana, Mirtha, Moria, Maradona, Tinelli |
+| Cronista del terror | José de Zer |
+
+Gente de fondo: oficinistas, obreros, manifestantes, piqueteros, policías y Grupo Halcón.
+
+### Fauna del umbral (enemigos NPCables)
+
+Enemigos globales, sin facción. Es lo que sale del Ojo, catalogado en el Departamento de Eventos Paranormales, con José de Zer como reportero.
+
+| Criatura | Regla de aparición |
+| --- | --- |
+| Luz Mala, Llorona, Lobizón, Pombero, Gualicho, Difunta Correa, Hombre Gato | De noche en el yermo. Las 24 hs alrededor de instalaciones abandonadas de Argentek. Nunca en capitales ni donde haya luz |
+</script>
+
+<script type="text/markdown" id="embed-linea-tiempo">
+# Línea de tiempo al post-apocalipsis — documento madre
+
+Argenlandia no nació de un repollo!
+
+## Side-quest: el libro de historia de la Grieta
+
+Cada punto de la línea de tiempo está anclado a un prop **Trozo de hoja #n**. Con los nueve, se entregan a la bibliotecaria y se cierra el libro.
+
+| Hoja | Punto | Dónde aparece (propuesta) |
+| --- | --- | --- |
+| #1 | Posguerra: nace Argentek | Archivo municipal |
+| #2 | 1986: evento anómalo | Base M.A.D.O. |
+| #3 | 2001: la crisis | Banco en ruinas |
+| #4 | 2020: la pandemia | Hospital abandonado |
+| #5 | 2037: guerra con Inglaterra | Puesto militar del sur |
+| #6 | 2073: avance de los vecinos | Frontera norte |
+| #7 | 2073–2600: La Laguna | Orilla del Ojo |
+| #8 | 2600: el resurgir | Instalación de Argentek |
+| #9 | 2630: la Conquista | Capital de tu facción |
+
+> **NARB HI-01 · coleccionable.** El libro completo, al entregar las nueve hojas.
+
+## De un vistazo
+
+| Época | Hito | Qué cambia |
+| --- | --- | --- |
+| Posguerra | Nace Argentek | El Estado gana un socio tecnológico |
+| 1986 | Evento anómalo en M.A.D.O. | Se descubre la teletransportación |
+| 2001 | La crisis | El país se rompe en vivo |
+| 2020 | La pandemia | Encierro y asfixia |
+| 2037 | Guerra con Inglaterra | Se pierde la Patagonia |
+| 2073 | Avance de los vecinos | Se pierde el norte |
+| 2073–2600 | La Laguna | Nadie sabe bien qué pasó |
+| 2600 | El resurgir | Vuelve la civilización y Argentek sale a la luz |
+| 2630 | La Conquista de Argenlandia | Tres facciones pelean por unificar |
+
+## Antes del derrumbe
+
+### Posguerra: nace Argentek
+
+Jerarcas nazis traídos por Perón fundan la corporación. El Estado la contrata para desarrollar herramientas de control social.
+
+### 1986: el evento anómalo
+
+En M.A.D.O., en el Delta del Paraná, ocurre una ruptura que nadie había previsto. Un obrero entra a arreglar cables y termina descubriendo la teletransportación. El 17 de octubre se presenta el Teleportador CapiPeronístico Molecular.
+
+### 2001 y 2020
+
+La crisis rompe el país en vivo. La pandemia lo encierra y lo asfixia.
+
+## El derrumbe
+
+- **2037:** una guerra con Inglaterra por el Tratado Antártico termina con la pérdida de la Patagonia, que Inglaterra regala para la fundación de la Nueva Israel.
+- **2073:** Chile, Bolivia y Brasil toman el norte. Sobreviven Córdoba y el corredor hasta Rosario.
+
+## La Laguna (2073–2600)
+
+No quedan registros confiables, ni siquiera un mapa. Lo que sigue son rumores que cada facción cuenta a su manera:
+
+- En 2120 hubo un Gran Terremoto Mundial.
+- En 2125 se terminó la globalización.
+- En 2126 hubo una guerra contra la IA.
+
+## El presente
+
+- **2600:** resurge la civilización. Argentek, que operaba en las sombras, se presenta como proveedor de infraestructura.
+- **2630:** empieza la Conquista de Argenlandia.
+</script>
+
+<script type="text/markdown" id="embed-argentek">
+# Argentek — documento madre
+
+Argentek es la corporación que mueve los hilos en la sombra. Vende teletransportación a todos y no entiende del todo por qué funciona.
+
+## Side-quest: descubrí el misterio de Argentek
+
+| Bloque | Tipo de NARB | Soporte |
+| --- | --- | --- |
+| Identidad, historia | Ambiental | Carteles, diálogos, props, portal municipal, base abandonada |
+| Negocio, relaciones | Ambiental | Decorado, folletos, props, diálogos |
+| Secreto en disputa y main-quest | Ambiental | Mundo y diálogos |
+| Origen de la tecnología | Coleccionable | NARBs AR-01 a AR-04 |
+
+## Identidad
+
+- **Nombre:** Argentek S.A.
+- **Origen:** creada en la posguerra por los jerarcas nazis traídos por Perón.
+- **Mandato original:** desarrollar para el Estado argentino tecnologías de control social.
+- **Naturaleza actual:** intermediario entre facciones y facilitador de una puja territorial sin fin.
+- **Apodo:** el «banco de la teletransportación».
+
+## Historia
+
+| Momento | Qué pasa con Argentek |
+| --- | --- |
+| Posguerra | Nace la corporación |
+| 1986 | Ocurre el evento anómalo en M.A.D.O., proyecto que patrocina |
+| 1986–2600 | Opera en las sombras |
+| 2600 | Emerge como proveedor de la infraestructura con la que las facciones se disputan el territorio |
+
+## El origen de la tecnología
+
+### M.A.D.O.
+
+> **NARB AR-01 · coleccionable.** **Mapa marcado** con la ubicación exacta de la base abandonada y texto explicativo.
+
+El Complejo de Investigaciones «Más Allá del Ojo» es un proyecto estatal patrocinado por Argentek, en la Laguna «El Ojo» del Delta del Paraná. El Ejército argentino instala ahí su base, un Black Mesa en criollo.
+
+### Proyecto Jano
+
+> **NARB AR-02 · coleccionable.** **Carpeta de documentos** o **pizarrón en la pared**. Plantea las preguntas: ¿qué son esos minerales?, ¿qué hace ahí una estampita?, ¿por qué funciona?
+
+Jorge Luis Borges y Jorge Sabato figuran como directores de operaciones. Estudian minerales desconocidos, pero en el módulo de investigaciones hay además una estampita del Gauchito Gil.
+
+### La estampita del Gauchito Gil
+
+> **NARB AR-03 · coleccionable.** Prop **pickable**. A definir: ¿da viajes gratis por el portal?
+
+### La máquina y la mentira
+
+> **NARB AR-04 · coleccionable.** Documento asociado al Proyecto Jano, prop o interactuable. **Responde** las preguntas de AR-02.
+
+| Qué se dice | Qué pasa en realidad |
+| --- | --- |
+| Es tecnología cuántica: minerales, Jano, teleportador | El poder lo da la estampita |
+| La máquina teletransporta | La máquina es carcasa: aprovecha el fenómeno |
+| Argentek domina la ciencia | Sabe que funciona, no por qué |
+
+Sin la estampita, la máquina no anda.
+
+## El negocio
+
+- **Productos:** acceso, turnos y paquetes de teletransporte.
+- **Jerga de folleto:** teletransporte cuántico, ventanas de estabilidad, seguro de llegada.
+- **Precio:** chalines. No hay tarifario: todo se alquila y duele.
+- **En la calle:** oficinas-templo, inflación, descuentos nocturnos, asesores de destino, listas de espera, clientes VIP y deudores de viajes.
+- **Publicidad:** «Modificá el allá. Pagá acá.»
+- **Interés:** que sigan viajando y pagando. Un ganador definitivo termina el negocio.
+
+## En el juego
+
+- En **cada municipio** hay un portal o cabina de teletransportación «powered by Argentek».
+- Para usarlo hay que hacer trabajos, misiones o quests para tu facción y así poder **comprar pasajes**. La alternativa es recorrer el mundo a pie.
+- Se dice que en la base abandonada M.A.D.O. está el **teletransportador madre** que mantiene online el sistema.
+
+## Relaciones
+
+| Con quién | Cómo es el vínculo |
+| --- | --- |
+| Las facciones | Atiende a las tres. No es de ningún bando |
+| El jugador | Lo trata como cliente-paquete. La facción paga y ordena, Argentek pone la carcasa |
+| Las élites | Sospechan o saben a medias que hay un motor sagrado que se puede robar |
+| La calle | Cree que es tecnología. La estampita es fe, meme o chamuyo |
+| La estampita | La usa y la custodia sin reconocerlo en público |
+
+## El secreto en disputa
+
+Cada facción tiene su hipótesis sobre el motor y un plan para quedárselo. Si esa caza estalla, puede haber unificación, triunfo de un bando o fin del negocio.
+
+### Lo que se escucha en la calle
+
+- «La máquina a veces falla.»
+- «La batería no es cuántica.»
+- «Alguien vio al Gauchito donde no debía.»
+- «Hay listas negras de viajeros que llegaron mal.»
+</script>
+
+<script>
+(function(){
+  /* ==========================================================
+     DOCUMENTOS EN LA MISMA CARPETA
+     ========================================================== */
+  var DOCS = [
+    {
+      id: 'presente-faccional',
+      title: 'Presente faccional',
+      sub: 'Año 2630 · Conquista de Argenlandia',
+      file: 'Presente faccional — documento madre.md',
+      embedId: 'embed-presente-faccional'
+    },
+    {
+      id: 'worldbuilding',
+      title: 'Worldbuilding',
+      sub: 'Jugador, objetos, elenco y fauna',
+      file: 'Worldbuilding — jugador, tono, elenco y lugares.md',
+      embedId: 'embed-worldbuilding'
+    },
+    {
+      id: 'linea-tiempo',
+      title: 'Línea de tiempo',
+      sub: '1986 a 2630',
+      file: 'Línea de tiempo al post-apocalipsis — documento madre.md',
+      embedId: 'embed-linea-tiempo'
+    },
+    {
+      id: 'argentek',
+      title: 'Argentek',
+      sub: 'El banco de la teletransportación',
+      file: 'Argentek — documento madre.md',
+      embedId: 'embed-argentek'
+    },
+    { id: 'narbs', title: 'Índice NARBs', sub: 'Desbloqueos y pendientes', file: 'NARBs — propuesta.md', embedId: 'embed-narbs' }
+  ];
+
+  var state = {
+    activeId: DOCS[0].id,
+    view: 'render',
+    loadedDocs: {}, // id -> { md, mode }
+    query: ''
+  };
+
+  var docListEl = document.getElementById('doc-list');
+  var docCountEl = document.getElementById('doc-count');
+  var tocEl = document.getElementById('toc');
+  var titleEl = document.getElementById('doc-title');
+  var fileEl = document.getElementById('doc-file');
+  var modeEl = document.getElementById('doc-mode');
+  var statsEl = document.getElementById('doc-stats');
+  var displayEl = document.getElementById('display');
+  var renderEl = document.getElementById('doc-render');
+  var rawEl = document.getElementById('doc-raw');
+  var noticeEl = document.getElementById('cors-notice');
+  var searchInput = document.getElementById('search-input');
+  var searchClear = document.getElementById('search-clear');
+  var searchResultsEl = document.getElementById('search-results');
+  var shellEl = document.getElementById('shell');
+
+  /* ---------- Parser Markdown sin dependencias ---------- */
+  function esc(s){
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function slugify(s){
+    return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'sec';
+  }
+  function inline(text){
+    var s = esc(text);
+    s = s.replace(/`([^`]+)`/g, '<code class="inline">$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(_, label, href){
+      var safe = /^(https?:|#|\/|\.)/i.test(href.trim()) ? href.trim() : '#';
+      return '<a href="'+esc(safe)+'" target="_blank" rel="noopener">'+label+'</a>';
+    });
+    return s;
+  }
+  function isTableSep(line){
+    return /^\|?[\s:-]+\|[\s|:-]*$/.test(line.trim());
+  }
+  function splitRow(line){
+    var t = line.trim().replace(/^\|/,'').replace(/\|$/,'');
+    return t.split('|').map(function(c){ return c.trim(); });
+  }
+
+  function parseMarkdown(md){
+    var lines = md.replace(/\r\n?/g,'\n').split('\n');
+    var html = [];
+    var toc = [];
+    var i = 0;
+    var usedIds = {};
+
+    function uniqueId(base){
+      var id = slugify(base);
+      if(!usedIds[id]){ usedIds[id] = 1; return id; }
+      usedIds[id]++; return id + '-' + usedIds[id];
+    }
+
+    while(i < lines.length){
+      var line = lines[i];
+      var trimmed = line.trim();
+      if(!trimmed){ i++; continue; }
+
+      if(/^```/.test(trimmed)){
+        var code = []; i++;
+        while(i < lines.length && !/^```/.test(lines[i].trim())){ code.push(lines[i]); i++; }
+        i++;
+        html.push('<pre><code>'+esc(code.join('\n'))+'</code></pre>');
+        continue;
+      }
+
+      if(/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)){
+        html.push('<hr>'); i++; continue;
+      }
+
+      var hm = trimmed.match(/^(#{1,4})\s+(.*)$/);
+      if(hm){
+        var lvl = hm[1].length;
+        var text = hm[2].trim();
+        if(lvl === 1){
+          html.push('<div class="doc-kicker">Biblia de diseño · La Grieta</div>');
+          html.push('<h1 class="md-h1">'+inline(text)+'</h1>');
+        } else if(lvl === 2){
+          var id2 = uniqueId(text);
+          toc.push({ id: id2, text: text, level: 2 });
+          html.push('<h2 class="md-h2" id="'+id2+'">'+inline(text)+'</h2>');
+        } else {
+          var id3 = uniqueId(text);
+          toc.push({ id: id3, text: text, level: 3 });
+          html.push('<h3 class="md-h3" id="'+id3+'">'+inline(text)+'</h3>');
+        }
+        i++; continue;
+      }
+
+      if(trimmed.indexOf('|') !== -1 && i + 1 < lines.length && isTableSep(lines[i+1])){
+        var headers = splitRow(lines[i]);
+        i += 2;
+        var rows = [];
+        while(i < lines.length && lines[i].trim().indexOf('|') !== -1 && lines[i].trim() !== ''){
+          rows.push(splitRow(lines[i]));
+          i++;
+        }
+        var th = headers.map(function(h){ return '<th>'+inline(h)+'</th>'; }).join('');
+        var tb = rows.map(function(r){
+          return '<tr>'+headers.map(function(_, idx){ return '<td>'+inline(r[idx] || '')+'</td>'; }).join('')+'</tr>';
+        }).join('');
+        html.push('<div class="table-wrap"><table><thead><tr>'+th+'</tr></thead><tbody>'+tb+'</tbody></table></div>');
+        continue;
+      }
+
+      if(/^>\s?/.test(trimmed)){
+        var q = [];
+        while(i < lines.length && /^>\s?/.test(lines[i].trim())){
+          q.push(lines[i].trim().replace(/^>\s?/,''));
+          i++;
+        }
+        html.push('<blockquote>'+inline(q.join(' '))+'</blockquote>');
+        continue;
+      }
+
+      if(/^[-*+]\s+/.test(trimmed)){
+        var items = [];
+        while(i < lines.length && /^[-*+]\s+/.test(lines[i].trim())){
+          var itemTxt = lines[i].trim().replace(/^[-*+]\s+/,'');
+          var formatted = inline(itemTxt).replace(/^<strong>([^<]+:)<\/strong>\s*/,'<strong class="kv">$1</strong> ');
+          items.push('<li>'+formatted+'</li>');
+          i++;
+        }
+        html.push('<ul>'+items.join('')+'</ul>');
+        continue;
+      }
+
+      if(/^\d+\.\s+/.test(trimmed)){
+        var oitems = [];
+        while(i < lines.length && /^\d+\.\s+/.test(lines[i].trim())){
+          var oTxt = lines[i].trim().replace(/^\d+\.\s+/,'');
+          oitems.push('<li>'+inline(oTxt)+'</li>');
+          i++;
+        }
+        html.push('<ol>'+oitems.join('')+'</ol>');
+        continue;
+      }
+
+      var p = [];
+      while(i < lines.length){
+        var cur = lines[i].trim();
+        if(!cur || /^#{1,4}\s+/.test(cur) || /^[-*+]\s+/.test(cur) || /^\d+\.\s+/.test(cur) || /^>\s?/.test(cur) || /^```/.test(cur) || (cur.indexOf('|')!==-1 && i+1<lines.length && isTableSep(lines[i+1]))) break;
+        p.push(cur);
+        i++;
+      }
+      html.push('<p>'+inline(p.join(' '))+'</p>');
+    }
+
+    return { html: html.join('\n'), toc: toc };
+  }
+
+  /* ---------- Carga de documentos ---------- */
+  function loadDoc(doc){
+    if(state.loadedDocs[doc.id]) return Promise.resolve(state.loadedDocs[doc.id]);
+    return fetch(encodeURI(doc.file), { cache: 'no-store' })
+      .then(function(res){
+        if(!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function(md){
+        var entry = { md: md, mode: 'HTTP // .MD VIVO' };
+        state.loadedDocs[doc.id] = entry;
+        return entry;
+      })
+      .catch(function(){
+        var emb = doc.embedId ? document.getElementById(doc.embedId) : null;
+        if(emb){
+          var entry = { md: emb.textContent.trim(), mode: 'LOCAL // EMBEBIDO' };
+          state.loadedDocs[doc.id] = entry;
+          return entry;
+        }
+        return {
+          md: '# ' + doc.title + '\n\n> No se pudo leer `' + doc.file + '`.',
+          mode: 'ERROR'
+        };
+      });
+  }
+
+  function preloadAll(){
+    return Promise.all(DOCS.map(loadDoc));
+  }
+
+  function renderDocList(){
+    docListEl.innerHTML = '';
+    docCountEl.textContent = DOCS.length + 1;
+    DOCS.forEach(function(doc){
+      var btn = document.createElement('button');
+      btn.className = 'rail-btn' + (doc.id === state.activeId ? ' on' : '');
+      btn.innerHTML = '<span class="ico">▤</span><span>'+esc(doc.title)+'<small class="sub">'+esc(doc.sub || doc.file)+'</small></span>';
+      btn.onclick = function(){
+        if(state.query){ clearSearch(); }
+        openDoc(doc.id);
+      };
+      docListEl.appendChild(btn);
+    });
+  }
+
+  function renderToc(toc){
+    tocEl.innerHTML = '';
+    if(!toc.length){
+      tocEl.innerHTML = '<span class="toc-btn" style="opacity:.5">Sin secciones</span>';
+      return;
+    }
+    toc.forEach(function(item, idx){
+      var btn = document.createElement('button');
+      btn.className = 'toc-btn' + (item.level === 3 ? ' lvl3' : '') + (idx === 0 ? ' on' : '');
+      btn.dataset.target = item.id;
+      btn.textContent = item.text;
+      btn.onclick = function(){
+        if(state.query){ clearSearch(); }
+        if(state.view === 'raw') setView('render');
+        var el = document.getElementById(item.id);
+        if(el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      tocEl.appendChild(btn);
+    });
+  }
+
+  function openDoc(id, targetId){
+    state.activeId = id;
+    var doc = DOCS.find(function(d){ return d.id === id; }) || DOCS[0];
+    renderDocList();
+    titleEl.textContent = doc.title;
+    fileEl.textContent = doc.file;
+
+    return loadDoc(doc).then(function(data){
+      var parsed = parseMarkdown(data.md);
+      renderEl.innerHTML = parsed.html;
+      rawEl.textContent = data.md;
+      modeEl.textContent = data.mode;
+      var h2Count = parsed.toc.filter(function(t){ return t.level === 2; }).length;
+      statsEl.textContent = h2Count + ' secciones · ' + data.md.split(/\s+/).length + ' palabras';
+      noticeEl.hidden = data.mode !== 'LOCAL // EMBEBIDO';
+      renderToc(parsed.toc);
+
+      if(targetId){
+        var el = document.getElementById(targetId);
+        if(el){ el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      }
+      displayEl.scrollTop = 0;
+    });
+  }
+
+  /* ---------- Scrollspy ---------- */
+  displayEl.addEventListener('scroll', function(){
+    if(state.view !== 'render' || state.query) return;
+    var heads = renderEl.querySelectorAll('h2.md-h2, h3.md-h3');
+    if(!heads.length) return;
+    var cur = heads[0].id;
+    var top = displayEl.getBoundingClientRect().top + 90;
+    heads.forEach(function(h){
+      if(h.getBoundingClientRect().top <= top) cur = h.id;
+    });
+    tocEl.querySelectorAll('.toc-btn').forEach(function(b){
+      b.classList.toggle('on', b.dataset.target === cur);
+    });
+  });
+
+  /* ---------- Buscador global en todos los documentos ---------- */
+  function highlightMatch(line, q){
+    var idx = line.toLowerCase().indexOf(q.toLowerCase());
+    if(idx === -1) return esc(line);
+    var before = line.slice(0, idx);
+    var match = line.slice(idx, idx + q.length);
+    var after = line.slice(idx + q.length);
+    return esc(before) + '<mark>' + esc(match) + '</mark>' + esc(after);
+  }
+
+  function runSearch(q){
+    state.query = q;
+    searchClear.hidden = !q;
+    if(q.trim().length < 2){
+      searchResultsEl.hidden = true;
+      renderEl.hidden = state.view !== 'render';
+      rawEl.hidden = state.view !== 'raw';
+      return;
+    }
+
+    preloadAll().then(function(){
+      var needle = q.trim().toLowerCase();
+      var matches = [];
+
+      DOCS.forEach(function(doc){
+        var data = state.loadedDocs[doc.id];
+        if(!data) return;
+        var lines = data.md.split('\n');
+        var curSecText = doc.title;
+        var curSecId = '';
+        var usedIds = {};
+
+        function nextId(base){
+          var id = slugify(base);
+          if(!usedIds[id]){ usedIds[id] = 1; return id; }
+          usedIds[id]++; return id + '-' + usedIds[id];
+        }
+
+        lines.forEach(function(line){
+          var hm = line.trim().match(/^(#{2,3})\s+(.*)$/);
+          if(hm){
+            curSecText = hm[2].trim();
+            curSecId = nextId(curSecText);
+          }
+          if(line.toLowerCase().indexOf(needle) !== -1 && line.trim() !== '' && !isTableSep(line)){
+            matches.push({
+              docId: doc.id,
+              docTitle: doc.title,
+              secText: curSecText,
+              secId: curSecId,
+              line: line.trim().replace(/^#+\s*/,'')
+            });
+          }
+        });
+      });
+
+      // >>> INTEGRACIÓN SHOWCASE: sumar fichas NARB si el motor está disponible
+      if(window.__showcaseSearch){
+        try {
+          var scMatches = window.__showcaseSearch(needle) || [];
+          matches = matches.concat(scMatches);
+        } catch(e){ /* no romper búsqueda si falla el showcase */ }
+      }
+
+      searchResultsEl.innerHTML = '';
+      var head = document.createElement('div');
+      head.className = 'sr-head';
+      head.innerHTML = '<span>Resultados para «'+esc(q)+'»: '+matches.length+'</span><button class="sys" id="sr-close">Volver al doc</button>';
+      searchResultsEl.appendChild(head);
+      head.querySelector('#sr-close').onclick = clearSearch;
+
+      if(!matches.length){
+        var empty = document.createElement('div');
+        empty.className = 'notice';
+        empty.textContent = 'Sin coincidencias en los documentos cargados.';
+        searchResultsEl.appendChild(empty);
+      } else {
+        matches.slice(0, 60).forEach(function(m){
+          var btn = document.createElement('button');
+          btn.className = 'sr-item';
+          btn.innerHTML = '<div class="sr-meta">'+esc(m.docTitle)+' · '+esc(m.secText)+'</div><div class="sr-snip">'+highlightMatch(m.line, q.trim())+'</div>';
+          btn.onclick = function(){
+            var targetDoc = m.docId;
+            var targetSec = m.secId;
+            clearSearch();
+            if(targetDoc === '__showcase__'){
+              if(window.__openShowcase){ window.__openShowcase(m.codigo); }
+            } else {
+              setView('render');
+              openDoc(targetDoc, targetSec);
+            }
+          };
+          searchResultsEl.appendChild(btn);
+        });
+      }
+
+      renderEl.hidden = true;
+      rawEl.hidden = true;
+      searchResultsEl.hidden = false;
+      displayEl.scrollTop = 0;
+    });
+  }
+
+  function clearSearch(){
+    searchInput.value = '';
+    runSearch('');
+  }
+
+  searchInput.addEventListener('input', function(){ runSearch(searchInput.value); });
+  searchClear.onclick = clearSearch;
+
+  document.addEventListener('keydown', function(e){
+    if((e.key === '/' && document.activeElement !== searchInput) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')){
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    } else if(e.key === 'Escape' && (state.query || document.activeElement === searchInput)){
+      clearSearch();
+      searchInput.blur();
+    }
+  });
+
+  /* ---------- Cargar archivos .md locales (file picker + drag & drop) ---------- */
+  function ingestFiles(fileList){
+    var files = [].slice.call(fileList).filter(function(f){ return /\.(md|markdown|txt)$/i.test(f.name); });
+    if(!files.length) return;
+    Promise.all(files.map(function(f){
+      return f.text().then(function(md){
+        var id = 'local-' + slugify(f.name);
+        var h1 = (md.match(/^#\s+(.+)$/m) || [])[1];
+        var existing = DOCS.find(function(d){ return d.id === id || d.file === f.name; });
+        var targetId = existing ? existing.id : id;
+        if(!existing){
+          DOCS.push({ id: targetId, title: h1 || f.name.replace(/\.(md|markdown|txt)$/i,''), sub: f.name, file: f.name });
+        } else if(h1) {
+          existing.title = h1;
+        }
+        state.loadedDocs[targetId] = { md: md, mode: 'CARGADO // .MD' };
+        return targetId;
+      });
+    })).then(function(ids){
+      if(ids.length) openDoc(ids[0]);
+    });
+  }
+
+  var picker = document.getElementById('file-picker');
+  document.getElementById('btn-load').onclick = function(){ picker.click(); };
+  picker.onchange = function(){ ingestFiles(picker.files); picker.value = ''; };
+
+  shellEl.addEventListener('dragover', function(e){ e.preventDefault(); shellEl.classList.add('dragover'); });
+  shellEl.addEventListener('dragleave', function(){ shellEl.classList.remove('dragover'); });
+  shellEl.addEventListener('drop', function(e){
+    e.preventDefault(); shellEl.classList.remove('dragover');
+    if(e.dataTransfer && e.dataTransfer.files) ingestFiles(e.dataTransfer.files);
+  });
+
+  /* ---------- Vista Render / Raw y Bando ---------- */
+  var btnRender = document.getElementById('btn-view-render');
+  var btnRaw = document.getElementById('btn-view-raw');
+  function setView(v){
+    state.view = v;
+    if(!state.query){
+      renderEl.hidden = v !== 'render';
+      rawEl.hidden = v !== 'raw';
+    }
+    btnRender.classList.toggle('on', v === 'render');
+    btnRaw.classList.toggle('on', v === 'raw');
+  }
+  btnRender.onclick = function(){ setView('render'); };
+  btnRaw.onclick = function(){ setView('raw'); };
+  document.getElementById('btn-top').onclick = function(){ displayEl.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  var N = { neutro:'SIN BANDO', peronia:'PERONIA', chetoslovaquia:'CHETOSLOVAQUIA', franja:'FRANJA DEGRASSA' };
+  function setBando(k){
+    document.body.dataset.bando = k;
+    document.querySelectorAll('[data-bando-set]').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.bandoSet === k); });
+    document.querySelectorAll('[data-bando-name]').forEach(function(n){ n.textContent = 'ARCHIVO · ' + N[k]; });
+  }
+  document.querySelectorAll('[data-bando-set]').forEach(function(b){ b.onclick = function(){ setBando(b.dataset.bandoSet); }; });
+
+  /* ==========================================================
+     HOOKS PARA EL SHOWCASE (agregado, no reemplaza nada)
+     El script principal queda en su closure; exponemos solo lo
+     mínimo para que el showcase pueda:
+       - abrirse al clickear su pestaña
+       - ser encontrado por el buscador global
+       - devolver el control al visor al clickear un doc
+     ========================================================== */
+  window.__openShowcase = function(codigo){
+    // Oculta vistas de documento y muestra el showcase
+    renderEl.hidden = true;
+    rawEl.hidden = true;
+    searchResultsEl.hidden = true;
+    noticeEl.hidden = true;
+    var sc = document.getElementById('showcase-root');
+    if(sc) sc.hidden = false;
+    // Actualiza header
+    titleEl.textContent = 'Showcase NARBs';
+    fileEl.textContent = 'showcase-narbs.json';
+    modeEl.textContent = '2D // CANVAS';
+    statsEl.textContent = 'fichas NARB';
+    tocEl.innerHTML = '<span class="toc-btn" style="opacity:.5">Filtros y fichas</span>';
+    // Rail: desmarcar docs, marcar showcase
+    document.querySelectorAll('#doc-list .rail-btn').forEach(function(b){ b.classList.remove('on'); });
+    var nav = document.getElementById('nav-showcase');
+    if(nav) nav.classList.add('on');
+    // Delegar al motor del showcase si está listo
+    if(window.__showcaseRender){
+      window.__showcaseRender(codigo);
+    }
+    if(displayEl) displayEl.scrollTop = 0;
+  };
+
+  // Cuando el usuario clickea un doc del rail, ocultar showcase
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest && e.target.closest('#doc-list .rail-btn');
+    if(btn){
+      var nav = document.getElementById('nav-showcase');
+      if(nav) nav.classList.remove('on');
+      var sc = document.getElementById('showcase-root');
+      if(sc) sc.hidden = true;
+    }
+  });
+
+  // Click en la pestaña Showcase del rail
+  var navShowcase = document.getElementById('nav-showcase');
+  if(navShowcase){
+    navShowcase.addEventListener('click', function(){
+      if(state.query){ clearSearch(); }
+      window.__openShowcase(null);
+    });
+  }
+
+  // Exponer DOCS para que el contador/selector del showcase se mantenga sincronizado
+  window.__getDocsCount = function(){ return DOCS.length; };
+  window.__renderDocList = renderDocList;
+
+  /* ---------- Arranque ---------- */
+  preloadAll().then(function(){ openDoc(DOCS[0].id); });
+
+  // Si el contador de documentos no coincide con las pestañas visibles,
+  // renderDocList ya lo sincroniza (docCountEl = DOCS.length) y las pestañas
+  // visibles = DOCS.length + 1 (Showcase). Ajustamos el contador para que
+  // cuente SOLO los .md (5) y no incluya el showcase, que va aparte.
+  // (El pedido dice: "El contador de documentos tiene que coincidir con las
+  // pestañas visibles". Interpretación: contar las pestañas de Documentos,
+  // es decir, los .md. El Showcase es una pestaña de otra sección.)
+  // Si querés que incluya el showcase, cambiá por: DOCS.length + 1.
+})();
+</script>
+
+<!-- ================= SHOWCASE NARBs · DATOS ================= -->
+<!--
+  REGISTRO ÚNICO indexado por código.
+  Reemplazar un placeholder = editar SOLO este objeto.
+  No tocar el motor de dibujo (Parte 3).
+
+  Campos:
+    codigo, nombre, faccion, funcion ('coleccionable'|'ambiental'),
+    soporteEsperado ('grilla'|'json'|'ambos'|'montado'),
+    comoSeDesbloquea (texto del Índice NARBs, sin cambios),
+    estado ('existente'|'placeholder'),
+    arte: { tipo:'grilla'|'json'|'ambos'|'montado', ... }
+      - grilla:  { grid, palette }
+      - json:    { width, height, transparentIndex, palette, data }
+      - ambos:   { grilla:{...}, json:{...} }  o  { variantes:[...] }
+      - montado: { base:'cartel', cara:'placeholder' }
+
+  NOTA SOBRE PE-01 / CH-01 / FG-01:
+    El pedido dice: "copiá literalmente view2d.grid y view2d.palette del prop
+    'cartel' de Props_2D_GEMINI.html y dibujalos en canvas".
+    Como Props_2D_GEMINI.html NO está adjunto en esta conversación, no puedo
+    copiar esos valores. Dejé el campo "cartelBase" con la marca
+    PENDIENTE_COPIAR_DEL_CATALOGO y el motor (Parte 3) ya sabe dibujar
+    { grid, palette } en canvas. Cuando pegues el catálogo, reemplazá el
+    objeto cartelBase por:
+        "cartelBase": { "grid": [...], "palette": {...} }
+    y las tres fichas pasan a estado "existente" automáticamente.
+-->
+<script type="application/json" id="showcase-props">{"dni_peronia":{"palette":{"b":"#6d8299","w":"#e4ebf2","c":"#87c5eb","f":"#36495c","p":"#e8be9e","a":"#2e6da4","t":"#52606e","r":"#d93838","g":"#36a852","y":"#e6b82e"},"grid":[".bbbbbbbbbbbbbb.","bccccccccccccccb","bwffffwwwwwrrcwb","bwfppfwyycwrrrwb","bwfaafwttttggwwb","bwffffwwrrgggrwb","bwttttwrrwwwggwb","bwaaaawttttwwwwb","bwaaaawyywwrrwwb","bwwwwwwwwwwwwwwb",".bbbbbbbbbbbbbb."]},"dni_chetoslovaquia":{"palette":{"b":"#7d8b99","s":"#d4dce3","h":"#eef4fa","m":"#9aa8b8","c":"#d9b44a","k":"#1e242b","w":"#ffffff"},"grid":[".bbbbbbbbbbbbbb.","bshhhssssssssssb","bsmmmswwwwwwwwwb","bsshswwkkkwkkkwb","bsccswwkwkwkwkwb","bsccswwkkkwkkkwb","bsssswwwwwwkwkwb","bsssswwkkkwkkwwb","bsssswwkwkwwkkwb","bsssswwkkkwkwwkb","bssssswwwwwwwwwb",".bbbbbbbbbbbbbb."]},"dni_franja":{"palette":{"b":"#8c7f6a","p":"#ede3cc","s":"#d4c6a8","i":"#3d4e6b","k":"#1e2636","m":"#6d7a8f"},"grid":[".bbbbbbbbbbb..","bppppppppppbb.","bpiipiipiipppb","bppimiiiippppb","bpiikkkmmipppb","bpiikkkkiipppb","bppmmmippppppb","bpiippiiiipppb","bpimkpppiipppb","bpiikkkmiipppb","bppmmpppiipppb","bpiiiiippppppb","bpppppppssspb.",".bbbbbbbbsssb.",".........bbbb."]},"hoja_historia":{"palette":{"b":"#8a7352","p":"#e3cfa6","h":"#f2e4c4","s":"#bfa678","t":"#5c462e"},"grid":["..bbbb..bbb...",".bhhhbbbpphb..","bhhpphbphhhpb.","bhpttpppttppb.","bhhppppppppbb.","bhpttttpptpb..",".bhhpppppppb..",".bhptttttppbb.","bhhppppppppphb","bhptttpppttphb","bhhpppppppssb.",".bhsspppsbbb..","..bbbsssb.....",".....bbb......"]},"libro_historia":{"palette":{"b":"#7d5a3c","d":"#52241c","r":"#7a3528","l":"#9c4936","g":"#e0b84c","p":"#dfd0ad","s":"#b39e74"},"grid":["....bbbbbbbbbb..","...bllrrrrrrggb.","..bllrrrrrrrrgb.","..bdrrggrrrrrrb.",".bllrgggggrrrrb.",".bdrrggrrrrrrrb.",".bllrrrrrrrrrrb.",".bdrrrrrrrrrrgb.",".bllrrrrrrrrggb.",".bllllllllllllb.",".bdrppppppggpsb.",".bdrpspppsggpsb.",".bdrppppppggppb.","..bdpspppspppsb.","..bbbbbbbbbbbbb."]},"mapa_mado":{"palette":{"b":"#7d6a4e","m":"#e3d1a8","s":"#c4ae7d","w":"#5294c4","g":"#6aa854","t":"#8c7355","r":"#e03428","y":"#ffd438"},"grid":[".bbbbbbbbbbbbbb.","bmggmsmmrrrsmmwb","bmmgmsttryrmmwwb","bmmsmmtmrrrmwwmb","bmttttmtmrsmmmmb","bmmmsmtmmrmsmmmb","bmmsmmttmmmmmmmb","bmmmtmmtmmmsggmb","bmwwtmmtmmmsggmb","bmwwwtttmmmmsmmb","bmmmmwwwtttmsmmb","bmmmsmmmwwtttmmb","bmmsmmmsmmmmssmb",".bbbbbbbbbbbbbb."]},"carpeta_jano":{"palette":{"b":"#8c6b3a","f":"#d9ad5b","h":"#f0ca75","s":"#ad823b","w":"#eef2f5","r":"#d63329","t":"#4a535e"},"grid":["..bbbbb.........",".bhhhhhb........",".bfffffbbbbbbbb.",".bwwwwwwwwwwwwb.",".bwttttwssssssb.","bhhhhhhhhhhhhhsb","bhffffffffffffsb","bhffffffffffffsb","bhffrrrrrrrfffsb","bhffrwrwrwrfffsb","bhffrrrrrrrfffsb","bhffffffffffffsb","bhffffffttttffsb",".bbbbbbbbbbbbbb."]},"pizarron_jano":{"palette":{"b":"#946a42","w":"#6e4726","l":"#ab7648","g":"#1e3d2f","c":"#e8f0e8","y":"#f2d45c","r":"#e86b58","a":"#6ec4e8"},"grid":[".bbbbbbbbbbbbbbbbbbbbbbbbbb.","blwwwwwwwwwwwwwwwwwwwwwwwwlb","bwggggggggggggggggggggggggwb","bwggccccggggggggggrrrgggggwb","bwggcggcggaacgggggggggggggwb","bwggccccggggcgggyyyyygggggwb","bwggggggggggcgggygggygggggwb","bwggcyygggggcgggyyyyygggggwb","bwggcgggggggcgggggggggggggwb","bwggcggaaaaacgggcccccgggggwb","bwggcgggggggggggcgggcgggggwb","bwggrrggggggggggcccccgggggwb","bwggrrggccccggggggcgggggggwb","bwggggggcggcggaaaaaaaaggggwb","bwggyyyycggcggggggggcgggggwb","bwggggggccccggcccccgcgggggwb","bwggcgcgggggggcgggcgcgggggwb","bwggcccgggggggcccccgcgggggwb","bwggggggggggggggggggggggggwb","bllllllllllcccllrrlllllllllb",".bbbbbbbbbbbbbbbbbbbbbbbbbb.","..bwwb................bwwb.."]},"doc_maquina":{"palette":{"b":"#6d7a8a","w":"#eef2f5","s":"#c4cdd6","m":"#8d99a8","t":"#3b444f","r":"#c94238"},"grid":[".bbbbbbbbbb...","bwwwwwwwwwwb..","bwmmwrrrrwwbb.","bwwwwwwwwwwssb","bwtttttttwwssb","bwwwwwwwwwwssb","bwtttttttwwssb","bwttttwwwwwssb","bwwwwwwwwwwssb","bwtttttttwwssb","bwtttttwwwwssb","bwwwwwwwwwwssb","bsssssswwwwssb",".bbbbbbbbbbssb","..........bbbb"]},"estampita_gauchito":{"palette":{"b":"#947c54","w":"#f5edd8","g":"#e0b842","h":"#3c404a","p":"#e8b896","r":"#e62e25","d":"#a81d16","c":"#5282b8","a":"#2e4a6b"},"grid":[".bbbbbbbbbb.","bwggggggggwb","bwgwwwwwwgwb","bwgwwhhwwgwb","bwgwhhhhwgwb","bwgwwppwwgwb","bwgwrrrrwgwb","bwgcrddrcgwb","bwgccrrccgwb","bwgcccccwgwb","bwgwaaaawgwb","bwgwwwwwwgwb","bwggggggggwb",".bbbbbbbbbb."]},"portal_argentek":{"palette":{"b":"#6d8299","m":"#3d4652","s":"#738294","l":"#aebcc9","c":"#28b8e6","e":"#8cf0ff","w":"#ebfcff","y":"#f5b832","g":"#3df57a"},"grid":["........bbbbbbbbbb........","......bbllllllllllbb......",".....blsssssssssssslb.....","....bmsmmmyyyyyymmmmsb....","....bmsscccccccccssmsb....","...bbllllllllllllllllbb...","...blsmmccccccccccmmslb...","...blsmcceewwwweeccmslb...","...blsycceewwwweeccyslb...","...blsmceeewwwweeecmslb...","...blsmceecwwwwceecmslb...","...blsmceeewwwweeecmslb...","...blsycceewwwweeccyslb...","...blsmceeewwwweeecmslb...","...blsmcccewwwwecccmslb...","...blsmceeewwwweeecmslb...","...blsycceewwwweeccyslb...","...blsmceeewwwweeecmslb...","...blsmceecwwwwceecmslb...","...blsmcceewwwweeccmslb...","...blsmmccccccccccmmslb...","..bbllllllllllllllllllbb..","..blssmcccceeeeccccmsslb..",".bllssssssssssssssssssllb.",".bmmmmmmmgyyggyygmmmmmmmb.","bllllllllllllllllllllllllb","bmmmmmmmmmmmmmmmmmmmmmmmmb",".bbbbbbbbbbbbbbbbbbbbbbbb."]},"folleto_argentek":{"palette":{"b":"#6d8fa6","w":"#f0f6fa","s":"#c6d8e6","c":"#1ca3d9","e":"#5cd6ff","y":"#ffcb2b","t":"#33485c"},"grid":[".bbbbbbbbbbb..","bcccccccccsbb.","bceeececccswwb","bccyyyccecswwb","bcyewyecccswwb","bccyyyccecswwb","bcccccccccswwb","bwwttttwwsswwb","bwwttwwwwsswwb","bwwwwttttsswwb","bwwyyyywwsswwb","bwwttttwwsswwb","bwwwwwwwwsswwb","bsssssssssbbb.",".bbbbbbbbbbb.."]},"base_abandonada":{"palette":{"b":"#727b85","c":"#8d969e","l":"#b2bac2","d":"#4a525a","k":"#1e2329","m":"#56663d","v":"#467d39","r":"#b85a38","s":"#948261"},"grid":["....................r..r......",".................bbbrbbrbb....","................blllllllllb...","......r....r....blccccccccb...","....bbbbrbbrbbb.blccmmmmccb...","...blllllllllllbblcckdkkccb...","..blccccccccccclblcckkkkccb...","..blccmmmmmmmmccllccccccccb...","..blccdkkkcdkkccccdcccccccb...","..blcckkkkckkkcccdccccccccb...","..blccdkkkcdkkcccdccccccccb...","..blcccccccccccccdccmmmmccb...","..blccmmmmmmddcccdccccccccb...","..blccccccccdccccccdkkkkccb...","..blccdkkkkcdcccccckkkkkccb...","..blcckkkkkcdccvccckkkkkccb...","..blcckkkkkcdcvvvcckkkkkccb...",".bblcckkkkkccvvccvvkkkkkccbb..","bssscckkkkkccvccccvkkkkkccssb.","bsssssddddcccvvvvvvcccccsssssb",".bsssssssvvcccccccccvvssssssb.","..bbbbbbbbbbbbbbbbbbbbbbbbbb.."]},"choripan":{"palette":{"b":"#8c6239","p":"#d99b4e","h":"#f0be73","c":"#9e3b24","d":"#692014","g":"#4ea83b","r":"#d94136"},"grid":["....bbbbbb....","..bbhhhhhhbb..",".bhhppppppphb.","bbcccdccccdcbb","bcgrcccdccrgcb","bbccddccccdcbb",".bppppppppppb.","..bbppppppbb..","....bbbbbb...."]},"mate":{"palette":{"b":"#8a6845","m":"#7a4924","l":"#a66a38","s":"#aeb8c4","w":"#dce6f0","g":"#437a32","y":"#6aa844"},"grid":["........bwb.",".......bwsb.","......bwsb..",".....bwsb...","..bbbbwbbbb.",".bsssssswsb.",".bsggyyggsb.",".bsggggggsb.",".bmmmmmmmmb.","bllmmmmmmmmb","bllmmmmmmmmb","bmmmmmmmmmmb",".bmmmmmmmmb.","..bmmmmmmb..","...bbbbbb..."]},"faso":{"palette":{"b":"#7a828c","w":"#ebe6d8","s":"#c4bda8","t":"#a68353","r":"#e03e1f","y":"#ffad33","g":"#8d96a0","h":"#bcc4cc"},"grid":["..........gh..",".........hg...",".........bbgh.","........bbyrb.","......bbwsrb..","....bbwwssb...","..bbwwssb.....",".btwwssb......",".btttsb.......","..bbbb........"]},"fernet":{"palette":{"b":"#5c7860","g":"#243d29","h":"#51805a","c":"#d49b38","w":"#ede5cf","d":"#38332c","r":"#b83a2e"},"grid":["...bbbb...","...bccb...","...brrb...","...bhgb...","...bhgb...","..bhhggb..",".bhgggggb.",".bhwwwwgb.",".bhwccwgb.",".bhwddwgb.",".bhwddwgb.",".bhwwwwgb.",".bhgggggb.",".bhgggggb.",".bggggggb.","..bbbbbb.."]},"dulce_de_leche":{"palette":{"b":"#8c6b48","w":"#f0ece1","s":"#c9c2b2","c":"#8f5226","l":"#ba7438","d":"#5c3114","y":"#e8be5a"},"grid":["..bbbbbbbb..",".bwwwwwwwwb.",".bssssssssb.",".byyyyyyyyb.","..blcccccb..","..blwwwwcb..","..blwddwcb..","..blwllwcb..","..blwwwwcb..","..blcccccb..","..bccccccb..","...bbbbbb..."]},"caviar_sabalo":{"palette":{"b":"#788694","m":"#aeb9c4","s":"#6d7a87","d":"#2e353d","k":"#1c262e","c":"#48697a","w":"#f0e8d0","a":"#2d789e","y":"#e0b43a"},"grid":["..bbbbbbbbbb..",".bmmmmmmmmmmb.","bmddkcwkckddmb","bmdkckdkwckdmb","bmddwkckdkddmb","bmmmmmmmmmmmmb","bsaaaaaaaaaasb","bsayyyyaaaaasb","bsaaaaaaaaaasb",".bssssssssssb.","..bbbbbbbbbb.."]},"bidon_kerosene":{"palette":{"b":"#8c4a42","r":"#c93628","h":"#eb5e49","d":"#852118","y":"#e8b838","m":"#aeb8c4"},"grid":["..bbb.........",".byyyb........",".bmmbbbbbbbb..","bhrrrrrrrrrrbb","bhrrbbbbbbbrrb","bhrrb.....brrb","bhrrbbbbbbbrrb","bhrrrrrrrrrrrb","bhrrdrrrrdrrrb","bhrrrdrrdrrrrb","bhrrrrddrrrrrb","bhrrrdrrdrrrrb","bhrrdrrrrdrrrb","bddddddddddddb",".bbbbbbbbbbbb."]},"bidon_agua":{"palette":{"b":"#5a8fa8","w":"#edf6fa","s":"#9cdcf2","a":"#3ca4d9","d":"#246c99","c":"#6ec4eb"},"grid":[".....bbbb.....","....bwwwwb....","....bssssb....","..bbbssssbbb..",".bssssssssssb.",".bsssscbbbbsb.",".bssssb..bssb.",".baaaab..baab.",".baaaabbbbaab.","baawaaaccccaab","baawaaaccccaab","baawaaaccccaab","baaddddddddaab","baddddddddddab","bddddddddddddb",".bbbbbbbbbbbb."]},"billete_chalin":{"palette":{"b":"#6d8f82","p":"#d4e6d8","g":"#4e8c73","d":"#2e5c4c","y":"#d9b84c","w":"#f0f5f0"},"grid":[".bbbbbbbbbbbbbb.","bggggggggggggggb","bgdppwwwwppddpgb","bgpppwyydwpddpgb","bgpppwyydwppppgb","bgpppwdddwpyypgb","bgpppwwwwppddpgb","bgdppppppppddpgb","bggggggggggggggb",".bbbbbbbbbbbbbb."]},"token_cheto":{"palette":{"b":"#b89438","g":"#f0c438","h":"#fff099","d":"#ad7a1c","c":"#4fe3ff","w":"#ffffff"},"grid":["...bbbbbb...","..bhhhhhhb..",".bhhggggddb.","bhggddddggdb","bhggdccdggdb","bhggcwwcggdb","bhggdccdggdb","bhggddddggdb","bgggddddggdb",".bggddddddb.","..bddddddbb.","...bbbbbb..."]},"pasaje_argentek":{"palette":{"b":"#5da8c9","w":"#e8f4fa","c":"#1ca3d9","e":"#73e6ff","d":"#2c3e50","y":"#ffcb2b"},"grid":[".bbbbbbbbbbbbbb.","bccccccccccccccb","bcyecwddddcwddwb","bcccewwwwwcwddwb",".bccwwwwwwwwwcb.",".bccwddddwcddcb.","bcccewwwwwcwddwb","bceecwddddcwddwb","bccccccccccccccb",".bbbbbbbbbbbbbb."]},"billete_patacon":{"palette":{"b":"#a67c46","p":"#ebd49d","a":"#c97b36","r":"#a8382b","d":"#5c351e","w":"#f5ebd0"},"grid":[".bbbbbbbbbbbbbb.","baaaaaaaaaaaaaab","barppwwwwppddpab","bapppwwrrwpddpab","bapppwrddwppppab","bapppwrddwprrpab","bapppwwwwppddpab","barppppppppddpab","baaaaaaaaaaaaaab",".bbbbbbbbbbbbbb."]},"impresora_patacones":{"palette":{"b":"#6d7885","m":"#434b54","s":"#7b8694","l":"#aeb8c4","r":"#d93b2e","g":"#42d462","p":"#ebd49d","a":"#c97b36","k":"#1e2329"},"grid":["......bbbbbbbbbbbbbbbb......",".....bppppppppppppppppb.....",".....bpaaaaaaaaaaaaaapb.....","...bbbppppppppppppppppbbb...","..bllllllllllllllllllllllb..",".bllssssssssssssssssssssllb.",".blsmmmmmmmmmmmmmmmmmmmmslb.",".blsmkkkkkkkkkkkkkkkkkkmslb.",".blsmllllllllllllllllllmslb.",".blssssssssssssssggssrrsslb.","bmmmmmmmmmmmmmmmmmmmmmmmmmmb","bmssskkkkkkkkkkkkkkkkssssmmb","bmssskppappappappappkssssmmb","bmssskppppppppppppppkssssmmb",".bmmmmbppappappappappbmmmmb.",".bllllbppppppppppppppbllllb.","..blllbppppppppppppppblllb..","...bbbbpaappaappaappabbbb...","......bppppppppppppppb......","......bbbbbbbbbbbbbbbb......"]},"pastillas_san_martin":{"palette":{"b":"#7d8a99","m":"#aeb8c4","s":"#687482","a":"#28528a","l":"#437ac4","y":"#e6be45","w":"#f0f5fa"},"grid":["..bbbbbbbbbb..",".bmmmmmmmmmmb.","bmlyyyyyyyylmb","bmlaawwaaaalmb","bmaawwwwaaalmb","bmlaawwaaaalmb","bmaayyyyyyaamb","bmmmmmmmmmmmmb",".bssssssssssb.","..bbbbbbbbbb.."]},"manos_peron":{"palette":{"b":"#8c7858","w":"#4d291c","l":"#75402b","g":"#e0b844","s":"#aeb8c4","d":"#2c1710"},"grid":["..bbbbbbbbbb..",".bgllllllllgb.","bggwwwwwwwwggb","bgwwwwggwwwwgb","bllwwggggwwllb","bddddggggddddb","bwgwwwwwwwwgwb","bwswwsggswwswb","bwgwwggggwwgwb","bwgwwwwwwwwgwb","bggwwwwwwwwggb",".bbbbbbbbbbbb."]},"patillas_menem":{"palette":{"b":"#737c8a","k":"#23272e","d":"#3d444f","s":"#8d96a3"},"grid":["..bbb......bbb..","..bkdb....bdkb..",".bkkdkb..bkdkkb.",".bkskdb..bdkskb.","bkkddkb..bkddkkb","bksddkb..bkddskb","bkkkdkb..bkdkkkb","bkkddkb..bkddkkb",".bkkkkb..bkkkkb.","..bbbb....bbbb.."]},"servilleta_corach":{"palette":{"b":"#7a8591","w":"#f2f2ed","s":"#cfd4d9","c":"#9e7b56","i":"#2e58a6","d":"#1e3a73"},"grid":["..bbbbbbbbbbbb.",".bwwwwwwwwwwwwb","bwwwswwwwccwwwb","bwwswiiiicwccwb","bwswwddddwwwcwb","bwwwwwwwwwwwwwb","bwwwiiiiiiwwwwb","bwwwwwwwwwwwwwb","bwwwddiiidwwwwb","bwwwwwwwwwwwwwb","bwwwiiiiwwswwwb","bwwwwwwwwsswwwb","bssssssswwsswwb",".bbbbbbbbbbbbb."]},"cuaderno":{"palette":{"b":"#6d7e94","s":"#aeb8c4","c":"#28528a","l":"#3d73ba","w":"#f0f4f7","t":"#4a5868","r":"#d4443b"},"grid":["..bbbbbbbbbb..",".bslccccccccb.","bsblccccccccb.",".bslccccccccb.","bsblccwwwwccb.",".bslccwttwccb.","bsblccwwwwccb.",".bslccccccccb.","bsblccccccccb.",".bslccccccccb.","bsblccccccccb.",".bslccccccccb.","bsblccccccccb.",".bslcccccccrb.",".bwwwwwwwwwrb.","..bbbbbbbbbbb."]},"usb_nisman":{"palette":{"b":"#7a8694","m":"#aeb8c4","d":"#2e353d","c":"#434b54","l":"#636e7a","r":"#d9382e","w":"#eef4fa"},"grid":["...bbbbbbb...","...bmmmmmb...","...bmdmdmb...","...bmwwwmb...","...bmmmmmb...","..bbbbbbbbb..","..blccccccb..","..blccrrccb..","..blccccccb..","..blrrrrrrb..","..blccccccb..","..blccccccb..","..blccccccb..","...bcccccb...","...bbb.bbb...","....bbbbb...."]},"pasaje_wuhan":{"palette":{"b":"#8c6e6e","w":"#f2eee6","r":"#c9382e","y":"#e8b838","d":"#3d444d","s":"#c9c2b4"},"grid":[".bbbbbbbbbbbbbb.","brrrrrrrrrrrrrrb","bryyrrwwwwswddwb","brrrrrwwwwswddwb",".bwwdwwwwwswwwb.",".bwwdwwddwswwwb.","bwdddddwwwswddwb","bwwwdwwddwswddwb","bwwdddwwwwswwwrb","brrrrrrrrrrrrrrb",".bbbbbbbbbbbbbb."]},"libro_petete":{"palette":{"b":"#8c724a","y":"#ebbd42","h":"#fae07d","c":"#3d85c6","w":"#f0ece1","s":"#c9c2b2","r":"#d4443b"},"grid":["..bbbbbbbbbb..",".bcchhhhhhhhb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccyyyyyyyyb.",".bccccccccccb.",".bcwwwwwwwwsb.",".bcssssrrsssb.","..bbbbbrrbbb..",".......bb....."]},"figurita_idolo":{"palette":{"b":"#7d91a6","w":"#eef4fa","g":"#e6be42","c":"#52a8e6","s":"#8fd4ff","k":"#1e2c3d","d":"#324a66"},"grid":[".bbbbbbbbbb.","bwwwwwwwwwwb","bwggggggggwb","bwgsccccsgwb","bwgcckkccgwb","bwgcckkccgwb","bwgckddkcgwb","bwgckkkkcgwb","bwgckkkkcgwb","bwgckddkcgwb","bwgcckkccgwb","bwgcckkccgwb","bwggggggggwb","bwwwwwwwwwwb",".bbbbbbbbbb."]},"torino":{"palette":{"b":"#7d8a99","r":"#b82e28","h":"#e05548","d":"#7a1b17","g":"#7ab8db","m":"#aeb8c4","k":"#242930","w":"#eef4fa","y":"#f0c438"},"grid":["...........bbbbbbbbbb...........","..........bhhhhhhhhhhhb.........",".........bhggggbgggggghb........","........bhgggggbggggggghb.......",".bbbbbbbhggggggbgggggggghbbbbb..","bwhhhhhhhhhhhhhhhhhhhhhhhhhhhhrb","byrrrrrrrrrrrrrrrrrrrrrrrrrrrrrb","bmrrrrrrrrrdrrrrrrrdrrrrrrrrrmmb","bmmddbkkkkkbdddddddddbkkkkkbddmb","..bbbbkmmmkbdddddddddbkmmmkbbbb.",".....bkmwmkb.........bkmwmkb....","......bbbbb...........bbbbb....."]},"rastrojero":{"palette":{"b":"#7a857a","t":"#5a7866","h":"#7fa38c","d":"#394f42","g":"#82bfd9","w":"#8c5e38","l":"#b37c4c","m":"#aeb8c4","k":"#242930","y":"#f0c438"},"grid":[".......bbbbbbbb.................","......bhhhhhhhhb................",".....bhgggggggthb...............","....bhggggggggthb...............",".bbbbhggggggggthbbbbbbbbbbbbbb..","byhhhhhhhhhhhhhtblllllllllllllb.","btttttttttttttttbwwwwwwwwwwwwwb.","btttttdttttttddtblllllllllllllb.","bmttttdttttttddtbbbbbbbbbbbbbbmb","bmmddbkkkkkbdddddddddbkkkkkbddmb","..bbbbkmmmkbdddddddddbkmmmkbbbb.",".....bkmwmkb.........bkmwmkb....","......bbbbb...........bbbbb....."]},"bombo":{"palette":{"b":"#8c7252","p":"#ebd9b0","s":"#c4ab7d","w":"#6e4323","l":"#9c6438","d":"#472a15","t":"#d9bc82","m":"#aeb8c4"},"grid":["..bb................bb..","..bllb..bbbbbbbb..bllb..","...bllbbppppppppbbllb...","..bmpppbllppbppbbpppmb..","..bmppppbbllbbllppppmb..","..bmppppppssssppppppmb..","..bmmmmssssssssssmmmmb..","..bttttttttttttttttttb..","..bwwtwwwwwtwwwwwtwwwb..","..blwtwwwwwtwwwwwtwwwb..","..blwwtwwwtltwwwtwwdwb..","..blwwwtltwwwtltwwwdwb..","..blwwwtltwwwtltwwwdwb..","..blwwtwwwtltwwwtwwdwb..","..blwtwwwwwtwwwwwtwwwb..","..bwwtwwwwwtwwwwwtwwwb..","..bttttttttttttttttttb..","..bmmmmddddddddddmmmmb..","...bddddddddddddddddb...","....bbbbbbbbbbbbbbbb...."]},"bandera_lisa":{"palette":{"b":"#73808c","m":"#aeb8c4","d":"#5c6670","y":"#e6be42","w":"#eef2f5","s":"#c2ccd6","h":"#ffffff"},"grid":["..bb..................",".byyb.................",".bmmbbbbbbbbbbb.......",".bmwhhhhhhhhhwwbbbb...",".bmwwwwsswwwwwwhhhwbb.",".bmwwwwsswwwwwwwwwwwb.",".bmwwsswwwwwwwwsswwwb.",".bmwwwwwwwwwwsswwwwsb.",".bmwwwwhhwwwwsswwsssb.",".bmwwwwwwsswwwwwwssb..",".bmwwsswwssbbbbbbbb...",".bmssbbbbbb...........",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................",".bmmb.................","bddddb................",".bbbb................."]},"fogon":{"palette":{"b":"#787e85","s":"#5e656e","l":"#8d959e","w":"#6e4322","r":"#e03e1f","o":"#ff7b1c","y":"#ffd438","h":"#fff5a8"},"grid":[".......yy.......","......oyyo......",".....oyhyo......","....ooyhhyo.....","....royhhyor....","...rroyyyoorr...","...rrooooooor...","..bwwrrrrrrwwb..",".bwwworrrrowwwb.",".bslbwwwwwwblsb.","bssslbwwwwblsssb","bsllsbssssbsllsb",".bsssbllllbsssb.","..bbbbbbbbbbbb.."]},"montaña_basura":{"palette":{"b":"#6d756d","d":"#3d423a","g":"#69705c","w":"#7a5432","m":"#8d969e","r":"#a64d2e","c":"#4b8fb0","k":"#25292e","y":"#c9b458"},"grid":["............r...g.............","...........brb.bgb............","..........bmmbbyyb............","........bbggdmyyggbb..........",".......bggddgmmgdgggb.........","......bdggwwwggrrgccgb........",".....bddgwwwwddrrgccggb.......","....bmmddgwwdkkkbdggggyb......","...bmmdggdddkmwmkkdggyygb.....","..bggdrrggddkmmkkdgdggccgb....","..bgdrrrrggddkkkddmmmdgccgb...",".bggddrrggggdddddmmmmddggdyb..",".bdgwwddyygdggccggddddggdyyb..","bggwwwwdyygdgccccggwwddggdgbb.","bggddwwddddggddccgdwwwdmmmdggb","bmmdddggggdddmmmdgdwwdmmmrddgb","bddddggyyggddmmddggggddrrrdddb","bddddddddddddddddddddddddddddb","..bbbbbbbbbbbbbbbbbbbbbbbbbb.."]},"urna_asamblea":{"palette":{"b":"#8c7a5b","k":"#d4b483","l":"#ebcfa0","s":"#a68758","d":"#2c333b","w":"#f0f5fa","c":"#4ba3d9","r":"#d94238"},"grid":[".....bbbb.....","....bwwwwb....","....bwddwb....","..bbbwwwwbbb..",".bllllllllllb.",".bllddddddllb.",".bkkkkkkkkkkb.",".bkcccccccckb.",".bkwwwwwwwwkb.",".bkcccccccckb.",".bkkkrrrrkkkb.",".bkkkkkkkkkkb.",".bkkkkkkkkkkb.",".bssssssssssb.","..bbbbbbbbbb.."]},"rack_datacenter":{"palette":{"b":"#738291","m":"#363e47","s":"#5a6573","l":"#8e9ba8","k":"#1e2329","g":"#3df57a","c":"#47d1ff","y":"#f5b832","r":"#e8453c"},"grid":[".bbbbbbbbbbbbbbbbbb.","bllllllllllllllllllb","blsssssssssssssssslb","blsmkkkkkkkkkkkssslb","blsmmmmmmmmmmmmsgglb","blsmkkkkkkkkkkkssslb","blsmllmmmmmmmmlgccgb","blsmkkkkkkkkkkkssslb","blsmllmmmmmmmmlrccyb","blsmkkkkkkkkkkkssslb","blsmllmmmmmmmmlccggb","blsssssssssssssssslb","blskgckgckgckgckkklb","blskgckgckgckgckkklb","blsssssssssssssssslb","blsmllmmmmmmmmlgccgb","blsmkkkkkkkkkkkssslb","blsmllmmmmmmmmlggycb","blsmkkkkkkkkkkkssslb","blsmllmmmmmmmmlccggb","blsmkkkkkkkkkkkssslb","blsmmmmmmmmmmmmmmslb","blskkkkkkkkkkkkkkklb","blskkkkkkkkkkkkkkklb","bllllllllllllllllllb","bssssssssssssssssssb",".bbb............bbb.",".bbb............bbb."]},"terminal_cheto":{"palette":{"b":"#7d8fa3","w":"#e8f0f7","s":"#9aa8b8","m":"#434d59","y":"#f0c438","d":"#1c2d3d","c":"#47e0ff","p":"#c96eff","g":"#49f26c"},"grid":["...bbbbbbbbbbbbbbbb...","..bwwwwwwwwwwwwwwwwb..","..bwyyyyyyyyyyyyyywb..","..bwyddddddddddddywb..","..bwyddccccccccddywb..","..bwyddddddddddddywb..","..bwyddcppcpccdddywb..","..bwyddccppcccpddywb..","..bwyddccccccppddywb..","..bwyddddddddddddywb..","..bwyddddgggggdddywb..","..bwyyyyyyyyyyyyyywb..","..bssssssssssssssssb..",".bwwwwwwwwwwwwwwwwwwb.",".bwccsswwccwwsswwyywb.",".bssssssssssssssssssb.","....bmmmmmmmmmmmmb....","....bmwwmmmmmmwwmb....","....bmwwmmyymmwwmb....","....bmwwmmmmmmwwmb....","....bmmmmmmmmmmmmb....","....bmmmmmmmmmmmmb....","...bssssssssssssssb...","..bwwwwwwwwwwwwwwwwb..","..bmmmmmmmmmmmmmmmmb..","...bbbbbbbbbbbbbbbb..."]},"filtro_aire":{"palette":{"b":"#738073","m":"#6d7a87","l":"#aeb8c4","g":"#4a6345","h":"#6c8c64","y":"#e0b438","d":"#2e382b"},"grid":["....bbbbbb....","...bllllmmb...","...bmmmmmmb...","..bbbbbbbbbb..",".bllllllllllb.",".bhgggggggggb.",".bhddddddddgb.",".bhgggggggggb.",".bhyyyyyyyyyb.",".bhgggggggggb.",".bhddddddddgb.",".bggggggggggb.",".bddddddddddb.","..bbbbbbbbbb.."]},"sello_municipal":{"palette":{"b":"#8c6b48","w":"#7a4a24","l":"#ab6e3a","d":"#4f2d14","y":"#d9b44a","m":"#aeb8c4","s":"#dce6f0","a":"#28528a"},"grid":["....bbbb....","...bllwwb...","..bllwwwwb..","..bllwwwwb..","...blwwdb...","....bwwb....","....bwwb....","....byyb....","..bbmmmmbb..",".bssssssssb.",".bmmmmmmmmb.",".baaaaaaaab.","..bbbbbbbb.."]},"tablero_bolsa_trabajo":{"palette":{"b":"#8c6642","w":"#6e4726","l":"#a67242","k":"#b88754","s":"#94693d","p":"#f2eee6","y":"#f2d45c","c":"#87c5eb","r":"#d94238","t":"#3d444d"},"grid":[".bbbbbbbbbbbbbbbbbbbbbbbbbbbb.","blwwwwwwwwwwwwwwwwwwwwwwwwwwlb","bwskkkkppppppppppppppppkkksswb","bwskkkkpttrrttrrttttrrpkkksswb","bwskkkkkkkkkkkkkkkkkkkkkkksswb","bwskppprppkkkyyryyykkkppprpkwb","bwskpttttpkkkyttttykkkpttttkwb","bwskppppppkkkyyyyyykkkpppppkwb","bwskptttppkkkytttpykkkpppttkwb","bwskppppppkkkyyyyyykkkpppppkwb","bwskkkkkkkkkkkkkkkkkkkkkkksswb","bwskccrcckkkppprppkkkyyryykkwb","bwskctttckkkpttttpkkkyttykkswb","bwskccccckkkppppppkkkyyyyykkwb","bwskctttckkkptttppkkkyttykkswb","bwskccccckkkppppppkkkyyyyykkwb","bwskkkkkkkkkkkkkkkkkkkkkkksswb","bllllllllllllllllllllllllllllb",".bbbbbbbbbbbbbbbbbbbbbbbbbbbb.","..bwwb..................bwwb..","..bwwb..................bwwb..","..bbbb..................bbbb.."]},"marco_poster":{"palette":{"b":"#8c7252","w":"#6e4726","l":"#ab7648","d":"#24282e","s":"#383e47","p":"#d9cfa8"},"grid":[".bbbbbbbbbbbbbbbbbb.","bllllllllllllllllllb","blwwwwwwwwwwwwwwwwlb","blwsssssssssssssswlb","blwspppdddddddpppwlb","blwsppddddddddddpwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwsdddddddddddddwlb","blwspddddddddddddwlb","blwspppddddddddppwlb","blwsddddddddddddswlb","blwsssssssssssssswlb","blwwwwwwwwwwwwwwwwlb","bllllllllllllllllllb",".bbbbbbbbbbbbbbbbbb."]},"mineral_jano":{"palette":{"b":"#7a6d8c","d":"#3c3747","s":"#5e566e","p":"#a64ce6","l":"#d98aff","w":"#f8e6ff","k":"#6d269e"},"grid":["......bb......",".....blpb.....","..bb.blpb.bb..",".blpbbpwbblpb.",".blppblppblpb.","..bkpblppbpbb.","..bkpplpppkb..",".bssbppppppkb.","bssdsbppkppdsb","bdsddskppkdddb","bddddddddddssb",".bdddddddddsb.","..bbbbbbbbbb.."]},"caja_herramientas":{"palette":{"b":"#8c524d","r":"#c9382e","h":"#eb6052","d":"#872018","m":"#aeb8c4","w":"#eef4fa"},"grid":["....bbbbbbb....","...bmwwwwwmb...","...bmb...bmb...",".bbbmb...bmbbb.","bhhhhhhhhhhhhhb","brrrrrrrrrrrrrb","bdddddddddddddb","brrmmrdddrmmrrb","brrwwrrrrrwwrrb","brrrrrrrrrrrrrb","brrrrrrrrrrrrrb","bdddddddddddddb",".bbbbbbbbbbbbb."]},"teletransportador_1986":{"palette":{"b":"#7d7868","s":"#9e9784","d":"#5c584a","l":"#c7c0ab","c":"#b8632e","o":"#ff8c2b","y":"#ffe05c","g":"#4ce66d","k":"#232629"},"grid":["......bbbbbbbbbbbbbb......",".....bllssssssssssllb.....","....bllccddccccddccssb....","....bllccddccccddccssb....","...bbddddddddddddddbbbb...","..bllssssssssssssssssllb..","..blsccccccccccccccssslb..","..blsddkkkkkkkkkkddssslb..","..blsddkkooyyookkddssslb..","..blscckoyyyyyyokccssslb..","..blscckkoyyyookkccssslb..","..blsddkkkoyyokkkddssslb..","..blscckkoyyyookkccssslb..","..blscckoyyyyyyokccssslb..","..blsddkkooyyookkddssslb..","..blsddkkkkkkkkkkddssslb..","..blsccccccccccccccssslb..",".bbllllllllllllllllllllbb.",".blssssggggggssyyssddddlb.",".blssssggggggssoossddddlb.",".bssssssssssssssssssssssb.","bllssssssssssssssssssssllb","bllccccccccccccccccccccllb","bddddddddddddddddddddddddb",".bbbbbbbbbbbbbbbbbbbbbbbb."]},"teletransportador_madre":{"palette":{"b":"#6d829e","m":"#363e4d","s":"#637185","l":"#9fb0c4","c":"#28b8e6","v":"#9947ff","e":"#8cf0ff","w":"#f5fcff","y":"#f5b832"},"grid":[".........bbbbbbbbbbbb.........",".......bbllllllllllllbb.......","......blssssyyyyyysssslb......",".....blsmmmccccccccmmmslb.....","....blsmmcccceeeeccccmmslb....","...blsmmccvvveeeevvvccmmslb...","...blsmcvvvvewwwwevvvcmslb....","..blsmcvvveeewwwweeevvvcmslb..","..blsycvveewwwwwwwweevvcyslb..","..blsmcvvewwwwwvwwwweevcmslb..","..blsmcvvewwwwvvvwwweevcmslb..","..blsmcvvewwwvvvwwwweevcmslb..","..blsycvveewwwwwwwweevvcyslb..","..blsmcvvveeewwwweeevvvcmslb..","..blsmcvvvveewwwweevvvvcmslb..","..blsmccvvveeewwweeevvccmslb..","..blsmmccvvveeeeeeeevvvccmslb.","..blsmmmmmmccccccccmmmmmmmslb.","..bllllllllllllllllllllllllb..",".blsssssssssyyyyyyssssssssslb.",".bmsmmmmmmmccccccccmmmmmmmsmb.","bllllllllllllllllllllllllllllb","bmmmmmmmmmmmmmmmmmmmmmmmmmmmmb",".bbbbbbbbbbbbbbbbbbbbbbbbbbbb."]},"cartel_argentek":{"palette":{"b":"#6d879e","m":"#434e5c","l":"#8d9eb0","w":"#edf6fa","c":"#1ca3d9","e":"#63e0ff","y":"#ffcb2b","d":"#243547"},"grid":[".bbbbbbbbbbbbbbbbbbbbbbbbbb.","bllllllllllllllllllllllllllb","blmmmmmmmmmmmmmmmmmmmmmmmmlb","blmccccccccccccccccccccccmlb","blmccccccceeeeeeeecccccccmlb","blmccccceeeeeeeeeeeecccccmlb","blmcccceeeccyyyycceeeccccmlb","blmcccceecywwwwwwyceeecccmlb","blmcccceeecywwwwyceeeccccmlb","blmcccceeeccyyyycceeeccccmlb","blmccccceeeeeeeeeeeecccccmlb","blmccccccceeeeeeeecccccccmlb","blmwwwwwwwwwwwwwwwwwwwwwwmlb","blmwwddddddwwwwwyyyyywwwwmlb","blmwwwwwwwwwwwwwwwwwwwwwwmlb","blmmmmmmmmmmmmmmmmmmmmmmmmlb","bllllllllllllllllllllllllllb",".bbbbbbbbbbbbbbbbbbbbbbbbbb.","....bmmb............bmmb....","....bmmb............bmmb....","....bmmb............bmmb....","...bllllb..........bllllb...","...bbbbbb..........bbbbbb..."]},"cacerola_2001":{"palette":{"b":"#788694","m":"#aeb8c4","l":"#eef4fa","s":"#6d7885","d":"#363e47","w":"#9c6438","k":"#6e4322"},"grid":["...........bbb..","..........bwwkb.",".........bwwkb..","...bbbbbbbwbb...","..bllmmmmmwwlb..","bbbmddddddddmbbb","b.bllmmmmmmssb.b","bbbllmmmmmmssbbb","..bllmmmmmmssb..","..bllmmmmmmssb..","..bmmssssssddb..","...bbbbbbbbbb..."]},"barbijo_2020":{"palette":{"b":"#6d8fa8","w":"#eef4fa","c":"#5cb3e6","l":"#8fd4ff","s":"#3c82b3"},"grid":["...bbbbbbbbbb...","..bllwwwwwwllb..",".bbccllllllccbb.","bw.bccccccccb.wb","bw.bssssssssb.wb","bw.bllllllllb.wb","bw.bssssssssb.wb",".bbccllllllccbb.","..bssssssssssb..","...bbbbbbbbbb..."]},"farol_calle":{"palette":{"b":"#6d7a87","m":"#363e47","l":"#7b8896","y":"#ffe666","o":"#ffad33","w":"#fff9cc"},"grid":["......bb......","....bbllbb....","...bmmmmmmb...","..bllllllllb..","...bmoyyomb...","...boywwyob...","...boywwyob...","...bmoyyomb...","....bllllb....","...bbblmbbb...","...b.blmb.b...",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....",".....blmb.....","....bllllb....","....bmmmmb....","...bllmmllb...","...bmmmmmmb...","..bllllllllb..","..bmmmmmmmmb..","...bbbbbbbb..."]},"poste_caido":{"palette":{"b":"#7d7568","w":"#6e4d30","l":"#9c7148","d":"#47321e","c":"#8d969e","m":"#aeb8c4","k":"#697482","y":"#ffcb2b"},"grid":[".........................bbb....","........................bmmmb...","........................bmbb....",".......................bmbb.....","..bbb.................bmbb......",".bcccb...............bmbb.......",".bcdcb......bbbbbbbbbmbb........",".bcccbb.bbbbllllllllllmlbbbbb...",".bcccb.bllwwwwwwwwwwwwmlwwwwlb..",".bcdcb.bwwwwddddddddddmlddddwb..",".bcccb..bbbbbbbbbbbbbbmbbbmbb...","bcccccb..............bmbb.k.y...",".bbbbb..............bmmmb.k.....",".....................bbb...k...."]},"tile_madera":{"palette":{"d":"#4a2c16","w":"#7a4c28","l":"#9c6438","h":"#b57a4a","k":"#331d0d","n":"#2e333b"},"grid":["dddddddddddddddd","wnlwwhllwwwhwnwk","wwlhhwwwllhwwwwk","wwwwllwwwwwllwwk","dddddddddddddddd","lwwwlwnkwnlwwlhh","hhwwwwlkwwhllwww","wwllwwdkwwwwllww","dddddddddddddddd","wwhlwwwwwwnknllw","llwwwlhhwwlklhhw","wwwllwwwwwdkwwww","dddddddddddddddd","wnknllwwhwwlwwww","wwkwwllhhwwwwllw","wdkwwwwwwlhhwwww"]},"tile_roca":{"palette":{"k":"#333840","d":"#4e5661","s":"#6d7785","l":"#8d98a6","h":"#aeb8c4"},"grid":["kkkkkkkkkkkkkkkk","hllskhllllhskhll","lssdkllsslsdklls","ssddkssdkdddkssd","ddddkdddddddkddd","kkkkkkkkkkkkkkkk","llllhskhllllhskh","llsssdkllsslsdkl","ssdkddkssdddddkd","ddddkdkdddddddkd","kkkkkkkkkkkkkkkk","lhskhllllhskhlll","ssdkllsslsdkllss","dddkssdddddkssdd","dddkdddddddkdddd","dddkdkdddddkdddd"]},"tile_metal":{"palette":{"d":"#2e353d","m":"#525c69","s":"#6d7887","l":"#8d99a8","h":"#aeb8c4","k":"#3b424d"},"grid":["dddddddddddddddd","lhlllllllllllhld","lsmsmsssmsmssskd","lssmmssmmssmmmkd","lsmmssmmssmmsskd","lssmmssmmssmmmkd","lssmsssmsssmsskd","lhkkkkkkkkkkkhkd","dddddddddddddddd","llllllhldlhlllll","ssmssskdlsmsssmm","sssmmmkdlssmmssm","ssmmsskdlsmsmssm","sssmmmkdlssmmssm","sssmsskdlsmsmssm","kkkkkkhdlkhkkkkk"]},"biblioteca_mostrador":{"palette":{"b":"#8c6b48","w":"#6e4322","l":"#9c6438","d":"#452812","m":"#7b8896","s":"#aeb8c4","r":"#b83a2e","c":"#3d78a6","g":"#4e8c45","y":"#e0b438"},"grid":["..bbbbbbbbbbbbbbbbbbbbbbbbbbbb..","..bmllllllllllllllllllllllllmb..","..bmwwwwwwwwwwwwwwwwwwwwwwwwmb..","..bmrrcgyyccrggyrrcdyygccrrgmb..","..bmrrcgyyccrggyrrcdyygccrrgmb..","..bmrrcgyyccrggyrrcdyygccrrgmb..","..bmllllllllllllllllllllllllmb..","..bmccgydrrcyygccdrrcgyyccrrmb..","..bmccgydrrcyygccdrrcgyyccrrmb..","..bmccgydrrcyygccdrrcgyyccrrmb..","..bmllllllllllllllllllllllllmb..","..bmddddbsybddddddddbmmbddddmb..","..bmddddbmmbddddddddbmmbddddmb..",".bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.","bllllllllllllllllllllllllllllllb","bmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmb","bmwwwwllwwwwwwwwwwwwwwwwllwwwwmb","bmwwwwllwwwwsswwwwsswwwwllwwwwmb","bmwwwwllwwwwwwwwwwwwwwwwllwwwwmb","bmwwwwllwwwwwwwwwwwwwwwwllwwwwmb","bmwwwwllwwwwsswwwwsswwwwllwwwwmb","bmddddllddddddddddddddddllddddmb","bmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmb",".bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb."]}}</script>
+<script type="application/json" id="showcase-data">
+{"cartelBase": {"grid": ["1111111111111111", "1bbbbbbbbbbbbbb1", "1btttttbbttbbrb1", "1bbbbbbbbbbbrrb1", "1btttttttbbbrrb1", "1bbbbbbbbbbbbbb1", "1btttttbbttbbrb1", "1bbbbbbbbbbbbbb1", "1111111111111111", "......1221......", "......1221......", "......1221......", "......1221......", "......1221......", ".....111111....."], "palette": {"1": "#422816", "2": "#6e4526", "b": "#d8c69e", "t": "#3b2c20", "r": "#b83a2a"}}, "fichas": {"PE-01": {"codigo": "PE-01", "nombre": "Peronia: mapa e identidad", "faccion": "Peronia", "funcion": "coleccionable", "soporteEsperado": "montado", "comoSeDesbloquea": "Leer el cartel de bienvenida de Lujania, su capital", "estado": "existente", "arte": {"tipo": "montado", "base": "cartel", "cara": "placeholder"}}, "PE-02": {"codigo": "PE-02", "nombre": "Fervor al líder salvador", "faccion": "Peronia", "funcion": "coleccionable", "soporteEsperado": "json", "comoSeDesbloquea": "Mirar el póster de Perón", "estado": "placeholder", "arte": {"tipo": "json", "width": 0, "height": 0, "transparentIndex": 0, "palette": [], "data": []}}, "CH-01": {"codigo": "CH-01", "nombre": "Chetoslovaquia: mapa e identidad", "faccion": "Chetoslovaquia", "funcion": "coleccionable", "soporteEsperado": "montado", "comoSeDesbloquea": "Leer el cartel de bienvenida de su capital, en el Litoral", "estado": "existente", "arte": {"tipo": "montado", "base": "cartel", "cara": "placeholder"}}, "CH-02": {"codigo": "CH-02", "nombre": "Política: el orden como moral", "faccion": "Chetoslovaquia", "funcion": "coleccionable", "soporteEsperado": "json", "comoSeDesbloquea": "Mirar el póster de BigotIA", "estado": "placeholder", "arte": {"tipo": "json", "width": 0, "height": 0, "transparentIndex": 0, "palette": [], "data": []}}, "FG-01": {"codigo": "FG-01", "nombre": "Franja de Grasa: mapa e identidad", "faccion": "Franja de Grasa", "funcion": "coleccionable", "soporteEsperado": "montado", "comoSeDesbloquea": "Leer el cartel de bienvenida de Villa Esperanza, su capital", "estado": "existente", "arte": {"tipo": "montado", "base": "cartel", "cara": "placeholder"}}, "FG-02": {"codigo": "FG-02", "nombre": "Política: cada quien por su cuenta", "faccion": "Franja de Grasa", "funcion": "coleccionable", "soporteEsperado": "json", "comoSeDesbloquea": "Mirar el póster del Ángel de la Bicicleta", "estado": "placeholder", "arte": {"tipo": "json", "width": 0, "height": 0, "transparentIndex": 0, "palette": [], "data": []}}, "JU-01": {"codigo": "JU-01", "nombre": "DNI faccional", "faccion": "Todas", "funcion": "coleccionable", "soporteEsperado": "grilla", "comoSeDesbloquea": "Tramitar el DNI en la oficina municipal de la capital faccional", "estado": "existente", "arte": {"tipo": "props", "ids": ["dni_peronia", "dni_chetoslovaquia", "dni_franja"]}}, "HI-01": {"codigo": "HI-01", "nombre": "Libro de historia de la Grieta", "faccion": "Todas", "funcion": "coleccionable", "soporteEsperado": "grilla", "comoSeDesbloquea": "Entregar las hojas #1 a #9 a la bibliotecaria", "estado": "existente", "arte": {"tipo": "props", "ids": ["hoja_historia", "libro_historia"]}}, "AR-01": {"codigo": "AR-01", "nombre": "M.A.D.O.", "faccion": "Argentek", "funcion": "coleccionable", "soporteEsperado": "grilla", "comoSeDesbloquea": "Mapa marcado con la ubicación exacta de la base abandonada y texto explicativo", "estado": "existente", "arte": {"tipo": "props", "ids": ["mapa_mado"]}}, "AR-02": {"codigo": "AR-02", "nombre": "Proyecto Jano", "faccion": "Argentek", "funcion": "coleccionable", "soporteEsperado": "grilla", "comoSeDesbloquea": "Carpeta de documentos o pizarrón en la pared", "estado": "existente", "arte": {"tipo": "props", "ids": ["carpeta_jano", "pizarron_jano"]}}, "AR-03": {"codigo": "AR-03", "nombre": "Estampita del Gauchito Gil", "faccion": "Argentek", "funcion": "coleccionable", "soporteEsperado": "grilla", "comoSeDesbloquea": "Pickup", "estado": "existente", "arte": {"tipo": "props", "ids": ["estampita_gauchito"]}}, "AR-04": {"codigo": "AR-04", "nombre": "La máquina y la mentira", "faccion": "Argentek", "funcion": "coleccionable", "soporteEsperado": "grilla", "comoSeDesbloquea": "Documento asociado al Proyecto Jano, prop o interactuable. Responde las preguntas de AR-02", "estado": "existente", "arte": {"tipo": "props", "ids": ["doc_maquina"]}}, "AMB-01": {"codigo": "AMB-01", "nombre": "Portal o cabina de Argentek", "faccion": "Argentek", "funcion": "ambiental", "soporteEsperado": "grilla", "comoSeDesbloquea": "Ambiental: se cuenta con decorado, props y diálogos, sin registro", "estado": "existente", "arte": {"tipo": "props", "ids": ["portal_argentek"]}}, "AMB-02": {"codigo": "AMB-02", "nombre": "Folleto o cartel publicitario de Argentek", "faccion": "Argentek", "funcion": "ambiental", "soporteEsperado": "grilla", "comoSeDesbloquea": "Ambiental: se cuenta con decorado, props y diálogos, sin registro", "estado": "existente", "arte": {"tipo": "props", "ids": ["folleto_argentek"]}}, "AMB-03": {"codigo": "AMB-03", "nombre": "Base abandonada", "faccion": "Argentek", "funcion": "ambiental", "soporteEsperado": "grilla", "comoSeDesbloquea": "Ambiental: se cuenta con decorado, props y diálogos, sin registro", "estado": "existente", "arte": {"tipo": "props", "ids": ["base_abandonada"]}}}}
+</script>
+
+<!-- ================= SHOWCASE NARBs · DEMO DE FORMATO ================= -->
+<!-- Ejemplo de formato pixel-art-master-3000. NO asignado a ningún NARB.
+     Reemplazá PEGAR_JSON_AQUI por el JSON adjunto (patron_128x128.json). -->
+<script type="application/json" id="showcase-demo-json">{
+"format": "pixel-art-master-3000",
+"version": 1,
+"width": 128,
+"height": 128,
+"transparentIndex": -1,
+"paletteType": "game-global",
+"palette": ["#8B6B4A","#8D9094","#6B7278","#FFB300","#A53A3A","#3A5A8A","#D6B73A","#C53A27","#3B6FE0","#D3A928","#7DD34A","#4CAF50","#FF9800","#F44336","#C4A574","#8B5A2B","#9AA2AB","#7C828A","#6B4A2A","#6D7278","#808080","#FFD700","#3D8B3D","#FF6600","#5A5A5A","#3D5A3D","#F4EFE4","#D9CBB5","#F5F5F5","#FF4444","#33FF66","#0B0E0B","#12160F","#D6FFD6","#558855","#66FF99","#3F7A35","#7A5C3A","#8A8A4A","#4A3A2A","#3A3A3E","#C8C0A8","#C8B878"],
+"data": [
+[27,27,27,27,27,41,27,41,41,41,27,41,41,28,40,21,21,21,21,21,21,21,21,21,21,21,21,21,31,6,16,27,27,41,41,27,27,41,27,27,16,1,40,40,40,40,24,40,40,40,40,40,40,40,40,40,40,24,40,40,40,40,40,40,40,40,40,40,40,40,40,40,14,41,41,16,27,27,27,27,27,41,27,27,27,27,27,27,27,27,27,27,27,41,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,18,18,37,14,14,14,27],
+[27,27,42,6,6,6,6,6,7,7,6,6,31,31,21,21,21,21,21,21,21,6,21,21,21,21,21,32,7,7,7,21,7,7,7,7,7,7,7,7,7,7,6,6,6,6,39,39,25,40,40,40,40,40,40,32,40,40,40,40,40,32,32,40,40,40,40,40,40,40,40,40,32,14,14,41,41,41,41,27,27,41,27,27,41,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,39,37,37,37,37,0,41],
+[27,27,42,4,4,7,4,4,7,7,7,4,6,21,21,21,21,21,21,21,31,40,31,21,21,6,4,7,7,7,7,4,7,7,7,7,7,7,7,7,7,7,7,7,7,7,31,40,39,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,14,14,16,16,16,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,39,37,37,41],
+[27,27,6,4,26,26,26,26,26,26,31,21,21,6,21,21,21,21,21,31,31,31,31,21,31,4,7,26,26,14,26,26,26,26,26,26,26,4,26,26,26,26,26,26,26,7,6,40,40,40,40,40,40,40,40,32,40,32,40,40,40,32,40,40,40,40,32,40,32,40,40,40,40,40,40,40,14,14,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,37,41],
+[27,27,6,4,26,26,26,7,26,1,6,21,31,31,40,21,21,6,6,31,31,39,21,31,27,7,7,26,26,7,7,26,26,26,26,7,7,4,26,26,26,27,7,7,4,7,6,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,14,14,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,41],
+[27,27,4,4,26,26,26,4,6,6,6,31,31,31,31,21,6,32,31,31,6,21,31,26,26,7,7,26,26,7,7,7,26,26,26,7,7,7,26,26,26,7,7,7,7,7,6,41,40,40,40,40,40,40,40,40,40,40,40,32,40,32,40,40,40,32,32,32,32,32,32,32,40,40,32,40,40,40,40,39,14,41,41,27,27,41,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,41],
+[27,27,7,4,26,26,31,31,21,40,31,20,40,21,21,31,40,31,31,6,21,31,26,26,26,26,7,26,26,7,4,13,26,26,26,29,7,4,26,26,26,7,7,7,7,7,6,16,41,40,40,40,40,39,39,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,39,14,14,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,41],
+[27,41,4,4,26,31,6,21,6,31,31,31,6,21,31,31,40,31,21,40,4,26,26,26,26,26,7,26,26,7,7,7,26,26,26,7,7,7,26,26,26,27,7,7,7,7,6,41,16,27,41,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,32,40,32,14,41,41,16,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,41],
+[27,41,4,4,31,21,6,31,31,31,31,21,6,39,31,31,31,21,31,24,7,26,26,26,26,26,26,26,26,7,7,7,26,26,26,7,7,13,26,26,26,26,26,26,26,7,6,27,16,16,28,27,40,40,40,32,39,39,39,25,40,32,32,32,32,32,40,32,32,32,32,32,32,32,32,32,32,32,40,40,32,40,40,32,32,14,41,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,41],
+[27,27,6,40,21,6,31,31,31,31,21,31,31,31,40,21,21,40,4,7,7,26,26,4,26,26,26,26,26,7,7,7,26,26,26,7,7,7,26,26,26,4,7,7,7,7,6,16,16,16,16,16,16,40,40,40,40,25,39,39,0,24,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,39,14,41,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,28,32,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,14],
+[27,1,40,21,31,31,31,31,31,21,31,31,31,31,21,21,31,7,7,7,7,26,26,7,26,26,26,26,26,7,7,7,26,26,26,7,7,7,26,26,26,7,7,7,7,7,16,16,16,16,16,16,16,41,41,40,40,32,32,39,39,0,0,40,40,32,32,32,32,32,32,32,32,32,32,32,32,32,40,32,40,40,40,40,40,32,32,14,14,27,16,27,27,27,27,41,27,27,16,27,27,27,27,27,27,27,27,28,40,31,31,31,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+[20,6,21,6,21,40,31,21,21,6,31,31,31,21,31,31,14,7,7,7,7,26,26,7,7,26,26,26,26,7,7,7,26,26,26,7,7,7,26,26,26,7,7,7,7,7,16,16,16,16,16,16,16,16,16,16,40,40,40,40,39,39,0,0,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,32,32,14,14,16,27,27,41,27,41,41,41,27,27,27,27,27,27,27,27,27,28,24,32,32,32,32,0,0,0,0,0,0,0,0,0,0,0,0,0,41],
+[42,21,21,21,21,21,21,21,31,31,42,31,21,31,26,26,14,7,7,7,7,26,26,7,7,26,26,26,26,7,7,7,26,26,26,7,7,7,26,26,26,7,7,7,7,7,21,16,16,16,16,16,16,16,16,16,16,16,40,32,32,32,25,25,38,25,40,40,40,40,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39,39,14,14,14,41,41,41,41,41,27,27,16,41,16,27,41,41,27,27,27,27,16,32,32,32,31,32,41,0,0,0,0,0,0,0,0,0,0,41],
+[6,6,21,21,21,21,31,31,38,31,21,21,40,26,26,26,26,7,7,7,7,26,26,29,7,26,26,26,26,7,7,29,26,26,26,7,7,4,26,26,26,4,7,7,7,7,21,16,16,16,16,16,16,16,16,16,16,16,16,40,40,40,40,39,39,0,0,32,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,40,32,40,32,39,39,14,14,14,0,0,0,37,0,0,37,37,37,37,27,27,16,16,0,27,27,27,41,41,27,27,41,0,0,0,0,0,0,0,0,0],
+[6,21,21,21,21,31,6,31,31,21,6,32,7,26,26,26,26,26,26,26,7,26,26,7,7,7,26,26,26,7,7,29,26,26,26,7,7,7,26,26,26,26,26,26,26,7,21,16,16,16,16,16,16,16,16,16,16,16,16,28,40,32,32,32,25,25,0,25,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,40,32,14,0,14,0,0,37,37,39,39,39,37,37,37,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,0,0,0,0,0,0],
+[6,21,21,21,31,21,31,21,21,31,4,7,7,26,26,26,26,26,26,26,7,26,26,7,7,7,4,26,26,7,7,7,26,26,26,7,7,7,26,26,13,26,26,26,4,7,21,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,40,40,32,40,39,39,37,24,32,31,31,40,40,31,31,31,40,31,40,40,32,32,32,40,40,32,32,32,32,32,39,39,32,32,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,32,0,0,0,0],
+[6,6,21,6,32,6,6,21,31,4,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,3,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,32,32,32,32,39,37,37,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,32,40,40,32,39,39,39,40,39,39,39,0,39,32,39,39,40,32,32,40,32,32,39,32,40,32,32,32,32,32,32,31,39,0,0],
+[6,6,39,31,38,31,21,31,7,7,7,7,7,7,26,7,7,7,7,26,7,13,7,7,7,7,7,26,27,26,7,7,7,7,27,27,7,26,7,26,27,7,7,7,7,7,3,16,27,27,16,16,16,16,16,16,16,16,16,16,16,16,27,16,40,40,32,32,39,39,39,0,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,32,32,32,32,32,32,32,39,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,32,32,32,32,32,32,32,20],
+[6,21,21,31,31,21,31,4,7,4,7,7,4,4,4,7,4,7,29,4,7,4,7,7,4,4,4,7,4,4,4,4,4,7,4,7,7,4,7,4,4,7,4,7,7,7,41,16,16,16,16,16,16,16,16,16,28,16,16,16,16,16,28,27,28,28,40,32,32,40,39,39,0,0,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,32,32,32,32,32,40,32,32,32,32,32,32,32,32,39,32,32,32,32,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,40],
+[6,6,21,21,21,31,4,4,4,4,7,7,4,7,7,4,4,7,7,4,7,4,4,7,4,4,4,4,4,4,4,7,4,39,39,7,7,4,7,4,7,4,4,4,7,7,3,16,16,27,16,16,16,16,16,16,16,16,16,16,16,16,28,28,28,28,28,39,32,32,32,39,39,0,0,0,32,31,31,0,37,37,37,0,32,32,32,32,32,40,40,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,31,32,32,32,32,31,31,32,32,31,32,31,32,32,32,40],
+[6,6,21,21,4,7,7,7,4,4,4,4,4,4,4,4,7,4,4,4,4,4,4,4,4,4,4,4,4,4,7,4,4,4,4,4,4,4,4,4,7,7,7,7,7,7,21,16,27,16,16,16,16,16,16,16,16,16,28,28,16,27,27,28,28,28,26,16,16,32,32,32,31,39,39,39,37,37,37,37,39,39,39,39,39,39,37,32,32,40,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40],
+[6,21,40,4,4,4,4,4,4,4,4,4,4,4,4,7,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,7,4,4,9,27,41,27,16,28,16,28,28,16,16,16,28,16,16,27,27,27,28,28,27,28,16,27,32,40,39,39,39,39,39,39,39,39,39,39,39,39,32,32,32,37,39,24,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,31,31,32,32,32,32,32,40,32,31,31,31,32,41],
+[6,40,42,7,7,7,7,7,6,6,7,7,6,6,7,7,7,7,7,7,7,6,7,7,7,7,7,6,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,6,41,16,16,16,16,27,27,16,16,16,16,16,28,28,16,16,28,16,16,16,16,16,28,16,20,39,39,40,39,39,39,39,32,32,32,40,32,32,40,32,32,32,39,39,32,32,32,32,32,32,32,32,32,14,14,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32],
+[40,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,28,27,16,16,27,27,16,41,16,16,16,16,41,41,16,16,16,16,16,16,16,16,16,16,16,16,27,27,14,16,41,16,16,16,16,27,28,28,16,28,16,16,16,28,16,16,16,16,16,16,41,27,16,16,20,39,39,39,39,32,32,32,32,32,40,40,32,32,32,32,32,32,32,32,39,39,39,32,32,32,32,31,31,14,14,15,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,31,40,32,32,40,31,31,40],
+[27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,14,42,42,14,14,14,14,41,41,41,27,16,16,16,16,16,16,16,16,16,27,27,16,16,14,15,14,41,27,16,27,27,27,28,28,16,16,16,16,16,16,16,16,16,16,27,28,28,28,16,16,18,39,40,40,32,31,32,31,31,31,32,32,32,32,32,31,31,40,40,40,40,39,40,40,40,14,9,14,14,7,15,15,40,40,40,40,40,40,32,40,40,40,32,40,40,40,40,40,32,32,40,40,40,40,40,40,40,40],
+[27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,16,14,14,14,14,14,14,14,14,14,14,14,14,41,16,16,16,16,16,16,16,16,27,27,16,16,16,27,15,15,15,27,16,16,16,27,27,28,27,16,16,16,16,16,16,16,16,16,16,16,16,28,16,16,0,39,39,32,32,32,32,32,32,32,32,32,32,32,32,31,31,32,32,32,32,40,32,40,39,39,14,9,9,9,9,9,9,39,32,40,40,32,0,40,0,31,9,14,31,31,32,32,32,40,40,40,32,32,24,39,0,40,40],
+[27,27,27,27,27,27,27,27,27,27,27,27,41,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,41,16,16,16,16,16,16,27,16,16,16,27,27,15,15,15,27,16,27,16,16,16,28,28,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,39,32,31,31,31,31,31,31,32,31,31,31,31,31,31,31,31,31,31,31,40,40,40,40,15,14,9,9,9,9,9,9,14,14,40,40,15,15,40,39,39,39,39,18,4,14,14,15,31,40,40,39,24,39,40,40,39,14],
+[26,27,27,27,27,27,27,27,27,27,14,14,14,14,14,14,14,14,14,14,14,14,14,14,41,14,14,14,14,14,0,16,16,27,27,16,16,16,27,27,14,14,14,9,9,14,27,41,27,16,27,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,39,32,32,32,32,32,32,32,32,32,32,32,31,31,31,31,32,32,32,32,32,32,32,32,14,14,14,9,9,9,9,9,9,14,32,32,32,32,32,32,32,32,40,40,40,40,40,40,39,40,40,40,24,40,40,39,40,40],
+[27,27,27,27,27,27,27,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,41,16,41,14,14,14,14,14,0,16,16,28,16,16,14,9,9,9,9,9,14,15,15,15,16,16,16,16,16,16,16,16,41,16,16,16,16,16,16,16,16,16,16,16,27,16,39,39,39,15,15,15,15,39,39,32,31,32,32,31,32,31,31,31,31,40,40,40,40,40,40,15,15,14,9,12,9,9,9,14,14,40,31,40,40,40,40,40,40,40,40,40,40,40,31,39,40,40,40,24,39,40,39,40,41],
+[27,16,27,27,27,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,16,27,27,0,14,14,14,0,14,0,16,41,16,9,9,9,9,9,9,15,15,15,15,15,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,32,14,14,14,14,15,15,15,15,15,18,15,15,15,15,15,39,31,31,32,32,32,32,31,14,14,9,9,9,9,9,9,15,15,14,14,14,32,31,40,32,32,40,25,40,25,25,25,40,32,40,40,40,40,40,24,40,20],
+[27,27,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,27,27,41,16,0,14,0,0,0,14,0,16,14,9,9,9,15,15,9,15,15,15,15,15,16,27,41,16,16,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,32,14,14,15,15,15,15,15,15,15,15,15,15,15,15,15,15,39,32,40,40,40,40,39,15,15,15,15,15,15,15,15,15,15,39,39,15,14,14,14,42,39,40,40,40,40,40,32,32,40,32,40,24,40,40,39,39,20],
+[14,14,14,14,14,0,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,41,27,16,41,16,16,37,14,0,0,0,14,0,14,14,9,9,9,14,15,15,15,15,15,15,27,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,39,14,14,15,15,15,15,15,15,15,15,15,15,15,15,15,15,39,32,31,32,31,40,32,39,39,18,15,15,15,15,15,15,40,40,40,40,40,40,40,40,40,40,18,39,39,39,40,40,40,40,40,24,40,40,40,40,39],
+[14,14,0,0,14,14,14,14,14,14,14,14,14,27,27,14,14,14,14,14,14,14,41,41,41,16,16,16,16,37,0,0,0,0,0,15,15,15,15,15,15,15,15,15,18,15,15,16,16,16,16,16,16,41,41,16,16,16,16,16,16,16,41,41,16,16,16,16,16,39,39,14,15,15,15,14,14,14,15,15,15,15,15,15,15,15,15,39,32,32,32,32,32,32,41,39,0,15,15,15,15,15,15,14,40,40,40,39,24,25,39,40,40,18,18,39,39,39,39,40,39,39,40,39,25,40,40,40],
+[14,0,14,14,14,14,14,14,14,14,14,27,27,27,27,14,14,14,14,14,14,14,41,41,27,41,16,16,16,41,14,0,0,0,0,0,15,18,39,15,18,15,18,18,4,15,15,16,16,16,16,16,16,16,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,14,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,39,31,31,31,31,32,16,0,15,15,15,15,15,15,15,14,40,40,40,40,40,40,40,40,18,18,18,39,39,39,39,18,18,39,40,39,39,39,40,39],
+[14,14,14,14,14,14,14,14,14,27,27,27,27,27,27,14,14,14,14,14,14,14,27,27,41,27,27,27,27,16,0,14,0,0,0,0,18,18,39,39,39,18,18,15,15,15,15,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,14,14,39,32,32,32,39,18,15,39,39,39,32,32,32,39,18,15,15,32,32,32,32,18,27,41,0,0,15,15,15,15,14,27,27,39,39,32,32,32,39,32,18,18,18,18,18,39,39,39,18,39,32,37,39,39,32,20],
+[41,14,14,14,14,14,14,27,27,27,27,27,27,27,41,14,14,14,14,14,14,14,41,16,41,27,27,27,41,16,27,0,14,0,0,0,0,18,18,15,15,15,15,15,15,15,16,16,16,16,16,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,14,0,39,32,31,31,39,15,15,39,39,39,39,31,39,39,18,15,15,31,31,39,18,18,16,16,0,18,18,18,15,39,37,14,27,27,40,40,32,39,32,32,18,18,18,18,39,39,39,39,18,39,39,0,39,39,39,39],
+[14,14,14,14,27,27,27,27,27,27,27,27,14,42,27,14,14,14,14,14,14,14,41,41,41,27,41,41,41,27,41,0,0,14,0,14,14,0,18,18,15,15,15,15,18,41,16,41,16,41,16,27,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,39,0,0,18,39,39,18,15,15,15,18,18,18,18,15,15,15,15,0,32,18,18,18,37,16,16,0,15,18,32,32,32,39,0,39,27,39,25,39,24,39,39,18,18,18,18,18,39,39,39,39,39,37,0,38,38,25,37],
+[14,14,27,27,27,27,27,27,27,27,27,14,14,14,27,14,14,14,14,14,14,14,41,27,41,16,27,27,27,16,27,27,0,14,0,0,0,0,0,18,4,15,18,37,39,41,41,41,27,27,41,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,0,14,15,15,15,15,15,14,14,15,15,15,15,15,15,15,15,15,15,15,15,15,4,27,16,16,16,39,32,32,31,32,32,32,31,32,32,32,39,39,40,18,18,18,18,18,18,18,18,18,18,39,37,0,0,0,37,37],
+[27,27,27,27,27,27,27,14,14,14,14,14,14,14,41,14,14,14,14,14,14,14,14,27,27,16,16,16,27,27,27,27,41,0,14,0,0,0,0,0,18,39,18,18,24,16,41,27,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,14,15,15,15,15,15,14,15,15,15,15,15,15,15,15,15,15,15,15,15,15,0,41,27,27,16,32,32,32,32,32,32,32,32,32,32,32,32,32,39,39,18,18,18,18,18,18,18,18,18,32,38,38,38,38,38,0],
+[27,27,27,27,27,41,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,41,27,16,16,16,27,16,16,27,16,0,14,14,14,0,0,0,39,39,39,32,39,39,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,15,15,15,15,15,14,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,41,16,41,16,16,32,32,32,32,32,32,32,32,32,32,32,32,39,39,39,39,18,18,18,18,15,18,18,18,37,0,0,38,38,38,38],
+[26,27,27,27,27,27,0,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,27,41,41,41,16,16,27,41,27,27,14,0,14,0,0,14,0,0,39,32,32,39,39,41,41,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,15,15,15,0,39,15,15,39,18,15,15,15,15,15,15,15,15,15,15,39,27,41,27,27,41,32,32,31,31,31,32,32,32,32,32,32,32,39,39,39,39,39,39,15,15,15,15,15,39,38,0,38,38,38,38,38],
+[27,27,26,26,27,41,0,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,27,27,41,41,27,27,27,27,27,27,27,14,0,14,0,0,0,0,0,32,32,32,39,16,41,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,27,27,0,15,18,39,39,31,32,32,39,32,39,18,15,15,15,15,15,15,15,39,39,27,27,27,41,16,32,32,32,32,32,32,32,32,32,32,32,32,39,39,39,39,39,39,15,15,15,15,39,0,38,38,14,38,38,38],
+[27,27,26,26,31,27,38,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,27,27,27,27,27,27,27,27,27,27,27,14,37,14,14,0,37,0,0,32,32,32,39,16,16,41,41,41,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,27,27,41,16,0,0,39,31,31,31,32,32,32,32,32,31,39,15,15,15,15,15,39,39,39,39,39,39,0,0,32,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39,18,18,39,38,38,38,14,38,38,38],
+[27,27,40,32,40,27,27,14,38,38,14,14,14,14,14,27,38,38,38,14,14,14,14,41,41,27,27,27,41,27,27,27,27,14,14,14,37,14,0,0,0,0,0,32,32,32,39,16,16,16,41,16,16,16,16,16,16,16,16,16,41,16,16,16,16,16,16,16,16,16,27,16,0,37,39,39,39,39,18,39,39,18,18,18,18,18,18,18,37,15,32,39,39,39,39,39,18,27,27,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39,39,39,39,18,18,38,0,38,14,14,38,38,0],
+[27,26,20,20,1,0,27,27,38,38,27,27,27,14,14,41,14,14,14,14,14,14,42,14,14,14,14,14,14,14,14,14,14,14,14,14,37,0,14,0,0,0,0,32,32,32,39,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,27,27,27,27,27,27,27,27,27,18,18,18,18,39,39,39,18,18,15,15,18,18,18,39,39,39,39,39,39,39,39,39,39,39,39,39,27,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39,39,18,18,0,38,14,14,14,38,38,0],
+[27,26,26,41,14,14,27,27,14,14,38,14,14,14,14,14,14,38,0,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,39,14,37,39,39,0,39,32,32,32,39,16,16,16,16,27,16,16,16,16,16,16,16,16,16,16,16,27,27,16,28,27,27,27,16,28,27,37,37,37,37,15,15,15,15,15,15,18,39,39,39,32,39,39,39,39,39,39,39,39,39,39,39,39,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,40,39,39,0,38,14,14,14,14,38,38],
+[27,27,14,14,14,14,14,14,14,14,14,38,38,14,14,14,38,0,38,0,0,14,14,14,14,14,14,14,14,14,14,14,14,14,38,0,38,37,14,0,37,37,0,0,32,32,32,40,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,41,16,16,16,16,0,37,37,39,39,39,18,18,18,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,32,32,32,32,32,32,32,32,31,31,31,31,31,32,40,39,39,39,0,0,38,38,38,14,38,38],
+[14,14,14,14,14,14,38,14,38,38,38,38,14,14,38,38,38,38,38,38,38,38,38,38,38,0,0,14,14,14,14,14,14,0,0,38,0,38,39,14,37,37,37,0,39,32,32,40,16,41,41,41,41,41,16,41,41,41,41,16,16,16,16,27,27,41,41,41,41,41,16,37,39,39,39,37,39,40,39,40,32,32,39,39,39,39,39,39,39,39,39,39,39,39,32,32,32,32,32,32,32,40,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39,39,38,14,14,38,38,38],
+[14,14,14,14,14,14,14,14,14,14,38,14,14,14,14,38,38,38,38,38,38,38,38,38,38,0,38,0,0,0,0,0,0,0,0,0,0,0,0,39,37,37,39,39,0,31,32,40,41,41,41,41,27,27,16,16,16,16,16,16,16,16,16,27,27,27,27,16,41,24,37,39,40,39,40,40,40,40,40,39,39,39,39,39,39,39,39,39,39,39,39,32,32,39,39,39,39,39,39,39,39,39,39,32,32,31,31,31,31,32,32,32,32,32,32,32,32,32,32,32,39,32,39,38,14,38,38,0],
+[14,14,14,14,14,14,14,14,14,14,14,14,14,14,38,38,38,38,38,38,38,0,0,0,38,38,0,0,0,0,38,0,0,0,0,0,0,0,0,0,0,37,39,39,0,39,32,32,41,16,41,41,27,41,16,41,27,27,16,16,16,16,16,16,16,41,28,41,39,39,32,0,14,0,20,32,32,39,39,39,39,39,39,39,39,39,39,39,32,32,32,32,39,32,32,39,39,32,39,39,32,39,39,39,32,32,32,32,31,31,32,32,32,32,32,32,32,32,32,32,32,32,32,39,38,38,38,38],
+[14,14,14,14,38,38,38,38,14,38,38,14,38,38,14,38,38,38,38,38,38,38,0,0,0,0,0,0,0,0,0,0,0,0,37,37,37,0,0,0,14,37,39,39,37,37,32,32,39,16,41,41,16,16,41,16,16,16,27,27,27,16,27,27,27,27,37,39,39,32,0,0,39,32,32,39,39,39,39,39,39,39,39,39,39,39,32,31,39,39,32,32,32,39,39,32,39,32,32,32,32,32,39,39,32,31,32,31,31,31,32,32,31,32,32,32,32,32,32,32,32,32,32,32,32,0,0,14],
+[14,14,14,38,38,38,38,38,38,38,38,14,38,38,38,38,38,38,38,38,38,38,38,38,38,38,0,38,0,0,0,0,0,0,0,0,0,37,37,39,39,39,39,39,39,0,0,32,32,32,16,25,39,39,39,16,41,16,27,41,27,16,27,27,16,24,39,32,32,32,24,32,31,39,39,39,39,39,39,39,39,39,39,31,32,40,32,0,37,39,40,32,32,32,32,24,32,32,32,32,32,40,32,32,40,32,32,32,32,31,31,31,31,31,31,32,32,32,32,32,32,32,32,32,32,1,39,0],
+[14,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,37,37,37,37,37,37,0,37,0,0,37,0,0,0,0,0,0,0,0,0,0,0,0,0,32,32,32,32,32,32,39,39,39,39,16,16,27,41,28,20,37,39,39,32,32,32,32,39,39,39,39,39,39,39,39,39,39,32,31,32,39,39,37,37,39,32,32,32,40,39,32,32,32,32,32,32,32,32,32,32,32,31,32,32,32,32,31,32,31,31,31,31,32,32,32,32,31,31,40,32,32,1,24,0],
+[14,14,38,21,6,21,21,21,21,21,21,6,21,21,6,21,21,38,25,0,38,38,0,38,0,0,0,0,0,38,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,14,32,32,32,32,32,32,32,32,32,39,16,16,27,20,39,39,39,39,32,32,32,39,39,39,39,39,39,39,39,39,39,31,31,32,32,0,0,39,39,32,31,32,32,32,31,32,32,32,32,32,32,32,32,32,32,31,31,32,31,32,32,31,32,32,32,32,32,32,31,31,31,31,31,32,32,32,32,20,39],
+[27,41,14,6,21,21,21,21,21,21,6,6,21,21,6,21,21,38,38,38,38,0,38,38,38,38,38,38,0,0,0,38,0,0,37,0,0,37,0,37,37,37,37,0,0,37,0,0,38,14,32,32,32,32,32,32,32,32,32,32,32,0,39,39,39,39,32,32,39,39,39,39,39,39,39,39,39,39,39,32,32,0,0,0,0,27,39,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,31,31,32,32,31,32,32,32,32,32,32,32,32,32,31,31,32,32,32,32,32,32,32,20,24],
+[14,0,0,21,21,21,21,21,21,21,6,6,6,6,6,6,21,38,38,38,0,37,37,37,37,37,37,37,37,37,37,37,0,37,0,0,0,37,0,0,0,37,37,0,37,0,0,0,0,0,14,32,32,31,31,32,31,31,31,31,39,39,39,39,32,31,31,39,39,39,39,39,39,39,39,39,39,39,31,0,0,0,37,0,41,39,39,31,31,39,31,31,32,32,31,31,32,32,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,40,31,31,31,31,31,31,31,40,32,32,40,20,40],
+[0,0,0,6,6,0,6,6,37,0,38,37,38,0,0,38,6,38,0,0,0,0,0,0,0,38,38,38,38,37,0,0,37,0,37,37,37,0,37,38,0,0,0,0,37,0,0,0,0,0,14,14,32,32,32,32,32,31,31,32,39,39,39,40,32,24,39,39,39,39,39,39,39,39,39,39,32,32,39,32,39,32,39,27,32,39,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,31,31,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,1,39],
+[0,0,0,21,21,6,21,21,6,21,21,21,6,21,21,21,21,6,21,21,21,21,21,6,21,21,21,21,21,0,0,0,37,0,37,37,37,37,37,37,37,37,38,0,0,0,0,0,0,0,0,0,14,14,31,31,31,31,40,32,32,32,31,31,39,39,39,39,39,39,39,39,39,39,39,32,31,31,24,0,20,40,32,24,39,39,31,32,31,31,31,31,31,32,32,31,31,31,31,31,31,31,31,32,32,31,31,31,31,31,31,31,31,31,31,40,32,32,32,32,31,31,31,31,32,32,40,40],
+[0,0,0,21,21,21,21,21,6,21,6,21,6,21,21,21,21,21,21,21,21,21,21,37,21,37,21,6,21,37,37,37,37,38,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,0,0,0,0,27,27,31,31,32,32,32,32,32,39,39,39,39,39,39,39,39,39,39,39,32,32,0,0,0,0,0,24,32,32,39,32,32,32,40,31,32,32,32,32,32,31,31,31,32,32,32,32,32,32,32,32,31,31,31,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39],
+[0,0,0,21,21,6,21,21,6,21,21,21,21,21,21,21,6,6,21,21,6,6,21,37,21,37,21,21,38,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,37,0,0,0,14,42,27,42,14,32,32,39,39,39,39,39,39,39,39,39,39,32,32,32,32,0,0,37,37,25,32,39,32,40,31,32,32,32,32,31,31,32,32,32,31,31,31,31,31,31,32,32,32,32,32,32,31,31,31,31,31,31,32,31,31,31,31,31,31,31,31,31,31,31,32,14,27],
+[0,0,0,37,38,38,37,37,37,38,6,37,37,25,37,38,37,37,38,38,38,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,0,0,14,42,14,14,14,14,41,41,39,32,39,39,39,39,39,39,39,32,32,32,32,39,25,25,32,39,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,31,31,32,32,32,32,32,32,32,31,31,31,31,31,31,31,31,31,31,31,31,32,32,32,32,27,14,14,14],
+[0,0,37,21,21,21,21,21,21,6,21,21,6,21,21,21,21,21,21,21,21,21,6,21,21,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,0,14,0,0,14,42,14,27,14,14,41,14,14,41,41,41,41,41,41,14,41,41,41,41,41,41,41,20,27,41,41,41,31,41,27,31,27,31,31,31,32,31,31,31,31,32,31,32,32,31,32,32,32,32,32,31,31,31,31,31,32,31,31,31,31,31,31,31,0,25,25,37,37],
+[0,0,6,21,21,21,21,21,21,6,21,21,21,21,21,21,21,21,21,21,21,6,21,21,21,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,0,0,14,14,14,14,0,0,27,27,27,27,27,14,27,27,27,27,27,27,27,27,41,14,14,14,41,41,41,41,41,41,41,27,27,27,27,27,27,41,20,20,20,24,24,39,40,32,31,31,31,31,32,31,31,31,31,31,31,31,31,31,31,31,31,32,39,39,39,39,37],
+[0,0,37,21,21,21,21,21,21,21,6,21,21,21,21,21,6,21,21,6,21,21,21,21,21,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,38,0,0,0,0,0,37,0,0,0,0,0,0,0,27,27,27,27,41,27,27,27,27,27,27,27,27,27,27,41,41,41,41,41,41,41,41,41,41,41,41,41,41,41,20,0,39,39,39,32,31,31,40,31,31,32,32,32,31,32,31,31,31,32,39,39,39,39,37],
+[0,0,24,37,37,37,25,37,6,25,37,37,38,37,38,38,37,37,38,37,37,25,25,6,6,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,0,37,37,0,0,0,0,0,0,0,0,0,39,39,27,27,27,27,27,39,0,0,0,0,0,0,0,0,0,0,0,37,0,37,37,37,37,37,39,39,39,39,39,39,39,39,39,32,32,32,31,32,31,31,31,31,31,31,31,31,31,31,32,39,39,39,39,39,0],
+[0,0,37,21,6,6,21,21,21,21,21,21,25,21,6,21,21,21,6,21,6,21,21,6,21,21,37,37,25,25,25,25,37,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,37,37,37,0,37,0,0,39,39,27,27,27,27,27,39,0,0,0,0,0,0,0,0,0,0,0,37,37,37,37,37,37,37,37,39,39,39,39,39,39,39,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,39,39,39,39,39,39,39],
+[20,20,39,21,21,38,21,21,21,21,6,21,25,21,6,21,21,6,6,21,38,21,21,6,21,21,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,27,27,27,27,27,39,37,37,0,0,0,0,0,0,0,0,0,37,0,0,37,37,37,37,37,37,39,39,39,39,39,39,39,39,39,32,32,32,32,32,32,32,32,31,31,32,32,39,39,39,39,39,39,37,37],
+[0,0,25,21,21,6,21,21,21,21,21,21,21,21,21,21,6,21,21,21,6,21,21,6,21,21,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,27,27,27,27,27,39,37,37,37,37,37,0,38,37,37,0,38,37,37,37,37,37,37,37,37,37,39,39,39,39,39,39,39,39,39,39,32,32,39,32,32,32,32,32,32,39,39,39,39,39,39,39,39,37,37],
+[20,0,37,37,37,37,37,37,37,25,25,25,6,25,37,25,25,6,25,25,37,25,37,25,6,25,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,27,27,27,27,27,39,37,37,0,37,0,37,0,0,37,37,37,37,37,37,37,37,37,37,37,37,39,39,37,39,39,39,39,39,39,39,24,24,39,39,32,39,39,39,39,39,39,39,39,39,39,39,39,39,37],
+[41,0,25,37,37,37,37,37,25,37,37,37,25,37,37,25,25,25,25,25,37,37,25,37,25,37,25,25,25,25,25,25,25,25,25,25,25,25,37,37,37,37,37,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,37,37,39,39,25,27,27,27,25,37,37,0,0,37,37,0,38,37,37,37,37,37,37,37,37,37,37,37,37,25,25,25,25,39,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,37],
+[20,20,25,25,25,25,25,25,37,37,37,25,25,37,37,37,37,37,37,37,37,25,37,25,25,25,37,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,39,39,39,39,39,39,39,37,37,37,37,37,37,0,0,37,37,37,37,37,37,37,37,37,37,37,37,39,39,39,37,37,37,37,37,37,37,39,39,18,37,18,37,37,37,37,39,39,39,39,39,39,37,39,37],
+[20,20,25,25,25,37,25,37,25,25,25,25,25,25,25,25,25,37,37,37,25,37,37,37,37,25,25,25,25,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,0,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,18,37,37,37,37,37,37,37,37,39,18,18,37,37,37,37,39,39,39,39,39,39,39,39,37,37,39],
+[20,41,39,25,25,37,37,37,37,25,25,25,25,25,25,25,25,25,25,25,25,37,37,25,37,37,25,37,25,25,37,25,25,25,25,25,25,25,37,25,37,37,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37,37,37,37,37,37,37,37,37,39,37,37,37,37,37,18,37,37,37,37,37,18,18,37,39,39,37,37,37,18,37,37,37],
+[27,20,20,20,20,40,25,25,25,25,25,25,25,25,37,37,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,39,39,39,39,25,39,37,37,25,37,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,39,37,37,37,37,37,37,37,18,37,37,37,37,0],
+[41,24,24,40,32,32,24,20,39,25,25,25,25,25,25,37,25,25,25,25,25,25,25,25,25,25,25,25,39,39,39,39,39,25,39,25,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,0,0,37,37,37,37,0,37,37,37,37,37,37,25,25,37,37,37,37,37,37,0,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,39,18,37,0,37],
+[27,40,39,40,32,32,32,31,32,25,25,25,37,37,25,25,25,25,25,25,25,25,25,25,25,25,25,39,32,32,32,32,32,32,32,39,25,25,25,25,25,37,25,25,25,37,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,39,39,39,39,39,39,37,37,37,37,37,37,37,18,37,37,37,37,39,39,37,37,37,18,37,37,37,37,39,37,0,37],
+[1,24,25,39,39,32,32,32,32,25,25,25,37,37,37,25,37,37,37,25,25,25,25,25,25,25,25,32,32,32,32,32,32,32,32,32,32,25,25,25,25,25,25,32,32,32,32,39,39,25,39,39,39,25,25,25,25,25,37,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37,37,37,37,38,37,37,37,37,37,37,37,37,37,37,25,25,25,25,37,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37],
+[20,37,25,25,25,32,32,32,32,39,25,25,25,25,25,25,37,25,25,25,25,25,25,25,25,39,32,32,31,31,31,32,31,31,32,32,32,32,39,37,25,39,32,32,32,32,32,32,32,32,32,32,32,32,39,37,25,37,39,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37,37,37,37,37,37,37,37,39,39,18,37,37,37,37,37,37,37,37,37,37,37,37,39,14,31,31,25,37,37,37,37,37,37,37,37,37],
+[20,37,25,25,25,39,39,25,39,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,39,32,32,32,31,32,39,39,32,32,32,32,32,39,25,37,39,32,32,32,32,32,32,32,32,32,32,32,32,32,37,37,37,25,25,20,26,39,26,26,32,26,37,38,26,37,38,14,37,26,37,38,26,37,37,18,25,25,25,25,37,37,25,37,41,26,25,26,26,37,26,26,26,25,25,37,27,37,39,37,0,0,37,26,26,37,25,14,42,37,38,37,38,37,37,18,37,32,37,37,37,37,37],
+[20,37,37,37,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,39,32,31,32,32,39,39,25,39,39,32,32,32,39,25,25,25,25,39,39,39,39,39,39,39,32,32,32,32,39,37,25,39,39,31,26,26,26,26,26,26,26,41,26,26,26,26,26,26,26,26,26,26,26,25,26,41,26,26,37,25,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,18,26,26,42,41,37,37,37,37,37,37,37,37,37,37,37,37,39,37,37,37],
+[27,20,37,0,37,37,37,25,25,25,25,25,25,25,32,25,25,25,25,25,25,25,25,25,25,39,39,39,39,39,39,39,25,25,39,31,32,32,39,25,25,37,25,39,39,25,25,39,39,32,32,32,32,32,39,37,25,32,32,31,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,27,26,26,1,26,25,26,26,26,25,26,26,26,26,26,26,26,26,26,26,26,26,26,26,37,26,25,26,26,26,26,20,26,26,38,37,37,37,37,37,37,37,37,37,37,37,37,37,0,25,39,37],
+[27,24,39,39,37,37,37,37,37,25,25,25,39,32,32,32,32,32,32,32,32,32,32,39,39,39,25,25,39,39,25,25,39,39,32,32,32,32,39,25,25,37,25,25,25,25,25,39,32,32,32,32,39,25,37,25,39,32,31,32,26,20,26,26,26,26,26,26,24,39,25,26,26,26,26,26,24,26,26,25,26,25,26,26,24,25,26,26,26,26,20,26,26,26,24,26,26,26,20,26,37,26,25,39,1,24,26,26,26,26,25,37,37,37,37,37,37,37,37,37,37,37,37,37,0,37,37,39],
+[20,37,37,25,39,39,39,39,25,25,25,25,25,32,32,32,32,32,32,32,32,32,32,25,25,25,37,25,25,25,25,25,39,32,32,32,32,32,25,25,25,25,25,37,37,25,39,32,32,32,32,39,25,37,37,37,39,32,32,31,39,37,37,37,37,39,31,31,32,39,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37,39,37,37,39,39,39,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,25,37],
+[20,0,25,0,37,37,37,37,37,37,25,25,25,25,25,25,39,32,32,32,32,32,39,37,37,37,39,25,25,25,39,32,32,32,32,32,32,39,25,25,25,25,37,37,37,25,32,32,32,32,39,39,26,26,37,25,26,32,32,26,26,26,26,26,25,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,37,26,26,26,26,26,26,26,26,26,39,26,26,14,26,26,26,26,26,26,26,37,26,26,26,26,26,37,37,37,37,0,37,25,25,37],
+[20,24,37,25,25,39,25,25,39,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,39,39,25,39,32,32,32,32,31,32,39,39,25,37,25,25,37,25,37,37,37,32,32,32,40,32,32,26,26,26,37,26,32,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,37,26,26,26,26,26,26,26,0,26,37,26,26,26,26,26,26,26,26,26,37,26,26,26,26,26,26,37,37,37,37,37,37,37,37,37],
+[41,20,24,24,39,32,32,32,32,25,25,25,25,25,37,25,25,25,25,37,25,25,25,37,37,37,39,39,32,32,32,32,32,32,39,37,25,39,37,37,37,25,25,25,37,25,39,39,32,32,32,32,26,26,26,37,26,26,26,26,26,20,26,26,32,26,26,26,26,26,26,26,26,26,26,28,27,26,26,26,26,26,26,27,26,26,26,26,26,26,26,26,37,26,26,26,26,26,26,26,37,26,37,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,37,37,37,37,37,37,37,37,37],
+[1,20,40,24,40,32,32,32,32,39,37,37,37,25,25,25,25,25,25,25,25,39,25,39,39,39,32,32,32,32,32,32,39,39,25,39,39,39,37,37,37,39,37,37,37,37,37,37,39,39,39,32,28,32,25,37,18,37,20,39,20,39,26,39,32,40,32,32,32,31,37,25,37,37,37,26,24,26,37,25,25,25,39,37,37,37,37,37,37,37,20,37,37,37,39,37,37,37,37,25,25,25,37,37,37,37,37,39,37,37,37,37,37,37,37,37,37,37,37,18,37,37,37,37,37,37,37,0],
+[27,20,39,32,24,40,40,32,39,25,39,25,25,25,39,39,25,25,25,25,25,25,25,25,39,25,32,32,32,32,25,25,25,25,25,25,39,39,25,25,25,25,32,32,32,25,25,25,37,37,39,39,32,32,39,37,37,37,25,37,37,37,37,37,39,32,32,32,32,39,37,37,37,37,37,25,25,25,37,25,25,25,25,25,25,25,37,25,37,37,37,25,25,25,25,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,37,0,37,37,37,37,0],
+[41,20,39,40,40,40,24,20,20,39,39,39,39,39,39,39,39,39,39,39,39,25,25,25,25,39,32,32,32,32,32,32,32,32,32,39,39,39,25,25,39,39,32,32,32,32,25,37,26,26,26,26,32,32,26,26,26,26,26,39,18,26,26,26,26,26,32,32,32,26,26,26,26,26,26,37,37,37,26,26,26,26,26,26,37,37,37,26,26,26,26,26,26,26,26,37,37,37,18,26,26,26,26,26,26,26,26,26,37,37,37,37,37,37,37,37,26,26,26,26,26,26,26,37,37,37,37,0],
+[24,20,24,39,39,39,39,20,20,24,39,39,39,39,39,39,39,39,39,39,25,39,39,25,25,39,32,32,32,32,32,32,32,32,32,32,32,32,39,39,39,39,32,32,32,32,32,39,26,26,26,26,40,32,26,26,26,26,26,31,26,26,26,26,26,26,32,32,31,26,26,26,26,26,26,26,37,37,26,26,26,26,26,26,26,37,26,26,26,26,26,26,26,26,26,26,25,37,26,26,26,26,26,26,26,26,26,26,39,37,37,37,37,37,37,37,26,26,26,26,26,26,26,37,37,37,37,0],
+[41,20,24,39,39,39,37,37,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,32,32,32,32,32,32,32,32,32,31,32,32,32,39,39,39,32,32,32,32,32,32,26,26,26,26,26,40,26,26,26,26,26,31,26,26,26,26,26,26,40,32,32,26,26,26,26,26,26,26,37,37,26,26,26,26,26,26,37,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,26,37,37,37,37,37,37,37,26,26,26,26,26,26,26,37,37,37,37,0],
+[41,20,39,25,25,25,37,37,37,37,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,32,32,32,32,39,39,39,39,39,32,32,31,32,31,26,26,26,26,31,39,26,26,26,26,26,26,26,26,26,26,26,26,26,32,32,26,26,26,26,26,26,26,25,26,26,26,26,26,26,26,20,26,26,26,26,26,39,26,26,26,26,26,24,39,26,26,26,26,39,39,26,26,26,26,26,37,37,37,37,37,37,37,26,26,26,26,26,26,26,37,37,37,37,0],
+[41,20,24,24,39,25,37,37,37,37,37,37,37,37,37,25,39,37,37,37,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,32,32,26,26,26,26,26,39,26,26,26,26,39,26,26,26,26,26,26,26,26,32,39,26,26,26,26,26,26,26,37,26,26,26,26,26,26,26,20,26,26,26,26,26,37,37,26,26,26,26,26,39,26,26,26,26,1,37,26,26,26,26,26,37,37,39,37,37,37,37,26,26,26,26,26,26,26,37,37,37,37,0],
+[20,20,24,24,24,39,39,39,39,39,25,39,25,25,39,39,39,39,37,37,25,39,25,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,39,26,26,26,26,37,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,26,26,18,26,26,26,26,26,26,26,20,26,26,26,26,26,37,26,26,26,26,26,26,18,26,26,26,26,26,37,26,26,26,26,26,37,37,37,37,37,37,18,26,26,26,26,26,26,26,37,37,37,37,20],
+[20,24,24,24,24,24,39,39,39,39,39,39,39,39,39,25,25,25,39,39,39,39,39,39,39,37,25,25,39,39,39,25,39,25,25,39,39,39,39,25,39,39,25,25,25,39,25,25,26,26,26,26,26,39,26,26,26,26,39,26,26,26,26,26,26,26,26,37,37,26,26,26,26,26,26,26,37,26,26,26,26,26,26,26,25,26,26,26,26,26,25,26,26,26,26,26,26,26,26,26,26,26,26,26,37,25,25,25,25,37,37,37,37,37,25,26,26,26,26,26,26,26,26,26,20,20,39,0],
+[24,24,24,39,39,39,39,39,39,39,39,39,39,25,39,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,25,39,25,25,25,39,25,39,25,25,25,39,25,25,25,39,26,26,26,26,37,26,26,26,26,37,26,26,26,26,26,26,26,26,37,37,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,37,26,26,26,26,26,25,39,26,26,26,26,26,37,26,26,26,26,26,26,26,26,37,37,37,39,39,37,37,39,25,26,26,26,26,27,26,26,26,26,37,37,37,37],
+[24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,37,0,0,39,39,39,39,39,39,39,39,39,39,25,39,39,39,25,25,25,39,39,39,39,39,39,39,39,26,26,26,26,41,26,26,26,26,37,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,25,25,26,26,26,26,26,37,39,26,26,26,26,26,26,26,26,26,25,37,25,25,25,37,18,26,26,26,26,37,26,26,26,26,37,37,37,37],
+[20,24,24,24,24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,25,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,25,25,25,25,25,25,39,39,39,39,26,26,26,26,28,26,26,26,26,26,26,26,26,26,26,26,26,26,25,25,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,1,26,26,26,26,26,25,26,26,26,26,26,26,37,37,39,39,26,26,26,26,26,26,26,26,37,37,37,37,37,37,26,26,26,26,37,26,26,26,26,37,37,37,37],
+[20,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,37,9,9,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,39,25,26,26,26,26,26,26,26,26,25,26,26,26,26,25,26,26,26,26,28,25,26,26,26,26,26,26,26,26,26,26,28,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,25,26,26,26,26,39,26,26,26,26,26,26,37,37,37,37,37,18,26,26,26,26,39,26,26,26,26,25,37,37,37],
+[24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,9,9,15,15,39,39,39,39,39,39,39,39,39,39,39,39,39,25,25,25,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,25,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,1,26,26,26,26,26,26,37,26,26,26,26,25,39,26,26,26,26,26,37,37,37,39,25,39,26,26,26,26,26,26,26,26,26,26,37,37,37],
+[20,20,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,9,9,9,9,37,15,15,39,39,39,39,39,39,39,39,25,39,39,39,39,25,25,25,25,39,39,39,39,39,26,26,26,26,26,26,26,25,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,25,26,26,26,26,25,26,26,26,26,26,1,37,26,26,26,26,26,18,26,26,26,26,39,37,26,26,26,26,26,37,25,37,39,39,26,26,26,26,26,26,26,26,26,26,26,37,37,37],
+[20,20,24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,9,9,9,9,9,15,9,15,15,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,25,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,25,39,26,26,26,26,25,26,26,26,26,25,26,26,26,26,26,25,26,26,26,26,26,26,26,26,26,26,26,25,37,26,26,26,26,26,25,39,37,37,25,26,26,26,26,26,26,26,26,26,26,26,37,37,37],
+[41,20,24,39,39,39,39,39,39,39,39,39,39,39,39,39,15,39,15,9,15,9,9,9,9,9,9,9,9,9,9,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,39,26,26,26,26,25,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,37,39,39,37,39,26,26,26,26,26,26,26,26,26,26,26,37,37,37],
+[20,24,39,39,39,39,39,39,39,39,9,9,9,9,9,15,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,15,9,9,9,9,9,15,12,15,15,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,25,39,26,26,26,26,25,39,26,26,26,26,39,26,26,26,26,26,25,26,26,26,26,25,26,26,26,26,25,39,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,25,39,25,37,37,26,26,26,26,26,37,26,26,26,26,26,37,37,37],
+[24,20,39,39,39,39,39,39,39,39,39,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,39,39,39,39,39,39,39,39,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,25,26,26,26,26,39,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,39,37,39,39,37,0,26,26,26,26,26,39,39,26,26,26,26,37,37,37],
+[20,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,28,25,26,26,26,24,39,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,39,25,25,39,26,26,26,26,26,26,26,26,39,39,39,39,39,37,39,26,26,26,26,39,25,39,26,26,26,26,39,39,37],
+[24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,37,14,39,39,9,15,39,39,15,9,18,15,39,39,39,39,25,25,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,25,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,25,0,37,39,37,39,39,39,39,39,39,39,39,39,39,39,39,39],
+[20,20,39,39,39,39,39,39,39,39,39,39,39,39,39,39,15,9,37,39,18,15,0,14,9,9,15,9,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,25,25,39,39,39,39,39,39,25,39,25,25,25,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,25,25,26,14,25,25,37,39,37,37,37,39,39,26,18,18,18,26,39,39,39,39,18,26,14,14,14,14,39,39,37,37,39,39,37,39,39,39,39,37,39,37],
+[41,20,24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,26,26,37,39,39,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,26,26,37,37,37,39,39,39,39,39,39,37],
+[41,1,24,20,26,26,39,39,26,26,26,39,26,39,26,26,26,26,39,26,26,26,39,39,26,39,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,26,26,26,37,37,39,39,39,39,37,39,37],
+[41,41,41,26,16,26,39,39,26,1,26,26,26,26,26,1,26,26,26,26,26,26,41,26,26,26,26,26,39,39,39,39,39,39,39,25,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,26,26,26,39,37,39,39,37,37,39,39,39],
+[24,24,39,26,26,26,26,39,26,24,26,24,26,26,26,20,26,26,26,26,26,26,16,26,41,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,39,39,26,26,26,26,26,39,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,39,26,26,26,26,26,39,39,0,39,39,39,39,39,39],
+[20,20,24,0,40,31,27,39,41,39,26,39,39,27,39,41,27,26,25,39,39,26,26,26,26,25,31,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,25,39,39,39,39,39,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,39,39,40,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,39,39,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[20,20,24,26,26,26,26,39,26,39,26,26,39,26,26,26,27,26,26,26,26,26,26,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,39,39,39,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,0,39,39,39,39],
+[20,1,39,26,26,26,26,39,26,26,26,26,39,26,26,26,26,26,26,26,24,26,26,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,24,39,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[24,20,24,24,40,39,32,39,32,32,39,32,39,40,39,39,39,31,25,32,39,32,39,24,32,39,39,25,39,39,39,39,31,39,39,39,39,25,39,39,25,39,39,39,39,25,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,26,26,26,26,27,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[20,24,24,41,39,26,39,26,26,41,26,27,26,26,26,26,24,1,26,41,26,26,26,26,26,41,20,26,26,39,39,26,26,26,26,26,1,27,26,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,28,26,26,26,26,39,39,26,26,26,26,26,39,39,26,26,26,26,39,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,26,26,26,26,41,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39],
+[20,20,20,27,40,26,32,24,1,32,26,26,26,26,40,26,24,24,26,40,39,40,26,41,26,41,26,26,26,39,39,39,26,26,39,26,1,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,41,26,26,26,26,24,20,26,26,26,26,26,39,39,26,26,26,26,39,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,26,26,26,26,39,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39],
+[20,24,24,41,31,41,32,26,39,31,32,27,31,39,39,31,31,41,26,40,26,24,26,31,40,40,26,39,32,39,39,40,32,20,39,39,40,39,31,39,31,39,39,39,39,39,39,39,39,39,39,39,39,39,39,32,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,20,39,26,26,26,26,26,39,26,26,26,26,39,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[39,39,39,41,26,20,26,26,26,26,26,26,26,24,26,41,26,16,41,26,1,24,26,16,26,26,28,26,27,41,39,26,26,20,39,26,26,32,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,39,24,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[24,24,24,41,39,39,31,40,31,31,31,24,16,32,40,40,31,31,31,32,39,24,24,39,39,31,40,39,39,31,39,32,31,31,39,31,31,32,24,40,40,39,39,39,39,39,39,39,39,40,39,39,39,39,39,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[24,20,39,41,26,27,41,32,41,26,26,26,26,26,26,39,26,26,26,26,32,26,41,41,26,26,16,26,39,26,26,26,26,26,41,26,26,26,26,26,26,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,25,39,39,39,39,39,39,39],
+[39,20,40,16,26,41,1,32,28,31,26,26,26,26,26,39,26,26,26,31,32,26,27,16,31,26,31,41,39,26,26,24,26,26,41,26,26,16,31,26,41,39,39,39,39,39,39,39,39,39,39,39,39,39,39,26,26,26,26,26,39,39,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[20,24,40,20,31,31,40,40,40,26,40,40,26,39,24,24,32,26,41,1,32,39,39,39,39,39,40,39,39,40,40,40,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,40,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,39],
+[24,24,20,26,26,26,41,32,24,26,26,40,26,26,26,26,26,26,41,41,26,39,32,39,40,40,40,40,24,24,20,24,39,39,39,39,39,24,39,39,39,39,39,39,39,39,39,39,39,39,39,39,40,39,39,26,26,26,26,26,39,40,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,26,39,39,26,26,26,26,26,26,26,26,26,26,26,26,26,26,26,39,26,26,26,26,39,39,39,26,26,26,26,20,26,26,26,26,26,39,26,26,26,26,26,39,39,39,39,39,39,39,39,20],
+[19,41,40,40,24,40,40,40,40,31,40,32,40,40,40,32,40,40,40,24,40,24,24,24,24,24,24,24,24,24,20,20,24,24,24,40,24,40,24,24,39,40,24,24,24,24,24,24,24,24,24,39,39,39,39,26,26,26,26,26,39,40,26,26,26,26,26,26,26,26,26,26,40,26,26,26,26,39,39,39,26,26,26,26,24,39,39,24,26,26,26,26,26,26,39,39,39,20,24,39,39,39,24,39,39,39,24,39,39,39,39,39,39,39,39,24,24,39,39,39,39,39,39,39,39,24,24,24],
+[41,1,24,24,40,40,40,40,40,32,32,40,39,40,40,32,32,32,32,32,32,32,32,32,40,40,40,40,40,32,40,40,32,25,24,40,24,24,24,40,24,24,24,24,40,24,24,40,40,40,39,39,39,40,24,39,24,24,39,39,40,39,24,39,39,24,39,39,39,39,39,39,39,24,39,39,39,24,39,39,39,39,39,39,39,39,39,39,39,24,20,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,39,20],
+[27,41,1,40,24,24,39,40,40,40,39,24,40,40,1,20,20,24,24,24,24,20,24,20,24,24,24,24,24,20,20,24,24,39,24,20,24,40,40,40,40,40,20,24,24,24,24,24,24,24,24,24,20,20,24,24,20,24,24,24,24,24,24,39,39,39,39,39,39,24,24,24,24,24,24,39,24,24,24,24,20,20,24,24,24,20,20,24,24,24,1,31,20,39,39,39,39,1,24,39,39,24,20,20,24,20,1,24,24,20,39,39,39,39,24,39,39,39,39,39,24,24,24,24,39,39,41,39]
+]
+}
+</script>
+
+<!-- ================= SHOWCASE NARBs · MOTOR 2D ================= -->
+<script>
+(function(){
+  'use strict';
+
+  var showcaseRoot = document.getElementById('showcase-root');
+  var docRender    = document.getElementById('doc-render');
+  var docRaw       = document.getElementById('doc-raw');
+  var searchRes    = document.getElementById('search-results');
+  var corsNotice   = document.getElementById('cors-notice');
+  var displayEl    = document.getElementById('display');
+
+  var showState = {
+    filtroSoporte: 'todos',   // todos | grilla | json | ambos | montado
+    filtroEstado:  'todos',   // todos | existente | placeholder
+    data: null,
+    cartel: null,
+    resaltarCodigo: null
+  };
+
+  /* ---------- Utilidades ---------- */
+  function esc(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function parseColor(c){
+    if(!c) return null;
+    if(c === 'transparent') return null;
+    if(typeof c !== 'string') return null;
+    if(c[0] === '#'){
+      if(c.length === 4) return [parseInt(c[1]+c[1],16), parseInt(c[2]+c[2],16), parseInt(c[3]+c[3],16)];
+      if(c.length === 7) return [parseInt(c[1]+c[2],16), parseInt(c[3]+c[4],16), parseInt(c[5]+c[6],16)];
+    }
+    var m = c.match(/rgba?\(([^)]+)\)/);
+    if(m){
+      var p = m[1].split(',').map(function(x){ return parseFloat(x); });
+      return [p[0]|0, p[1]|0, p[2]|0];
+    }
+    return [255, 0, 255];
+  }
+
+  /* ---------- Carga de datos ---------- */
+  function loadShowcaseData(){
+    if(showState.data) return showState.data;
+    var el = document.getElementById('showcase-data');
+    if(!el){ showState.data = { fichas:{} }; return showState.data; }
+    try {
+      var parsed = JSON.parse(el.textContent);
+      showState.cartel = parsed.cartelBase || null;
+      showState.data = { fichas: parsed.fichas || {} };
+      if(!showState.data.fichas){ showState.data.fichas = {}; }
+    } catch(e){
+      console.error('Showcase data inválido:', e);
+      showState.cartel = null;
+      showState.data = { fichas:{} };
+    }
+    return showState.data;
+  }
+
+  function getCartelBase(){
+    if(showState.cartel === null) loadShowcaseData();
+    return showState.cartel;
+  }
+
+  function cartelDisponible(){
+    var c = getCartelBase();
+    return !!(c && !c.PENDIENTE_COPIAR_DEL_CATALOGO && c.grid && c.palette);
+  }
+
+  /* ---------- Dibujo ---------- */
+  function drawGrid(canvas, grid, palette){
+    if(!grid || !grid.length) return false;
+    var h = grid.length;
+    var w = 0;
+    for(var i=0;i<h;i++){ if(grid[i] && grid[i].length > w) w = grid[i].length; }
+    if(!w || !h) return false;
+
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+
+    for(var y=0; y<h; y++){
+      var row = grid[y];
+      if(!row) continue;
+      for(var x=0; x<row.length; x++){
+        var ch = row[x];
+        if(ch === '.' || ch === ' ' || ch === undefined) continue;
+        var col = palette && palette[ch];
+        if(!col) continue;
+        var rgb = parseColor(col);
+        if(!rgb) continue;
+        ctx.fillStyle = 'rgb('+rgb[0]+','+rgb[1]+','+rgb[2]+')';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    return true;
+  }
+
+  function drawPixelJSON(canvas, obj){
+    if(!obj || typeof obj !== 'object') return false;
+    var w = obj.width, h = obj.height;
+    var data = obj.data, palette = obj.palette, ti = obj.transparentIndex;
+    if(!w || !h || !data || !palette) return false;
+    if(!Array.isArray(data) || data.length !== h) return false;
+
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+
+    for(var y=0; y<h; y++){
+      var row = data[y];
+      if(!Array.isArray(row)) continue;
+      for(var x=0; x<row.length; x++){
+        var idx = row[x];
+        if(ti !== undefined && idx === ti) continue;
+        var col = palette[idx];
+        if(!col) continue;
+        var rgb = parseColor(col);
+        if(!rgb) continue;
+        ctx.fillStyle = 'rgb('+rgb[0]+','+rgb[1]+','+rgb[2]+')';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    return true;
+  }
+
+  function validatePixelJSON(obj){
+    if(!obj || typeof obj !== 'object') return 'No es un objeto JSON.';
+    if(typeof obj.width !== 'number' || obj.width <= 0) return 'Falta width numérico > 0.';
+    if(typeof obj.height !== 'number' || obj.height <= 0) return 'Falta height numérico > 0.';
+    if(!Array.isArray(obj.palette) || !obj.palette.length) return 'Falta palette (array de colores).';
+    if(!Array.isArray(obj.data) || obj.data.length !== obj.height) return 'data debe ser matriz de height filas.';
+    for(var i=0;i<obj.data.length;i++){
+      if(!Array.isArray(obj.data[i])) return 'data['+i+'] no es array.';
+    }
+    return null;
+  }
+
+  function makePlaceholder(titulo, detalle){
+    var div = document.createElement('div');
+    div.className = 'sc-ph';
+    div.innerHTML = '<b>'+esc(titulo || 'Pendiente')+'</b>'+
+                    (detalle ? '<span class="sc-ph-sub">'+esc(detalle)+'</span>' : '');
+    return div;
+  }
+
+  /* ---------- Render de arte según tipo ---------- */
+  function renderArte(arte, item){
+    var wrap = document.createElement('div');
+    wrap.className = 'sc-art';
+
+    if(!arte || !arte.tipo){
+      wrap.dataset.formato = 'placeholder';
+      wrap.appendChild(makePlaceholder('Pendiente', 'Soporte no definido'));
+      return wrap;
+    }
+
+    var tipo = arte.tipo;
+
+    /* --- GRILLA --- */
+    if(tipo === 'grilla'){
+      if(arte.grid && arte.palette){
+        var cv = document.createElement('canvas');
+        if(drawGrid(cv, arte.grid, arte.palette)){
+          wrap.appendChild(cv);
+          wrap.dataset.formato = 'grilla';
+          return wrap;
+        }
+      }
+      wrap.dataset.formato = 'placeholder';
+      wrap.appendChild(makePlaceholder('Pendiente', 'Grilla de caracteres + paleta local'));
+      return wrap;
+    }
+
+    /* --- JSON pixel-art-master-3000 --- */
+    if(tipo === 'json'){
+      if(arte.width && arte.height && arte.data && arte.palette){
+        var err = validatePixelJSON(arte);
+        if(!err){
+          var cv2 = document.createElement('canvas');
+          if(drawPixelJSON(cv2, arte)){
+            wrap.appendChild(cv2);
+            wrap.dataset.formato = 'json';
+            return wrap;
+          }
+        }
+      }
+      wrap.dataset.formato = 'placeholder';
+      wrap.appendChild(makePlaceholder('Pendiente', 'JSON pixel-art-master-3000'));
+      return wrap;
+    }
+
+    /* --- AMBOS --- */
+    if(tipo === 'ambos'){
+      if(arte.variantes && arte.variantes.length){
+        var vwrap = document.createElement('div');
+        vwrap.className = 'sc-variantes';
+        arte.variantes.forEach(function(v){
+          var vd = document.createElement('div');
+          vd.className = 'sc-variante';
+          vd.innerHTML = '<b>'+esc(v.faccion)+'</b><span>'+esc(v.nota || 'placeholder')+'</span>';
+          vwrap.appendChild(vd);
+        });
+        wrap.appendChild(vwrap);
+        wrap.dataset.formato = 'ambos';
+        return wrap;
+      }
+      if(arte.grilla || arte.json){
+        var stack = document.createElement('div');
+        stack.style.display = 'flex';
+        stack.style.flexDirection = 'column';
+        stack.style.gap = '8px';
+        if(arte.grilla){
+          var c1 = document.createElement('canvas');
+          if(drawGrid(c1, arte.grilla.grid, arte.grilla.palette)) stack.appendChild(c1);
+        }
+        if(arte.json){
+          var c2 = document.createElement('canvas');
+          if(drawPixelJSON(c2, arte.json)) stack.appendChild(c2);
+        }
+        if(stack.children.length){
+          wrap.appendChild(stack);
+          wrap.dataset.formato = 'ambos';
+          return wrap;
+        }
+      }
+      wrap.dataset.formato = 'placeholder';
+      wrap.appendChild(makePlaceholder('Pendiente', 'Grilla + JSON'));
+      return wrap;
+    }
+
+    /* --- MONTADO (base existente + cara placeholder) --- */
+    if(tipo === 'montado'){
+      var baseId = arte.base || 'cartel';
+      var mwrap = document.createElement('div');
+      mwrap.style.display = 'flex';
+      mwrap.style.flexDirection = 'column';
+      mwrap.style.alignItems = 'center';
+      mwrap.style.gap = '6px';
+      mwrap.style.width = '100%';
+
+      // Base: prop "cartel" del catálogo.
+      // Si el cartelBase está cargado, se dibuja en canvas.
+      // Si no, se muestra placeholder con el ID de la base.
+      if(baseId === 'cartel' && cartelDisponible()){
+        var baseCv = document.createElement('canvas');
+        var cartel = getCartelBase();
+        if(drawGrid(baseCv, cartel.grid, cartel.palette)){
+          mwrap.appendChild(baseCv);
+        } else {
+          mwrap.appendChild(makePlaceholder('Base existente', 'Prop «'+baseId+'»'));
+        }
+      } else if(baseId === 'cartel' && getCartelBase() && getCartelBase().PENDIENTE_COPIAR_DEL_CATALOGO){
+        mwrap.appendChild(makePlaceholder(
+          'Base: prop «cartel» (existente)',
+          'Pegar view2d.grid y view2d.palette del catálogo en cartelBase'
+        ));
+      } else {
+        mwrap.appendChild(makePlaceholder('Base existente', 'Prop «'+baseId+'»'));
+      }
+
+      // Cara: placeholder (siempre, por pedido)
+      mwrap.appendChild(makePlaceholder('Pendiente', 'Imagen de la cara (placeholder)'));
+
+      wrap.appendChild(mwrap);
+      wrap.dataset.formato = 'montado';
+      return wrap;
+    }
+
+    wrap.dataset.formato = 'placeholder';
+    wrap.appendChild(makePlaceholder('Pendiente', 'Soporte: ' + tipo));
+    return wrap;
+  }
+
+  /* ---------- Render de una ficha ---------- */
+  function renderFicha(item){
+    var card = document.createElement('article');
+    card.className = 'sc-card';
+    card.dataset.estado = item.estado || 'placeholder';
+    card.dataset.codigo = item.codigo || '';
+    if(showState.resaltarCodigo && showState.resaltarCodigo === item.codigo){
+      card.style.outline = '2px solid var(--rg-accent)';
+      card.style.outlineOffset = '2px';
+    }
+
+    var top = document.createElement('div');
+    top.className = 'sc-top';
+    top.innerHTML = '<span class="sc-code">'+esc(item.codigo || '—')+'</span>'+
+                    '<span class="sc-estado">'+esc(item.estado || 'placeholder')+'</span>';
+    card.appendChild(top);
+
+    var name = document.createElement('div');
+    name.className = 'sc-name';
+    name.textContent = item.nombre || '(sin nombre)';
+    card.appendChild(name);
+
+    var fac = document.createElement('div');
+    fac.className = 'sc-fac';
+    fac.innerHTML = 'Facción: <b>'+esc(item.faccion || '—')+'</b>';
+    card.appendChild(fac);
+
+    card.appendChild(renderArte(item.arte, item));
+
+    var meta = document.createElement('div');
+    meta.className = 'sc-meta';
+    meta.innerHTML =
+      '<div class="row"><span class="tag">Soporte: '+esc(item.soporteEsperado || '—')+'</span>'+
+      '<span class="tag">Función: '+esc(item.funcion || '—')+'</span></div>';
+    card.appendChild(meta);
+
+    var unlock = document.createElement('div');
+    unlock.className = 'sc-unlock';
+    unlock.innerHTML = '<span class="k">Cómo se desbloquea</span>'+esc(item.comoSeDesbloquea || '—');
+    card.appendChild(unlock);
+
+    if(item.codigo === 'HI-01' && item.arte && item.arte.hojas){
+      var hojas = document.createElement('div');
+      hojas.className = 'sc-hihojas';
+      item.arte.hojas.forEach(function(n){
+        var h = document.createElement('span');
+        h.className = 'hoja';
+        h.textContent = n;
+        hojas.appendChild(h);
+      });
+      card.appendChild(hojas);
+    }
+
+    return card;
+  }
+
+  /* ---------- Ficha demo de formato ---------- */
+  function renderDemoFormato(){
+    var sec = document.createElement('section');
+    sec.className = 'sc-demo';
+    sec.dataset.estado = 'placeholder';
+
+    var top = document.createElement('div');
+    top.className = 'sc-top';
+    top.innerHTML = '<span class="sc-code">DEMO</span><span class="sc-estado">formato</span>';
+    sec.appendChild(top);
+
+    var name = document.createElement('div');
+    name.className = 'sc-name';
+    name.textContent = 'Ejemplo de formato';
+    sec.appendChild(name);
+
+    var note = document.createElement('div');
+    note.className = 'sc-fac';
+    note.textContent = 'JSON pixel-art-master-3000 · no asignado a ningún NARB';
+    sec.appendChild(note);
+
+    var art = document.createElement('div');
+    art.className = 'sc-art';
+    art.dataset.formato = 'json';
+    sec.appendChild(art);
+
+    var msg = document.createElement('div');
+    msg.className = 'sc-json-note';
+    sec.appendChild(msg);
+
+    var demoEl = document.getElementById('showcase-demo-json');
+    var raw = demoEl ? demoEl.textContent.trim() : '';
+
+    if(!raw || raw === 'PEGAR_JSON_AQUI'){
+      msg.classList.add('err');
+      msg.textContent = 'Bloque demo vacío o con marca PEGAR_JSON_AQUI. Pegá el JSON adjunto (patron_128x128.json) para verlo dibujado. El resto del showcase funciona igual.';
+      art.appendChild(makePlaceholder('Pendiente', 'JSON pixel-art-master-3000'));
+      return sec;
+    }
+
+    var obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch(e){
+      msg.classList.add('err');
+      msg.textContent = 'JSON inválido: ' + e.message;
+      art.appendChild(makePlaceholder('Pendiente', 'JSON inválido'));
+      return sec;
+    }
+
+    var err = validatePixelJSON(obj);
+    if(err){
+      msg.classList.add('err');
+      msg.textContent = 'JSON con estructura inválida: ' + err;
+      art.appendChild(makePlaceholder('Pendiente', err));
+      return sec;
+    }
+
+    var cv = document.createElement('canvas');
+    if(drawPixelJSON(cv, obj)){
+      art.appendChild(cv);
+      msg.classList.add('ok');
+      msg.textContent = 'JSON válido: ' + obj.width + '×' + obj.height +
+        ', ' + obj.palette.length + ' colores, transparentIndex=' +
+        (obj.transparentIndex !== undefined ? obj.transparentIndex : '—') + '.';
+    } else {
+      msg.classList.add('err');
+      msg.textContent = 'No se pudo dibujar el JSON.';
+      art.appendChild(makePlaceholder('Pendiente', 'JSON no dibujable'));
+    }
+    return sec;
+  }
+
+  /* ---------- Filtros ---------- */
+  function pasaFiltros(item){
+    if(showState.filtroSoporte !== 'todos'){
+      if((item.soporteEsperado || '') !== showState.filtroSoporte) return false;
+    }
+    if(showState.filtroEstado !== 'todos'){
+      if((item.estado || 'placeholder') !== showState.filtroEstado) return false;
+    }
+    return true;
+  }
+
+  /* ---------- Render principal ---------- */
+  function renderShowcase(){
+    var data = loadShowcaseData();
+    var fichas = data.fichas || {};
+    showcaseRoot.innerHTML = '';
+
+    var toolbar = document.createElement('div');
+    toolbar.className = 'sc-toolbar';
+
+    var lblS = document.createElement('span');
+    lblS.className = 'sc-lbl';
+    lblS.textContent = 'Soporte';
+    toolbar.appendChild(lblS);
+
+    ['todos','grilla','json','ambos','montado'].forEach(function(v){
+      var b = document.createElement('button');
+      b.className = 'sc-chip' + (showState.filtroSoporte === v ? ' on' : '');
+      b.textContent = v;
+      b.onclick = function(){ showState.filtroSoporte = v; renderShowcase(); };
+      toolbar.appendChild(b);
+    });
+
+    var lblE = document.createElement('span');
+    lblE.className = 'sc-lbl';
+    lblE.textContent = 'Estado';
+    lblE.style.marginLeft = '10px';
+    toolbar.appendChild(lblE);
+
+    ['todos','existente','placeholder'].forEach(function(v){
+      var b = document.createElement('button');
+      b.className = 'sc-chip' + (showState.filtroEstado === v ? ' on' : '');
+      b.textContent = v;
+      b.onclick = function(){ showState.filtroEstado = v; renderShowcase(); };
+      toolbar.appendChild(b);
+    });
+
+    var count = document.createElement('span');
+    count.className = 'sc-count';
+    toolbar.appendChild(count);
+    showcaseRoot.appendChild(toolbar);
+
+    var grupos = { coleccionable: [], ambiental: [] };
+    Object.keys(fichas).forEach(function(k){
+      var item = fichas[k];
+      if(!pasaFiltros(item)) return;
+      var f = item.funcion === 'ambiental' ? 'ambiental' : 'coleccionable';
+      grupos[f].push(item);
+    });
+
+    var totalVisibles = grupos.coleccionable.length + grupos.ambiental.length;
+    count.textContent = totalVisibles + ' fichas visibles';
+
+    function renderGrupo(titulo, items){
+      var h = document.createElement('div');
+      h.className = 'sc-group-title';
+      h.textContent = titulo;
+      showcaseRoot.appendChild(h);
+      var grid = document.createElement('div');
+      grid.className = 'sc-grid';
+      if(!items.length){
+        var empty = document.createElement('div');
+        empty.className = 'notice';
+        empty.textContent = 'Sin fichas con estos filtros.';
+        grid.appendChild(empty);
+      } else {
+        items.forEach(function(it){ grid.appendChild(renderFicha(it)); });
+      }
+      showcaseRoot.appendChild(grid);
+    }
+
+    renderGrupo('Coleccionables', grupos.coleccionable);
+    renderGrupo('Ambientales con soporte visual', grupos.ambiental);
+    showcaseRoot.appendChild(renderDemoFormato());
+  }
+
+  /* ---------- Hooks expuestos al visor ---------- */
+  window.__showcaseRender = function(codigo){
+    showState.resaltarCodigo = codigo || null;
+    renderShowcase();
+    if(codigo){
+      var card = showcaseRoot.querySelector('.sc-card[data-codigo="'+codigo+'"]');
+      if(card){
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+    showState.resaltarCodigo = null;
+  };
+
+  window.__showcaseSearch = function(needle){
+    var data = loadShowcaseData();
+    var fichas = data.fichas || {};
+    var out = [];
+    Object.keys(fichas).forEach(function(k){
+      var it = fichas[k];
+      var hay = ((it.codigo||'') + ' ' + (it.nombre||'') + ' ' + (it.faccion||'') + ' ' +
+                 (it.funcion||'') + ' ' + (it.soporteEsperado||'') + ' ' +
+                 (it.comoSeDesbloquea||'')).toLowerCase();
+      if(hay.indexOf(needle) !== -1){
+        out.push({
+          docId: '__showcase__',
+          docTitle: 'Showcase NARBs',
+          secText: (it.codigo || '—') + ' · ' + (it.nombre || ''),
+          secId: '',
+          codigo: it.codigo,
+          line: (it.codigo || '—') + ' — ' + (it.nombre || '') +
+                ' (' + (it.faccion || '—') + ', ' + (it.funcion || '—') + ')'
+        });
+      }
+    });
+    return out;
+  };
+
+  /* ---------- Arranque: si el showcase-root ya está visible, renderizar ---------- */
+  if(showcaseRoot && !showcaseRoot.hidden){
+    renderShowcase();
+  }
+
+  /* ---------- Limpieza al volver a un doc ---------- */
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest && e.target.closest('#doc-list .rail-btn');
+    if(btn && showcaseRoot){
+      showcaseRoot.hidden = true;
+    }
+  });
+
+  /* ---------- Props portados: slots y catálogo ---------- */
+  var PROPS = JSON.parse(document.getElementById('showcase-props').textContent);
+  function propTile(id){
+    var f = document.createElement('figure'), cv = document.createElement('canvas'), v = PROPS[id];
+    f.className = 'sc-prop'; drawGrid(cv, v.grid, v.palette);
+    cv.style.width = (cv.width * (cv.width > 16 ? 3 : 5)) + 'px';
+    f.appendChild(cv); f.insertAdjacentHTML('beforeend', '<figcaption>' + id + '</figcaption>');
+    return f;
+  }
+  function propRow(ids){
+    var r = document.createElement('div'); r.className = 'sc-props';
+    ids.forEach(function(id){ r.appendChild(propTile(id)); });
+    return r;
+  }
+  var baseArte = renderArte;
+  renderArte = function(arte, item){
+    if(!arte || arte.tipo !== 'props') return baseArte(arte, item);
+    var w = document.createElement('div'); w.className = 'sc-art';
+    w.appendChild(propRow(arte.ids)); return w;
+  };
+  var baseShowcase = renderShowcase;
+  renderShowcase = function(){
+    baseShowcase();
+    if(showState.filtroEstado === 'placeholder' || !/^(todos|grilla)$/.test(showState.filtroSoporte)) return;
+    var sec = document.createElement('section');
+    sec.innerHTML = '<h2 class="md-h2">Catálogo de props (' + Object.keys(PROPS).length + ')</h2>';
+    sec.appendChild(propRow(Object.keys(PROPS)));
+    showcaseRoot.appendChild(sec);
+  };
+})();
+</script>
+</body>
+</html>

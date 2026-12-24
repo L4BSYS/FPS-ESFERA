@@ -392,6 +392,8 @@
       building: { x: b.x, z: b.z, rotY: b.rotY },
       door: { x: doorX, z: doorZ },
       welcome: { x: doorX, z: welcomeZ, rotY: 0 },
+      // Poster del líder: al costado del cartel de bienvenida.
+      leaderPoster: { x: doorX + 3.4, z: welcomeZ, rotY: 0 },
       plaza: { x: doorX, z: welcomeZ, rotY: 0 },
       hubOrigin: { x: doorX, z: doorZ },
       hub: {
