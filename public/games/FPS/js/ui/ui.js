@@ -899,6 +899,9 @@ function showPauseTab(name) {
       try { if (typeof mountPauseArgenMap === 'function') mountPauseArgenMap(); } catch (e) {}
       try { if (typeof refreshPauseArgenPanel === 'function') refreshPauseArgenPanel(); } catch (e) {}
   }
+  if (name === 'settings') {
+      try { if (typeof syncHudOptionChecks === 'function') syncHudOptionChecks(); } catch (e) {}
+  }
   if (name === 'settings' && typeof refreshOnlineTab === 'function') {
       try { refreshOnlineTab(); } catch (e) {}
   }

@@ -1356,6 +1356,7 @@ function applyMenuBando(factionKey) {
     }
   } catch (e) {}
   try { document.body.setAttribute('data-bando', key); } catch (e) {}
+  try { if (typeof LaGrietaHud !== 'undefined' && typeof LaGrietaHud.refresh === 'function') LaGrietaHud.refresh(); } catch (e) {}
   var labels = {
     neutro: 'SIN BANDO',
     peronia: 'PERONIA',

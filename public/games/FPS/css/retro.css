@@ -61,12 +61,117 @@ body, html {
 #stats {
   position: absolute;
   top: 10px; left: 10px;
-  background: rgba(0, 0, 0, 0.55);
-  border: 2px solid var(--rg-line);
-  border-radius: 4px;
-  padding: 6px 10px;
-  line-height: 1.15;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+  pointer-events: none;
 }
+.rg-vital {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 56px;
+  padding: 4px 8px 5px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--rg-line);
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 18px;
+  color: var(--rg-ink);
+  text-shadow: 1px 1px 0 #000;
+  box-sizing: border-box;
+}
+.rg-vital-ico {
+  font-size: 12px;
+  line-height: 1;
+  text-shadow: none;
+}
+.rg-vital-val {
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.rg-vital-hp { border-color: rgba(255, 107, 107, 0.35); }
+.rg-vital-en { border-color: rgba(255, 210, 74, 0.3); }
+.rg-vital-st { border-color: rgba(99, 216, 255, 0.3); }
+.rg-vital-hp .rg-vital-ico { color: #ff6b6b; }
+.rg-vital-en .rg-vital-ico { color: #ffd24a; }
+.rg-vital-st .rg-vital-ico { color: #63d8ff; }
+.rg-vital-bar {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  display: block;
+}
+.rg-vital-bar b {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #d6ffd6;
+  transition: width 0.15s linear;
+}
+.rg-vital-hp .rg-vital-bar b { background: #ff6b6b; }
+.rg-vital-en .rg-vital-bar b { background: #ffd24a; }
+.rg-vital-st .rg-vital-bar b { background: #63d8ff; }
+.rg-vital.low { border-color: var(--rg-red); animation: vitalPulse 0.8s infinite alternate; }
+.rg-vital.low .rg-vital-val { color: #ff6b6b; }
+.rg-vital.exhausted { border-color: var(--rg-amber); }
+.rg-vital.exhausted .rg-vital-val { color: var(--rg-amber); }
+@keyframes vitalPulse {
+  from { box-shadow: 0 0 0 rgba(255, 68, 68, 0); }
+  to { box-shadow: 0 0 8px rgba(255, 68, 68, 0.65); }
+}
+#hudRes {
+  position: absolute;
+  top: 46px; left: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 280px;
+  line-height: 1;
+  pointer-events: none;
+}
+.rg-hres {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(44, 74, 44, 0.7);
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 1.1;
+  color: var(--rg-ink);
+  text-shadow: 1px 1px 0 #000;
+  box-sizing: border-box;
+}
+.rg-hres-ico {
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: none;
+}
+.rg-hres-val {
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+}
+.rg-hres.zero { opacity: 0.42; }
+.rg-hres-money .rg-hres-ico { font-weight: bold; }
+.rg-hres-money.cur-peronia { border-color: rgba(224, 96, 74, 0.65); color: #ffb1a6; }
+.rg-hres-money.cur-chetoslovakia { border-color: rgba(91, 143, 245, 0.65); color: #b9d0ff; }
+.rg-hres-money.cur-franjaDegrassa { border-color: rgba(224, 185, 63, 0.65); color: #ffe08a; }
+body.hud-hide-resources #hudRes { display: none !important; }
+body.hud-hide-weapon #weaponHud { display: none !important; }
+body.hud-show-tool #toolHud { display: block; }
+/* El banner de devAuth (?devAuth=1) ocupa la franja superior: correr el HUD. */
+body:has(#lagrieta-dev-banner) #stats { top: 32px; }
+body:has(#lagrieta-dev-banner) #hudRes { top: 68px; }
 #toolHud {
   position: absolute;
   bottom: 84px; right: 12px;
@@ -486,6 +591,28 @@ body, html {
   margin-top: 10px;
   padding: 10px;
   border-top: 2px dashed var(--rg-line);
+}
+/* Opciones de HUD (pausa → Opciones) */
+.rg-hud-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 4px;
+}
+.rg-hud-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 18px;
+  color: var(--rg-ink);
+  cursor: pointer;
+  user-select: none;
+}
+.rg-hud-opt input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #33ff66;
+  cursor: pointer;
 }
 .rg-stats {
   font-size: 20px;
@@ -2467,11 +2594,31 @@ input[type="range"] {
   #hud { font-size: 15px; }
   #stats {
     top: 8px; left: 8px;
-    padding: 4px 8px;
-    font-size: 14px;
-    line-height: 1.1;
+    gap: 4px;
   }
+  .rg-vital {
+    min-width: 44px;
+    padding: 2px 6px 3px;
+    gap: 3px;
+    font-size: 15px;
+  }
+  .rg-vital-ico { font-size: 10px; }
+  .rg-vital-val { font-size: 15px; }
+  #hudRes {
+    top: 36px; left: 8px;
+    gap: 3px;
+    max-width: 78vw;
+  }
+  .rg-hres {
+    padding: 1px 5px;
+    font-size: 13px;
+  }
+  .rg-hres-ico { font-size: 11px; }
   #weaponHud { bottom: 8px; right: 8px; font-size: 14px; }
+  body:has(#lagrieta-dev-banner) #stats { top: 46px; }
+  body:has(#lagrieta-dev-banner) #hudRes { top: 72px; }
+  body:has(#lagrieta-dev-banner) .objective-hud { top: 100px; }
+  body:has(#lagrieta-dev-banner) .base-hud { top: 136px; }
   #weaponInfo { font-size: 8px; letter-spacing: 0; }
   #ammoType { font-size: 12px; }
   #ammo { font-size: 18px; }
@@ -2485,14 +2632,14 @@ input[type="range"] {
     text-overflow: ellipsis;
   }
   .objective-hud {
-    top: 56px;
+    top: 66px;
     left: 8px;
     max-width: 58vw;
     font-size: 13px;
     padding: 5px 8px;
   }
   .base-hud {
-    top: 92px;
+    top: 102px;
     left: 8px;
     min-width: 124px;
     padding: 5px 8px;
@@ -2768,8 +2915,13 @@ input[type="range"] {
 
 /* En pantallas muy bajas (apaisado), achicar el HUD superior. */
 @media (max-height: 430px) and (pointer: coarse) {
-  .objective-hud { top: 44px; font-size: 12px; }
-  .base-hud { top: 76px; }
+  #stats { top: 6px; }
+  .rg-vital { min-width: 38px; padding: 1px 5px 2px; font-size: 13px; }
+  .rg-vital-val { font-size: 13px; }
+  #hudRes { top: 28px; }
+  .rg-hres { font-size: 12px; padding: 0 4px; }
+  .objective-hud { top: 52px; font-size: 12px; }
+  .base-hud { top: 84px; }
   .quick-slots-container { bottom: 112px; }
   .quick-slot { width: 34px; height: 34px; }
   .interaction-prompt, .hud-message { bottom: 190px; }

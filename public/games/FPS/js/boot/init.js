@@ -16,6 +16,7 @@
       camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
       // Player is created AFTER camera, and camera is added to player container
       player = new Player(camera, scene);
+      try { if (typeof LaGrietaHud !== 'undefined' && typeof LaGrietaHud.refresh === 'function') LaGrietaHud.refresh(); } catch (e) {}
       player.container.position.set(0, player.halfHeight + 2, 0);
       player.updateColliderPosition();
       player.updateColliderBox();

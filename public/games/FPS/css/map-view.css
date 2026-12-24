@@ -72,7 +72,8 @@
 .lg-map-mini {
   position: fixed;
   right: 14px;
-  bottom: 14px;
+  top: 14px;
+  bottom: auto;
   z-index: 900;
   width: 168px;
   height: 168px;

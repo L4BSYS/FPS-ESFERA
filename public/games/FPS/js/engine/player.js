@@ -852,17 +852,19 @@
           const statsDiv = document.getElementById('stats');
           if (!statsDiv) return;
 
+          if (typeof LaGrietaHud !== 'undefined' && typeof LaGrietaHud.renderVitals === 'function') {
+              LaGrietaHud.renderVitals(this, statsDiv);
+              const resEl = document.getElementById('hudRes');
+              if (typeof LaGrietaHud.renderResources === 'function' && (!resEl || !resEl.children.length)) {
+                  LaGrietaHud.renderResources();
+              }
+              return;
+          }
+
           const hp = Math.max(0, Math.min(100, Math.round(this.health)));
           const energy = Math.max(0, Math.min(100, Math.round(this.energy)));
           const stamina = Math.max(0, Math.min(this.maxStamina || 100, Math.round(this.stamina)));
-          const exhausted = this.staminaExhausted ? ' <span style="color:#ff9a3c">(agotado)</span>' : '';
-
-          if (typeof isMobile !== 'undefined' && isMobile) {
-              // HUD táctil: iconos y una sola línea, sin palabras largas.
-              statsDiv.innerHTML = `❤ ${hp} · ⚡ ${energy} · 🛡 ${stamina}${this.staminaExhausted ? ' ⚠' : ''}`;
-          } else {
-              statsDiv.innerHTML = `Vida: ${hp}<br>Energía: ${energy}<br>Aguante: ${stamina}${exhausted}`;
-          }
+          statsDiv.innerHTML = `♥ ${hp} · ⚡ ${energy} · 🛡 ${stamina}${this.staminaExhausted ? ' ⚠' : ''}`;
       }
 
       updateToolHUD() {

@@ -2,6 +2,30 @@
 // --- Pause Menu ---
   let pauseMenu;
   const pauseUI = {};
+  function hudPrefEnabled(key, fallback) {
+      try {
+          if (typeof LaGrietaHud !== 'undefined' && typeof LaGrietaHud.getPref === 'function') {
+              return !!LaGrietaHud.getPref(key);
+          }
+      } catch (e) {}
+      return !!fallback;
+  }
+  function hudMiniVisible() {
+      try {
+          if (typeof LaGrietaMapView !== 'undefined' && typeof LaGrietaMapView.isMiniVisible === 'function') {
+              return !!LaGrietaMapView.isMiniVisible();
+          }
+      } catch (e) {}
+      try { return localStorage.getItem('lagrieta-minimap-on') === '1'; } catch (e) {}
+      return false;
+  }
+  function syncHudOptionChecks() {
+      if (!pauseUI || !pauseUI.hudChecks) return;
+      pauseUI.hudChecks.forEach(function (fn) {
+          try { fn(); } catch (e) {}
+      });
+  }
+  window.syncHudOptionChecks = syncHudOptionChecks;
   // Construir libre / herramientas ESC: solo admin (Firestore users.isAdmin).
   // ?devAuth=1 (uid dev-local-*) nunca cuenta como admin.
   let fpsToolsAdmin = false;
@@ -635,6 +659,64 @@
       pauseUI.onlineDiv = onlineDiv;
       body.appendChild(onlineDiv);
 
+      // --- HUD section (Opciones) ---
+      const hudDiv = document.createElement('div');
+      hudDiv.className = 'rg-section';
+      const hudTitle = document.createElement('h4');
+      hudTitle.className = 'rg-h';
+      hudTitle.textContent = 'HUD';
+      hudDiv.appendChild(hudTitle);
+      const hudHint = document.createElement('div');
+      hudHint.className = 'rg-hint';
+      hudHint.style.marginBottom = '6px';
+      hudHint.textContent = 'Por defecto el HUD es mínimo. Prendé solo lo que quieras ver en pantalla.';
+      hudDiv.appendChild(hudHint);
+      const hudGrid = document.createElement('div');
+      hudGrid.className = 'rg-hud-opts';
+      pauseUI.hudChecks = [];
+      const addHudToggle = function (label, title, getter, setter) {
+          const row = document.createElement('label');
+          row.className = 'rg-hud-opt';
+          if (title) row.title = title;
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          const span = document.createElement('span');
+          span.textContent = label;
+          row.appendChild(chk);
+          row.appendChild(span);
+          const sync = function () { chk.checked = !!getter(); };
+          chk.addEventListener('change', () => {
+              try { setter(!!chk.checked); } catch (e) {}
+          });
+          sync();
+          pauseUI.hudChecks.push(sync);
+          hudGrid.appendChild(row);
+          return row;
+      };
+      addHudToggle('Recursos y dinero', 'Moneda de tu facción y madera/piedra/metal',
+          function () { return hudPrefEnabled('resources', true); },
+          function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('resources', v); });
+      addHudToggle('Arma y munición', 'Arma equipada y munición',
+          function () { return hudPrefEnabled('weapon', true); },
+          function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('weapon', v); });
+      addHudToggle('Herramienta en mano', 'Etiqueta extra de herramienta (normalmente redundante)',
+          function () { return hudPrefEnabled('tool', false); },
+          function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('tool', v); });
+      addHudToggle('Minimapa (N)', 'Mini-mapa esquemático arriba a la derecha',
+          hudMiniVisible,
+          function (v) {
+              try {
+                  if (typeof LaGrietaMapView !== 'undefined' && LaGrietaMapView) {
+                      if (v) LaGrietaMapView.showMini();
+                      else LaGrietaMapView.hideMini();
+                  } else {
+                      localStorage.setItem('lagrieta-minimap-on', v ? '1' : '0');
+                  }
+              } catch (e) {}
+          });
+      hudDiv.appendChild(hudGrid);
+      body.appendChild(hudDiv);
+
       // --- Audio section ---
       const audioDiv = document.createElement('div');
       audioDiv.className = 'rg-section';
@@ -745,6 +827,7 @@
       settingsHost.id = 'pauseSettingsHost';
       settingsHost.className = 'rg-settings-host';
       // Reordenar: meter opciones en un host único (compartible con el madre).
+      settingsHost.appendChild(hudDiv);
       settingsHost.appendChild(audioDiv);
       settingsHost.appendChild(keysDiv);
       settingsHost.appendChild(controlsDiv);

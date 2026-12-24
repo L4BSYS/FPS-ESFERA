@@ -903,6 +903,8 @@
           });
       });
 
+      try { if (typeof LaGrietaHud !== 'undefined' && typeof LaGrietaHud.renderResources === 'function') LaGrietaHud.renderResources(); } catch (e) {}
+
       refreshBuildBarVisibility();
   }
   // Muestra la barra de construcción solo con el martillo en mano (fuera del modo creador)
