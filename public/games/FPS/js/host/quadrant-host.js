@@ -590,6 +590,301 @@
     }
   }
 
+  // —— Trámites pagos de ventanilla + teletransportador (2026-12-25) ——
+  // La ventanilla cobra en la moneda de la facción del trámite; el
+  // teletransportador cobra en la moneda de la capital donde está la máquina.
+  // Ambos aceptan línea de crédito. El servidor valida cooldowns/candado
+  // territorial y la habilitación de la máquina (renewTeleporter); los
+  // documentos y el expediente viven en el perfil local de la mochila.
+  var CLAIM_CHANNEL_MS = 3000;
+
+  function tramiteInv() {
+    try {
+      if (typeof getPlayerInv === 'function') return getPlayerInv();
+    } catch (e) {}
+    return null;
+  }
+
+  // Flush inmediato a la nube (players/{uid}) tras eventos de progresión.
+  function cloudFlush() {
+    try {
+      if (window.LaGrietaCloudSave && window.LaGrietaCloudSave.flushNow) {
+        window.LaGrietaCloudSave.flushNow();
+      }
+    } catch (e) {}
+  }
+
+  function tramiteLastError() {
+    try {
+      if (territory && territory.lastReportError) return territory.lastReportError;
+    } catch (e) {}
+    try {
+      if (typeof window !== 'undefined' && window.__lagrietaTerritoryError) {
+        return window.__lagrietaTerritoryError;
+      }
+    } catch (e2) {}
+    return null;
+  }
+
+  function capitalQuadrantFor(factionKey) {
+    try {
+      var caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+      var cap = caps && caps[factionKey];
+      return cap ? cap.quadrant : null;
+    } catch (e) { return null; }
+  }
+
+  function fmtStamp(ts) {
+    try {
+      return new Date(ts).toLocaleString('es-AR');
+    } catch (e) { return String(ts); }
+  }
+
+  function teleporterMachineState(qid, cb) {
+    var done = false;
+    function finish(v) { if (!done) { done = true; cb(v); } }
+    try {
+      if (typeof firebase !== 'undefined' && firebase.firestore) {
+        firebase.firestore().collection('quadrants').doc(qid).get()
+          .then(function (snap) {
+            var d = snap.exists ? (snap.data() || {}) : {};
+            var t = d.teleporter || {};
+            finish({ validUntil: Number(t.validUntil) || 0 });
+          })
+          .catch(function () { finish({ validUntil: 0, error: true }); });
+        return;
+      }
+    } catch (e) {}
+    finish({ validUntil: 0, error: true });
+  }
+
+  function renewTeleporterCF(qid) {
+    return new Promise(function (resolve) {
+      try {
+        if (typeof firebase === 'undefined' || !firebase.functions ||
+            typeof firebase.functions().httpsCallable !== 'function') {
+          resolve(null);
+          return;
+        }
+        firebase.functions().httpsCallable('renewTeleporter')({ quadrantId: qid })
+          .then(function (result) {
+            resolve(result && result.data ? result.data : null);
+          })
+          .catch(function (err) {
+            try {
+              window.__lagrietaTerritoryError = {
+                code: err && err.code,
+                message: err && err.message
+              };
+            } catch (e) {}
+            resolve(null);
+          });
+      } catch (e2) { resolve(null); }
+    });
+  }
+
+  function runTramite(kind, factionKey) {
+    var inv = tramiteInv();
+    if (!inv) { toast('No tenés mochila activa para pagar trámites.'); return; }
+    var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
+    if (factionKey && playerF && factionKey !== playerF) {
+      toast('Esa municipalidad es de otra facción. Tramitalo en la tuya.');
+      return;
+    }
+    var defs = (typeof INV_TRAMITE_DEFS !== 'undefined' && INV_TRAMITE_DEFS) || {};
+    var def = defs[kind];
+    if (!def) { toast('Trámite desconocido.'); return; }
+    var pay = null;
+    if (kind === 'territorio') {
+      var st = inv.territorioTramiteStatus(playerF);
+      if (st.ok) {
+        toast('Ya tenés expediente territorial vigente: ' + st.charges + ' cupones.');
+        return;
+      }
+      pay = inv.payTramite(factionKey, def.fee);
+      if (!pay.ok) { toast(pay.error + '. Vendé recursos en el mercado de tu capital.'); return; }
+      inv.grantTerritorioTramite(factionKey);
+      cloudFlush();
+      toast('Expediente territorial emitido: ' + def.charges + ' cupones de reclamo (vence en 20 min).');
+      return;
+    }
+    if (kind === 'pasaporte') {
+      if (inv.hasPasaporte(factionKey)) { toast('Tu pasaporte ya está emitido.'); return; }
+      pay = inv.payTramite(factionKey, def.fee);
+      if (!pay.ok) { toast(pay.error + '.'); return; }
+      inv.issueDoc('pasaporte', factionKey);
+      cloudFlush();
+      toast('Pasaporte emitido. Ya podés usar el teletransportador.');
+      return;
+    }
+    if (kind === 'credito') {
+      var cr = inv.getCredito();
+      if (cr) { toast('Línea de crédito activa: límite ' + cr.limit + ', deuda ' + cr.debt + '.'); return; }
+      pay = inv.payTramite(factionKey, def.fee);
+      if (!pay.ok) { toast(pay.error + '.'); return; }
+      inv.issueDoc('credito', factionKey);
+      cloudFlush();
+      toast('Crédito emitido: límite ' + def.limit + '. Cubre faltantes al pagar trámites y teletransportes.');
+      return;
+    }
+    if (kind === 'mapaPapel') {
+      if (inv.hasMapaPapel()) { toast('Ya tenés el mapa papel.'); return; }
+      pay = inv.payTramite(factionKey, def.fee);
+      if (!pay.ok) { toast(pay.error + '.'); return; }
+      inv.issueDoc('mapaPapel', factionKey);
+      cloudFlush();
+      toast('Mapa papel emitido.');
+      return;
+    }
+    if (kind === 'teleporterRenew') {
+      var capQid = capitalQuadrantFor(factionKey);
+      if (!capQid) { toast('No se encontró la capital de esta facción.'); return; }
+      pay = inv.payTramite(factionKey, def.fee);
+      if (!pay.ok) { toast(pay.error + '.'); return; }
+      renewTeleporterCF(capQid).then(function (result) {
+        if (result && result.ok) {
+          cloudFlush();
+          toast('Habilitación del teletransportador renovada hasta ' + fmtStamp(result.validUntil) + '.');
+        } else {
+          inv.refundTramite(factionKey, pay);
+          var err = tramiteLastError();
+          toast('No se renovó la habilitación' +
+            (err && err.message ? ': ' + err.message : ' (la máquina ya está al día).') +
+            ' Te devolvieron el pago.');
+        }
+      });
+      return;
+    }
+    toast('Trámite no implementado: ' + kind);
+  }
+
+  function teleportToCapital(targetFaction) {
+    var inv = tramiteInv();
+    if (!inv) { toast('No tenés mochila activa para viajar.'); return; }
+    var caps = null;
+    try { caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS; } catch (e) {}
+    var dest = caps && caps[targetFaction];
+    if (!dest) { toast('Destino de teletransporte inválido.'); return; }
+    var curQid = state.quadrantId;
+    var curFaction = capitalOwnerOf(curQid);
+    if (!curFaction) { toast('El teletransportador solo opera desde una capital.'); return; }
+    if (targetFaction === curFaction) { toast('Ya estás en esta capital.'); return; }
+    var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
+    if (!inv.hasPasaporte(playerF)) {
+      toast('Necesitás pasaporte: emitilo en la ventanilla de tu municipalidad.');
+      return;
+    }
+    if (!inv.hasMapaPapel()) {
+      toast('Necesitás el mapa papel: emitilo en la ventanilla de tu municipalidad.');
+      return;
+    }
+    teleporterMachineState(curQid, function (machine) {
+      if (!machine || !machine.validUntil || machine.validUntil <= Date.now()) {
+        toast('Teletransportador sin habilitación vigente. Renovación en la ventanilla de esta capital.');
+        return;
+      }
+      var fare = (typeof invTeleportFare === 'function') ?
+        invTeleportFare(curQid, dest.quadrant) : 0;
+      var pay = inv.payTramite(curFaction, fare);
+      if (!pay.ok) {
+        toast('Tarifa impaga: ' + pay.error + '. Vendé recursos acá o emití crédito.');
+        return;
+      }
+      var okTravel = false;
+      try {
+        okTravel = !!(window.__lagrietaTravelQuadrant && window.__lagrietaTravelQuadrant({
+          quadrantId: dest.quadrant,
+          tile: dest.tile,
+          owner: targetFaction,
+          tileOwner: targetFaction,
+          place: dest.place,
+          region: dest.region
+        }));
+      } catch (e) { okTravel = false; }
+      if (!okTravel) {
+        inv.refundTramite(curFaction, pay);
+        toast('El teletransporte falló; te devolvieron la tarifa.');
+        return;
+      }
+      try { if (inv.recordTeleport) inv.recordTeleport(); } catch (e) {}
+      cloudFlush();
+      toast('Teletransportando a ' + (dest.name || dest.quadrant) + '…');
+    });
+  }
+
+  try {
+    window.LaGrietaTramites = {
+      runAction: function (action) {
+        var parts = String(action || '').split(':');
+        if (parts[0] === 'tramite' && parts[1] && parts[2]) {
+          runTramite(parts[1], parts[2]);
+          return;
+        }
+        if (parts[0] === 'teleport' && parts[1]) {
+          teleportToCapital(parts[1]);
+        }
+      },
+      runTramite: runTramite,
+      teleportToCapital: teleportToCapital
+    };
+  } catch (eTramites) {}
+
+  function territorioTramiteStatusForClaim() {
+    var inv = tramiteInv();
+    // Sin mochila cargada (dev/headless) no bloqueamos el veredicto local.
+    if (!inv || typeof inv.territorioTramiteStatus !== 'function') return { ok: true };
+    return inv.territorioTramiteStatus(
+      normalizeFactionKey(playerFactionKey() || state.playerFaction));
+  }
+
+  function capitalNameForFaction(factionKey) {
+    try {
+      var caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+      var cap = caps && caps[factionKey];
+      return cap ? (cap.name || cap.quadrant) : null;
+    } catch (e) { return null; }
+  }
+
+  function tramiteClaimToast(st) {
+    if (!st) return 'Sin expediente territorial no hay reclamo.';
+    if (st.reason === 'vencido') {
+      return 'Tu expediente territorial venció. Renovalo en la municipalidad de tu capital.';
+    }
+    if (st.reason === 'sin-cupones') {
+      return 'Expediente sin cupones. Emití uno nuevo en la municipalidad de tu capital.';
+    }
+    if (st.reason === 'otra-faccion') {
+      return 'Tu expediente es de otra facción. Tramitalo en tu municipalidad.';
+    }
+    var capName = capitalNameForFaction(
+      normalizeFactionKey(playerFactionKey() || state.playerFaction));
+    return 'Sin expediente territorial no hay reclamo. Tramitalo en la ' +
+      'ventanilla de tu capital' +
+      (capName ? ' (' + capName + ')' : '') +
+      ', con el empleado de la ventana.';
+  }
+
+  function consumeCupoTerritorial() {
+    var inv = tramiteInv();
+    if (!inv || typeof inv.consumeTerritorioTramite !== 'function') return true;
+    return inv.consumeTerritorioTramite(
+      normalizeFactionKey(playerFactionKey() || state.playerFaction));
+  }
+
+  function claimStillOnTile(index) {
+    try {
+      if (typeof player === 'undefined' || !player || !player.container) return true;
+      var def = (typeof LEVEL !== 'undefined' && LEVEL.defs && LEVEL.defs['mundo-1']) || null;
+      var c = tileSpot(def, index);
+      var p = player.container.position;
+      var size = (def && def.size) || 160;
+      var radius = (size / 4) * 0.75;
+      var dx = p.x - c.x;
+      var dz = p.z - c.z;
+      return (dx * dx + dz * dz) <= radius * radius;
+    } catch (e) { return true; }
+  }
+
   function claimTile(tileIndex) {
     var idx = Number(tileIndex);
     if (!isFinite(idx) || idx < 0 || idx > 15 || Math.floor(idx) !== idx) return;
@@ -616,66 +911,99 @@
       toast('Ese tile ya es de tu facción.');
       return;
     }
+    // Expediente territorial vigente o no hay reclamo (2026-12-25): el cupón
+    // se consume recién cuando el servidor (o el fallback local) confirma.
+    var cupoCheck = territorioTramiteStatusForClaim();
+    if (!cupoCheck.ok) {
+      toast(tramiteClaimToast(cupoCheck));
+      return;
+    }
+
     var qid = state.quadrantId;
     var gen = travelGen;
     state.claimInFlight = true;
-    toast('Reclamando tile ' + idx + '…');
+    toast('Reclamando tile ' + idx + '… no te alejes.');
 
     function finishLocal() {
       if (gen !== travelGen || state.quadrantId !== qid) return;
       if (canLocalClaim()) {
-        applyLocalClaim(qid, idx, faction);
+        if (consumeCupoTerritorial()) {
+          applyLocalClaim(qid, idx, faction);
+        } else {
+          toast('Tu expediente territorial ya no tiene cupones vigentes.');
+        }
       } else {
         toast('No se pudo reclamar el tile. Iniciá sesión o revisá la conexión.');
       }
     }
 
-    if (!territory || typeof territory.startSession !== 'function' ||
-        typeof territory.report !== 'function') {
-      finishLocal();
-      state.claimInFlight = false;
-      return;
-    }
-
-    territory.startSession({
-      quadrantId: qid,
-      tile: idx,
-      gameId: 'fps',
-      mode: 'attack',
-      owner: state.owner
-    }).then(function (session) {
-      if (gen !== travelGen || state.quadrantId !== qid) {
-        state.claimInFlight = false;
-        return null;
-      }
-      if (!session) {
+    function beginClaimRequest() {
+      if (!territory || typeof territory.startSession !== 'function' ||
+          typeof territory.report !== 'function') {
         finishLocal();
         state.claimInFlight = false;
-        return null;
+        return;
       }
-      return territory.report({
+
+      territory.startSession({
         quadrantId: qid,
         tile: idx,
-        type: 'capture_anchor'
-      }).then(function (result) {
+        gameId: 'fps',
+        mode: 'attack',
+        owner: state.owner
+      }).then(function (session) {
         if (gen !== travelGen || state.quadrantId !== qid) {
           state.claimInFlight = false;
-          return;
+          return null;
         }
-        if (!result) {
+        if (!session) {
+          finishLocal();
           state.claimInFlight = false;
-          toast('El servidor rechazó el reclamo del tile ' + idx + '.');
-          return;
+          return null;
         }
-        applyServerClaim(idx, result);
+        return territory.report({
+          quadrantId: qid,
+          tile: idx,
+          type: 'capture_anchor'
+        }).then(function (result) {
+          if (gen !== travelGen || state.quadrantId !== qid) {
+            state.claimInFlight = false;
+            return;
+          }
+          if (!result) {
+            state.claimInFlight = false;
+            var srvErr = tramiteLastError();
+            toast((srvErr && srvErr.message) ||
+              ('El servidor rechazó el reclamo del tile ' + idx + '.'));
+            return;
+          }
+          consumeCupoTerritorial();
+          cloudFlush();
+          applyServerClaim(idx, result);
+          state.claimInFlight = false;
+        });
+      }).catch(function () {
         state.claimInFlight = false;
+        if (gen === travelGen && state.quadrantId === qid) {
+          finishLocal();
+        }
       });
-    }).catch(function () {
-      state.claimInFlight = false;
-      if (gen === travelGen && state.quadrantId === qid) {
-        finishLocal();
+    }
+
+    // Canal de reclamo: 3 s sobre el tile. Si viajás o te alejás, se cancela
+    // sin consumir cupón.
+    setTimeout(function () {
+      if (gen !== travelGen || state.quadrantId !== qid) {
+        state.claimInFlight = false;
+        return;
       }
-    });
+      if (!claimStillOnTile(idx)) {
+        state.claimInFlight = false;
+        toast('Reclamo cancelado: te alejaste del tile.');
+        return;
+      }
+      beginClaimRequest();
+    }, CLAIM_CHANNEL_MS);
   }
 
   function ensureControlTiles(control) {
@@ -1116,6 +1444,17 @@
       return;
     }
 
+    // Guía de expediente: una sola vez por cuadrante y sesión, al entrar a
+    // territorio reclamable sin el trámite hecho.
+    try {
+      if (!capitalOwnerOf(state.quadrantId) &&
+          state._expedienteHintedFor !== state.quadrantId) {
+        state._expedienteHintedFor = state.quadrantId;
+        var hintSt = territorioTramiteStatusForClaim();
+        if (!hintSt.ok) toast(tramiteClaimToast(hintSt));
+      }
+    } catch (eHint) {}
+
     var mixed = presence.length > 1;
     var melee = mixed ? 2 : (state.mode === 'defend' ? 2 : 3);
     var placed = [];
@@ -1271,6 +1610,15 @@
       toast('Las capitales son permanentes y no se conquistan.');
       return;
     }
+    // Sin expediente territorial vigente la captura de ancla no se registra
+    // en el país (el ancla igual cayó en esta sesión; al viajar reaparece).
+    var cupoAnchor = territorioTramiteStatusForClaim();
+    if (!cupoAnchor.ok) {
+      state.reported = false;
+      toast('¡Ancla destruida! ' + tramiteClaimToast(cupoAnchor));
+      notifyParent(null);
+      return;
+    }
     state.reported = true;
     var reportPromise = territory.report({
       quadrantId: state.quadrantId,
@@ -1307,6 +1655,8 @@
               tileCounts: result.tileCounts || null,
               source: 'firestore'
             };
+        consumeCupoTerritorial();
+        cloudFlush();
         applyControlToState(control, true);
         if (result.tileOwner) {
           state.tileOwner = normalizeFactionKey(result.tileOwner) || state.tileOwner;

@@ -15,6 +15,31 @@ const INV_BELT_SLOTS = 5;
 // Economía faccional: una moneda y un progreso de mercado por facción.
 const INV_CURRENCY_KEYS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
 const INV_MARKET_FACTIONS = INV_CURRENCY_KEYS;
+// Burocracia (2026-12-25): trámites pagos de la municipalidad. El expediente
+// territorial habilita reclamar tiles (cupones con vencimiento); pasaporte y
+// mapa papel son requisitos del teletransportador; el crédito es una línea
+// de deuda que cubre faltantes al pagar trámites/teletransporte.
+const INV_TRAMITE_DEFS = {
+    territorio: { fee: 150, charges: 3, ttlMs: 20 * 60 * 1000 },
+    pasaporte: { fee: 250 },
+    credito: { fee: 60, limit: 500 },
+    mapaPapel: { fee: 80 },
+    teleporterRenew: { fee: 200 }
+};
+const INV_TELEPORT_BASE_FEE = 60;
+const INV_TELEPORT_PER_CELL = 10;
+// Tarifa del teletransporte según distancia en la grilla de cuadrantes.
+function invTeleportFare(fromQid, toQid) {
+    const parse = (q) => {
+        const m = /^qc(\d+)r(\d+)$/.exec(String(q || ''));
+        return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+    };
+    const a = parse(fromQid);
+    const b = parse(toQid);
+    if (!a || !b) return INV_TELEPORT_BASE_FEE;
+    return INV_TELEPORT_BASE_FEE +
+        (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) * INV_TELEPORT_PER_CELL;
+}
 // La mochila arranca con "bolsillos" y cada mejora suma espacios.
 const INV_BAG_TIERS = [
     { tier: 0, name: 'Bolsillos', slots: 8, desc: 'Lo que llevás encima desde el principio.' },
@@ -105,6 +130,10 @@ class Inventory {
             keys: (this._keys || []).map(function (k) { return { id: k.id, name: k.name }; }),
             currencies: currencies,
             marketProgress: marketProgress,
+            docs: this._serializeBurocraciaDocs(),
+            tramiteTerritorial: this.tramiteTerritorial ?
+                Object.assign({}, this.tramiteTerritorial) : null,
+            statsClient: this.getStatsClient(),
             bag: this.slots.map((s) => this._packSlot(s)),
             belt: this.quickSlots.map((s) => this._packSlot(s)),
             equipped: equipped ? { area: equipped.area, idx: equipped.idx } : null
@@ -191,6 +220,9 @@ class Inventory {
     _resetEconomy() {
         this.currencies = {};
         this.marketProgress = {};
+        this.docs = this._emptyDocs();
+        this.tramiteTerritorial = null;
+        this.statsClient = { teleports: 0, docsIssued: 0, firstTeleportAt: 0 };
         INV_CURRENCY_KEYS.forEach((k) => {
             this.currencies[k] = 0;
             this.marketProgress[k] = { xp: 0, trades: 0 };
@@ -213,6 +245,7 @@ class Inventory {
                 trades: isFinite(trades) && trades > 0 ? Math.floor(trades) : 0
             };
         });
+        this._hydrateBurocracia(data);
     }
 
     getCurrency(key) {
@@ -255,6 +288,199 @@ class Inventory {
         this.marketProgress[key] = p;
         this._changed();
         return this.getMarketProgress(key);
+    }
+
+    // ---------- Burocracia: documentos, crédito y expediente territorial ----------
+    _emptyDocs() {
+        return { pasaporte: null, credito: null, mapaPapel: null };
+    }
+
+    _serializeBurocraciaDocs() {
+        const d = this.docs || this._emptyDocs();
+        const out = this._emptyDocs();
+        ['pasaporte', 'credito', 'mapaPapel'].forEach((k) => {
+            if (d[k] && typeof d[k] === 'object') out[k] = Object.assign({}, d[k]);
+        });
+        return out;
+    }
+
+    _hydrateBurocracia(data) {
+        this.docs = this._emptyDocs();
+        const raw = data && data.docs && typeof data.docs === 'object' ? data.docs : {};
+        ['pasaporte', 'credito', 'mapaPapel'].forEach((k) => {
+            if (raw[k] && typeof raw[k] === 'object') this.docs[k] = Object.assign({}, raw[k]);
+        });
+        if (this.docs.credito) {
+            this.docs.credito.limit = Math.max(0, Math.floor(Number(this.docs.credito.limit) || 0));
+            this.docs.credito.debt = Math.max(0, Math.floor(Number(this.docs.credito.debt) || 0));
+        }
+        const t = data && data.tramiteTerritorial && typeof data.tramiteTerritorial === 'object' ?
+            data.tramiteTerritorial : null;
+        this.tramiteTerritorial = t ? {
+            faction: String(t.faction || ''),
+            charges: Math.max(0, Math.floor(Number(t.charges) || 0)),
+            issuedAt: Math.floor(Number(t.issuedAt) || 0),
+            expiresAt: Math.floor(Number(t.expiresAt) || 0)
+        } : null;
+        const sc = data && data.statsClient && typeof data.statsClient === 'object' ?
+            data.statsClient : {};
+        this.statsClient = {
+            teleports: Math.max(0, Math.floor(Number(sc.teleports) || 0)),
+            docsIssued: Math.max(0, Math.floor(Number(sc.docsIssued) || 0)),
+            firstTeleportAt: Math.floor(Number(sc.firstTeleportAt) || 0)
+        };
+    }
+
+    getStatsClient() {
+        const s = this.statsClient || {};
+        return {
+            teleports: Math.max(0, Math.floor(Number(s.teleports) || 0)),
+            docsIssued: Math.max(0, Math.floor(Number(s.docsIssued) || 0)),
+            firstTeleportAt: Math.floor(Number(s.firstTeleportAt) || 0)
+        };
+    }
+
+    recordTeleport() {
+        if (!this.statsClient) {
+            this.statsClient = { teleports: 0, docsIssued: 0, firstTeleportAt: 0 };
+        }
+        this.statsClient.teleports += 1;
+        if (!this.statsClient.firstTeleportAt) {
+            this.statsClient.firstTeleportAt = Date.now();
+        }
+        this._changed();
+    }
+
+    getDocs() {
+        return this._serializeBurocraciaDocs();
+    }
+
+    hasPasaporte(factionKey) {
+        const p = this.docs && this.docs.pasaporte;
+        if (!p) return false;
+        return !factionKey || p.faction === factionKey;
+    }
+
+    hasMapaPapel() {
+        return !!(this.docs && this.docs.mapaPapel);
+    }
+
+    getCredito() {
+        const c = this.docs && this.docs.credito;
+        if (!c) return null;
+        return {
+            limit: Math.max(0, Math.floor(Number(c.limit) || 0)),
+            debt: Math.max(0, Math.floor(Number(c.debt) || 0)),
+            issuedAt: Math.floor(Number(c.issuedAt) || 0)
+        };
+    }
+
+    // Paga un trámite con saldo de la moneda indicada; si falta, usa la línea
+    // de crédito (deuda) hasta su límite. Devuelve el desglose para reembolsar.
+    payTramite(factionKey, amount) {
+        const cost = Math.max(0, Math.floor(Number(amount) || 0));
+        if (!INV_CURRENCY_KEYS.includes(factionKey)) {
+            return { ok: false, error: 'Facción inválida' };
+        }
+        const balance = this.getCurrency(factionKey);
+        if (balance >= cost) {
+            if (cost > 0) this.spendCurrency(factionKey, cost);
+            return { ok: true, fromBalance: cost, fromCredit: 0 };
+        }
+        const credito = this.getCredito();
+        if (!credito) return { ok: false, error: 'Saldo insuficiente y sin crédito' };
+        const deficit = cost - balance;
+        if (deficit > credito.limit - credito.debt) {
+            return { ok: false, error: 'Saldo insuficiente y crédito agotado' };
+        }
+        if (balance > 0) this.spendCurrency(factionKey, balance);
+        this.docs.credito.debt = credito.debt + deficit;
+        this._changed();
+        return { ok: true, fromBalance: balance, fromCredit: deficit };
+    }
+
+    refundTramite(factionKey, payment) {
+        if (!payment) return;
+        if (payment.fromBalance > 0) this.addCurrency(factionKey, payment.fromBalance);
+        if (payment.fromCredit > 0 && this.docs && this.docs.credito) {
+            const debt = Math.max(0, Math.floor(Number(this.docs.credito.debt) || 0));
+            this.docs.credito.debt = Math.max(0, debt - payment.fromCredit);
+            this._changed();
+        }
+    }
+
+    issueDoc(kind, factionKey) {
+        if (!this.docs) this.docs = this._emptyDocs();
+        const now = Date.now();
+        if (kind === 'pasaporte') {
+            this.docs.pasaporte = { faction: factionKey, issuedAt: now };
+        } else if (kind === 'mapaPapel') {
+            this.docs.mapaPapel = { issuedAt: now };
+        } else if (kind === 'credito') {
+            this.docs.credito = { limit: INV_TRAMITE_DEFS.credito.limit, debt: 0, issuedAt: now };
+        } else {
+            return false;
+        }
+        if (!this.statsClient) {
+            this.statsClient = { teleports: 0, docsIssued: 0, firstTeleportAt: 0 };
+        }
+        this.statsClient.docsIssued += 1;
+        this._changed();
+        return true;
+    }
+
+    // Reinicio total de la progresión local (época nueva de Argenlandia):
+    // mochila/billetera/documentos/contadores a cero. La nube lo dispara
+    // cuando la época del servidor cambió; ver persist/cloud-save.js.
+    resetProfile() {
+        this._suspendPersist = true;
+        try {
+            this.bagTier = 0;
+            this.slots = new Array(INV_MAX_BAG_SLOTS).fill(null);
+            this.quickSlots = new Array(INV_BELT_SLOTS).fill(null);
+            this.craftedFlags = {};
+            this._keys = [];
+            this.selectedSlot = 0;
+            this.equippedItem = null;
+            this._resetEconomy();
+        } finally {
+            this._suspendPersist = false;
+        }
+        this._changed();
+    }
+
+    territorioTramiteStatus(factionKey) {
+        const t = this.tramiteTerritorial;
+        if (!t) return { ok: false, reason: 'sin-expediente', charges: 0 };
+        if (factionKey && t.faction !== factionKey) {
+            return { ok: false, reason: 'otra-faccion', charges: t.charges || 0, expiresAt: t.expiresAt };
+        }
+        if (!t.expiresAt || Date.now() > t.expiresAt) {
+            return { ok: false, reason: 'vencido', charges: t.charges || 0, expiresAt: t.expiresAt };
+        }
+        if (!(t.charges > 0)) {
+            return { ok: false, reason: 'sin-cupones', charges: 0, expiresAt: t.expiresAt };
+        }
+        return { ok: true, reason: 'ok', charges: t.charges, expiresAt: t.expiresAt, issuedAt: t.issuedAt };
+    }
+
+    grantTerritorioTramite(factionKey) {
+        const now = Date.now();
+        this.tramiteTerritorial = {
+            faction: factionKey,
+            charges: INV_TRAMITE_DEFS.territorio.charges,
+            issuedAt: now,
+            expiresAt: now + INV_TRAMITE_DEFS.territorio.ttlMs
+        };
+        this._changed();
+        return this.territorioTramiteStatus(factionKey);
+    }
+
+    consumeTerritorioTramite(factionKey) {
+        if (!this.territorioTramiteStatus(factionKey).ok) return false;
+        this.tramiteTerritorial.charges = Math.max(0, this.tramiteTerritorial.charges - 1);
+        this._changed();
+        return true;
     }
 
     // ---------- Vistas compatibles: resources / ammo ----------

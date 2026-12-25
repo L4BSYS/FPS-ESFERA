@@ -1,5 +1,7 @@
 # La Grieta — Status de producto (as-is)
 
+> **Retirado 2026-12-23.** La línea viva del proyecto (estado, pendientes y orden de pasos) está en [`GAME-BACKLOG.md`](./GAME-BACKLOG.md). Este documento queda como histórico del 2026-12-14.
+
 > **Qué es este documento:** inventario de **lo que existe hoy** en `public/`, desde la mirada del jugador (y del admin). Sirve para recuperar contexto compartido sobre pantallas, modos, loops y cableados.
 >
 > **Qué no es:** no define feel, fantasy ni roadmap. Eso irá en un documento aparte de **intención / target experience**. Después se contrastan ambos para decidir cómo acercarnos.

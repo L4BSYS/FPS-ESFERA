@@ -548,6 +548,13 @@
             if (global.console && console.warn) {
                 console.warn('No se pudo reportar el evento de cuadrante:', error);
             }
+            // El host lo lee para mostrar el motivo real (cooldown, candado…).
+            try {
+                global.__lagrietaTerritoryError = {
+                    code: error && error.code,
+                    message: error && error.message
+                };
+            } catch (e) {}
             return null;
         });
     }

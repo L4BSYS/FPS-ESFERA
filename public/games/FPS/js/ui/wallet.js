@@ -187,13 +187,63 @@
     showView('home');
   }
 
-  function tipMock(name) {
+  // Documentos de burocracia (2026-12-25): pasaporte/crédito/mapa papel se
+  // emiten en la ventanilla de la capital y viven en el perfil de la mochila.
+  function walletInv() {
     try {
-      if (typeof showMessage === 'function') {
-        showMessage(name + ': próximamente (prop / trámite / 2-ways aparcado).');
-      } else if (typeof lvToast === 'function') {
-        lvToast(name + ': próximamente');
-      }
+      if (typeof getPlayerInv === 'function') return getPlayerInv();
+    } catch (e) {}
+    return null;
+  }
+
+  function renderDocCells() {
+    function setSub(cell, txt, locked) {
+      var btn = document.querySelector('[data-wallet-cell="' + cell + '"]');
+      if (!btn) return;
+      var sub = btn.querySelector('.wc-sub');
+      if (sub) sub.textContent = txt;
+      btn.classList.toggle('is-locked', !!locked);
+    }
+    var inv = walletInv();
+    if (!inv || typeof inv.getDocs !== 'function') {
+      setSub('pasaporte', 'Ventanilla · requisito teletransporte', false);
+      setSub('credito', 'Ventanilla · cubre faltantes', false);
+      setSub('mapa', 'Papel · requisito teletransporte', false);
+      return;
+    }
+    var docs = inv.getDocs();
+    setSub('pasaporte',
+      docs.pasaporte ? ('Emitido · ' + factionLabel(docs.pasaporte.faction)) : 'Sin emitir · ventanilla',
+      !docs.pasaporte);
+    var cr = inv.getCredito ? inv.getCredito() : null;
+    setSub('credito',
+      cr ? ('Límite ' + cr.limit + ' · deuda ' + cr.debt) : 'Sin emitir · ventanilla',
+      !cr);
+    setSub('mapa',
+      docs.mapaPapel ? 'Emitido' : 'Sin emitir · ventanilla',
+      !docs.mapaPapel);
+  }
+
+  function showDocStatus(kind) {
+    var inv = walletInv();
+    var msg;
+    if (!inv || typeof inv.getDocs !== 'function') {
+      msg = 'Documentos: tramitalos en la ventanilla de tu capital.';
+    } else if (kind === 'pasaporte') {
+      var p = inv.getDocs().pasaporte;
+      msg = p ? ('Pasaporte emitido (' + factionLabel(p.faction) + '). Sirve para el teletransportador.')
+        : 'Sin pasaporte. Emitilo en la ventanilla de tu municipalidad.';
+    } else if (kind === 'credito') {
+      var c = inv.getCredito();
+      msg = c ? ('Crédito activo: límite ' + c.limit + ', deuda ' + c.debt + '. Cubre faltantes al pagar.')
+        : 'Sin línea de crédito. Emitila en la ventanilla de tu municipalidad.';
+    } else {
+      msg = inv.hasMapaPapel() ? 'Mapa papel emitido. Requisito del teletransportador.'
+        : 'Sin mapa papel. Emitilo en la ventanilla de tu municipalidad.';
+    }
+    try {
+      if (typeof showMessage === 'function') showMessage(msg);
+      else if (typeof lvToast === 'function') lvToast(msg);
     } catch (e) {}
   }
 
@@ -205,9 +255,9 @@
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-wallet-cell');
         if (id === 'dni') openDni();
-        else if (id === 'pasaporte') tipMock('Pasaporte');
-        else if (id === 'credito') tipMock('Crédito');
-        else if (id === 'mapa') tipMock('Mapa (papel)');
+        else if (id === 'pasaporte') showDocStatus('pasaporte');
+        else if (id === 'credito') showDocStatus('credito');
+        else if (id === 'mapa') showDocStatus('mapaPapel');
       });
     });
     var closeBtn = $('walletCloseBtn');
@@ -256,6 +306,7 @@
     showView('home');
     modal.style.display = 'flex';
     walletOpen = true;
+    renderDocCells();
     try { global.openModal = 'wallet'; } catch (e) {}
     refreshProfile();
   }

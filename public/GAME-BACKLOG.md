@@ -18,6 +18,10 @@ Tratar como hecho salvo regresión:
 - Diálogo unificado (`LaGrietaDialog`) · máscaras · carteles/tótem lore/ficha Lore · `totemModal` retirado
 - Capital hub: slots + ventanilla Trámite v1 (input / confirmar / Ver DNI / archivo)
 - Piso 4×4 por facción + gesto de reclamo (`quadrant-tiles` / `claimTile`)
+- Mini-mercado de capital **con economía** (2026-12-24): monedas por facción, vender recursos del afuera, comprar herramientas/munición/mejoras, niveles de mercado (`ui/market.js`)
+- HUD compacto iconográfico con toggles (2026-12-24): vida/energía/aguante, moneda + recursos, persistido en `lagrieta_hud_prefs_v1`
+- **Persistencia cloud de progresión (Fase 1, 2026-12-25; pendiente deploy de rules/functions):** colección `players/{uid}` (un doc: perfil de mochila/monedas/documentos + contadores locales `statsClient` + contadores verificados `statsServer` que suma `reportTerritoryEvent`). Sync local-first con flush diferido (90 s) y en eventos; `worldMeta/current.epoch` invalida saves viejos. Panel Mundo del admin: checkbox «Reinicio total» en el reset existente — sube la época y purga `players` en batches. Módulo `persist/cloud-save.js`
+- **Integridad territorial + burocracia (2026-12-25):** reclamo de tile y captura de ancla exigen **expediente territorial pago** en la ventanilla de tu municipalidad (150 de tu moneda, 3 cupones, vence en 20 min, canal de 3 s sobre el tile); el servidor aplica **cooldown entre capturas (60 s), candado del tile recién capturado (2 min) y cooldown de defensa (5 min)** dentro de la transacción de `reportTerritoryEvent`. Documentos **pasaporte / crédito / mapa papel** emitibles en ventanilla (pagos con saldo o línea de crédito, deuda en el perfil). **Teletransportador** entre capitales: prop terminal en cada capital, requiere pasaporte + mapa papel + **habilitación vigente de la máquina** (`quadrants/{capital}.teleporter.validUntil`, renovable por un miembro de la facción vía `renewTeleporter`, 30 días), tarifa según distancia en moneda de la capital de origen. Billetera muestra el estado de los documentos
 - Menú madre/ESC reordenado (labs atrás; tools construir = admin)
 - Flavor intent canónico en `flavor-status-plus-intent.md` (art)
 
@@ -41,9 +45,8 @@ Por defecto: *mantener* hasta que digamos lo contrario.
 | ID | Idea | Notas |
 |----|------|--------|
 | **B1** | Casa / refugio con **curar HP** | Hay mesh/casa; falta verbo curar. |
-| **B2** | Mini-mercado / feria **con economía** | Puesto Dialog hoy = sin stock. |
-| **B3** | Taller / laburo → **plata** | Copy NPC lo menciona; sin loop. |
-| **B4** | NPCs con rutinas básicas | Patrol hive ≠ cola ventanilla / idle puesto. |
+| **B3** | Taller / laburo → **plata** | Copy NPC lo menciona; sin loop. La ventanilla ya opera trámites pagos (2026-12-25), falta el laburo como trabajo. |
+| **B4** | NPCs con rutinas básicas | Patrol hive ≠ cola ventanilla / idle puesto. El empleado de ventanilla ya es un cuerpo visible con idle que mira al jugador y abre el trámite (2026-12-25); el vecino de plaza también es cuerpo idle, y los empleados caminan de su silla a la ventanilla al atender (vuelven al cortarse la atención). Rutinas/colas siguen pendientes. |
 | **B5** | Packs flavor por capital (SFX/VFX/props) | Director copy ya; packs gordos no. |
 
 ### C · Territorio / mapa
@@ -59,8 +62,8 @@ Por defecto: *mantener* hasta que digamos lo contrario.
 
 | ID | Idea | Notas |
 |----|------|--------|
-| **D1** | Ventanilla **escribe** perfil (2-ways sitio↔FPS) | Hoy 1 vía + flag local + Ver DNI. |
-| **D2** | Más trámites (pasaporte / crédito) vía Dialog | Shell listo; contenido no. |
+| **D1** | Ventanilla **escribe** perfil del sitio (2-ways) | Hoy escribe el perfil local de la mochila (documentos/expediente/deuda); el sitio sigue siendo solo lectura (DNI). |
+| **D2** | Más trámites (pasaporte / crédito / mapa papel) vía Dialog | **Hecho v1 (2026-12-25):** emisión paga en ventanilla + estado en billetera. Pendiente: saldar deuda de crédito con ventas de mercado y verificar pagos del lado del servidor (requiere billetera cloud). |
 
 ### E · País / absorción (vía 3 restante)
 
@@ -80,6 +83,29 @@ Por defecto: *mantener* hasta que digamos lo contrario.
 | **F4** | Biblia / brújula / prop mapa físico in-world | Aparcado / nice-to-have |
 | **F5** | P.U.T.O. in-FPS | Admin web hoy |
 
+### G · Burocracia / teletransporte (v1 bajada 2026-12-25)
+
+| ID | Pendiente | Notas |
+|----|------|--------|
+| **G1** | Cobertura server-side de pagos | La persistencia ya bajó (`players/{uid}`, 2026-12-25), pero moneda/documentos siguen siendo del cliente: el servidor no puede verificar saldo ni reembolsos. Falta billetera validada por CFs (ver línea viva 4). |
+| **G2** | Saldar deuda de crédito | Hoy la deuda solo crece al pagar; falta repago con ventas de mercado o en ventanilla. |
+| **G3** | Máquina 3D dedicada | La máquina de teletransporte es un prop terminal de diálogo; falta su mesh dedicado. Los trámites ya se atienden adentro de la oficina: tres empleados sentados en sus estaciones (ventanillas 1/2/3 por tema), con humor por facción que abre o excusa la atención, y campanillas de mostrador por ventanilla cuya insistencia necesaria depende del humor (atento 1, ocupado 3, café 4) (2026-12-25). |
+| **G4** | Semilla de habilitación | Ninguna máquina trae habilitación de fábrica: la primera renovación la paga un miembro de la facción de esa capital. |
+
+---
+
+## Línea viva — orden sugerido de próximos pasos
+
+1. **Rotar la clave de servicio en GCP** (manual, urgente): `serviceAccountKey.json` existió en el historial git (commit `f58e48d`) y el archivo sigue en disco local. Ya quedó fuera del repo y del zip de deploy (`firebase.json` + `.gitignore`); falta revocar/rotar la clave en Google Cloud.
+2. **Deploy + playtest manual de la oleada 2026-12-25** (sin Java no corrió el emulador): `firebase deploy --only firestore:rules,functions` · sin expediente el marcador no reclama · emitir expediente en ventanilla y reclamar 1 tile (canal 3 s) · intentar segundo reclamo inmediato (toast de cooldown del servidor) · pasaporte + mapa + renovación de máquina → teletransportar a otra capital · verificar en Firestore que se crea `players/{uid}` con perfil/contadores · reset del admin **sin** tildar jugadores → al reconectar la época fuerza cero · reset **con** «Reinicio total» → colección `players` vacía.
+3. **A1** Chip Demo vs Territorio (único pendiente de claridad de sesión).
+4. **Billetera verificable por servidor** — la persistencia `players/{uid}` ya bajó; falta que el servidor valide moneda/documentos en vez del cliente.
+5. **B3 + B4** Laburo como loop + NPCs de plaza con rutinas (la ventanilla ya es funcional).
+6. Supervivencia real (drenaje de energía/hambre) o quitar el chip ⚡.
+7. Coop: mercado/teletransporte/cuerpos remotos (`onlineBody`) — hoy esas superficies son solo locales.
+8. Cierre de campaña en `mundo-3` (hoy no hay win condition).
+9. Tests con emuladores para `reportTerritoryEvent`/`renewTeleporter` (requiere Java en la máquina dev).
+
 ---
 
 ## Cómo usar este archivo
@@ -91,4 +117,4 @@ Por defecto: *mantener* hasta que digamos lo contrario.
 
 ---
 
-*Creado al retirar la tríada GAME-* (2026-12-23). Actualizar al cerrar o aparcar ítems.*
+*Creado al retirar la tríada GAME-* (2026-12-23). Actualizado 2026-12-25 (integridad territorial, trámites y teletransporte). Actualizar al cerrar o aparcar ítems.*

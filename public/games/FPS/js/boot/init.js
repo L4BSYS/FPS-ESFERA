@@ -24,6 +24,8 @@
       // Primary band from the site profile (users/{uid}.alignment), if any.
       try { if (typeof syncPlayerFactionToPlayer === 'function') syncPlayerFactionToPlayer(); } catch (e) {}
       try { if (typeof loadPlayerFactionFromProfile === 'function') loadPlayerFactionFromProfile(); } catch (e) {}
+      // Persistencia cloud de la progresión (players/{uid}, flush diferido).
+      try { if (typeof LaGrietaCloudSave !== 'undefined' && LaGrietaCloudSave.boot) LaGrietaCloudSave.boot(); } catch (e) {}
 
       // --- Lights
         const ambientLight = new THREE.AmbientLight(0xAAAAAA, 0.8); // Slightly dimmer ambient

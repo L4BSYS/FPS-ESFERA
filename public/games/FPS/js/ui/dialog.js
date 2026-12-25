@@ -17,6 +17,419 @@
   var values = Object.create(null); // inputs de Trámite / formularios
   var props = [];
 
+  // NPC de ventanilla (2026-12-25): empleado visible de la municipalidad que
+  // atiende el trámite del expediente territorial. Cuerpo estático con idle
+  // (sin IA de combate), anclado al mismo diálogo de la ventanilla.
+  var ventanillaNpcs = [];
+  var ventanillaAnimRunning = false;
+  var ventanillaLastTs = 0;
+
+  function ensureVentanillaAnimLoop() {
+    if (ventanillaAnimRunning) return;
+    ventanillaAnimRunning = true;
+    function frame(ts) {
+      var dt = ventanillaLastTs ?
+        Math.min(0.05, (ts - ventanillaLastTs) / 1000) : 0.016;
+      ventanillaLastTs = ts;
+      for (var i = ventanillaNpcs.length - 1; i >= 0; i--) {
+        var n = ventanillaNpcs[i];
+        if (!n || !n.wrap || !n.wrap.parent) {
+          ventanillaNpcs.splice(i, 1);
+          continue;
+        }
+        var movingNow = false;
+        try {
+          var target = 0;
+          var p = (typeof player !== 'undefined' && player && player.container) ?
+            player.container.position : null;
+          if (n.seated && n.clerk) {
+            // Empleado de oficina: camina entre su silla y la ventanilla;
+            // sentado solo gira hacia el jugador si atiende.
+            var moodNow = officeClerkMoodNow(n.clerk);
+            if (n.ref) n.ref.prompt = officeClerkPrompt(n.clerk);
+            movingNow = stepOfficeClerkWalk(n, dt, moodNow, p);
+            if (!movingNow && moodNow === 'atento' && p) {
+              var wp = new THREE.Vector3();
+              n.wrap.getWorldPosition(wp);
+              var cdx = p.x - wp.x;
+              var cdz = p.z - wp.z;
+              if ((cdx * cdx + cdz * cdz) < 144) {
+                target = Math.max(-0.7, Math.min(0.7, Math.atan2(cdx, cdz)));
+              }
+            }
+          } else if (p) {
+            var dx = p.x - n.wrap.position.x;
+            var dz = p.z - n.wrap.position.z;
+            if ((dx * dx + dz * dz) < 144) target = Math.atan2(dx, dz);
+          }
+          if (!movingNow) {
+            var cur = n.wrap.rotation.y;
+            var diff = target - cur;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            n.wrap.rotation.y = cur + diff * Math.min(1, dt * 3.5);
+          }
+        } catch (e2) {}
+        try {
+          n.body.update(dt, {
+            moving: movingNow,
+            onGround: true,
+            speedH: movingNow ? 1.15 : 0
+          });
+        } catch (e) {}
+      }
+      if (ventanillaNpcs.length) {
+        requestAnimationFrame(frame);
+      } else {
+        ventanillaAnimRunning = false;
+        ventanillaLastTs = 0;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // Proxy invisible para que el raycast de diálogo encuentre el cuerpo:
+  // las mallas de skin tienen raycast anulado (no robar rayos de bala).
+  function addDialogHitProxy(wrap, height) {
+    try {
+      var h = height || 1.7;
+      var mat = new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0, depthWrite: false
+      });
+      mat.colorWrite = false;
+      var geo = new THREE.CapsuleGeometry(0.38, Math.max(0.5, h - 0.76), 4, 10);
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.name = 'dialogHitProxy';
+      mesh.position.y = h / 2;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      wrap.add(mesh);
+    } catch (e) {}
+  }
+
+  function placeVentanillaNpc(factionKey, x, z, dialogId, prompt) {
+    if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) {
+      return null;
+    }
+    if (typeof createBody !== 'function') return null;
+    var SHIRTS = { peronia: 0xa53a3a, chetoslovakia: 0x3a5a8a, franjaDegrassa: 0xd6b73a };
+    var body = null;
+    try {
+      body = createBody({
+        mode: 'npc',
+        bodyTypeId: 'normie',
+        palette: { shirt: SHIRTS[factionKey] || 0xa53a3a },
+        showGunStub: false,
+        mountOnCharacter: true
+      });
+    } catch (e) { return null; }
+    if (!body || !body.root) return null;
+    var wrap = new THREE.Group();
+    wrap.name = 'ventanillaNpc_' + factionKey;
+    wrap.position.set(x, 0, z);
+    wrap.add(body.root);
+    addDialogHitProxy(wrap, 1.7);
+    try { body.root.position.y = 0.02; } catch (e2) {}
+    try { body.update(0.016, { moving: false, onGround: true }); } catch (e3) {}
+    scene.add(wrap);
+    var ref = attachPropMesh(wrap, {
+      dialogId: dialogId || ('hub.ventanilla.' + factionKey),
+      prompt: prompt || '[E] Ventanilla · Expediente territorial'
+    });
+    ventanillaNpcs.push({ wrap: wrap, body: body, ref: ref });
+    ensureVentanillaAnimLoop();
+    return ref;
+  }
+
+  // —— Empleados de oficina con humor (2026-12-25) ——
+  // Tres ventanillas interiores (1 Territorio, 2 Documentos, 3 Crédito/
+  // teletransporte), cada una con su empleado sentado en su estación de
+  // trabajo. El humor por facción cicla entre atento/ocupado/café: solo
+  // atiende cuando está atento; si no, el diálogo abre la excusa del momento.
+  var OFFICE_MOOD_PROFILES = {
+    peronia: { atento: 0.65, ocupado: 0.25, cafe: 0.10 },
+    chetoslovakia: { atento: 0.40, ocupado: 0.40, cafe: 0.20 },
+    franjaDegrassa: { atento: 0.50, ocupado: 0.20, cafe: 0.30 }
+  };
+  var OFFICE_MOOD_LINES = {
+    peronia: {
+      ocupado: 'El empleado está coreando una consigna y no escucha.',
+      cafe: 'Pausa para mate y torta frita. La fila puede esperar.'
+    },
+    chetoslovakia: {
+      ocupado: 'El empleado está revisando amenities y documentación preferente.',
+      cafe: 'Pausa de spa laboral. Vuelva con turno (no hay turnos).'
+    },
+    franjaDegrassa: {
+      ocupado: 'El empleado está renegociando el mate con la fila.',
+      cafe: 'Salió a la feria dos minutos. Nadie sabe cuándo vuelve.'
+    }
+  };
+  var OFFICE_MOOD_DURATION_MS = {
+    atento: [60000, 120000],
+    ocupado: [30000, 60000],
+    cafe: [20000, 45000]
+  };
+  var OFFICE_CLERK_WINDOWS = [
+    { num: 1, x: -2.5, label: 'Expediente territorial' },
+    { num: 2, x: 0, label: 'Documentos' },
+    { num: 3, x: 2.5, label: 'Crédito y teletransporte' }
+  ];
+  var OFFICE_CHAIR_Z = -11.35;
+  var OFFICE_WINDOW_Z = -9.25;
+  var OFFICE_SEAT_Y = 0.20;
+  var officeClerks = [];
+
+  function rollOfficeMood(factionKey) {
+    var p = OFFICE_MOOD_PROFILES[factionKey] || OFFICE_MOOD_PROFILES.peronia;
+    var r = Math.random();
+    if (r < p.atento) return 'atento';
+    if (r < p.atento + p.ocupado) return 'ocupado';
+    return 'cafe';
+  }
+
+  function officeMoodDuration(mood) {
+    var d = OFFICE_MOOD_DURATION_MS[mood] || OFFICE_MOOD_DURATION_MS.atento;
+    return d[0] + Math.random() * (d[1] - d[0]);
+  }
+
+  function seededInitialMood(factionKey, winNum) {
+    var hour = Math.floor(Date.now() / 3600000);
+    var s = factionKey + ':' + winNum + ':' + hour;
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+    var p = OFFICE_MOOD_PROFILES[factionKey] || OFFICE_MOOD_PROFILES.peronia;
+    var r = (h % 1000) / 1000;
+    if (r < p.atento) return 'atento';
+    if (r < p.atento + p.ocupado) return 'ocupado';
+    return 'cafe';
+  }
+
+  function officeClerkFor(factionKey, winNum) {
+    for (var i = 0; i < officeClerks.length; i++) {
+      if (officeClerks[i].factionKey === factionKey &&
+          officeClerks[i].windowNum === winNum) return officeClerks[i];
+    }
+    return null;
+  }
+
+  function officeClerkMoodNow(clerk) {
+    if (!clerk) return 'atento';
+    var now = Date.now();
+    if (now >= clerk.moodUntil) {
+      clerk.mood = rollOfficeMood(clerk.factionKey);
+      clerk.moodUntil = now + officeMoodDuration(clerk.mood);
+    }
+    return clerk.mood;
+  }
+
+  function officeClerkPrompt(clerk) {
+    var labels = { 1: 'Expediente territorial', 2: 'Documentos', 3: 'Crédito y teletransporte' };
+    if (clerk.mood === 'ocupado') {
+      return '[E] Ventanilla ' + clerk.windowNum + ' · (ocupado)';
+    }
+    if (clerk.mood === 'cafe') {
+      return '[E] Ventanilla ' + clerk.windowNum + ' · (pausa café)';
+    }
+    return '[E] Ventanilla ' + clerk.windowNum + ' · ' + labels[clerk.windowNum];
+  }
+
+  function makeOfficeBell(winNum) {
+    var g = new THREE.Group();
+    g.name = 'officeBell' + winNum;
+    var gold = new THREE.MeshStandardMaterial({
+      color: 0xd4af37, metalness: 0.65, roughness: 0.35
+    });
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.03, 12), gold);
+    base.position.y = 0.015;
+    var dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), gold);
+    dome.position.y = 0.03;
+    var knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), gold);
+    knob.position.y = 0.13;
+    g.add(base);
+    g.add(dome);
+    g.add(knob);
+    return g;
+  }
+
+  // Camina entre la silla (estación de trabajo) y el frente de la ventanilla,
+  // rodeando el escritorio de costado para no atravesarlo. Devuelve true si
+  // está en movimiento. Vuelve a la silla cuando deja de atender o el
+  // jugador se aleja.
+  function stepOfficeClerkWalk(entry, dt, mood, playerPos) {
+    var clerk = entry.clerk;
+    var wrap = entry.wrap;
+    if (mood !== 'atento') clerk.walkToWindow = false;
+    if (clerk.walkToWindow && playerPos) {
+      var wp = new THREE.Vector3();
+      wrap.getWorldPosition(wp);
+      var pdx = playerPos.x - wp.x;
+      var pdz = playerPos.z - wp.z;
+      if ((pdx * pdx + pdz * pdz) > 144) clerk.walkToWindow = false;
+    }
+    var destX = clerk.windowX;
+    var destZ = clerk.walkToWindow ? OFFICE_WINDOW_Z : OFFICE_CHAIR_Z;
+    var dist = Math.sqrt(
+      Math.pow(destX - wrap.position.x, 2) + Math.pow(destZ - wrap.position.z, 2));
+    var targetY = (!clerk.walkToWindow && dist < 0.12) ? OFFICE_SEAT_Y : 0.02;
+    wrap.position.y += (targetY - wrap.position.y) * Math.min(1, dt * 6);
+    if (dist < 0.12) {
+      if (!clerk.walkToWindow && !entry.sitOn) {
+        try { entry.body.playEmote('sit'); } catch (e) {}
+        entry.sitOn = true;
+      }
+      return false;
+    }
+    entry.sitOn = false;
+    // Camino con índice de waypoint persistente por sentido: silla -> costado
+    // -> ventanilla (y viceversa). Sin estado, el punto de costado se vuelve
+    // su propio objetivo y el empleado camina en el lugar contra el mueble.
+    var sideX2 = clerk.windowX + 1.15;
+    var path = clerk.walkToWindow ? [
+      { x: sideX2, z: OFFICE_CHAIR_Z },
+      { x: sideX2, z: OFFICE_WINDOW_Z },
+      { x: clerk.windowX, z: OFFICE_WINDOW_Z }
+    ] : [
+      { x: sideX2, z: OFFICE_WINDOW_Z },
+      { x: sideX2, z: OFFICE_CHAIR_Z },
+      { x: clerk.windowX, z: OFFICE_CHAIR_Z }
+    ];
+    var dirKey = clerk.walkToWindow ? 'out' : 'back';
+    if (clerk._walkDir !== dirKey) {
+      clerk._walkDir = dirKey;
+      var bi = 0;
+      var bd = Infinity;
+      path.forEach(function (pp, ii) {
+        var dd = Math.sqrt(
+          Math.pow(pp.x - wrap.position.x, 2) + Math.pow(pp.z - wrap.position.z, 2));
+        if (dd < bd) { bd = dd; bi = ii; }
+      });
+      clerk._wp = bi;
+    }
+    if (typeof clerk._wp !== 'number') clerk._wp = 0;
+    while (clerk._wp < path.length &&
+        Math.sqrt(Math.pow(path[clerk._wp].x - wrap.position.x, 2) +
+          Math.pow(path[clerk._wp].z - wrap.position.z, 2)) < 0.15) {
+      clerk._wp++;
+    }
+    var wpT = clerk._wp < path.length ?
+      path[clerk._wp] : { x: destX, z: destZ };
+    var mdx = wpT.x - wrap.position.x;
+    var mdz = wpT.z - wrap.position.z;
+    var mdist = Math.sqrt(mdx * mdx + mdz * mdz);
+    if (mdist < 0.02) return true;
+    var stepLen = Math.min(mdist, 1.15 * dt);
+    wrap.position.x += (mdx / mdist) * stepLen;
+    wrap.position.z += (mdz / mdist) * stepLen;
+    var moveTarget = Math.atan2(mdx, mdz);
+    var curR = wrap.rotation.y;
+    var dR = moveTarget - curR;
+    while (dR > Math.PI) dR -= Math.PI * 2;
+    while (dR < -Math.PI) dR += Math.PI * 2;
+    wrap.rotation.y = curR + dR * Math.min(1, dt * 8);
+    return true;
+  }
+
+  function placeOfficeEmployees(factionKey, officeRoot) {
+    if (!officeRoot || typeof THREE === 'undefined') return 0;
+    if (typeof createBody !== 'function') return 0;
+    var SHIRTS = { peronia: 0xa53a3a, chetoslovakia: 0x3a5a8a, franjaDegrassa: 0xd6b73a };
+    var placed = 0;
+    removeOfficeEmployees();
+    OFFICE_CLERK_WINDOWS.forEach(function (win) {
+      try {
+        var body = createBody({
+          mode: 'npc',
+          bodyTypeId: 'normie',
+          palette: { shirt: SHIRTS[factionKey] || 0xa53a3a },
+          showGunStub: false,
+          mountOnCharacter: true
+        });
+        if (!body || !body.root) return;
+        var wrap = new THREE.Group();
+        wrap.name = 'officeClerk' + win.num + '_' + factionKey;
+        wrap.position.set(win.x, OFFICE_SEAT_Y, OFFICE_CHAIR_Z);
+        wrap.add(body.root);
+        addDialogHitProxy(wrap, 1.7);
+        officeRoot.add(wrap);
+        try { body.playEmote('sit'); } catch (e) {}
+        try { body.update(0.016, { moving: false, onGround: true }); } catch (e2) {}
+        var clerk = {
+          factionKey: factionKey,
+          windowNum: win.num,
+          wrap: wrap,
+          body: body,
+          ref: null,
+          mood: seededInitialMood(factionKey, win.num),
+          moodUntil: 0,
+          rings: 0,
+          windowX: win.x,
+          walkToWindow: false
+        };
+        clerk.moodUntil = Date.now() + officeMoodDuration(clerk.mood);
+        var ref = attachPropMesh(wrap, {
+          dialogId: 'hub.ventanilla' + win.num + '.' + factionKey,
+          prompt: officeClerkPrompt(clerk)
+        });
+        clerk.ref = ref;
+        // Campanilla de mostrador: tocarla llama al empleado; cuántas veces
+        // haya que insistir depende de su humor (atento 1, ocupado 3, café 4).
+        var bell = makeOfficeBell(win.num);
+        bell.position.set(win.x, 1.08, -7.55);
+        officeRoot.add(bell);
+        clerk.bell = bell;
+        clerk.bellRef = attachPropMesh(bell, {
+          dialogId: 'hub.bell' + win.num + '.' + factionKey,
+          prompt: '[E] Campanilla · Ventanilla ' + win.num
+        });
+        officeClerks.push(clerk);
+        ventanillaNpcs.push({ wrap: wrap, body: body, ref: ref, clerk: clerk, seated: true });
+        placed++;
+      } catch (e3) {}
+    });
+    if (placed) ensureVentanillaAnimLoop();
+    return placed;
+  }
+
+  function removeOfficeEmployees() {
+    officeClerks.forEach(function (clerk) {
+      try {
+        var i = props.indexOf(clerk.ref);
+        if (i > -1) props.splice(i, 1);
+      } catch (e) {}
+      try { if (clerk.body && clerk.body.dispose) clerk.body.dispose(); } catch (e2) {}
+      try {
+        if (clerk.wrap) {
+          clerk.wrap.traverse(function (o) {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) o.material.dispose();
+          });
+        }
+      } catch (e6) {}
+      try {
+        if (clerk.wrap && clerk.wrap.parent) clerk.wrap.parent.remove(clerk.wrap);
+      } catch (e3) {}
+      try {
+        var bi = props.indexOf(clerk.bellRef);
+        if (bi > -1) props.splice(bi, 1);
+      } catch (e4) {}
+      try {
+        if (clerk.bell && clerk.bell.parent) clerk.bell.parent.remove(clerk.bell);
+        if (clerk.bell) {
+          clerk.bell.traverse(function (o) {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) o.material.dispose();
+          });
+        }
+      } catch (e5) {}
+    });
+    officeClerks.length = 0;
+    for (var j = ventanillaNpcs.length - 1; j >= 0; j--) {
+      if (ventanillaNpcs[j].seated) ventanillaNpcs.splice(j, 1);
+    }
+  }
+
   var open = false;
   var currentScriptId = null;
   var currentScript = null;
@@ -112,6 +525,57 @@
         } else if (typeof openMarket === 'function') {
           openMarket(faction);
         }
+      }
+      if (String(action).indexOf('openVentanilla:') === 0) {
+        var ventFaction = String(action).slice('openVentanilla:'.length);
+        openDialog('hub.ventanilla1.' + ventFaction, { force: true });
+        return;
+      }
+      if (String(action).indexOf('clerkNag:') === 0) {
+        var nagParts = String(action).split(':');
+        var nagClerk = officeClerkFor(nagParts[1], Number(nagParts[2]));
+        if (nagClerk && Math.random() < 0.45) {
+          nagClerk.mood = 'atento';
+          nagClerk.moodUntil = Date.now() + 30000;
+          nagClerk.rings = 0;
+          nagClerk.walkToWindow = true;
+          if (nagClerk.ref) nagClerk.ref.prompt = officeClerkPrompt(nagClerk);
+          toast('Te atiende, de mala gana. Aprovechá los 30 segundos.');
+        } else {
+          toast('Nada. El empleado sigue en la suya.');
+        }
+        return;
+      }
+      if (String(action).indexOf('ringAgain:') === 0) {
+        var rp = String(action).split(':');
+        openDialog('hub.bell' + Number(rp[2]) + '.' + rp[1], { force: true });
+        return;
+      }
+      if (String(action).indexOf('openWindow:') === 0) {
+        var wp = String(action).split(':');
+        var wNum = Number(wp[2]);
+        var wClerk = officeClerkFor(wp[1], wNum);
+        if (wClerk) {
+          wClerk.rings = 0;
+          wClerk.mood = 'atento';
+          wClerk.moodUntil = Date.now() + 45000;
+          wClerk.walkToWindow = true;
+          if (wClerk.ref) wClerk.ref.prompt = officeClerkPrompt(wClerk);
+        }
+        openDialog('hub.ventanilla' + wNum + '.' + wp[1], { force: true });
+        return;
+      }
+      // Trámites pagos de ventanilla y teletransporte (2026-12-25): la lógica
+      // vive en el host de cuadrante (LaGrietaTramites), que está cargado
+      // siempre que existe una plaza de capital.
+      if (String(action).indexOf('tramite:') === 0 ||
+          String(action).indexOf('teleport:') === 0) {
+        if (typeof LaGrietaTramites !== 'undefined' && LaGrietaTramites.runAction) {
+          LaGrietaTramites.runAction(String(action));
+        } else {
+          toast('Los trámites no están disponibles en este modo.');
+        }
+        return;
       }
     } catch (e) {}
   }
@@ -884,6 +1348,10 @@
 
   function clearProps() {
     if (open) closeDialog();
+    ventanillaNpcs.forEach(function (n) {
+      try { if (n.body && n.body.dispose) n.body.dispose(); } catch (e) {}
+    });
+    ventanillaNpcs.length = 0;
     props.slice().forEach(function (p) {
       try {
         if (!p || !p.mesh) return;
@@ -940,7 +1408,8 @@
   var HUB_SLOTS = {
     ventanilla: { dx: -5.2, dz: 3.2, rotY: 0 },
     npc: { dx: 2.6, dz: 3.2, rotY: 0 },
-    puesto: { dx: 5.2, dz: 3.2, rotY: 0 }
+    puesto: { dx: 5.2, dz: 3.2, rotY: 0 },
+    teleporter: { dx: -2.6, dz: 6.8, rotY: 0 }
   };
 
   var HUB_PACKS = {
@@ -948,10 +1417,12 @@
       key: 'peronia',
       capital: 'Conurbano Profundo',
       ventanilla: {
-        face: ['Municipalidad', 'Conurbano', 'E · trámite'],
+        face: ['VENTANILLA', 'Expediente territorial', 'E · trámite'],
         title: 'Ventanilla · Municipalidad',
-        prompt: '[E] Ventanilla',
-        ask: 'Pasá. Dejá un dato de plaza (apodo / motivo) y confirmá el trámite.',
+        prompt: '[E] Ventanilla · Expediente territorial',
+        currency: 'Peronios',
+        currencyGlyph: '₱',
+        ask: 'Pasá. Trámites pagos con Peronios. Sin expediente territorial no se registra ningún reclamo.',
         inputLabel: 'Dato de plaza',
         inputPh: 'ej. reclamo cable / apodo',
         done: 'Anotado en el libro. Sin cola digital todavía — esto es Conurbano Profundo.',
@@ -978,10 +1449,12 @@
       key: 'chetoslovakia',
       capital: 'Cheto Hills',
       ventanilla: {
-        face: ['Consulado', 'Cheto Hills', 'E · trámite'],
+        face: ['VENTANILLA', 'Expediente territorial', 'E · trámite'],
         title: 'Ventanilla · Consulado',
-        prompt: '[E] Ventanilla',
-        ask: 'Buenos días. Complete el campo de plaza y confirme. También puede ver su DNI.',
+        prompt: '[E] Ventanilla · Expediente territorial',
+        currency: 'Chetodólares',
+        currencyGlyph: 'C$',
+        ask: 'Buenos días. Trámites pagos con Chetodólares. Sin expediente territorial no se registra ningún reclamo.',
         inputLabel: 'Dato de plaza',
         inputPh: 'ej. amenities / consulta',
         done: 'Quedó registrado. Preferente o no, el sistema es el mismo.',
@@ -1008,10 +1481,12 @@
       key: 'franjaDegrassa',
       capital: 'Villa Esperanza',
       ventanilla: {
-        face: ['Junta', 'Esperanza', 'E · trámite'],
+        face: ['VENTANILLA', 'Expediente territorial', 'E · trámite'],
         title: 'Ventanilla · Junta vecinal',
-        prompt: '[E] Ventanilla',
-        ask: 'Pasá. Anotá un dato de plaza (apodo / motivo) y confirmá. O mirá el DNI.',
+        prompt: '[E] Ventanilla · Expediente territorial',
+        currency: 'Grassos',
+        currencyGlyph: 'G$',
+        ask: 'Pasá. Trámites pagos con Grassos. Sin expediente territorial no se registra ningún reclamo.',
         inputLabel: 'Dato de plaza',
         inputPh: 'ej. queja al cable / apodo',
         done: 'Listo, quedó en la carpeta de la junta. Sin economía todavía.',
@@ -1075,13 +1550,95 @@
     var fk = pack.key;
 
     var okFlag = 'hub_ventanilla_ok_' + fk;
+    // Tarifas de trámites: fuente en inventory (INV_TRAMITE_DEFS); fallback
+    // espejado por si el orden de carga cambia.
+    var TD = (typeof INV_TRAMITE_DEFS !== 'undefined' && INV_TRAMITE_DEFS) || {
+      territorio: { fee: 150, charges: 3, ttlMs: 20 * 60 * 1000 },
+      pasaporte: { fee: 250 },
+      credito: { fee: 60, limit: 500 },
+      mapaPapel: { fee: 80 },
+      teleporterRenew: { fee: 200 }
+    };
+    function feeTxt(n) {
+      return n + (v.currencyGlyph ? ' ' + v.currencyGlyph : '') +
+        ' ' + (v.currency || 'de moneda local');
+    }
+    // Tres ventanillas de oficina (2026-12-25): 1 Territorio, 2 Documentos,
+    // 3 Crédito y teletransporte. El cartel de plaza (hub.ventanilla) solo
+    // deriva adentro; el humor del empleado abre el menú o una excusa.
+    function clerkStartStep(winNum) {
+      return function () {
+        var c = officeClerkFor(fk, winNum);
+        var mood = c ? officeClerkMoodNow(c) : 'atento';
+        if (mood === 'cafe') return 'cafe';
+        if (mood === 'ocupado') return 'busy';
+        if (c) c.walkToWindow = true;
+        return 'menu';
+      };
+    }
+    function busyStepsFor(winNum) {
+      var labels = {
+        1: 'Ventanilla 1 · Expediente territorial',
+        2: 'Ventanilla 2 · Documentos',
+        3: 'Ventanilla 3 · Crédito y teletransporte'
+      };
+      var lines = OFFICE_MOOD_LINES[fk] || OFFICE_MOOD_LINES.peronia;
+      return {
+        busy: {
+          message: [lines.ocupado, labels[winNum] + ': el empleado está con la vista en el expediente.'],
+          options: [
+            { label: 'Insistir con un saludo', next: null, action: 'clerkNag:' + fk + ':' + winNum },
+            { label: 'Salir', next: null }
+          ]
+        },
+        cafe: {
+          message: [lines.cafe, labels[winNum] + ': la ventanilla está en pausa.'],
+          options: [
+            { label: 'Insistir con un saludo', next: null, action: 'clerkNag:' + fk + ':' + winNum },
+            { label: 'Salir', next: null }
+          ]
+        }
+      };
+    }
+
     register('hub.ventanilla.' + fk, {
       mask: 'tramite',
       title: v.title,
       face: v.face,
-      start: 'form',
-      startWhen: [{ flag: okFlag, step: 'archivo' }],
+      start: 'info',
       steps: {
+        info: {
+          message: [
+            'Los trámites municipales se hacen adentro de la oficina (puerta del municipio).',
+            'Ventanilla 1 · Expediente territorial para reclamar tiles.',
+            'Ventanilla 2 · Pasaporte y mapa papel.',
+            'Ventanilla 3 · Crédito y habilitación del teletransportador.'
+          ],
+          options: [{ label: 'Entendido', next: null }]
+        }
+      }
+    });
+
+    register('hub.ventanilla1.' + fk, {
+      mask: 'tramite',
+      title: 'Ventanilla 1 · Expediente territorial',
+      face: ['VENTANILLA 1', 'Expediente territorial', 'E · trámite'],
+      start: clerkStartStep(1),
+      steps: Object.assign({
+        menu: {
+          message: [
+            'Expediente territorial: ' + feeTxt(TD.territorio.fee) + '.',
+            TD.territorio.charges + ' cupones de reclamo, vence en 20 minutos.',
+            'Sirve para reclamar tiles en el piso y para registrar capturas de ancla.'
+          ],
+          options: [
+            { label: 'Pagar y emitir expediente', next: null, action: 'tramite:territorio:' + fk },
+            { label: 'Nota de plaza (formulario)', next: 'form' },
+            { label: 'Carpeta de plaza', next: 'archivo' },
+            { label: 'Ver DNI (billetera)', next: null, action: 'openDni' },
+            { label: 'Salir', next: null }
+          ]
+        },
         form: {
           message: v.ask,
           inputs: [
@@ -1108,7 +1665,7 @@
               action: 'openDni',
               feedback: { flag: 'hub_ventanilla_dni_' + fk }
             },
-            { label: 'Cancelar', next: null }
+            { label: 'Cancelar', next: 'menu' }
           ]
         },
         hecho: {
@@ -1131,10 +1688,156 @@
               next: 'form',
               feedback: { clearFlag: okFlag }
             },
+            { label: 'Menú de trámites', next: 'menu' },
             { label: 'Cerrar', next: null }
           ]
         }
-      }
+      }, busyStepsFor(1))
+    });
+
+    register('hub.ventanilla2.' + fk, {
+      mask: 'tramite',
+      title: 'Ventanilla 2 · Documentos',
+      face: ['VENTANILLA 2', 'Pasaporte y mapa', 'E · trámite'],
+      start: clerkStartStep(2),
+      steps: Object.assign({
+        menu: {
+          message: ['Documentos oficiales de Argenlandia. Pagás con ' + (v.currency || 'tu moneda') + ' o con tu línea de crédito.'],
+          options: [
+            { label: 'Pasaporte', next: 'pasaporte' },
+            { label: 'Mapa papel', next: 'mapa' },
+            { label: 'Salir', next: null }
+          ]
+        },
+        pasaporte: {
+          message: [
+            'Pasaporte: ' + feeTxt(TD.pasaporte.fee) + '.',
+            'Documento permanente de tu facción. Requisito para usar el teletransporte.'
+          ],
+          options: [
+            { label: 'Pagar y emitir pasaporte', next: null, action: 'tramite:pasaporte:' + fk },
+            { label: 'Volver', next: 'menu' }
+          ]
+        },
+        mapa: {
+          message: [
+            'Mapa papel oficial: ' + feeTxt(TD.mapaPapel.fee) + '.',
+            'Plano de Argenlandia. Requisito para usar el teletransportador (no reemplaza la tecla M).'
+          ],
+          options: [
+            { label: 'Pagar y emitir mapa papel', next: null, action: 'tramite:mapaPapel:' + fk },
+            { label: 'Volver', next: 'menu' }
+          ]
+        }
+      }, busyStepsFor(2))
+    });
+
+    register('hub.ventanilla3.' + fk, {
+      mask: 'tramite',
+      title: 'Ventanilla 3 · Crédito y teletransporte',
+      face: ['VENTANILLA 3', 'Crédito y teletransporte', 'E · trámite'],
+      start: clerkStartStep(3),
+      steps: Object.assign({
+        menu: {
+          message: ['Crédito para cuando no alcanza, y la habilitación de la máquina de teletransporte.'],
+          options: [
+            { label: 'Línea de crédito', next: 'credito' },
+            { label: 'Habilitación teletransportador', next: 'tele' },
+            { label: 'Salir', next: null }
+          ]
+        },
+        credito: {
+          message: [
+            'Línea de crédito: emisión ' + feeTxt(TD.credito.fee) + '.',
+            'Límite de ' + TD.credito.limit + '. Cubre faltantes al pagar trámites y teletransportes.'
+          ],
+          options: [
+            { label: 'Pagar y emitir crédito', next: null, action: 'tramite:credito:' + fk },
+            { label: 'Volver', next: 'menu' }
+          ]
+        },
+        tele: {
+          message: [
+            'Habilitación del teletransportador de ' + pack.capital + ': ' + feeTxt(TD.teleporterRenew.fee) + '.',
+            'Renueva la máquina 30 días. Lo paga un miembro de la facción; sale de tu moneda local.'
+          ],
+          options: [
+            { label: 'Pagar y renovar habilitación', next: null, action: 'tramite:teleporterRenew:' + fk },
+            { label: 'Volver', next: 'menu' }
+          ]
+        }
+      }, busyStepsFor(3))
+    });
+
+    // Campanillas de mostrador (2026-12-25): cada toque suma insistencia;
+    // el empleado atiende al alcanzar el umbral de su humor actual
+    // (atento 1, ocupado 3, pausa café 4). El start cuenta el toque porque
+    // resolveStart lo invoca una sola vez por apertura del diálogo.
+    [1, 2, 3].forEach(function (winNum) {
+      var moodLines =
+        OFFICE_MOOD_LINES[fk] || OFFICE_MOOD_LINES.peronia;
+      register('hub.bell' + winNum + '.' + fk, {
+        mask: 'terminal',
+        title: 'Campanilla · Ventanilla ' + winNum,
+        face: ['CAMPANILLA', 'Ventanilla ' + winNum, 'E · tocar'],
+        start: function () {
+          var c = officeClerkFor(fk, winNum);
+          if (!c) return 'noClerk';
+          c.rings = (c.rings || 0) + 1;
+          var mood = officeClerkMoodNow(c);
+          var need = mood === 'atento' ? 1 : (mood === 'ocupado' ? 3 : 4);
+          if (c.rings >= need) {
+            c.walkToWindow = true;
+            return 'success';
+          }
+          if (c.rings <= 1) return 'ringing0';
+          if (c.rings === 2) return 'ringing1';
+          return 'ringing2';
+        },
+        steps: {
+          noClerk: {
+            message: ['No hay empleado en esta ventanilla.'],
+            options: [{ label: 'Salir', next: null }]
+          },
+          ringing0: {
+            message: [
+              'Suena la campanilla, clarito.',
+              moodLines.ocupado
+            ],
+            options: [
+              { label: 'Tocar de nuevo', next: null, action: 'ringAgain:' + fk + ':' + winNum },
+              { label: 'Salir', next: null }
+            ]
+          },
+          ringing1: {
+            message: [
+              'La campanilla suena otra vez.',
+              'El empleado sigue en la suya. La insistencia tiene premio... en algún momento.'
+            ],
+            options: [
+              { label: 'Tocar de nuevo', next: null, action: 'ringAgain:' + fk + ':' + winNum },
+              { label: 'Salir', next: null }
+            ]
+          },
+          ringing2: {
+            message: [
+              'Campanillazo vigoroso.',
+              'Al fondo se escucha un suspiro burocrático.'
+            ],
+            options: [
+              { label: 'Tocar de nuevo', next: null, action: 'ringAgain:' + fk + ':' + winNum },
+              { label: 'Salir', next: null }
+            ]
+          },
+          success: {
+            message: ['El empleado levanta la vista, resignado.'],
+            options: [
+              { label: 'Hacer el trámite', next: null, action: 'openWindow:' + fk + ':' + winNum },
+              { label: 'Después vuelvo', next: null }
+            ]
+          }
+        }
+      });
     });
 
     register('hub.npc.' + fk, {
@@ -1147,6 +1850,9 @@
           message: n.hola,
           options: [
             { label: 'Solo miro la plaza.', next: 'mirar', feedback: { toast: n.toast } },
+            { label: '¿Cómo progreso en el juego?', next: 'progreso' },
+            { label: '¿Qué hay en las capitales?', next: 'capitales' },
+            { label: '¿Cómo reclamo un tile?', next: 'reclamo' },
             { label: '¿Hay laburo?', next: 'laburo', feedback: { flag: 'hub_asked_laburo_' + fk } },
             { label: 'Chau.', next: null, feedback: { toast: 'Chau' } }
           ]
@@ -1162,6 +1868,41 @@
           message: n.laburo,
           options: [
             { label: 'Entendido.', next: null, feedback: { flag: 'hub_spoke_npc_' + fk, toast: n.toast } },
+            { label: 'Volver', next: 'hola' }
+          ]
+        },
+        reclamo: {
+          message: [
+            'Para reclamar un tile —sea neutral o enemigo— necesitás el expediente territorial vigente.',
+            'Adentro de la oficina municipal de ' + pack.capital + ', en la ventanilla 1: tocá la campanilla y esperá que el empleado te atienda (según su humor, insistí).',
+            'Con el expediente en la mochila, andá al cuadrante y reclamá desde el marcador del tile en el piso.'
+          ],
+          options: [
+            { label: 'Entendido, voy para adentro', next: null },
+            { label: 'Volver', next: 'hola' }
+          ]
+        },
+        progreso: {
+          message: [
+            'Hay dos caminos: la demo y el territorio en serio.',
+            'Demo: la campaña (mundo 1 a 3, se entra por el portal del tutorial). Ahí crafteás martillo, mesa, pico y pistola, y probás sin tocar el mapa del país.',
+            'Territorio: expediente en la oficina, reclamás tiles en los cuadrantes y empujás a tu facción en el mapa (tecla M).',
+            'Los documentos de la ventanilla 2 (pasaporte y mapa papel) habilitan el teletransportador entre capitales, y el crédito de la ventanilla 3 te salva cuando no llega la moneda.'
+          ],
+          options: [
+            { label: '¿Y en las capitales qué hay?', next: 'capitales' },
+            { label: 'Volver', next: 'hola' }
+          ]
+        },
+        capitales: {
+          message: [
+            'En cada capital tenés la oficina municipal adentro del edificio (ventanillas por tema, con campanilla y empleado de turno).',
+            'El puesto de mercado compra lo que juntás afuera —madera, piedra, metal— y vende herramientas, munición y mejoras de mochila.',
+            'Y el teletransportador de la plaza salta entre capitales si tenés pasaporte, mapa papel y la máquina habilitada.',
+            'Controles útiles: E hablar/usar, Q mochila, B billetera, M mapa, ESC pausa.'
+          ],
+          options: [
+            { label: '¿Cómo progreso?', next: 'progreso' },
             { label: 'Volver', next: 'hola' }
           ]
         }
@@ -1185,6 +1926,43 @@
             },
             { label: '[2] salir', next: null, feedback: { toast: p.toast } }
           ]
+        }
+      }
+    });
+
+    // Teletransportador de capital (2026-12-25): destinos = las otras dos
+    // capitales, con tarifa por distancia. La validación completa (pasaporte,
+    // mapa papel, habilitación de la máquina y pago) ocurre al elegir destino
+    // en LaGrietaTramites.teleport; este texto es solo la cartelera.
+    var capsAll = (global.LaGrietaFactions && global.LaGrietaFactions.FACTION_CAPITALS) || {};
+    var myCap = capsAll[fk] || {};
+    var teleOpts = [];
+    Object.keys(HUB_PACKS).forEach(function (destKey) {
+      if (destKey === fk) return;
+      var destCap = capsAll[destKey] || {};
+      var fare = (typeof invTeleportFare === 'function') ?
+        invTeleportFare(myCap.quadrant, destCap.quadrant) : 0;
+      var fareTxt = fare ? ' · ' + fare + ' ' + (v.currencyGlyph || '') : '';
+      teleOpts.push({
+        label: 'A ' + (HUB_PACKS[destKey].capital || destKey) + fareTxt,
+        next: null,
+        action: 'teleport:' + destKey
+      });
+    });
+    teleOpts.push({ label: 'Cancelar', next: null });
+    register('hub.teleporter.' + fk, {
+      mask: 'terminal',
+      title: 'Teletransportador · ' + pack.capital,
+      face: ['TELEPORTE', pack.capital, 'E · viajar'],
+      start: 'boot',
+      steps: {
+        boot: {
+          message: [
+            'Máquina de teletransporte de ' + pack.capital + '.',
+            'Requiere pasaporte, mapa papel y habilitación vigente de la máquina.',
+            'Tarifa según distancia, en moneda de esta capital (o crédito).'
+          ],
+          options: teleOpts
         }
       }
     });
@@ -1325,12 +2103,35 @@
       pack.ventanilla.face,
       pack.ventanilla.prompt
     ));
-    placed.props.push(slot(
-      'npc',
-      'hub.npc.' + faction,
-      pack.npc.face,
-      pack.npc.prompt
-    ));
+    // Los empleados viven adentro de la oficina (placeOfficeEmployees al
+    // entrar al pocket); el cartel de plaza solo deriva hacia adentro.
+    // Vecino de plaza: cuerpo idle visible con el mismo diálogo de siempre
+    // (placeVentanillaNpc generalizado); si no se puede crear, cartel fallback.
+    var npcPlaced = false;
+    try {
+      var npcSlotPos = slotMap.npc;
+      if (npcSlotPos && typeof placeVentanillaNpc === 'function') {
+        var npcBodyRef = placeVentanillaNpc(
+          faction,
+          cx + npcSlotPos.dx,
+          cz + npcSlotPos.dz,
+          'hub.npc.' + faction,
+          pack.npc.prompt
+        );
+        if (npcBodyRef) {
+          placed.props.push(npcBodyRef);
+          npcPlaced = true;
+        }
+      }
+    } catch (eNpcPlaza) {}
+    if (!npcPlaced) {
+      placed.props.push(slot(
+        'npc',
+        'hub.npc.' + faction,
+        pack.npc.face,
+        pack.npc.prompt
+      ));
+    }
 
     // Puesto = building de mercado faccional (CANTERA); fallback cartel stub.
     var puestoSlot = slotMap.puesto;
@@ -1375,6 +2176,15 @@
     }
     placed.props.push(puestoRef);
 
+    // Teletransportador: prop de diálogo en su slot (la máquina 3D dedicada
+    // es trabajo futuro; el cartel terminal ya opera el viaje).
+    placed.props.push(slot(
+      'teleporter',
+      'hub.teleporter.' + faction,
+      ['TELEPORTE', pack.capital, 'E · viajar'],
+      '[E] Teletransportador'
+    ));
+
     try { console.log('[dialog] capital hub', pack.capital, faction); } catch (e) {}
     return placed;
   }
@@ -1401,6 +2211,8 @@
     clearProps: clearProps,
     placeMocksNear: placeMocksNear,
     placeCapitalHub: placeCapitalHub,
+    placeOfficeEmployees: placeOfficeEmployees,
+    removeOfficeEmployees: removeOfficeEmployees,
     capitalFactionFor: capitalFactionFor,
     HUB_SLOTS: HUB_SLOTS,
     HUB_PACKS: HUB_PACKS,

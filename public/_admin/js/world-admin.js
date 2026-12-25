@@ -1363,10 +1363,15 @@
       '<p class="admin-note">Deja en <code>quadrants</code> únicamente los 3 ' +
       'cuadrantes capitalinos (Conurbano, Cheto Hills y Villa Esperanza), cada uno ' +
       'con sus 16 tiles de la facción capitalina y 0 puntos, y recalcula ' +
-      '<code>influence/current</code>. No toca usuarios, pagos, configuración, ' +
-      'lugares canónicos ni mapas base salvo que marques la opción.</p>' +
+      '<code>influence/current</code>. Además sube la época del mundo ' +
+      '(<code>worldMeta/current</code>): los clientes descartan su progresión ' +
+      'guardada y empiezan de cero. No toca usuarios, pagos, configuración ni ' +
+      'lugares canónicos; mapas base y jugadores solo si marcás la opción.</p>' +
       '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
       'id="ad-include-worldmaps"> Borrar también TODOS los mapas base (worldMaps)</label>' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="ad-include-players"> Reinicio total: borrar también la progresión ' +
+      'y logros de todos los jugadores (colección players)</label>' +
       '<div class="aw-actions">' +
       '<button type="button" class="btn btn-sm btn-warning" id="ad-reset">' +
       'Restablecer mapa territorial (solo capitales)</button>' +
@@ -1396,24 +1401,30 @@
 
   function adDoReset() {
     var includeWM = !!document.getElementById('ad-include-worldmaps').checked;
+    var includePlayers = !!document.getElementById('ad-include-players').checked;
     var message = '¿Restablecer el mapa territorial? Se borrarán todos los ' +
       'cuadrantes no capitalinos. Las 3 capitales quedarán definidas con 16 ' +
-      'tiles y 0 puntos, y se recalculará la influencia.' +
-      (includeWM ? ' También se borrarán TODOS los mapas base (worldMaps).' : '');
+      'tiles y 0 puntos, se recalculará la influencia y subirá la época del ' +
+      'mundo (todos los jugadores pierden su progresión guardada al reconectar).' +
+      (includeWM ? ' También se borrarán TODOS los mapas base (worldMaps).' : '') +
+      (includePlayers ? ' Y se BORRARÁN las partidas y logros de TODOS los ' +
+        'jugadores (colección players). Esto es irreversible.' : '');
     if (!confirm(message)) return;
     var status = document.getElementById('ad-reset-status');
     var btn = document.getElementById('ad-reset');
     if (status) status.textContent = 'Restableciendo…';
     if (btn) btn.disabled = true;
-    awCall('reset', {includeWorldMaps: includeWM}).then(function (result) {
+    awCall('reset', {includeWorldMaps: includeWM, includePlayers: includePlayers}).then(function (result) {
       AW.draftDirty = false;
       AW.selectedId = null;
       AW.pendingSelect = null;
       AD.flash = 'Reset listo: ' + (result.deletedQuadrants || 0) +
         ' cuadrante(s) borrado(s), ' + (result.capitals || []).length +
-        ' capital(es) definidas' +
+        ' capital(es) definidas, época del mundo n.° ' + (result.epoch || '?') +
         (includeWM ? ', ' + (result.deletedWorldMaps || 0) +
-          ' mapa(s) base borrado(s).' : '.');
+          ' mapa(s) base borrado(s)' : '') +
+        (includePlayers ? ', ' + (result.deletedPlayers || 0) +
+          ' jugador(es) borrado(s)' : '') + '.';
       return awRefreshAll();
     }).catch(function (error) {
       console.error('Error resetting world:', error);

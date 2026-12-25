@@ -1,5 +1,7 @@
 # La Grieta — Intención de producto (target)
 
+> **Retirado 2026-12-23.** La línea viva del proyecto (estado, pendientes y orden de pasos) está en [`GAME-BACKLOG.md`](./GAME-BACKLOG.md). Este documento queda como histórico del 2026-12-14.
+
 > **Qué es este documento:** la **esencia** de hacia dónde queremos llevar el producto: feel, cohesión, foco del jugador y fantasía madre. No es un plan de implementación ni un wireframe detallado.
 >
 > **Pareja:** [`GAME-STATUS.md`](./GAME-STATUS.md) (hoy) · [`GAME-STRATEGY.md`](./GAME-STRATEGY.md) (contraste, vías de arquitectura, oleadas).

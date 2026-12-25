@@ -1,5 +1,7 @@
 # La Grieta — Contraste y estrategia de acercamiento
 
+> **Retirado 2026-12-23.** La línea viva del proyecto (estado, pendientes y orden de pasos) está en [`GAME-BACKLOG.md`](./GAME-BACKLOG.md). Este documento queda como histórico del 2026-12-14.
+
 > **Qué es:** lectura cruzada de [`GAME-STATUS.md`](./GAME-STATUS.md) (hoy) vs [`GAME-INTENT.md`](./GAME-INTENT.md) (queremos). Incluye **vías de arquitectura** (migrar / rehacer / FPS-shell) y oleadas.
 >
 > **Qué no es:** backlog ticket-a-ticket ni diseño pixel.

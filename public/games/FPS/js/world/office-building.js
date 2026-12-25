@@ -699,18 +699,17 @@ const OFFICE_LAYOUT_PROPS = [
   { id: 'flag_stand', x: 7.2, z: -6.8, rotY: 0 },
   { id: 'wall_clock_stuck', x: -8.2, z: -6.8, rotY: 0 },
 
-  // Sobre el mostrador
-  { id: 'dni_card', x: -2.8, z: -7.85, rotY: 0.3, y: 1.1, scale: 3 },
-  { id: 'passport', x: -2.2, z: -7.85, rotY: -0.4, y: 1.1, scale: 2.5 },
-  { id: 'fingerprint_pad', x: -0.8, z: -8.1, rotY: 0, y: 1.1, scale: 3 },
-  { id: 'ticket_number', x: 0.7, z: -7.95, rotY: 0.2, y: 1.1, scale: 4 },
-  { id: 'desk_bell', x: 0, z: -7.8, rotY: 0, y: 1.1, scale: 2 },
-  { id: 'payment_slip', x: -4.6, z: -7.95, rotY: 0.2, y: 1.1, scale: 3 },
-  { id: 'form_stack', x: -5.9, z: -8, rotY: 0, y: 1.1, scale: 2.2 },
-  { id: 'stamp_approved', x: -7.1, z: -7.9, rotY: 0, y: 1.1, scale: 2.5 },
-  { id: 'stamp_rejected', x: -7.8, z: -7.9, rotY: 0, y: 1.1, scale: 2.5 },
-  { id: 'folder_manila', x: 4.9, z: -8, rotY: 0.3, y: 1.1, scale: 1.8 },
-  { id: 'form_blank', x: 6.2, z: -7.95, rotY: 0.2, y: 1.1, scale: 1.8 },
+  // Sobre el mostrador (ordenado por ventanilla: 1 Territorio, 2 Documentos, 3 Credito/tele)
+  { id: 'dni_card', x: -0.75, z: -7.85, rotY: 0.3, y: 1.1, scale: 3 },
+  { id: 'passport', x: 0.55, z: -7.85, rotY: -0.4, y: 1.1, scale: 2.5 },
+  { id: 'fingerprint_pad', x: -0.1, z: -8.1, rotY: 0, y: 1.1, scale: 3 },
+  { id: 'ticket_number', x: 2.95, z: -7.95, rotY: 0.2, y: 1.1, scale: 4 },
+    { id: 'payment_slip', x: 2.05, z: -7.95, rotY: 0.2, y: 1.1, scale: 3 },
+  { id: 'form_stack', x: -3.3, z: -8, rotY: 0, y: 1.1, scale: 2.2 },
+  { id: 'stamp_approved', x: -2.75, z: -7.9, rotY: 0, y: 1.1, scale: 2.5 },
+  { id: 'stamp_rejected', x: -2.15, z: -7.9, rotY: 0, y: 1.1, scale: 2.5 },
+  { id: 'folder_manila', x: 3.35, z: -8, rotY: 0.3, y: 1.1, scale: 1.8 },
+  { id: 'form_blank', x: -1.75, z: -7.95, rotY: 0.2, y: 1.1, scale: 1.8 },
 
   // Archivo al fondo
   { id: 'filing_cabinet', x: -0.9, z: -13.65, rotY: 0 },
@@ -1106,6 +1105,15 @@ function createOfficeInterior(opts) {
     _addOfficeFloor(root);
     _addWallColliders(root);
     _placeExitPortal(root);
+    // Empleados sentados en las tres ventanillas (diálogo de trámites adentro).
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.placeOfficeEmployees) {
+        var fk = band === 'red' ? 'peronia' :
+          band === 'blue' ? 'chetoslovakia' :
+          band === 'yellow' ? 'franjaDegrassa' : null;
+        if (fk) LaGrietaDialog.placeOfficeEmployees(fk, root);
+      }
+    } catch (eEmp) {}
 
     var pose = null;
     try {
@@ -1169,6 +1177,11 @@ function createOfficeInterior(opts) {
 
   function exitGovOfficePocket() {
     if (!_pocket.active) return false;
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.removeOfficeEmployees) {
+        LaGrietaDialog.removeOfficeEmployees();
+      }
+    } catch (eEmpOut) {}
     try {
       if (_pocket.exitDoor) {
         if (_pocket.exitDoor.parent) _pocket.exitDoor.parent.remove(_pocket.exitDoor);
