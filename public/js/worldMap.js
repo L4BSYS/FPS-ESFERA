@@ -601,6 +601,24 @@
         return false;
     }
 
+    // Teletransportador de misión (configurable desde el admin de sitios):
+    // destino + preset de inventario al llegar. Null = lugar sin máquina.
+    function normalizeTeleporterMission(tm) {
+        if (!tm || typeof tm !== 'object') return null;
+        var dest = String(tm.destQuadrantId || '').trim();
+        if (!/^qc\d+r\d+$/.test(dest)) return null;
+        var preset = tm.loadoutPreset === 'armado' ? 'armado' :
+            (tm.loadoutPreset === 'basico' ? 'basico' : null);
+        if (!preset) return null;
+        var destTile = Math.floor(Number(tm.destTile) || 0);
+        return {
+            destQuadrantId: dest,
+            destTile: Math.max(0, Math.min(15, destTile)),
+            loadoutPreset: preset,
+            fare: Math.max(0, Math.min(100000, Math.floor(Number(tm.fare) || 0)))
+        };
+    }
+
     function normalizePlace(raw, fallbackId) {
         if (!raw || typeof raw !== 'object') return null;
         var id = String(raw.id || fallbackId || '').trim().toLowerCase();
@@ -632,7 +650,8 @@
             capital: raw.capital === true,
             locked: raw.locked === true,
             game: game || null,
-            desc: desc
+            desc: desc,
+            teleporterMission: normalizeTeleporterMission(raw.teleporterMission)
         };
     }
 

@@ -134,6 +134,7 @@ class Inventory {
             tramiteTerritorial: this.tramiteTerritorial ?
                 Object.assign({}, this.tramiteTerritorial) : null,
             statsClient: this.getStatsClient(),
+            bagStashes: this._serializeBagStashes(),
             bag: this.slots.map((s) => this._packSlot(s)),
             belt: this.quickSlots.map((s) => this._packSlot(s)),
             equipped: equipped ? { area: equipped.area, idx: equipped.idx } : null
@@ -223,6 +224,7 @@ class Inventory {
         this.docs = this._emptyDocs();
         this.tramiteTerritorial = null;
         this.statsClient = { teleports: 0, docsIssued: 0, firstTeleportAt: 0 };
+        this.bagStashes = {};
         INV_CURRENCY_KEYS.forEach((k) => {
             this.currencies[k] = 0;
             this.marketProgress[k] = { xp: 0, trades: 0 };
@@ -337,6 +339,14 @@ class Inventory {
             docsIssued: Math.max(0, Math.floor(Number(sc.docsIssued) || 0)),
             firstTeleportAt: Math.floor(Number(sc.firstTeleportAt) || 0)
         };
+        const bs = data && data.bagStashes && typeof data.bagStashes === 'object' ?
+            data.bagStashes : {};
+        this.bagStashes = {};
+        Object.keys(bs).forEach((k) => {
+            if (bs[k] && typeof bs[k] === 'object' && !Array.isArray(bs[k])) {
+                this.bagStashes[k] = bs[k];
+            }
+        });
     }
 
     getStatsClient() {
@@ -508,6 +518,109 @@ class Inventory {
     consumeCupon() {
         if (this.countCupones() <= 0) return false;
         return this.removeItemById('cupon_reclamo', 1);
+    }
+
+    // ---------- Equipaje en custodia por cuadrante (teletransporte) ----------
+    // El teletransportador entre capitales no mueve objetos: tu mochila queda
+    // guardada en la capital de origen y al volver la recuperás. Se guarda
+    // como perfil completo (sin bagStashes anidado) por cuadrante de origen.
+    _serializeBagStashes() {
+        const out = {};
+        const src = this.bagStashes || {};
+        Object.keys(src).forEach((k) => {
+            try { out[k] = JSON.parse(JSON.stringify(src[k])); } catch (e) {}
+        });
+        return out;
+    }
+
+    _serializeWithoutStashes() {
+        const p = this.serializeProfile();
+        delete p.bagStashes;
+        return p;
+    }
+
+    stashCurrentBag(qid) {
+        if (!qid) return;
+        if (!this.bagStashes) this.bagStashes = {};
+        this.bagStashes[qid] = this._serializeWithoutStashes();
+    }
+
+    getBagStash(qid) {
+        return (this.bagStashes && qid) ? (this.bagStashes[qid] || null) : null;
+    }
+
+    restoreBagStash(qid) {
+        const stash = this.getBagStash(qid);
+        if (!stash) return false;
+        const keepStashes = this.bagStashes || {};
+        delete keepStashes[qid];
+        // Solo viaja la mochila: identidad (documentos, moneda, progreso,
+        // tier de mochila) es global y se conserva la actual, para no
+        // perder ni el pasaporte recién emitido ni la guita ganada afuera.
+        const merged = JSON.parse(JSON.stringify(stash));
+        merged.currencies = JSON.parse(JSON.stringify(this.currencies || {}));
+        merged.marketProgress = JSON.parse(JSON.stringify(this.marketProgress || {}));
+        merged.docs = this._serializeBurocraciaDocs();
+        merged.statsClient = this.getStatsClient();
+        merged.bagTier = Math.max(this.bagTier || 0, Math.floor(Number(merged.bagTier) || 0));
+        merged.craftedFlags = Object.assign({}, merged.craftedFlags || {}, this.craftedFlags || {});
+        let ok = false;
+        try { ok = this.applyProfile(merged); }
+        catch (e) { ok = false; }
+        this.bagStashes = keepStashes;
+        if (ok) this._changed();
+        return ok;
+    }
+
+    // Vacía solo la mochila (slots/equipo, cupones incluidos: iban en el
+    // stash). Moneda, documentos y contadores quedan intactos: son
+    // perfil/billetera, no equipaje transportable.
+    resetBagOnly() {
+        this.slots = new Array(INV_MAX_BAG_SLOTS).fill(null);
+        this.quickSlots = new Array(INV_BELT_SLOTS).fill(null);
+        this.equippedItem = null;
+        this.selectedSlot = 0;
+        this._keys = [];
+        try { if (this.player) this.player.heldItem = null; } catch (e) {}
+        try { if (typeof detachOrphanToolModels === 'function') detachOrphanToolModels(); } catch (e2) {}
+        try { if (this.player && this.player.updateToolModelVisibility) this.player.updateToolModelVisibility(); } catch (e3) {}
+        this._changed();
+    }
+
+    _countItemId(id) {
+        let n = 0;
+        for (const arr of [this.slots, this.quickSlots]) {
+            if (!arr) continue;
+            for (const s of arr) {
+                if (s && s.id === id) n += Math.max(0, Math.floor(Number(s.quantity) || 0));
+            }
+        }
+        return n;
+    }
+
+    // Inventario precargado de misión: vacía la mochila y mete el equipo.
+    applyItemLoadout(loadout) {
+        this.resetBagOnly();
+        if (!Array.isArray(loadout)) return 0;
+        let addedTotal = 0;
+        loadout.forEach((entry) => {
+            if (!entry || !entry.id) return;
+            const qty = Math.max(1, Math.floor(Number(entry.qty) || 1));
+            if (INV_RESOURCE_KEYS.includes(entry.id)) {
+                addedTotal += this.addResource(entry.id, qty);
+                return;
+            }
+            const def = (typeof ITEM_DEFINITIONS !== 'undefined' && ITEM_DEFINITIONS[entry.id]) || null;
+            if (!def) return;
+            if (def.type === 'ammo') {
+                addedTotal += this.addAmmoAmount(def.ammoType, qty);
+                return;
+            }
+            const before = this._countItemId(entry.id);
+            this.addItem(Object.assign({}, def, { id: entry.id, quantity: qty }));
+            addedTotal += Math.max(0, this._countItemId(entry.id) - before);
+        });
+        return addedTotal;
     }
 
     // ---------- Vistas compatibles: resources / ammo ----------

@@ -13,7 +13,20 @@
   };
 
   var scripts = Object.create(null);
-  var flags = Object.create(null);
+  var FLAGS_KEY = 'lagrieta-dialog-flags';
+  var flags = (function () {
+    try {
+      var raw = localStorage.getItem(FLAGS_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object') {
+        return Object.assign(Object.create(null), parsed);
+      }
+    } catch (e) {}
+    return Object.create(null);
+  })();
+  function persistDialogFlags() {
+    try { localStorage.setItem(FLAGS_KEY, JSON.stringify(flags)); } catch (e) {}
+  }
   var values = Object.create(null); // inputs de Trámite / formularios
   var props = [];
 
@@ -505,6 +518,7 @@
     if (fb.toast) toast(fb.toast);
     if (fb.flag) flags[String(fb.flag)] = true;
     if (fb.clearFlag) delete flags[String(fb.clearFlag)];
+    if (fb.flag || fb.clearFlag) persistDialogFlags();
   }
 
   // Resultado de trámite persistente en el diálogo (éxito/fracaso legible
@@ -621,6 +635,19 @@
 
   function clearFlags() {
     flags = Object.create(null);
+    persistDialogFlags();
+  }
+
+  function importFlags(incoming) {
+    if (!incoming || typeof incoming !== 'object') return;
+    var changed = false;
+    Object.keys(incoming).forEach(function (k) {
+      if (incoming[k] && !flags[k]) {
+        flags[k] = true;
+        changed = true;
+      }
+    });
+    if (changed) persistDialogFlags();
   }
 
   function getValue(id) {
@@ -2269,6 +2296,7 @@
     hasFlag: hasFlag,
     clearFlags: clearFlags,
     getFlags: function () { return Object.assign({}, flags); },
+    importFlags: importFlags,
     getValue: getValue,
     getValues: getValues,
     setValue: setValue,

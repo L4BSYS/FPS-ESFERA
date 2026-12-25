@@ -710,6 +710,7 @@
       locked: false, game: '', desc: ''
     };
     var hidden = row ? row.hidden : false;
+    var tmPlace = p.teleporterMission || {};
     var regionOptions = [1, 2, 3].map(function (reg) {
       var labels = {1: 'Peronia', 2: 'Franja Degrassa', 3: 'Chetoslovaquia'};
       return '<option value="' + reg + '"' + (Number(p.reg) === reg ? ' selected' : '') + '>' +
@@ -745,6 +746,19 @@
       '<input type="text" id="aw-place-game" class="form-control form-control-sm" ' +
       'value="' + escapeHtmlAdmin(p.game || '') + '" maxlength="32" ' +
       'placeholder="intro / fps"></label>' +
+      '<label class="aw-field"><span>Teletransporte misión · destino</span>' +
+      '<input type="text" id="aw-place-tm-dest" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(tmPlace.destQuadrantId || '') + '" maxlength="16" ' +
+      'placeholder="qcNrM (vacío = sin máquina)"></label>' +
+      '<label class="aw-field"><span>Preset de inventario al llegar</span>' +
+      '<select id="aw-place-tm-preset" class="form-control form-control-sm">' +
+      '<option value=""' + (!tmPlace.loadoutPreset ? ' selected' : '') + '>Sin teletransportador</option>' +
+      '<option value="basico"' + (tmPlace.loadoutPreset === 'basico' ? ' selected' : '') + '>Básico</option>' +
+      '<option value="armado"' + (tmPlace.loadoutPreset === 'armado' ? ' selected' : '') + '>Armado</option>' +
+      '</select></label>' +
+      '<label class="aw-field"><span>Tarifa misión (moneda del jugador)</span>' +
+      '<input type="number" id="aw-place-tm-fare" class="form-control form-control-sm" ' +
+      'min="0" step="1" value="' + escapeHtmlAdmin(tmPlace.fare || 0) + '"></label>' +
       '</div>' +
       '<label class="aw-field"><span>Descripción</span>' +
       '<textarea id="aw-place-desc" class="form-control form-control-sm" ' +
@@ -837,7 +851,13 @@
       game: val('aw-place-game'),
       desc: val('aw-place-desc'),
       locked: checked('aw-place-locked'),
-      hidden: checked('aw-place-hidden')
+      hidden: checked('aw-place-hidden'),
+      teleporterMission: {
+        destQuadrantId: val('aw-place-tm-dest'),
+        destTile: 0,
+        loadoutPreset: val('aw-place-tm-preset'),
+        fare: val('aw-place-tm-fare')
+      }
     };
     var normalized = wm.normalizePlaceInput(raw, id);
     if (!normalized) {
@@ -1457,7 +1477,8 @@
         (result.quadrants || 0) + ' cuadrante(s), ' +
         (result.worldMaps || 0) + ' mapa(s) base, ' +
         (result.rtdbRooms || 0) + ' sala(s) RTDB y ' +
-        (result.rtdbCodes || 0) + ' código(s) borrado(s).';
+        (result.rtdbCodes || 0) + ' código(s) borrado(s)' +
+        ', ' + (result.quadrantPresence || 0) + ' nodo(s) de presencia/chat de cuadrante.';
       return awRefreshAll();
     }).catch(function (error) {
       console.error('Error cleaning database:', error);

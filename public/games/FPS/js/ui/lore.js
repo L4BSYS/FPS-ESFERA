@@ -146,6 +146,23 @@
     return !!readFlags[id];
   }
 
+  // Fusión desde la copia cloud (jugador): lo leído es monótono, nunca se
+  // pierde una lectura por venir de otro dispositivo.
+  function importFlags(incoming) {
+    if (!incoming || typeof incoming !== 'object') return;
+    var changed = false;
+    Object.keys(incoming).forEach(function (k) {
+      if (incoming[k] && !readFlags[k]) {
+        readFlags[k] = true;
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveFlags();
+      try { refreshPanel(); } catch (e) {}
+    }
+  }
+
   function markRead(id) {
     if (!id || !ENTRIES[id]) return false;
     if (readFlags[id]) return false;
@@ -567,6 +584,7 @@
     placeCapitalWelcomeCartel: placeCapitalWelcomeCartel,
     placeCapitalLeaderPoster: placeCapitalLeaderPoster,
     entryForFaction: entryForFaction,
+    importFlags: importFlags,
     leaderEntryForFaction: leaderEntryForFaction
   };
 })(window);

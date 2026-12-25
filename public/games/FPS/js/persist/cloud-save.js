@@ -26,7 +26,8 @@
     serverAchievements: null,
     idToken: null,
     lastTokenAt: 0,
-    lastFlushAt: 0
+    lastFlushAt: 0,
+    lastPosition: null
   };
 
   function db() {
@@ -85,6 +86,70 @@
         uid: state.uid, epoch: state.epoch, rev: state.rev
       }));
     } catch (e) {}
+  }
+
+  function capturePosition() {
+    try {
+      if (typeof global.__lagrietaLastPosition === 'function') {
+        return global.__lagrietaLastPosition();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function writeLastPosMirror(pos) {
+    if (!pos || pos.mode !== 'quadrant') return;
+    try { localStorage.setItem('lagrieta_lastpos_v1', JSON.stringify(pos)); } catch (e) {}
+  }
+
+  // Extras de progresión que viajan con el flush: flags de lore/diálogo
+  // (monótonas, se fusionan por unión) y última posición jugable.
+  function readLocalExtras() {
+    var out = {};
+    try {
+      var l = localStorage.getItem('lagrieta-lore-read');
+      if (l) out.loreFlags = JSON.parse(l);
+    } catch (e) {}
+    try {
+      var d = localStorage.getItem('lagrieta-dialog-flags');
+      if (d) out.dialogFlags = JSON.parse(d);
+    } catch (e2) {}
+    var pos = capturePosition();
+    if (pos) out.lastPosition = pos;
+    return out;
+  }
+
+  function mergeFlagsLs(key, incoming) {
+    if (!incoming || typeof incoming !== 'object') return;
+    try {
+      var cur = {};
+      var raw = localStorage.getItem(key);
+      if (raw) cur = JSON.parse(raw) || {};
+      Object.keys(incoming).forEach(function (k) {
+        if (incoming[k]) cur[k] = true;
+      });
+      localStorage.setItem(key, JSON.stringify(cur));
+    } catch (e) {}
+  }
+
+  function applyCloudExtras(data) {
+    if (!data) return;
+    mergeFlagsLs('lagrieta-lore-read', data.loreFlags);
+    mergeFlagsLs('lagrieta-dialog-flags', data.dialogFlags);
+    try {
+      if (global.LaGrietaLore && global.LaGrietaLore.importFlags) {
+        global.LaGrietaLore.importFlags(data.loreFlags || {});
+      }
+    } catch (e) {}
+    try {
+      if (global.LaGrietaDialog && global.LaGrietaDialog.importFlags) {
+        global.LaGrietaDialog.importFlags(data.dialogFlags || {});
+      }
+    } catch (e2) {}
+    if (data.lastPosition && typeof data.lastPosition === 'object') {
+      state.lastPosition = data.lastPosition;
+      writeLastPosMirror(data.lastPosition);
+    }
   }
 
   function clearQuadrantSnapshots() {
@@ -220,6 +285,7 @@
       }
       return;
     }
+    applyCloudExtras(data);
     if (!data || !data.profile) {
       state.rev = (meta && meta.uid === state.uid) ?
         Math.max(0, Math.floor(Number(meta.rev) || 0)) : 0;
@@ -260,14 +326,23 @@
           notifyEpochReset();
         }
         var newRev = Math.max(0, Math.floor(Number(state.rev) || 0)) + 1;
-        await db().collection('players').doc(state.uid).set({
+        var doc = {
           uid: state.uid,
           epoch: state.epoch,
           rev: newRev,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
           profile: inv.serializeProfile(),
           statsClient: inv.getStatsClient ? inv.getStatsClient() : null
-        }, { merge: true });
+        };
+        var extras = readLocalExtras();
+        if (extras.loreFlags) doc.loreFlags = extras.loreFlags;
+        if (extras.dialogFlags) doc.dialogFlags = extras.dialogFlags;
+        if (extras.lastPosition) {
+          doc.lastPosition = extras.lastPosition;
+          state.lastPosition = extras.lastPosition;
+          writeLastPosMirror(extras.lastPosition);
+        }
+        await db().collection('players').doc(state.uid).set(doc, { merge: true });
         state.rev = newRev;
         state.dirty = false;
         state.lastFlushAt = Date.now();
@@ -322,6 +397,21 @@
       statsClient: restValue(inv.getStatsClient ? inv.getStatsClient() : {})
     };
     var masks = ['uid', 'epoch', 'rev', 'updatedAt', 'profile', 'statsClient'];
+    var extrasK = readLocalExtras();
+    if (extrasK.loreFlags) {
+      fields.loreFlags = restValue(extrasK.loreFlags);
+      masks.push('loreFlags');
+    }
+    if (extrasK.dialogFlags) {
+      fields.dialogFlags = restValue(extrasK.dialogFlags);
+      masks.push('dialogFlags');
+    }
+    if (extrasK.lastPosition) {
+      fields.lastPosition = restValue(extrasK.lastPosition);
+      masks.push('lastPosition');
+      state.lastPosition = extrasK.lastPosition;
+      writeLastPosMirror(extrasK.lastPosition);
+    }
     var url = 'https://firestore.googleapis.com/v1/projects/' + projectId +
       '/databases/(default)/documents/players/' + encodeURIComponent(state.uid) +
       '?' + masks.map(function (m) { return 'updateMask.fieldPaths=' + m; }).join('&');
@@ -391,7 +481,8 @@
         rev: state.rev,
         dirty: state.dirty,
         serverStats: state.serverStats,
-        serverAchievements: state.serverAchievements
+        serverAchievements: state.serverAchievements,
+        lastPosition: state.lastPosition
       };
     }
   };

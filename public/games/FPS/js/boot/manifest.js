@@ -7,15 +7,15 @@
     config: 6, identity: 18, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
     systems: 44, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 1, player: 4, npcClass: 1, npcPresence: 35,
-    inventory: 17, entities: 28, spawns: 23, build: 38, containers: 14, zones: 10, tech: 13,
-    menu: 20, wallet: 3, dialog: 23, init: 9, controls: 20, loop: 34, audio: 12,
-    serialize: 7, ui: 27, marketUi: 3, hud: 2, ambience: 7, levels: 47, cloud: 1, cloudSave: 1, boot: 10,
-    gov: 22, market: 1, house: 4, office: 4, lore: 7, territory: 8, hive: 16,
+    inventory: 18, entities: 28, spawns: 23, build: 38, containers: 14, zones: 10, tech: 13,
+    menu: 20, wallet: 3, dialog: 24, init: 9, controls: 20, loop: 34, audio: 12,
+    serialize: 7, ui: 27, marketUi: 3, hud: 2, ambience: 7, levels: 47, cloud: 1, cloudSave: 2, boot: 10,
+    gov: 22, market: 1, house: 4, office: 4, lore: 8, territory: 8, hive: 16,
     leaderPortraits: 1,
     playground: 35, tutorial: 10, lab: 12,
     onlineConfig: 1, net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 7, map: 19,
-    territoryClient: 6, tiles: 3, host: 64, authoring: 1
+    territoryClient: 6, tiles: 3, host: 66, authoring: 1, quadrantPresence: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -135,7 +135,8 @@
         q('../../js/territoryClient.js', V.territoryClient),
         q('js/host/quadrant-tiles.js', V.tiles),
         q('js/host/world-authoring.js', V.authoring),
-        q('js/host/quadrant-host.js', V.host)
+        q('js/host/quadrant-host.js', V.host),
+        q('js/host/quadrant-presence.js', V.quadrantPresence)
       ]
     }
   ];

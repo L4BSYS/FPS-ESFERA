@@ -314,6 +314,22 @@ function openGame() {
 			} catch (e) {}
 			return;
 		}
+		// Reanudar en la última posición jugada (espejo local de cloud-save)
+		// en vez de caer siempre en la capital, si es reciente.
+		try {
+			var savedPos = null;
+			var rawPos = localStorage.getItem('lagrieta_lastpos_v1');
+			if (rawPos) savedPos = JSON.parse(rawPos);
+			if (savedPos && savedPos.mode === 'quadrant' && savedPos.quadrantId &&
+				(!savedPos.ts || (Date.now() - savedPos.ts) < 30 * 24 * 3600 * 1000)) {
+				params = Object.assign({}, params, {
+					quadrant: savedPos.quadrantId,
+					tile: savedPos.tile,
+					px: savedPos.x, pz: savedPos.z, py: savedPos.y, pyaw: savedPos.yaw
+				});
+				if (savedPos.owner) params.owner = savedPos.owner;
+			}
+		} catch (e) {}
 		// Betatest local: el iframe del FPS no hereda el patch del sitio;
 		// reenviar devAuth/devFaction para wallet + bootstrap in-FPS.
 		if (isDevAuthActive()) {

@@ -178,6 +178,44 @@
     return state.tileOwner;
   }
 
+  // Última posición jugable para persistencia cloud (cloud-save la lee en
+  // cada flush; el espejo local lagrieta_lastpos_v1 reanuda al entrar).
+  try {
+    window.__lagrietaLastPosition = function () {
+      try {
+        if (!state.quadrantId || typeof player === 'undefined' || !player ||
+            !player.container) return null;
+        // Nunca capturar adentro de la oficina pocket (coords z~420, fuera de
+        // la arena: reanudar ahí es caer al vacío), ni en coop, ni en el aire.
+        try {
+          if (typeof isGovOfficePocketActive === 'function' &&
+              isGovOfficePocketActive()) return null;
+        } catch (e) {}
+        try {
+          if (typeof window !== 'undefined' && window.ONLINE &&
+              window.ONLINE.roomId) return null;
+        } catch (e2) {}
+        if (player.isOnGround === false) return null;
+        var pp = player.container.position;
+        if (!isFinite(pp.x) || !isFinite(pp.z) ||
+            Math.abs(pp.x) > 78 || Math.abs(pp.z) > 78) return null;
+        if (!isFinite(pp.y) || pp.y < 0.2 || pp.y > 8) return null;
+        return {
+          mode: 'quadrant',
+          quadrantId: state.quadrantId,
+          tile: (typeof currentTileIndex === 'function') ?
+            currentTileIndex() : (state.tile || 0),
+          owner: state.owner || null,
+          x: Math.round(pp.x * 100) / 100,
+          y: Math.round(pp.y * 100) / 100,
+          z: Math.round(pp.z * 100) / 100,
+          yaw: Math.round((player.container.rotation.y || 0) * 1000) / 1000,
+          ts: Date.now()
+        };
+      } catch (e) { return null; }
+    };
+  } catch (ePos) {}
+
   function publishQuadrantInfo() {
     var placeId = params.get('place') || null;
     var placeName = null;
@@ -818,6 +856,122 @@
     return fail('Trámite desconocido', 'Este trámite no existe en la municipalidad.', '');
   }
 
+  // —— Teletransportadores de misión (lugares canónicos del admin) ——
+  var MISSION_LOADOUTS = {
+    basico: [
+      { id: 'wood', qty: 20 }, { id: 'stone', qty: 10 },
+      { id: 'torch', qty: 1 }, { id: 'bandage', qty: 2 }
+    ],
+    armado: [
+      { id: 'wood', qty: 20 }, { id: 'stone', qty: 15 }, { id: 'metal', qty: 8 },
+      { id: 'hammer', qty: 1 }, { id: 'axe', qty: 1 },
+      { id: 'pistol_ammo', qty: 24 }, { id: 'bandage', qty: 3 }, { id: 'torch', qty: 1 }
+    ]
+  };
+
+  function missionPlaceById(placeId) {
+    try {
+      var wm = window.LaGrietaWorldMap;
+      if (!wm || typeof wm.clonePlaces !== 'function') return null;
+      var places = wm.clonePlaces() || [];
+      for (var i = 0; i < places.length; i++) {
+        if (places[i].id === placeId) return places[i];
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function teleportMission(placeId) {
+    var place = missionPlaceById(placeId);
+    var cfg = place && place.teleporterMission;
+    if (!cfg) { toast('Este teletransportador no está configurado.'); return; }
+    var inv = tramiteInv();
+    var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
+    var fare = Math.max(0, Math.floor(Number(cfg.fare) || 0));
+    var pay = null;
+    if (fare > 0) {
+      if (!inv) { toast('Sin mochila activa.'); return; }
+      pay = inv.payTramite(playerF, fare);
+      if (!pay.ok) { toast('Tarifa impaga: ' + pay.error + '.'); return; }
+    }
+    var caps = null;
+    try { caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS; } catch (e) {}
+    var destOwner = null;
+    if (caps) {
+      Object.keys(caps).forEach(function (k) {
+        if (caps[k].quadrant === cfg.destQuadrantId) destOwner = k;
+      });
+    }
+    var okTravel = false;
+    try {
+      okTravel = !!(window.__lagrietaTravelQuadrant && window.__lagrietaTravelQuadrant({
+        quadrantId: cfg.destQuadrantId,
+        tile: cfg.destTile || 0,
+        owner: destOwner,
+        tileOwner: destOwner,
+        inventoryMode: 'mission',
+        loadout: MISSION_LOADOUTS[cfg.loadoutPreset] || MISSION_LOADOUTS.basico
+      }));
+    } catch (e) { okTravel = false; }
+    if (!okTravel) {
+      if (fare > 0 && inv && pay) inv.refundTramite(playerF, pay);
+      toast('El teletransporte de misión falló; te devolvieron la tarifa.');
+      return;
+    }
+    cloudFlush();
+    toast('Teletransporte de misión: tu equipaje quedó en custodia acá y recibiste el equipo de misión.');
+  }
+
+  // Coloca la prop del teletransportador de misión en los cuadrantes cuyo
+  // lugar canónico lo declara (configurable desde el admin del sitio).
+  function placeMissionTeleporters() {
+    var wm = window.LaGrietaWorldMap;
+    if (!wm || typeof wm.clonePlaces !== 'function') return;
+    if (typeof LaGrietaDialog === 'undefined' || !LaGrietaDialog.register ||
+        !LaGrietaDialog.placeProp) return;
+    var places = wm.clonePlaces() || [];
+    places.forEach(function (pl) {
+      if (!pl || !pl.teleporterMission) return;
+      var qOf = null;
+      try {
+        qOf = (typeof wm.quadrantForPlace === 'function') ? wm.quadrantForPlace(pl) : null;
+      } catch (e) {}
+      if (qOf !== state.quadrantId) return;
+      var cfg = pl.teleporterMission;
+      var scriptId = 'hub.teleporterMission.' + pl.id;
+      LaGrietaDialog.register(scriptId, {
+        mask: 'terminal',
+        title: 'Teletransportador de misión · ' + pl.name,
+        face: ['TELEPORTE', pl.name, 'E · misión'],
+        start: 'boot',
+        steps: {
+          boot: {
+            message: [
+              'Teletransportador hacia ' + cfg.destQuadrantId + '.',
+              'Tu equipaje queda en custodia acá; recibís el equipo de la misión (' +
+                cfg.loadoutPreset + ').',
+              cfg.fare > 0 ?
+                'Tarifa: ' + cfg.fare + ' de tu moneda.' : 'Sin tarifa.'
+            ],
+            options: [
+              { label: 'Iniciar misión', next: null, action: 'teleportMission:' + pl.id },
+              { label: 'Cancelar', next: null }
+            ]
+          }
+        }
+      });
+      LaGrietaDialog.placeProp({
+        dialogId: scriptId,
+        x: 4.5,
+        z: -2,
+        rotY: 0,
+        face: ['TELEPORTE', pl.name, 'E · misión'],
+        prompt: '[E] Teletransportador de misión',
+        mask: 'terminal'
+      });
+    });
+  }
+
   function teleportToCapital(targetFaction) {
     var inv = tramiteInv();
     if (!inv) { toast('No tenés mochila activa para viajar.'); return; }
@@ -858,7 +1012,8 @@
           owner: targetFaction,
           tileOwner: targetFaction,
           place: dest.place,
-          region: dest.region
+          region: dest.region,
+          inventoryMode: 'empty'
         }));
       } catch (e) { okTravel = false; }
       if (!okTravel) {
@@ -868,7 +1023,9 @@
       }
       try { if (inv.recordTeleport) inv.recordTeleport(); } catch (e) {}
       cloudFlush();
-      toast('Teletransportando a ' + (dest.name || dest.quadrant) + '…');
+      toast('Tu equipaje queda en custodia en ' +
+        (capitalNameForFaction(curFaction) || 'esta capital') +
+        '. Teletransportando a ' + (dest.name || dest.quadrant) + '…');
     });
   }
 
@@ -878,6 +1035,10 @@
         var parts = String(action || '').split(':');
         if (parts[0] === 'tramite' && parts[1] && parts[2]) {
           return runTramite(parts[1], parts[2]);
+        }
+        if (parts[0] === 'teleportMission' && parts[1]) {
+          teleportMission(parts[1]);
+          return;
         }
         if (parts[0] === 'teleport' && parts[1]) {
           teleportToCapital(parts[1]);
@@ -1490,6 +1651,33 @@
   function territorialize() {
     if (typeof placeFactionTerritoryBundle !== 'function') return;
     purgeTerritoryActors();
+    // Reanudar en la última posición (px/pz/py/pyaw de la entrada fresca):
+    // una sola vez por carga, antes de anclar actores.
+    try {
+      if (!state._resumeApplied && typeof player !== 'undefined' && player &&
+          player.container) {
+        var rpx = Number(params.get('px'));
+        var rpz = Number(params.get('pz'));
+        var rpyaw = Number(params.get('pyaw'));
+        var rpy = Number(params.get('py'));
+        // Validación dura: coordenadas fuera de la arena (ej. guardadas desde
+        // la oficina pocket, z~420) o altura imposible se ignoran y se spawna
+        // normal en la puerta, en vez de caer al vacío.
+        if (isFinite(rpx) && isFinite(rpz) &&
+            Math.abs(rpx) <= 78 && Math.abs(rpz) <= 78 &&
+            (!isFinite(rpy) || (rpy >= 0.2 && rpy <= 8))) {
+          state._resumeApplied = true;
+          player.container.position.set(
+            rpx,
+            isFinite(rpy) ? rpy : (player.halfHeight || 0.9) + 0.1,
+            rpz
+          );
+          if (isFinite(rpyaw)) player.container.rotation.y = rpyaw;
+          try { if (player.velocity) player.velocity.y = 0; } catch (eVel) {}
+          try { if (player.updateColliderBox) player.updateColliderBox(); } catch (e2) {}
+        }
+      }
+    } catch (eResume) {}
 
     var def = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs[LEVEL.current]) || { size: 160 };
     var presence = presenceList(state.control);
@@ -2119,7 +2307,7 @@
   function replaceTravelUrl(opts) {
     try {
       var url = new URL(window.location.href);
-      ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile', 'resume', 'from'].forEach(function (key) {
+      ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile', 'resume', 'from', 'px', 'pz', 'py', 'pyaw'].forEach(function (key) {
         url.searchParams.delete(key);
       });
       url.searchParams.set('quadrant', opts.quadrantId);
@@ -2230,6 +2418,26 @@
     var myGen = ++travelGen;
     LEVEL.transitioning = true;
     closeTravelOverlays();
+    // Modos de inventario del teletransporte (2026-12-25):
+    // keep (default): la mochila viaja con vos — puertas y teletransporte
+    //   admin desde el mapa.
+    // empty: el equipaje queda en custodia en el origen (teletransporte
+    //   entre capitales); al llegar recuperás el guardado de ese destino.
+    // mission: custodia + equipo precargado de la misión al llegar.
+    var travelInvMode = opts.inventoryMode || 'keep';
+    if (travelInvMode === 'empty' || travelInvMode === 'mission') {
+      try {
+        var invModeInv = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+        if (invModeInv && invModeInv.stashCurrentBag) {
+          invModeInv.stashCurrentBag(state.quadrantId);
+        }
+        if (invModeInv && travelInvMode === 'mission' && invModeInv.applyItemLoadout) {
+          invModeInv.applyItemLoadout(opts.loadout || []);
+        } else if (invModeInv && invModeInv.resetBagOnly) {
+          invModeInv.resetBagOnly();
+        }
+      } catch (eInvMode) {}
+    }
     persistTravelBag();
 
     try {
@@ -2317,6 +2525,18 @@
     function afterLoad() {
       if (myGen !== travelGen) return;
       try { applyTravelRuntime(); } catch (e) {}
+      // Modo empty: al llegar, tu equipaje guardado en ESTE destino vuelve a
+      // la mochila (movimiento: el stash de destino se consume).
+      try {
+        if (opts.inventoryMode === 'empty' && typeof getPlayerInv === 'function') {
+          var invArr = getPlayerInv();
+          if (invArr && invArr.restoreBagStash &&
+              invArr.restoreBagStash(state.quadrantId)) {
+            toast('Tu equipaje de esta capital volvió a tu mochila.');
+          }
+        }
+      } catch (eInvArr) {}
+      try { cloudFlush(); } catch (eFlushArr) {}
       // Reasegurar control+tiles antes del sync (por si el teardown limpió refs).
       try {
         if (!state.control || !state.control.tiles) ensureTravelControl(opts);
@@ -2623,6 +2843,8 @@
         LaGrietaDialog.placeCapitalHub(hubOpts);
       }
     } catch (e) {}
+    // Teletransportadores de misión definidos por admin en lugares canónicos.
+    try { placeMissionTeleporters(); } catch (eMissionPlace) {}
 
     // Capital urbana: scrub naturales en todo el footprint (no solo plaza).
     if (isCapitalSector) {
@@ -2648,6 +2870,31 @@
   /* ------------------------------------------------------------------ */
   /* Arranque                                                            */
   /* ------------------------------------------------------------------ */
+
+  // Red de seguridad anti-caída: si el jugador queda bajo el piso (spawn
+  // inválido, hueco de geometría, posición reanudada corrupta), vuelve al
+  // spawn de la puerta. El aviso sale una sola vez por episodio.
+  function checkFallSafety() {
+    try {
+      if (typeof player === 'undefined' || !player || !player.container) return;
+      var pyNow = player.container.position.y;
+      if (pyNow > -15) {
+        if (pyNow > -2 && player.isOnGround) state._fallRescued = false;
+        return;
+      }
+      var defNow = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs &&
+        LEVEL.defs[LEVEL.current]) || null;
+      var spNow = defNow && defNow.spawn;
+      if (!spNow || typeof placePlayerAt !== 'function') return;
+      placePlayerAt(spNow);
+      try { if (player.velocity) player.velocity.set(0, 0, 0); } catch (e) {}
+      try { if (player.updateColliderBox) player.updateColliderBox(); } catch (e2) {}
+      if (!state._fallRescued) {
+        state._fallRescued = true;
+        try { toast('Te rescataron de la grieta.'); } catch (e3) {}
+      }
+    } catch (e4) {}
+  }
 
   function updatePlayerTile(force) {
     try {
@@ -2706,6 +2953,7 @@
     renderInfo();
     openSession();
     setInterval(function () {
+      checkFallSafety();
       updatePlayerTile(false);
       renderInfo();
     }, 500);
