@@ -20,6 +20,7 @@
     bandage: { id: 'bandage', nameES: 'Venda', class: 'consumible', glyph: '🩹', glyphFuture: null, colorToken: ['paper-white', 'accent-red'], aliases: ['dressing'] },
     pistolAmmo: { id: 'pistolAmmo', nameES: 'Balas de pistola', class: 'ammo', glyph: '📦', glyphFuture: null, colorToken: 'ammo-box', aliases: ['pistol_ammo', 'ammo'] },
     key_golden: { id: 'key_golden', nameES: 'Llave dorada', class: 'llave', glyph: '🔑', glyphFuture: null, colorToken: 'gold-key', aliases: ['golden_key'] },
+    cupon_reclamo: { id: 'cupon_reclamo', nameES: 'Cupón de reclamo', class: 'documento', glyph: '🎟️', glyphFuture: null, colorToken: 'paper-sign' },
     backpack1: { id: 'backpack1', nameES: 'Mochila de lona', class: 'gear', glyph: '🎒', glyphFuture: null, colorToken: 'gear-bag', aliases: ['backpack_lona'] },
     backpack2: { id: 'backpack2', nameES: 'Mochila reforzada', class: 'gear', glyph: '🎒', glyphFuture: null, colorToken: 'gear-bag', aliases: ['backpack_reforzada'] },
     backpack3: { id: 'backpack3', nameES: 'Mochila de explorador', class: 'gear', glyph: '🎒', glyphFuture: null, colorToken: 'gear-bag', aliases: ['backpack_explorador'] },

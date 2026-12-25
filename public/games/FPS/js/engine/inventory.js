@@ -20,7 +20,7 @@ const INV_MARKET_FACTIONS = INV_CURRENCY_KEYS;
 // mapa papel son requisitos del teletransportador; el crédito es una línea
 // de deuda que cubre faltantes al pagar trámites/teletransporte.
 const INV_TRAMITE_DEFS = {
-    territorio: { fee: 150, charges: 3, ttlMs: 20 * 60 * 1000 },
+    territorio: { fee: 150, charges: 3 },
     pasaporte: { fee: 250 },
     credito: { fee: 60, limit: 500 },
     mapaPapel: { fee: 80 },
@@ -322,6 +322,14 @@ class Inventory {
             issuedAt: Math.floor(Number(t.issuedAt) || 0),
             expiresAt: Math.floor(Number(t.expiresAt) || 0)
         } : null;
+        // Migración: el expediente viejo (cupones como estado) pasa a ítems
+        // físicos de mochila una sola vez, si estaba vigente.
+        const legacyCharges = t ? Math.max(0, Math.floor(Number(t.charges) || 0)) : 0;
+        const legacyExpired = !t || !t.expiresAt || Date.now() > Number(t.expiresAt);
+        if (legacyCharges > 0 && !legacyExpired && this.slots) {
+            this.addCupones(legacyCharges);
+            this.tramiteTerritorial = null;
+        }
         const sc = data && data.statsClient && typeof data.statsClient === 'object' ?
             data.statsClient : {};
         this.statsClient = {
@@ -449,38 +457,57 @@ class Inventory {
         this._changed();
     }
 
+    // Cupones de reclamo: ítems físicos de la mochila que se gastan al
+    // reclamar un tile. El expediente ya no es un estado con vencimiento:
+    // el papel queda en la mochila hasta que se usa.
     territorioTramiteStatus(factionKey) {
-        const t = this.tramiteTerritorial;
-        if (!t) return { ok: false, reason: 'sin-expediente', charges: 0 };
-        if (factionKey && t.faction !== factionKey) {
-            return { ok: false, reason: 'otra-faccion', charges: t.charges || 0, expiresAt: t.expiresAt };
-        }
-        if (!t.expiresAt || Date.now() > t.expiresAt) {
-            return { ok: false, reason: 'vencido', charges: t.charges || 0, expiresAt: t.expiresAt };
-        }
-        if (!(t.charges > 0)) {
-            return { ok: false, reason: 'sin-cupones', charges: 0, expiresAt: t.expiresAt };
-        }
-        return { ok: true, reason: 'ok', charges: t.charges, expiresAt: t.expiresAt, issuedAt: t.issuedAt };
+        const charges = this.countCupones();
+        if (charges > 0) return { ok: true, reason: 'ok', charges: charges };
+        return { ok: false, reason: 'sin-cupones', charges: 0 };
     }
 
     grantTerritorioTramite(factionKey) {
-        const now = Date.now();
-        this.tramiteTerritorial = {
-            faction: factionKey,
-            charges: INV_TRAMITE_DEFS.territorio.charges,
-            issuedAt: now,
-            expiresAt: now + INV_TRAMITE_DEFS.territorio.ttlMs
-        };
-        this._changed();
-        return this.territorioTramiteStatus(factionKey);
+        const added = this.addCupones(INV_TRAMITE_DEFS.territorio.charges);
+        return { ok: added > 0, charges: this.countCupones(), added: added };
     }
 
     consumeTerritorioTramite(factionKey) {
-        if (!this.territorioTramiteStatus(factionKey).ok) return false;
-        this.tramiteTerritorial.charges = Math.max(0, this.tramiteTerritorial.charges - 1);
-        this._changed();
-        return true;
+        return this.consumeCupon();
+    }
+
+    countCupones() {
+        let n = 0;
+        for (const arr of [this.slots, this.quickSlots]) {
+            if (!arr) continue;
+            for (const s of arr) {
+                if (s && s.id === 'cupon_reclamo') {
+                    n += Math.max(0, Math.floor(Number(s.quantity) || 0));
+                }
+            }
+        }
+        return n;
+    }
+
+    addCupones(amount) {
+        const want = Math.max(0, Math.floor(Number(amount) || 0));
+        if (!want) return 0;
+        const proto = {
+            id: 'cupon_reclamo',
+            name: 'Cupón de reclamo',
+            type: 'key',
+            stackable: true,
+            maxStack: 99
+        };
+        const left = this._addStacks(proto, want, ['bag', 'belt']);
+        const added = want - left;
+        if (added > 0) this._changed();
+        else this._notify('Mochila llena: no entran los cupones');
+        return added;
+    }
+
+    consumeCupon() {
+        if (this.countCupones() <= 0) return false;
+        return this.removeItemById('cupon_reclamo', 1);
     }
 
     // ---------- Vistas compatibles: resources / ammo ----------

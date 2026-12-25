@@ -514,6 +514,31 @@ const ITEM_DEFINITIONS = {
         })
     },
 
+    // Cupón de reclamo territorial: papel oficial que se gasta al reclamar un tile
+    cupon_reclamo: {
+        id: 'cupon_reclamo',
+        name: 'Cupón de reclamo',
+        type: 'key',
+        description: 'Papel de la municipalidad: se gasta solo al reclamar un tile.',
+        stackable: true,
+        maxStack: 99,
+        createModel: () => itemModelFromLook('cupon_reclamo', () => {
+            const g = new THREE.Group();
+            const paper = new THREE.Mesh(
+                new THREE.BoxGeometry(0.42, 0.26, 0.02),
+                materialFromToken('paper-sign', { roughness: 0.9 })
+            );
+            g.add(paper);
+            const stripe = new THREE.Mesh(
+                new THREE.BoxGeometry(0.42, 0.07, 0.025),
+                materialFromToken('gold-key', { roughness: 0.5, metalness: 0.4 })
+            );
+            stripe.position.y = 0.08;
+            g.add(stripe);
+            return g;
+        })
+    },
+
     // Herramienta-antorchas: emite luz mientras la tenés equipada
     torch: {
         id: 'torch',

@@ -584,9 +584,9 @@
       sectorCaptured: !!result.sectorCaptured
     });
     if (result.sectorCaptured) {
-      toast('¡Sector conquistado para ' + factionLabel(control.faction) + '!');
+      toast('¡Sector conquistado para ' + factionLabel(control.faction) + '!' + cuponesRestantesTxt());
     } else {
-      toast('¡Tile ' + tileIndex + ' reclamado para ' + factionLabel(state.playerFaction) + '!');
+      toast('¡Tile ' + tileIndex + ' reclamado para ' + factionLabel(state.playerFaction) + '!' + cuponesRestantesTxt());
     }
   }
 
@@ -683,79 +683,139 @@
     });
   }
 
+  // Devuelve resultado legible para la pantalla de diálogo (éxito/fracaso
+  // persistente, sin depender del toast): { ok, title, lines[2] }. El de
+  // teletransporte es asíncrono (Promise<resultado>).
   function runTramite(kind, factionKey) {
+    function fail(title, line1, line2) {
+      return { ok: false, title: title, lines: [line1 || '', line2 || ''] };
+    }
+    function payErrLine(pay) {
+      return pay.error + '. Vendé recursos en el puesto de mercado de tu capital o emití crédito en la ventanilla 3.';
+    }
+    function payOkLine(pay, fee) {
+      return pay.fromCredit > 0 ?
+        'Pagaste ' + fee + ' con saldo y crédito (deuda +' + pay.fromCredit + ').' :
+        'Pagaste ' + fee + ' de moneda de tu facción.';
+    }
     var inv = tramiteInv();
-    if (!inv) { toast('No tenés mochila activa para pagar trámites.'); return; }
+    if (!inv) {
+      return fail('Sin mochila activa', 'No tenés mochila activa para pagar trámites.', 'No se hizo ningún cargo.');
+    }
     var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
     if (factionKey && playerF && factionKey !== playerF) {
-      toast('Esa municipalidad es de otra facción. Tramitalo en la tuya.');
-      return;
+      return fail('Municipalidad ajena',
+        'Esa ventanilla es de otra facción. Tramitalo en la de tu propio bando.',
+        'No se hizo ningún cargo.');
     }
     var defs = (typeof INV_TRAMITE_DEFS !== 'undefined' && INV_TRAMITE_DEFS) || {};
     var def = defs[kind];
-    if (!def) { toast('Trámite desconocido.'); return; }
+    if (!def) return fail('Trámite desconocido', 'Este trámite no existe en la municipalidad.', '');
     var pay = null;
     if (kind === 'territorio') {
-      var st = inv.territorioTramiteStatus(playerF);
-      if (st.ok) {
-        toast('Ya tenés expediente territorial vigente: ' + st.charges + ' cupones.');
-        return;
-      }
       pay = inv.payTramite(factionKey, def.fee);
-      if (!pay.ok) { toast(pay.error + '. Vendé recursos en el mercado de tu capital.'); return; }
-      inv.grantTerritorioTramite(factionKey);
+      if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
+      var granted = inv.grantTerritorioTramite(factionKey);
+      if (!granted.ok || !(granted.added > 0)) {
+        inv.refundTramite(factionKey, pay);
+        return fail('No entraron los cupones',
+          'Tu mochila está llena: no hay lugar para los cupones nuevos.',
+          'No se hizo ningún cargo. Liberá un espacio (Q) y volvé a la ventanilla.');
+      }
       cloudFlush();
-      toast('Expediente territorial emitido: ' + def.charges + ' cupones de reclamo (vence en 20 min).');
-      return;
+      return {
+        ok: true,
+        title: 'Expediente territorial emitido',
+        lines: [
+          payOkLine(pay, def.fee),
+          '+' + granted.added + ' cupones de reclamo en tu mochila (Q). Total: ' +
+            granted.charges + '. Se gastan solos al reclamar un tile.'
+        ]
+      };
     }
     if (kind === 'pasaporte') {
-      if (inv.hasPasaporte(factionKey)) { toast('Tu pasaporte ya está emitido.'); return; }
+      if (inv.hasPasaporte(factionKey)) {
+        return fail('Pasaporte', 'Tu pasaporte ya está emitido.', 'No se hizo ningún cargo.');
+      }
       pay = inv.payTramite(factionKey, def.fee);
-      if (!pay.ok) { toast(pay.error + '.'); return; }
+      if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
       inv.issueDoc('pasaporte', factionKey);
       cloudFlush();
-      toast('Pasaporte emitido. Ya podés usar el teletransportador.');
-      return;
+      return {
+        ok: true,
+        title: 'Pasaporte emitido',
+        lines: [
+          payOkLine(pay, def.fee),
+          'Documento permanente guardado en tu billetera (B). Ya podés usar el teletransportador.'
+        ]
+      };
     }
     if (kind === 'credito') {
       var cr = inv.getCredito();
-      if (cr) { toast('Línea de crédito activa: límite ' + cr.limit + ', deuda ' + cr.debt + '.'); return; }
+      if (cr) {
+        return fail('Crédito',
+          'Tu línea ya está activa: límite ' + cr.limit + ', deuda ' + cr.debt + '.',
+          'No se hizo ningún cargo.');
+      }
       pay = inv.payTramite(factionKey, def.fee);
-      if (!pay.ok) { toast(pay.error + '.'); return; }
+      if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
       inv.issueDoc('credito', factionKey);
       cloudFlush();
-      toast('Crédito emitido: límite ' + def.limit + '. Cubre faltantes al pagar trámites y teletransportes.');
-      return;
+      return {
+        ok: true,
+        title: 'Crédito emitido',
+        lines: [
+          payOkLine(pay, def.fee),
+          'Línea activa con límite de ' + def.limit + ': cubre faltantes al pagar trámites y teletransportes.'
+        ]
+      };
     }
     if (kind === 'mapaPapel') {
-      if (inv.hasMapaPapel()) { toast('Ya tenés el mapa papel.'); return; }
+      if (inv.hasMapaPapel()) {
+        return fail('Mapa papel', 'El mapa papel ya está en tu billetera (B).', 'No se hizo ningún cargo.');
+      }
       pay = inv.payTramite(factionKey, def.fee);
-      if (!pay.ok) { toast(pay.error + '.'); return; }
+      if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
       inv.issueDoc('mapaPapel', factionKey);
       cloudFlush();
-      toast('Mapa papel emitido.');
-      return;
+      return {
+        ok: true,
+        title: 'Mapa papel emitido',
+        lines: [
+          payOkLine(pay, def.fee),
+          'Plano oficial en tu billetera (B). Requisito del teletransportador.'
+        ]
+      };
     }
     if (kind === 'teleporterRenew') {
       var capQid = capitalQuadrantFor(factionKey);
-      if (!capQid) { toast('No se encontró la capital de esta facción.'); return; }
+      if (!capQid) {
+        return fail('Sin capital', 'No se encontró la capital de esta facción.', 'No se hizo ningún cargo.');
+      }
       pay = inv.payTramite(factionKey, def.fee);
-      if (!pay.ok) { toast(pay.error + '.'); return; }
-      renewTeleporterCF(capQid).then(function (result) {
+      if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
+      var payDone = pay;
+      return renewTeleporterCF(capQid).then(function (result) {
         if (result && result.ok) {
           cloudFlush();
-          toast('Habilitación del teletransportador renovada hasta ' + fmtStamp(result.validUntil) + '.');
-        } else {
-          inv.refundTramite(factionKey, pay);
-          var err = tramiteLastError();
-          toast('No se renovó la habilitación' +
-            (err && err.message ? ': ' + err.message : ' (la máquina ya está al día).') +
-            ' Te devolvieron el pago.');
+          return {
+            ok: true,
+            title: 'Teletransportador habilitado',
+            lines: [
+              payOkLine(payDone, def.fee),
+              'Habilitación renovada hasta ' + fmtStamp(result.validUntil) + '. La máquina ya puede operar.'
+            ]
+          };
         }
+        inv.refundTramite(factionKey, payDone);
+        var err = tramiteLastError();
+        return fail('Renovación rechazada',
+          'No se renovó la habilitación' +
+            (err && err.message ? ': ' + err.message : ' (la máquina ya está al día).'),
+          'Te devolvieron el pago completo.');
       });
-      return;
     }
-    toast('Trámite no implementado: ' + kind);
+    return fail('Trámite desconocido', 'Este trámite no existe en la municipalidad.', '');
   }
 
   function teleportToCapital(targetFaction) {
@@ -817,8 +877,7 @@
       runAction: function (action) {
         var parts = String(action || '').split(':');
         if (parts[0] === 'tramite' && parts[1] && parts[2]) {
-          runTramite(parts[1], parts[2]);
-          return;
+          return runTramite(parts[1], parts[2]);
         }
         if (parts[0] === 'teleport' && parts[1]) {
           teleportToCapital(parts[1]);
@@ -846,22 +905,21 @@
   }
 
   function tramiteClaimToast(st) {
-    if (!st) return 'Sin expediente territorial no hay reclamo.';
-    if (st.reason === 'vencido') {
-      return 'Tu expediente territorial venció. Renovalo en la municipalidad de tu capital.';
-    }
-    if (st.reason === 'sin-cupones') {
-      return 'Expediente sin cupones. Emití uno nuevo en la municipalidad de tu capital.';
-    }
-    if (st.reason === 'otra-faccion') {
-      return 'Tu expediente es de otra facción. Tramitalo en tu municipalidad.';
-    }
     var capName = capitalNameForFaction(
       normalizeFactionKey(playerFactionKey() || state.playerFaction));
-    return 'Sin expediente territorial no hay reclamo. Tramitalo en la ' +
-      'ventanilla de tu capital' +
+    return 'Sin cupón de reclamo no hay reclamo. Tramitalo en la ' +
+      'ventanilla 1 de tu capital' +
       (capName ? ' (' + capName + ')' : '') +
-      ', con el empleado de la ventana.';
+      ' y revisá tu mochila (Q): ahí quedan los cupones en papel.';
+  }
+
+  function cuponesRestantesTxt() {
+    var invC = tramiteInv();
+    var nC = (invC && typeof invC.countCupones === 'function') ?
+      invC.countCupones() : 0;
+    return nC > 0 ?
+      ' Te quedan ' + nC + ' cupón(es) de reclamo en la mochila.' :
+      ' Sin cupones: nuevo expediente en la ventanilla 1 de tu capital.';
   }
 
   function consumeCupoTerritorial() {
@@ -1664,9 +1722,9 @@
         if (result.tilePoints != null) state.tilePoints = result.tilePoints;
         state.sectorCaptured = !!result.sectorCaptured;
         if (result.sectorCaptured) {
-          toast('¡Sector conquistado para ' + factionLabel(state.owner) + '!');
+          toast('¡Sector conquistado para ' + factionLabel(state.owner) + '!' + cuponesRestantesTxt());
         } else if (result.captured) {
-          toast('¡Tile ' + result.tile + ' conquistado! El sector sigue en disputa.');
+          toast('¡Tile ' + result.tile + ' conquistado! El sector sigue en disputa.' + cuponesRestantesTxt());
         } else {
           toast('Presión registrada. El tile sigue en disputa.');
         }

@@ -507,6 +507,24 @@
     if (fb.clearFlag) delete flags[String(fb.clearFlag)];
   }
 
+  // Resultado de trámite persistente en el diálogo (éxito/fracaso legible
+  // hasta elegir salir, sin depender de la duración del toast).
+  function showTramiteResult(action, res) {
+    if (!res || !res.lines) return;
+    var parts = String(action).split(':');
+    var winByKind = {
+      territorio: 1, pasaporte: 2, mapaPapel: 2, credito: 3, teleporterRenew: 3
+    };
+    var winNum = winByKind[parts[1]] || 1;
+    setValue('res_title', res.title || (res.ok ? 'Trámite emitido' : 'Trámite rechazado'));
+    setValue('res_line1', res.lines[0] || '');
+    setValue('res_line2', res.lines[1] || '');
+    openDialog('hub.ventanilla' + winNum + '.' + (parts[2] || ''), {
+      force: true,
+      step: res.ok ? 'tramiteOk' : 'tramiteFail'
+    });
+  }
+
   function runAction(action) {
     if (!action) return;
     try {
@@ -571,7 +589,14 @@
       if (String(action).indexOf('tramite:') === 0 ||
           String(action).indexOf('teleport:') === 0) {
         if (typeof LaGrietaTramites !== 'undefined' && LaGrietaTramites.runAction) {
-          LaGrietaTramites.runAction(String(action));
+          var tramiteAction = String(action);
+          var tramiteResult = null;
+          try { tramiteResult = LaGrietaTramites.runAction(tramiteAction); } catch (e) {}
+          if (tramiteResult && typeof tramiteResult.then === 'function') {
+            tramiteResult.then(function (res) { showTramiteResult(tramiteAction, res); });
+          } else if (tramiteResult) {
+            showTramiteResult(tramiteAction, tramiteResult);
+          }
         } else {
           toast('Los trámites no están disponibles en este modo.');
         }
@@ -1628,7 +1653,7 @@
         menu: {
           message: [
             'Expediente territorial: ' + feeTxt(TD.territorio.fee) + '.',
-            TD.territorio.charges + ' cupones de reclamo, vence en 20 minutos.',
+            TD.territorio.charges + ' cupones de reclamo en tu mochila (Q): se gastan solos al reclamar un tile.',
             'Sirve para reclamar tiles en el piso y para registrar capturas de ancla.'
           ],
           options: [
@@ -1691,6 +1716,20 @@
             { label: 'Menú de trámites', next: 'menu' },
             { label: 'Cerrar', next: null }
           ]
+        },
+        tramiteOk: {
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [
+            { label: 'Volver al menú', next: 'menu' },
+            { label: 'Salir', next: null }
+          ]
+        },
+        tramiteFail: {
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [
+            { label: 'Volver al menú', next: 'menu' },
+            { label: 'Salir', next: null }
+          ]
         }
       }, busyStepsFor(1))
     });
@@ -1728,6 +1767,20 @@
             { label: 'Pagar y emitir mapa papel', next: null, action: 'tramite:mapaPapel:' + fk },
             { label: 'Volver', next: 'menu' }
           ]
+        },
+        tramiteOk: {
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [
+            { label: 'Volver al menú', next: 'menu' },
+            { label: 'Salir', next: null }
+          ]
+        },
+        tramiteFail: {
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [
+            { label: 'Volver al menú', next: 'menu' },
+            { label: 'Salir', next: null }
+          ]
         }
       }, busyStepsFor(2))
     });
@@ -1764,6 +1817,20 @@
           options: [
             { label: 'Pagar y renovar habilitación', next: null, action: 'tramite:teleporterRenew:' + fk },
             { label: 'Volver', next: 'menu' }
+          ]
+        },
+        tramiteOk: {
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [
+            { label: 'Volver al menú', next: 'menu' },
+            { label: 'Salir', next: null }
+          ]
+        },
+        tramiteFail: {
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [
+            { label: 'Volver al menú', next: 'menu' },
+            { label: 'Salir', next: null }
           ]
         }
       }, busyStepsFor(3))

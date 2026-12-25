@@ -182,6 +182,9 @@
       '<span class="rg-hres rg-hres-money" data-hres="money">' +
         '<span class="rg-hres-ico"></span><span class="rg-hres-val">0</span>' +
       '</span>' +
+      '<span class="rg-hres" data-hres="cupones">' +
+        '<span class="rg-hres-ico"></span><span class="rg-hres-val">0</span>' +
+      '</span>' +
       RESOURCE_KEYS.map(function (k) {
         return '<span class="rg-hres" data-hres="' + k + '">' +
           '<span class="rg-hres-ico"></span><span class="rg-hres-val">0</span>' +
@@ -190,6 +193,7 @@
     resRefs = {
       root: host,
       money: host.querySelector('[data-hres="money"]'),
+      cupones: host.querySelector('[data-hres="cupones"]'),
       wood: host.querySelector('[data-hres="wood"]'),
       stone: host.querySelector('[data-hres="stone"]'),
       metal: host.querySelector('[data-hres="metal"]')
@@ -231,6 +235,11 @@
     setResChip(resRefs.money, meta.glyph, bal, false,
       meta.plural + ' (' + meta.name + ')' + '\n' + allBal.join(' · '),
       'rg-hres rg-hres-money cur-' + faction);
+
+    var cupones = 0;
+    try { cupones = inv.countCupones ? inv.countCupones() : 0; } catch (e) { cupones = 0; }
+    setResChip(resRefs.cupones, '🎟️', cupones, cupones <= 0,
+      'Cupones de reclamo: ' + cupones + ' (se gastan al reclamar un tile)', null);
 
     RESOURCE_KEYS.forEach(function (k) {
       var n = 0;
