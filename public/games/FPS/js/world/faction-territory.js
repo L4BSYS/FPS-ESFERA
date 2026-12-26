@@ -1,6 +1,6 @@
 // js/32-faction-territory.js — Fantasy territorial: FactionAnchor + bipolar zone + keep-alive spawn.
 // LOAD: after 24-world-zone.js + npcPresence.js (FACTION_SHIRT) + 02-systems placeTotem + 07-spawns.
-// Ancla = prop abstracto (skin totem hoy; ranch/house mañana). HP destruible tipo mesa.
+// Ancla = prop abstracto (skin house en cuadrante, totem en demo). HP destruible tipo mesa.
 // T2: spawn keep-alive 2 melee + 1 ranged while anchor alive (generic for all factions).
 
 var factionAnchors = [];
@@ -37,6 +37,59 @@ function tintFactionAnchor(anchor) {
  * Place a FactionAnchor (totem skin) with HP. Links optional zone ids.
  * @param {object} opts { faction, x, z, kind?, hp?, label?, zoneId?, spawnZoneId? }
  */
+/**
+ * Mástil de capital: poste alto con bandera de facción. Es el ancla central
+ * de la plaza; desde ahí spawnea la defensa. La bandera es `top` para el
+ * tinte por facción de tintFactionAnchor.
+ */
+function buildFactionMast(faction, x, z) {
+  if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) {
+    return null;
+  }
+  var shirt = (typeof FACTION_SHIRT !== 'undefined' && FACTION_SHIRT[faction]) ||
+    0x888888;
+  var g = new THREE.Group();
+  g.name = 'factionMast_' + faction;
+  var base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.75, 0.5, 10),
+    new THREE.MeshStandardMaterial({ color: 0x555550, roughness: 0.9 }));
+  base.position.y = 0.25;
+  var pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.11, 7.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 0.6, metalness: 0.3 }));
+  pole.position.y = 3.85;
+  var flagMat = new THREE.MeshStandardMaterial({
+    color: shirt, emissive: shirt, emissiveIntensity: 0.85,
+    roughness: 0.7, side: THREE.DoubleSide
+  });
+  var flag = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.05, 0.05), flagMat);
+  flag.position.set(1.0, 6.9, 0);
+  var finial = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), flagMat);
+  finial.position.y = 7.55;
+  g.add(base);
+  g.add(pole);
+  g.add(flag);
+  g.add(finial);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.position.set(x, 0, z);
+  scene.add(g);
+  try {
+    if (typeof collidableObjects !== 'undefined' &&
+        collidableObjects.indexOf(g) === -1) collidableObjects.push(g);
+  } catch (e) {}
+  try {
+    if (typeof roomObjects !== 'undefined' && roomObjects.indexOf(g) === -1) {
+      roomObjects.push(g);
+    }
+  } catch (e2) {}
+  return {
+    mesh: g,
+    pos: new THREE.Vector3(x, 0, z),
+    top: flag,
+    mast: true
+  };
+}
+
 function placeFactionAnchor(opts) {
   opts = opts || {};
   var faction = opts.faction || 'red';
@@ -52,18 +105,50 @@ function placeFactionAnchor(opts) {
     'T3: E abrirá el modal de alianza.'
   ];
 
-  if (typeof placeTotem !== 'function') {
-    console.warn('placeFactionAnchor: placeTotem missing');
-    return null;
+  // Skin casa (cuadrante): el ancla ES la casa de la facción — spawnea su
+  // hive desde la puerta y marca el territorio con su cartel de banda.
+  // Sin house factory, cae al tótem clásico (demo/playground).
+  var tb = null;
+  if (kind === 'mast') {
+    try { tb = buildFactionMast(faction, x, z); } catch (eMast) { tb = null; }
   }
-
-  var tb = placeTotem(lines, x, z, {
-    detail: detail,
-    role: 'faction_anchor',
-    faction: faction,
-    label: opts.label || ('Ancla ' + name),
-    zoneId: opts.zoneId != null ? opts.zoneId : null
-  });
+  if (!tb && kind === 'house' && typeof placeFactionHouse === 'function') {
+    var houseMesh = null;
+    try {
+      houseMesh = placeFactionHouse({
+        faction: faction, x: x, z: z, scale: 0.92
+      });
+    } catch (eHouse) { houseMesh = null; }
+    if (houseMesh) {
+      var fpH = houseMesh.userData.footprint || { w: 6.4, d: 5.6, h: 4.4 };
+      var signMat = new THREE.MeshStandardMaterial({
+        color: 0x333333, roughness: 0.6, metalness: 0.1,
+        emissive: 0x000000, emissiveIntensity: 0.85
+      });
+      var sign = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.08), signMat);
+      sign.position.set(0, 2.55, (fpH.d / 2) + 0.06);
+      houseMesh.add(sign);
+      tb = {
+        mesh: houseMesh,
+        pos: new THREE.Vector3(x, 0, z),
+        top: sign,
+        house: true
+      };
+    }
+  }
+  if (!tb) {
+    if (typeof placeTotem !== 'function') {
+      console.warn('placeFactionAnchor: placeTotem missing');
+      return null;
+    }
+    tb = placeTotem(lines, x, z, {
+      detail: detail,
+      role: 'faction_anchor',
+      faction: faction,
+      label: opts.label || ('Ancla ' + name),
+      zoneId: opts.zoneId != null ? opts.zoneId : null
+    });
+  }
   if (!tb || !tb.mesh) return null;
 
   var id = _factionAnchorIdSeq++;
@@ -100,7 +185,7 @@ function placeFactionAnchor(opts) {
     var barMat = new THREE.SpriteMaterial({ color: 0x4CAF50 });
     var bar = new THREE.Sprite(barMat);
     bar.scale.set(1.4, 0.1, 1);
-    bar.position.set(0, 2.7, 0);
+    bar.position.set(0, kind === 'house' ? 4.6 : (kind === 'mast' ? 8.3 : 2.7), 0);
     bar.raycast = function () {};
     tb.mesh.add(bar);
     anchor.bar = bar;
@@ -169,6 +254,13 @@ function destroyFactionAnchor(anchor, quiet) {
       if (ti > -1) totems.splice(ti, 1);
     }
   } catch (e) {}
+
+  try {
+    if (typeof roomObjects !== 'undefined' && anchor.mesh) {
+      var ri = roomObjects.indexOf(anchor.mesh);
+      if (ri > -1) roomObjects.splice(ri, 1);
+    }
+  } catch (e3) {}
 
   var ai = factionAnchors.indexOf(anchor);
   if (ai > -1) factionAnchors.splice(ai, 1);

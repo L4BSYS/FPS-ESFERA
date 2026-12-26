@@ -15,6 +15,7 @@
     franjaDegrassa: 'Franja Degrassa'
   };
   var NEUTRAL_FILL = 0x596456;
+  var WATER_FILL = 0x1b4f82;
   var NEUTRAL_MARKER = 0x8a98a5;
   var OWNER_OPACITY = 0.46;
   var NEUTRAL_OPACITY = 0.18;
@@ -229,6 +230,17 @@
       try {
         if (typeof scene !== 'undefined' && scene && group.parent === scene) scene.remove(group);
       } catch (e) {}
+      try {
+        if (typeof collidableObjects !== 'undefined' && group) {
+          var deadMeshes = [];
+          group.traverse(function (o) { if (o && o.isMesh) deadMeshes.push(o); });
+          for (var ci = collidableObjects.length - 1; ci >= 0; ci--) {
+            if (deadMeshes.indexOf(collidableObjects[ci]) > -1) {
+              collidableObjects.splice(ci, 1);
+            }
+          }
+        }
+      } catch (e) {}
       disposeObject(group);
     }
     group = null;
@@ -324,6 +336,7 @@
       marker.add(pole);
       marker.add(crystal);
       marker.userData.markerBase = base;
+      marker.userData.markerPole = pole;
       marker.userData.markerCrystal = crystal;
       group.add(marker);
       markers.push(marker);
@@ -440,6 +453,36 @@
     highlight.visible = true;
   }
 
+  // Capital: el mini-tótem inactivo de cada tile pasa a ser una casita de la
+  // facción (sin spawn ni interacción). Se crea una sola vez por marcador.
+  function buildCapitalTileHouse(marker, factionKey, idx) {
+    try {
+      if (typeof createFactionHouse !== 'function') return null;
+      var variant = (typeof houseVariantForFaction === 'function') ?
+        houseVariantForFaction(factionKey) : null;
+      if (!variant) return null;
+      var house = createFactionHouse(variant);
+      if (!house) return null;
+      var cIdx = tileCenter(idx);
+      house.scale.setScalar(0.85);
+      house.rotation.y = Math.atan2(-cIdx.x, -cIdx.z);
+      marker.add(house);
+      marker.userData.capitalHouse = house;
+      var fp = house.userData.footprint || { w: 6.4, d: 5.6, h: 4.4 };
+      var col = new THREE.Mesh(
+        new THREE.BoxGeometry(fp.w * 0.92, fp.h, fp.d * 0.92),
+        new THREE.MeshBasicMaterial({ visible: false, transparent: true, opacity: 0 }));
+      col.position.set(0, fp.h * 0.5, 0);
+      col.userData.lookCollider = true;
+      col.userData.solid = true;
+      house.add(col);
+      try {
+        if (typeof collidableObjects !== 'undefined') collidableObjects.push(col);
+      } catch (e) {}
+      return house;
+    } catch (e2) { return null; }
+  }
+
   function applyControl() {
     var playerF = normalizeFaction(ctx.playerFaction);
     var capOwner = capitalOwnerOf(ctx.quadrantId);
@@ -451,8 +494,10 @@
       var biomeColor = (ttype && typeof ttype.color === 'number') ? ttype.color : NEUTRAL_FILL;
       if (cellMesh && cellMesh.material) {
         if (!land) {
-          cellMesh.material.color.setHex(NEUTRAL_FILL);
-          cellMesh.material.opacity = 0.05;
+          // Agua: borde del mundo explorado. Se representa como agua y no
+          // siembra ni reclama nada (emblema y marcador ya están ocultos).
+          cellMesh.material.color.setHex(WATER_FILL);
+          cellMesh.material.opacity = 0.82;
         } else {
           cellMesh.material.color.setHex(owner ? colorHex(owner) : biomeColor);
           cellMesh.material.opacity = owner ? OWNER_OPACITY : (ttype ? 0.24 : NEUTRAL_OPACITY);
@@ -464,6 +509,21 @@
       if (!marker) continue;
       marker.visible = land;
       marker.isInteractable = land && !capOwner;
+      try {
+        var capHouse = marker.userData.capitalHouse || null;
+        if (capOwner && land) {
+          if (!capHouse) capHouse = buildCapitalTileHouse(marker, capOwner, i);
+          if (capHouse) capHouse.visible = true;
+          if (marker.userData.markerCrystal) marker.userData.markerCrystal.visible = false;
+          if (marker.userData.markerPole) marker.userData.markerPole.visible = false;
+          if (marker.userData.markerBase) marker.userData.markerBase.visible = false;
+        } else if (capHouse) {
+          capHouse.visible = false;
+          if (marker.userData.markerCrystal) marker.userData.markerCrystal.visible = true;
+          if (marker.userData.markerPole) marker.userData.markerPole.visible = true;
+          if (marker.userData.markerBase) marker.userData.markerBase.visible = true;
+        }
+      } catch (eCapHouse) {}
       var crystal = marker.userData.markerCrystal;
       if (crystal && crystal.material) {
         var col = owner ? colorHex(owner) : NEUTRAL_MARKER;

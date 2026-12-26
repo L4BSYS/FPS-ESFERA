@@ -1012,6 +1012,15 @@
       }
   }
   function togglePause() {
+      // Con el menú de muerte abierto, la pausa no se conmuta: el juego
+      // queda pausado detrás y ESC no puede destrabarlo.
+      try {
+          var goEl = document.getElementById('gameOver');
+          if (goEl && goEl.style.display === 'flex') {
+              isGamePaused = true;
+              return;
+          }
+      } catch (e) {}
       isGamePaused = !isGamePaused;
       console.log("Game Paused:", isGamePaused);
       if (isGamePaused) {

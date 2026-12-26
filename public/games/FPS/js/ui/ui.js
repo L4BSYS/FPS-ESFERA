@@ -971,7 +971,7 @@ function showGameOver() {
   const goHint = document.getElementById('gameOverHint');
   if (goHint) goHint.textContent = onlineDown
       ? 'Un compañero puede revivirte acercándose y apretando E. Si nadie llega, te recuperás solo en 20 s.'
-      : 'Reaparecer mantiene tu mundo, tus cosas y la oleada. Reiniciar borra todo.';
+      : 'Reaparecer mantiene tu mundo y la oleada.';
   console.log("Player defeated!");
   isGamePaused = true;
   try { document.exitPointerLock(); } catch (e) {}
@@ -999,7 +999,7 @@ function respawnPlayer() {
   const goTitle = document.getElementById('gameOverTitle');
   if (goTitle) goTitle.textContent = '☠ MORISTE';
   const goHint = document.getElementById('gameOverHint');
-  if (goHint) goHint.textContent = 'Reaparecer mantiene tu mundo, tus cosas y la oleada. Reiniciar borra todo.';
+  if (goHint) goHint.textContent = 'Reaparecer mantiene tu mundo y la oleada.';
   isGamePaused = false;
   if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
   lockPointer();

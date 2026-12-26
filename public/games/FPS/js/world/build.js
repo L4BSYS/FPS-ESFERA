@@ -1220,6 +1220,27 @@
 
       function canPlace(x, z, kind) {
           if (Math.abs(x) > b || Math.abs(z) > b) return false;
+          // Cuadrante: nada de recursos ni assets sobre tiles de agua (fuera
+          // del perímetro jugable): son el borde del mapa, no tierra sembrada.
+          try {
+              if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode &&
+                  window.__lagrietaQuadrantId) {
+                  var sizeCan = 160;
+                  try {
+                      var dCan = LEVEL && LEVEL.defs && LEVEL.defs['mundo-1'];
+                      if (dCan && dCan.size) sizeCan = dCan.size;
+                  } catch (eSize) {}
+                  var cellCan = sizeCan / 4;
+                  var colCan = Math.floor((x + sizeCan / 2) / cellCan);
+                  var rowCan = Math.floor((z + sizeCan / 2) / cellCan);
+                  if (colCan < 0 || colCan > 3 || rowCan < 0 || rowCan > 3) return false;
+                  var wmCan = window.LaGrietaWorldMap || null;
+                  if (wmCan && typeof wmCan.tileInPerimeter === 'function' &&
+                      !wmCan.tileInPerimeter(String(window.__lagrietaQuadrantId), rowCan * 4 + colCan)) {
+                      return false;
+                  }
+              }
+          } catch (eCan) {}
           if (Math.hypot(x - sx0, z - sz0) < 5.5) return false;
           if (keepOut && typeof pointInGovCapitalKeepOut === 'function' &&
               pointInGovCapitalKeepOut(x, z, keepOut)) return false;

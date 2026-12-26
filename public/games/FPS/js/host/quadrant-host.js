@@ -1759,6 +1759,7 @@
           meleeCount: melee,
           rangedCount: 1,
           hp: hp,
+          kind: capitalAnchorSpot ? 'mast' : 'house',
           lines: [
             'Ancla ' + factionLabel(p.factionKey),
             p.tiles.length + ' tile' + (p.tiles.length === 1 ? '' : 's'),
@@ -2897,6 +2898,11 @@
   function checkStuckPause() {
     try {
       if (typeof isGamePaused === 'undefined' || !isGamePaused) return;
+      // El menú de muerte es un pause legítimo: nunca destrabar sobre él.
+      try {
+        var goEl = document.getElementById('gameOver');
+        if (goEl && goEl.style.display === 'flex') return;
+      } catch (e) {}
       if (typeof LEVEL !== 'undefined' && LEVEL &&
           (LEVEL.awaitingDeploy || LEVEL.menuOpen)) return;
       if (typeof pauseMenu !== 'undefined' && pauseMenu &&
