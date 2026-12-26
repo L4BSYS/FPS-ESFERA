@@ -1621,6 +1621,32 @@
               return;
           }
 
+          // Recursos sueltos por contacto: si la mochila está llena quedan
+          // en el suelo en vez de perderse (mismo criterio que la munición).
+          if (collectible.type === 'branch' || collectible.type === 'pebble' || collectible.type === 'scrap') {
+              const invR = this.inventory;
+              if (!invR) return;
+              const defR = collectible.userData.itemData || {};
+              const rKey = defR.resourceKey ||
+                  (collectible.type === 'branch' ? 'wood' : collectible.type === 'pebble' ? 'stone' : 'metal');
+              const amtR = Math.max(1, Math.floor(Number(defR.amount) || 2));
+              let addedR = 0;
+              try { addedR = invR.addResource(rKey, amtR) || 0; } catch (e) { addedR = 0; }
+              if (!(addedR > 0)) return;
+              collectible.userData.collected = true;
+              try { this.scene.remove(collectible); } catch (e) {}
+              const indexR = collidableObjects.indexOf(collectible);
+              if (indexR > -1) collidableObjects.splice(indexR, 1);
+              try {
+                  if (typeof worldItems !== 'undefined') {
+                      const wiR = worldItems.indexOf(collectible);
+                      if (wiR > -1) worldItems.splice(wiR, 1);
+                  }
+              } catch (e) {}
+              try { playSound('pickup'); } catch (e) {}
+              return;
+          }
+
           collectible.userData.collected = true;
           
           // Remove from scene

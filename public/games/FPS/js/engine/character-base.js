@@ -1134,6 +1134,9 @@
 
             // — handle collectibles immediately —
             if (obj.isCollectible && obj.inContact && !obj.userData.collected) {
+              // Recursos sueltos: solo el jugador (con cámara) los junta;
+              // un NPC que pase por arriba no debe quitárselos del piso.
+              if (obj.userData.looseResource && !this.camera) continue;
               this.handleCollectible(obj);
               continue;
             }

@@ -103,6 +103,19 @@
         if (cur.get('devAuth')) url.searchParams.set('devAuth', cur.get('devAuth'));
         if (cur.get('devFaction')) url.searchParams.set('devFaction', cur.get('devFaction'));
       } catch (e2) {}
+      // El teleport admin recarga la página: guardar la mochila sí o sí
+      // antes de navegar (el flush cloud sale por keepalive al ocultarse).
+      try {
+        if (typeof getPlayerInv === 'function') {
+          var invNav = getPlayerInv();
+          if (invNav && typeof invNav.saveProfile === 'function') invNav.saveProfile();
+        }
+      } catch (eSave) {}
+      try {
+        if (global.LaGrietaCloudSave && global.LaGrietaCloudSave.flushNow) {
+          global.LaGrietaCloudSave.flushNow();
+        }
+      } catch (eFlush) {}
       try { global.__fpsLeaving = true; } catch (e3) {}
       global.location.href = url.toString();
     } catch (e) {

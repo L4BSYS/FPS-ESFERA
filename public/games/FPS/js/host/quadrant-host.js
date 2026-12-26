@@ -206,6 +206,13 @@
           tile: (typeof currentTileIndex === 'function') ?
             currentTileIndex() : (state.tile || 0),
           owner: state.owner || null,
+          place: (function () {
+            try {
+              var inf = window.__lagrietaQuadrantInfo;
+              return (inf && inf.quadrantId === state.quadrantId) ?
+                (inf.placeId || null) : null;
+            } catch (e) { return null; }
+          })(),
           x: Math.round(pp.x * 100) / 100,
           y: Math.round(pp.y * 100) / 100,
           z: Math.round(pp.z * 100) / 100,
@@ -1013,7 +1020,7 @@
           tileOwner: targetFaction,
           place: dest.place,
           region: dest.region,
-          inventoryMode: 'empty'
+          inventoryMode: 'keep'
         }));
       } catch (e) { okTravel = false; }
       if (!okTravel) {
@@ -1023,9 +1030,8 @@
       }
       try { if (inv.recordTeleport) inv.recordTeleport(); } catch (e) {}
       cloudFlush();
-      toast('Tu equipaje queda en custodia en ' +
-        (capitalNameForFaction(curFaction) || 'esta capital') +
-        '. Teletransportando a ' + (dest.name || dest.quadrant) + '…');
+      toast('Teletransportando a ' + (dest.name || dest.quadrant) +
+        '… tu mochila viaja con vos.');
     });
   }
 
@@ -1481,7 +1487,16 @@
     try {
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current !== 'mundo-1' &&
           typeof playLevel === 'function') {
-        return playLevel('mundo-1', { skipNeural: true });
+        // Boot con resume (puerta/mapa): sin holdAtMenu jamás — si quedara
+        // inyectado por awaitingDeploy, loadLevel deja isGamePaused=true sin
+        // menú visible y el jugador no responde hasta pausar/continuar.
+        var resumeBoot = params.get('resume') === '1' ||
+          ['door', 'fps-map', 'fps'].indexOf((params.get('from') || '').toLowerCase()) >= 0 ||
+          ['north', 'south', 'east', 'west'].indexOf((params.get('arrive') || '').toLowerCase()) >= 0;
+        return playLevel('mundo-1', resumeBoot ? {
+          skipNeural: true, holdAtMenu: false,
+          preserveInventory: true, skipRestore: true, transientWorld: true
+        } : { skipNeural: true });
       }
     } catch (e) {
       console.warn('No se pudo cargar el nivel base del cuadrante:', e);
@@ -1678,6 +1693,7 @@
         }
       }
     } catch (eResume) {}
+    try { placeDeathBagProp(); } catch (eDeathBagPlace) {}
 
     var def = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs[LEVEL.current]) || { size: 160 };
     var presence = presenceList(state.control);
@@ -2421,8 +2437,9 @@
     // Modos de inventario del teletransporte (2026-12-25):
     // keep (default): la mochila viaja con vos — puertas y teletransporte
     //   admin desde el mapa.
-    // empty: el equipaje queda en custodia en el origen (teletransporte
-    //   entre capitales); al llegar recuperás el guardado de ese destino.
+    // empty: el equipaje queda en custodia en el origen; al llegar recuperás
+    //   el guardado de ese destino (ya no lo usa el teletransportador entre
+    //   capitales: ese ahora es keep, por pedido del jugador).
     // mission: custodia + equipo precargado de la misión al llegar.
     var travelInvMode = opts.inventoryMode || 'keep';
     if (travelInvMode === 'empty' || travelInvMode === 'mission') {
@@ -2685,7 +2702,8 @@
         Object.keys(capTable).forEach(function (k) {
           if (isCapitalSector) return;
           var c = capTable[k];
-          if (c && (c.quadrant === state.quadrantId || (placeId && c.place === placeId))) {
+          if (c && (c.quadrant === state.quadrantId ||
+              (!state.quadrantId && placeId && c.place === placeId))) {
             isCapitalSector = true;
           }
         });
@@ -2874,6 +2892,188 @@
   // Red de seguridad anti-caída: si el jugador queda bajo el piso (spawn
   // inválido, hueco de geometría, posición reanudada corrupta), vuelve al
   // spawn de la puerta. El aviso sale una sola vez por episodio.
+  // Si quedó pausado sin menú visible ni modal abierto (race de boot),
+  // destrabar solo: es el estado que dejaba las teclas muertas.
+  function checkStuckPause() {
+    try {
+      if (typeof isGamePaused === 'undefined' || !isGamePaused) return;
+      if (typeof LEVEL !== 'undefined' && LEVEL &&
+          (LEVEL.awaitingDeploy || LEVEL.menuOpen)) return;
+      if (typeof pauseMenu !== 'undefined' && pauseMenu &&
+          pauseMenu.style.display !== 'none' && pauseMenu.style.display !== '') return;
+      var modalOpen = false;
+      try { modalOpen = modalOpen || (typeof invOpen !== 'undefined' && invOpen); } catch (e) {}
+      try { modalOpen = modalOpen || (typeof benchOpen !== 'undefined' && benchOpen); } catch (e) {}
+      try { modalOpen = modalOpen || (typeof marketOpen !== 'undefined' && marketOpen); } catch (e) {}
+      try { modalOpen = modalOpen || (typeof cartelOpen !== 'undefined' && cartelOpen); } catch (e) {}
+      try { modalOpen = modalOpen || (typeof totemOpen !== 'undefined' && totemOpen); } catch (e) {}
+      try { modalOpen = modalOpen || (typeof paletteOpen !== 'undefined' && paletteOpen); } catch (e) {}
+      try {
+        modalOpen = modalOpen || (typeof LaGrietaDialog !== 'undefined' &&
+          LaGrietaDialog.isOpen && LaGrietaDialog.isOpen());
+      } catch (e) {}
+      try {
+        modalOpen = modalOpen || (typeof LaGrietaLore !== 'undefined' &&
+          ((LaGrietaLore.isBigOpen && LaGrietaLore.isBigOpen()) ||
+           (LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen())));
+      } catch (e) {}
+      try {
+        modalOpen = modalOpen || (typeof LaGrietaMapView !== 'undefined' &&
+          LaGrietaMapView.isBigOpen && LaGrietaMapView.isBigOpen());
+      } catch (e) {}
+      try {
+        modalOpen = modalOpen || (typeof LaGrietaWallet !== 'undefined' &&
+          LaGrietaWallet.isOpen && LaGrietaWallet.isOpen());
+      } catch (e) {}
+      if (modalOpen) return;
+      isGamePaused = false;
+    } catch (e2) {}
+  }
+
+  var deathBagProp = null;
+
+  function placeDeathBagProp() {
+    try {
+      if (deathBagProp && deathBagProp.parent) return;
+      deathBagProp = null;
+      if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return;
+      var inv = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+      var dbag = inv && inv.deathBag;
+      if (!dbag || dbag.quadrantId !== state.quadrantId) return;
+      if (Math.abs(Number(dbag.x) || 0) > 78 || Math.abs(Number(dbag.z) || 0) > 78) return;
+      var model = null;
+      try {
+        var def = (typeof ITEM_DEFINITIONS !== 'undefined' &&
+          ITEM_DEFINITIONS.backpack_lona) || null;
+        if (def && def.createModel) model = def.createModel();
+      } catch (e) {}
+      if (!model) {
+        model = new THREE.Mesh(
+          new THREE.BoxGeometry(0.55, 0.7, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 }));
+      }
+      var hh = (typeof player !== 'undefined' && player && player.halfHeight) ?
+        player.halfHeight : 0.9;
+      var gy = Math.max(0.35, (Number(dbag.y) || hh + 0.1) - hh + 0.35);
+      model.position.set(Number(dbag.x) || 0, gy, Number(dbag.z) || 0);
+      model.name = 'Mochila perdida';
+      model.userData = model.userData || {};
+      model.isInteractable = true;
+      model.userData.interactPrompt = '[E] Recuperar tu mochila';
+      model.userData.interact = function () { recoverDeathBagProp(model); };
+      scene.add(model);
+      try {
+        if (typeof collidableObjects !== 'undefined' &&
+            collidableObjects.indexOf(model) === -1) collidableObjects.push(model);
+      } catch (e2) {}
+      try {
+        if (typeof worldItems !== 'undefined' && worldItems.indexOf(model) === -1) {
+          worldItems.push(model);
+        }
+      } catch (e3) {}
+      deathBagProp = model;
+    } catch (e4) {}
+  }
+
+  function recoverDeathBagProp(model) {
+    try {
+      var inv = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+      if (!inv || !inv.recoverDeathBag) return;
+      var res = inv.recoverDeathBag();
+      cloudFlush();
+      if (res && res.ok) {
+        try { if (model && model.parent) model.parent.remove(model); } catch (e) {}
+        try {
+          if (typeof collidableObjects !== 'undefined') {
+            var ci = collidableObjects.indexOf(model);
+            if (ci > -1) collidableObjects.splice(ci, 1);
+          }
+          if (typeof worldItems !== 'undefined') {
+            var wi = worldItems.indexOf(model);
+            if (wi > -1) worldItems.splice(wi, 1);
+          }
+        } catch (e2) {}
+        if (deathBagProp === model) deathBagProp = null;
+        toast('Recuperaste tu mochila.');
+      } else {
+        toast('Mochila llena: no entra todo. Liberá espacio (Q) y probá de nuevo.');
+      }
+    } catch (e3) {}
+  }
+
+  function respawnInOwnCapital() {
+    try {
+      var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
+      var caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+      var cap = (caps && playerF && caps[playerF]) || null;
+      if (!cap || !cap.quadrant) {
+        placeDeathBagProp();
+        return;
+      }
+      if (cap.quadrant === state.quadrantId) {
+        placeDeathBagProp();
+        toast('Reapareciste en tu capital. Tu mochila quedó donde moriste.');
+        return;
+      }
+      travelToQuadrant({
+        quadrantId: cap.quadrant,
+        tile: cap.tile,
+        owner: playerF,
+        tileOwner: playerF,
+        place: cap.place,
+        region: cap.region,
+        inventoryMode: 'keep'
+      });
+      toast('Reapareciste en tu capital, sin equipaje. Tu mochila espera donde moriste.');
+    } catch (e) {}
+  }
+
+  // Muerte en cuadrante: soltar mochila+cinturón en el lugar (persistente) y,
+  // al reaparecer, volver a la capital propia con la mochila vacía.
+  function checkDeathDrop() {
+    try {
+      if (typeof player === 'undefined' || !player || !player.inventory) return;
+      if (!state.quadrantId) return;
+      try {
+        if (typeof window !== 'undefined' && window.ONLINE && window.ONLINE.roomId) return;
+      } catch (e) {}
+      var inv = player.inventory;
+      var dead = (typeof player.health === 'number' && player.health <= 0);
+      if (dead && !state._deathDropDone) {
+        state._deathDropDone = true;
+        state._deathPendingCapital = true;
+        try {
+          if (typeof inv.setDeathBag === 'function') {
+            var dpos = player.container.position;
+            var inPocket = false;
+            try {
+              inPocket = typeof isGovOfficePocketActive === 'function' &&
+                isGovOfficePocketActive();
+            } catch (e2) {}
+            if (inPocket) {
+              try {
+                var lay = (typeof getGovCapitalLayout === 'function') ?
+                  getGovCapitalLayout() : null;
+                if (lay && lay.door) {
+                  dpos = { x: lay.door.x, y: 1, z: lay.door.z + 3.2 };
+                }
+              } catch (e3) {}
+            }
+            inv.setDeathBag(state.quadrantId, dpos);
+          }
+        } catch (e4) {}
+        try { cloudFlush(); } catch (e5) {}
+        return;
+      }
+      if (!dead && state._deathDropDone && state._deathPendingCapital &&
+          typeof player.health === 'number' && player.health > 50) {
+        state._deathPendingCapital = false;
+        state._deathDropDone = false;
+        respawnInOwnCapital();
+      }
+    } catch (e6) {}
+  }
+
   function checkFallSafety() {
     try {
       if (typeof player === 'undefined' || !player || !player.container) return;
@@ -2933,6 +3133,24 @@
   }
 
   function start() {
+    // Boot reanudado (puerta/mapa): asegurar estado desplegado sin depender
+    // de que el pointer-lock prospere (si no, isGamePaused queda pegado en
+    // true sin menú y las teclas de movimiento no responden).
+    try {
+      var resumeStart = params.get('resume') === '1' ||
+        ['door', 'fps-map', 'fps'].indexOf((params.get('from') || '').toLowerCase()) >= 0 ||
+        ['north', 'south', 'east', 'west'].indexOf((params.get('arrive') || '').toLowerCase()) >= 0;
+      if (resumeStart && typeof LEVEL !== 'undefined' && LEVEL) {
+        LEVEL.awaitingDeploy = false;
+        try { hideMainMenu(); } catch (e) {}
+        try {
+          if (typeof pauseMenu !== 'undefined' && pauseMenu) {
+            pauseMenu.style.display = 'none';
+          }
+        } catch (e2) {}
+        try { isGamePaused = false; } catch (e3) {}
+      }
+    } catch (eResumeStart) {}
     refreshPlayerFaction();
     document.body.classList.add('rg-quadrant-active');
     hookExitButton();
@@ -2954,6 +3172,8 @@
     openSession();
     setInterval(function () {
       checkFallSafety();
+      checkDeathDrop();
+      checkStuckPause();
       updatePlayerTile(false);
       renderInfo();
     }, 500);

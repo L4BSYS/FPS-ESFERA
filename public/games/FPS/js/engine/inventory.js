@@ -135,6 +135,7 @@ class Inventory {
                 Object.assign({}, this.tramiteTerritorial) : null,
             statsClient: this.getStatsClient(),
             bagStashes: this._serializeBagStashes(),
+            deathBag: this.deathBag ? JSON.parse(JSON.stringify(this.deathBag)) : null,
             bag: this.slots.map((s) => this._packSlot(s)),
             belt: this.quickSlots.map((s) => this._packSlot(s)),
             equipped: equipped ? { area: equipped.area, idx: equipped.idx } : null
@@ -191,7 +192,6 @@ class Inventory {
     saveProfile() {
         if (this._suspendPersist) return false;
         if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.loading) return false;
-        if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
         if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'tutorial') return false;
         // Combat Lab: fixed loadout — never write the persistent backpack profile.
         if (typeof isCombatLabActive === 'function' && isCombatLabActive()) return false;
@@ -206,7 +206,10 @@ class Inventory {
     }
 
     restoreProfile() {
-        if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
+        // Sin el candado por flag de tutorial: el caller (loadLevel) ya
+        // excluye el nivel tutorial; bloquear por el flag dejaba la mochila
+        // vacía tras cualquier reload (ej. teletransporte por mapa).
+        if (typeof LEVEL !== 'undefined' && LEVEL && (LEVEL.current === 'tutorial')) return false;
         let raw = null;
         try { raw = localStorage.getItem(INV_PROFILE_KEY); } catch (e) { return false; }
         if (!raw) return false;
@@ -225,6 +228,7 @@ class Inventory {
         this.tramiteTerritorial = null;
         this.statsClient = { teleports: 0, docsIssued: 0, firstTeleportAt: 0 };
         this.bagStashes = {};
+        this.deathBag = null;
         INV_CURRENCY_KEYS.forEach((k) => {
             this.currencies[k] = 0;
             this.marketProgress[k] = { xp: 0, trades: 0 };
@@ -347,6 +351,18 @@ class Inventory {
                 this.bagStashes[k] = bs[k];
             }
         });
+        const dbag = data && data.deathBag && typeof data.deathBag === 'object' &&
+            !Array.isArray(data.deathBag) ? data.deathBag : null;
+        this.deathBag = (dbag && dbag.quadrantId &&
+            Array.isArray(dbag.bag) && Array.isArray(dbag.belt)) ? {
+            quadrantId: String(dbag.quadrantId),
+            x: Math.round((Number(dbag.x) || 0) * 100) / 100,
+            y: Math.round((Number(dbag.y) || 0) * 100) / 100,
+            z: Math.round((Number(dbag.z) || 0) * 100) / 100,
+            bag: dbag.bag,
+            belt: dbag.belt,
+            ts: Math.floor(Number(dbag.ts) || 0)
+        } : null;
     }
 
     getStatsClient() {
@@ -575,6 +591,54 @@ class Inventory {
     // Vacía solo la mochila (slots/equipo, cupones incluidos: iban en el
     // stash). Moneda, documentos y contadores quedan intactos: son
     // perfil/billetera, no equipaje transportable.
+    // Muerte en cuadrante: la mochila y el cinturón quedan en el piso como
+    // deathBag persistente (recuperable volviendo al lugar); el jugador
+    // reaparece con la mochila vacía pero conserva perfil/billetera/docs.
+    setDeathBag(qid, pos) {
+        const packArr = (arr) => (arr || []).map((s) => (s ? this._packSlot(s) : null));
+        const bag = packArr(this.slots);
+        const belt = packArr(this.quickSlots);
+        const hasItems = bag.some(Boolean) || belt.some(Boolean);
+        this.deathBag = {
+            quadrantId: qid || null,
+            x: Math.round(((pos && pos.x) || 0) * 100) / 100,
+            y: Math.round(((pos && pos.y) || 0) * 100) / 100,
+            z: Math.round(((pos && pos.z) || 0) * 100) / 100,
+            bag: bag,
+            belt: belt,
+            ts: Date.now()
+        };
+        this.resetBagOnly();
+        return hasItems;
+    }
+
+    recoverDeathBag() {
+        const dbag = this.deathBag;
+        if (!dbag) return { ok: false, remaining: 0 };
+        const leftBag = [];
+        const leftBelt = [];
+        let remaining = 0;
+        const tryAdd = (entry, leftArr) => {
+            if (!entry) return;
+            const def = (typeof ITEM_DEFINITIONS !== 'undefined' &&
+                ITEM_DEFINITIONS[entry.id]) || null;
+            const proto = def ? Object.assign({}, def, entry) : Object.assign({}, entry);
+            if (!this.addItem(proto)) {
+                leftArr.push(entry);
+                remaining++;
+            }
+        };
+        (dbag.bag || []).forEach((e) => tryAdd(e, leftBag));
+        (dbag.belt || []).forEach((e) => tryAdd(e, leftBelt));
+        if (remaining === 0) {
+            this.deathBag = null;
+        } else {
+            this.deathBag = Object.assign({}, dbag, { bag: leftBag, belt: leftBelt });
+        }
+        this._changed();
+        return { ok: remaining === 0, remaining: remaining };
+    }
+
     resetBagOnly() {
         this.slots = new Array(INV_MAX_BAG_SLOTS).fill(null);
         this.quickSlots = new Array(INV_BELT_SLOTS).fill(null);

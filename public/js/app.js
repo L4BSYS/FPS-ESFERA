@@ -328,6 +328,8 @@ function openGame() {
 					px: savedPos.x, pz: savedPos.z, py: savedPos.y, pyaw: savedPos.yaw
 				});
 				if (savedPos.owner) params.owner = savedPos.owner;
+				if (savedPos.place) params.place = savedPos.place;
+				else delete params.place;
 			}
 		} catch (e) {}
 		// Betatest local: el iframe del FPS no hereda el patch del sitio;

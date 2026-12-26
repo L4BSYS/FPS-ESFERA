@@ -64,7 +64,6 @@
   // En coop tampoco: el perfil de sala lo manda el host.
   function canPersist() {
     try {
-      if (typeof tutorialDone === 'function' && !tutorialDone()) return false;
       if (isTutorialActive()) return false;
       if (typeof isCombatLabActive === 'function' && isCombatLabActive()) return false;
       if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'combat_lab') return false;
@@ -232,6 +231,18 @@
   }
 
   function applyCloudProfile(inv, profile, cloudRev) {
+    // Nunca pisar una mochila con cosas por una copia cloud vacía: si lo
+    // local tiene ítems y lo cloud no, lo local manda (y empuja la nube).
+    try {
+      var invHasItems = !!((inv.slots || []).some(Boolean) ||
+        (inv.quickSlots || []).some(Boolean));
+      var cloudHasItems = !!profile &&
+        ((profile.bag || []).some(Boolean) || (profile.belt || []).some(Boolean));
+      if (invHasItems && !cloudHasItems) {
+        state.dirty = true;
+        return false;
+      }
+    } catch (e) {}
     var ok = false;
     try { ok = inv.applyProfile(profile); } catch (e) { ok = false; }
     if (ok) {
@@ -294,7 +305,9 @@
     var cloudRev = Math.max(0, Math.floor(Number(data.rev) || 0));
     var localRev = (meta && meta.uid === state.uid) ?
       Math.max(0, Math.floor(Number(meta.rev) || 0)) : 0;
-    if (cloudRev >= localRev) {
+    // Empate de rev: gana lo local (localStorage se guarda en cada cambio y
+    // puede tener hasta un flush de ventaja sobre la copia cloud).
+    if (cloudRev > localRev) {
       state.decision = 'cloud';
       state.pendingProfile = data.profile;
       state.cloudRev = cloudRev;

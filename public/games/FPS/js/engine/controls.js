@@ -2,6 +2,7 @@
 // --- Controls Setup ---
   function setupControls() {
       const canvas = renderer.domElement;
+      try { if (canvas && canvas.tabIndex < 0) canvas.tabIndex = 0; } catch (e) {}
       // Evita el giro brusco al recuperar pointer lock (Chrome entrega el
       // primer movementX/Y con el delta acumulado antes del lock).
       let pointerLockFreshUntil = 0;
@@ -20,6 +21,10 @@
 
       // Pointer Lock
       canvas.addEventListener('click', () => {
+          // El foco de teclado tiene que quedar en el iframe/canvas: sin esto,
+          // tras un reload por teletransporte las teclas van al documento
+          // padre y el juego parece sordo aunque el mouse sí responda.
+          try { canvas.focus({ preventScroll: true }); } catch (e) {}
           if (!isGamePaused && document.pointerLockElement !== canvas) {
               lockPointer();
           } else if (isGamePaused) {
@@ -33,6 +38,7 @@
           updatePointerHint();
           if (document.pointerLockElement === canvas) {
                console.log("Pointer Locked");
+              try { canvas.focus({ preventScroll: true }); } catch (e) {}
               pointerLockFreshUntil = performance.now() + 90;
               document.addEventListener('mousemove', onMouseMove, false);
               // Optional: Hide cursor explicitly

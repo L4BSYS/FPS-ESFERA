@@ -1725,6 +1725,15 @@ function placeWorldItem(key, position) {
     model.userData.ammoType = itemDef.ammoType || model.userData.ammoType || 'pistol';
     if (typeof model.userData.amount !== 'number') model.userData.amount = itemDef.amount || 12;
   }
+  if (itemDef.type === 'resource') {
+    // Recursos sueltos (rama/piedra/metal): se juntan por contacto, como la
+    // comida. El guardián de solo-jugador vive en character-base (los NPC
+    // no deben comérselos del piso).
+    model.isCollectible = true;
+    model.inContact = true;
+    model.type = itemDef.id;
+    model.userData.looseResource = true;
+  }
   if (itemDef.type === 'key' && typeof decorateGoldenKey === 'function') decorateGoldenKey(model);
   try { if (typeof ensureItemStableId === 'function') ensureItemStableId(model); } catch (e) {}
   scene.add(model);
