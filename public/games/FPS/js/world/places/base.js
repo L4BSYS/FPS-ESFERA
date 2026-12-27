@@ -33,6 +33,7 @@
     if (rotY) mesh.rotation.y = rotY;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.userData.isCollider = true;
     parent.add(mesh);
     return mesh;
   }
@@ -45,6 +46,7 @@
     if (rotZ) mesh.rotation.z = rotZ;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.userData.isCollider = true;
     parent.add(mesh);
     return mesh;
   }
@@ -55,6 +57,7 @@
     mesh.position.set(x, y + h / 2, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.userData.isCollider = true;
     parent.add(mesh);
     return mesh;
   }
@@ -65,6 +68,7 @@
     if (scaleY && scaleY !== 1) mesh.scale.y = scaleY;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.userData.isCollider = true;
     parent.add(mesh);
     return mesh;
   }
@@ -120,9 +124,13 @@
   function clearPlaceMonuments() {
     if (!mounted) return;
     try {
-      if (mounted.collider && typeof collidableObjects !== 'undefined') {
-        var ci = collidableObjects.indexOf(mounted.collider);
-        if (ci > -1) collidableObjects.splice(ci, 1);
+      if (typeof collidableObjects !== 'undefined') {
+        var cols = mounted.colliders && mounted.colliders.length ? mounted.colliders :
+          (mounted.collider ? [mounted.collider] : []);
+        cols.forEach(function (c) {
+          var ci = collidableObjects.indexOf(c);
+          if (ci > -1) collidableObjects.splice(ci, 1);
+        });
       }
     } catch (e) {}
     try {
@@ -160,18 +168,30 @@
     if (!g) return null;
     g.name = 'placeMonument_' + place.id;
     scene.add(g);
-    var fp = def.footprint || { w: 8, d: 8, h: 5 };
-    var col = new THREE.Mesh(
-      new THREE.BoxGeometry(fp.w * 0.92, fp.h, fp.d * 0.92),
-      new THREE.MeshBasicMaterial({ visible: false, transparent: true, opacity: 0 }));
-    col.position.set(0, fp.h * 0.5, 0);
-    col.userData.lookCollider = true;
-    col.userData.solid = true;
-    g.add(col);
+    // Colliders = cada mesh visible (con su AABB mundo), salvo losas/superficies
+    // planas pegadas al suelo (altura <0.3 y base <0.35: pisarlas no debe frenar).
+    var colliders = [];
     try {
-      if (typeof collidableObjects !== 'undefined') collidableObjects.push(col);
+      g.updateMatrixWorld(true);
+      g.traverse(function (o) {
+        if (!o || !o.isMesh || o.visible === false) return;
+        if (!(o.userData && o.userData.isCollider)) return;
+        try {
+          o.userData.solid = true;
+          o.isStatic = true;
+          var bb = new THREE.Box3().setFromObject(o, true);
+          var sz = new THREE.Vector3(); bb.getSize(sz);
+          if (sz.y < 0.3 && bb.min.y < 0.35) return;
+          o.userData.worldBoundingBox = bb;
+          colliders.push(o);
+          if (typeof collidableObjects !== 'undefined' &&
+              collidableObjects.indexOf(o) === -1) collidableObjects.push(o);
+        } catch (eCol) {}
+      });
     } catch (e3) {}
-    mounted = { group: g, collider: col, placeId: place.id };
+    g.userData.collideMeshes = colliders;
+    g.userData.collideMesh = colliders.length ? colliders[0] : null;
+    mounted = { group: g, collider: colliders[0] || null, colliders: colliders, placeId: place.id };
     return g;
   }
 

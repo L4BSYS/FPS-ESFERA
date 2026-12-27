@@ -978,7 +978,7 @@ function benchSlotUnder(x, y) {
 
 var _benchDrag = null;
 document.addEventListener('pointerdown', (e) => {
-    if (!benchOpen || !currentBench) return;
+    if (typeof benchOpen === 'undefined' || !benchOpen || !currentBench) return;
     if (e.target && e.target.closest && e.target.closest('button')) return;
     const el = e.target && e.target.closest ? e.target.closest('#benchModal .inv-slot[data-surface="bench"]') : null;
     if (!el) return;

@@ -444,8 +444,15 @@
     return null;
   }
 
+  var highlightEnabled = false;
+  function setHighlightEnabled(v) {
+    highlightEnabled = !!v;
+    updateHighlight();
+  }
+
   function updateHighlight() {
     if (!highlight) return;
+    if (!highlightEnabled) { highlight.visible = false; return; }
     var index = Number(ctx.tile);
     if (!isFinite(index) || index < 0 || index > 15 ||
         (ctx.quadrantId && !tileInPerimeter(ctx.quadrantId, index))) {
@@ -608,6 +615,7 @@
     sync: sync,
     setTile: setTile,
     setTileTypes: setTileTypes,
+    setHighlightEnabled: setHighlightEnabled,
     getTileTypes: function () { return tileTypes.slice(); },
     refresh: refresh,
     clear: clear,

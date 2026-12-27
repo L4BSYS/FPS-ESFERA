@@ -288,7 +288,11 @@
                    // T1 FactionAnchor (tótem de banda)
                    if (bw.userData && bw.userData.factionAnchorRef && bw.userData.factionAnchorRef.hp > 0) {
                        if (typeof damageFactionAnchor === 'function') {
-                           damageFactionAnchor(bw.userData.factionAnchorRef, this.structureDamage || this.damage || 15);
+                           damageFactionAnchor(bw.userData.factionAnchorRef, this.structureDamage || this.damage || 15, {
+                                fromNpc: (this.shooter && this.shooter !== player) ? this.shooter : null,
+                                fromPlayer: this.owner !== 'enemy',
+                                attackerRef: (this.owner !== 'enemy' && typeof player !== 'undefined') ? player : null
+                            });
                        }
                        this.createImpactEffect(hitObject, hitPosition);
                        return;

@@ -164,8 +164,9 @@
               }
           } catch (e) {}
 
-          // Update Player
-          if (player) {
+          // Update Player (gateado durante la carga inicial: sin física
+          // hasta que el primer nivel existe y el jugador está en el suelo)
+          if (player && !window.__fpsLoadingGate) {
               player.update(delta, keys, collidableObjects);
               try { if (typeof updateHeartbeat === 'function') updateHeartbeat(delta); } catch (e) {}
           }

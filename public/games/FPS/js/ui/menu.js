@@ -708,6 +708,9 @@
       addHudToggle('Cuadrante y tile', 'Banner superior con cuadrante y tile (apagado por defecto)',
           function () { return hudPrefEnabled('quadrant', false); },
           function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('quadrant', v); });
+      addHudToggle('Resaltar mi tile', 'Marco ámbar del tile actual (apagado por defecto)',
+          function () { return hudPrefEnabled('tileHighlight', false); },
+          function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('tileHighlight', v); });
       addHudToggle('Minimapa (N)', 'Mini-mapa esquemático arriba a la derecha',
           hudMiniVisible,
           function (v) {

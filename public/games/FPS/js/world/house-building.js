@@ -467,21 +467,34 @@
     if (opts.dialogId) g.userData.dialogId = opts.dialogId;
     if (opts.scale && opts.scale !== 1) g.scale.setScalar(opts.scale);
 
-    var fp = g.userData.footprint || { w: 6.4, d: 5.6, h: 4.4 };
-    var col = new THREE.Mesh(
-      new THREE.BoxGeometry(fp.w * 0.92, fp.h, fp.d * 0.92),
-      new THREE.MeshBasicMaterial({ visible: false, transparent: true, opacity: 0 })
-    );
-    col.position.set(0, fp.h * 0.5, 0);
-    col.userData.lookCollider = true;
-    col.userData.solid = true;
-    g.add(col);
-    g.userData.collideMesh = col;
-
     scene.add(g);
+    // Colliders = los meshes visibles marcados `collide` al construir (cuerpo
+    // principal, maceta, barril...), cada uno con su AABB mundo cacheada.
+    // Nada de caja fantasma de huella completa: se puede acercar a la pared
+    // visible y los NPCs chocan (y pegan) contra lo que se ve.
+    var collideMeshes = [];
+    var mainCol = null;
+    var mainVol = -1;
     try {
-      if (typeof collidableObjects !== 'undefined' && collidableObjects) collidableObjects.push(col);
+      g.updateMatrixWorld(true);
+      g.traverse(function (o) {
+        if (!o || !o.isMesh || !(o.userData && o.userData.isCollider)) return;
+        try {
+          o.userData.solid = true;
+          o.isStatic = true;
+          o.userData.worldBoundingBox = new THREE.Box3().setFromObject(o, true);
+          var sz = new THREE.Vector3();
+          o.userData.worldBoundingBox.getSize(sz);
+          var vol = sz.x * sz.y * sz.z;
+          if (vol > mainVol) { mainVol = vol; mainCol = o; }
+          collideMeshes.push(o);
+          if (typeof collidableObjects !== 'undefined' && collidableObjects &&
+              collidableObjects.indexOf(o) === -1) collidableObjects.push(o);
+        } catch (eCol) {}
+      });
     } catch (eC) {}
+    g.userData.collideMeshes = collideMeshes;
+    g.userData.collideMesh = mainCol;
     try {
       if (typeof roomObjects !== 'undefined' && roomObjects) roomObjects.push(g);
     } catch (eR) {}
@@ -541,6 +554,20 @@
               FPSAI.pois.detachMesh(h);
             }
           } catch (eDet) {}
+          try {
+            if (typeof collidableObjects !== 'undefined' && collidableObjects) {
+              if (h.userData && h.userData.collideMeshes) {
+                h.userData.collideMeshes.forEach(function (m) {
+                  var ci2 = collidableObjects.indexOf(m);
+                  if (ci2 > -1) collidableObjects.splice(ci2, 1);
+                });
+              }
+              if (h.userData && h.userData.collideMesh) {
+                var ci3 = collidableObjects.indexOf(h.userData.collideMesh);
+                if (ci3 > -1) collidableObjects.splice(ci3, 1);
+              }
+            }
+          } catch (eColRm) {}
           try {
             if (h.parent) h.parent.remove(h);
             scene.remove(h);

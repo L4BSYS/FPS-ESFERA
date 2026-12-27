@@ -6,18 +6,18 @@
   var V = {
     config: 6, identity: 18, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
     systems: 47, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
-    characterBase: 2, player: 6, npcClass: 12, npcPresence: 41,
-    inventory: 22, entities: 28, spawns: 26, build: 39, containers: 14, zones: 10, tech: 13,
-    menu: 25, wallet: 3, dialog: 31, init: 9, controls: 24, loop: 35, audio: 12,
-    serialize: 7, ui: 30, marketUi: 3, hud: 4, ambience: 8, levels: 51, cloud: 1, cloudSave: 4, boot: 10,
-    gov: 22, market: 3, house: 8, office: 4, lore: 8, territory: 16, hive: 18,
+    characterBase: 3, player: 6, npcs: 2,
+    inventory: 22, entities: 29, build: 39, containers: 14, zones: 10, tech: 14,
+    menu: 26, wallet: 3, dialog: 31, controls: 24, loop: 36, audio: 12,
+    serialize: 7, ui: 30, marketUi: 3, hud: 5, ambience: 8, levels: 52, cloudSave: 4, boot: 11,
+    gov: 22, market: 3, house: 9, office: 4, lore: 8, territory: 17,
     leaderPortraits: 1,
     playground: 35, tutorial: 10, lab: 31,
-    onlineConfig: 1, net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
+    net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 10, map: 20,
     aiSoft: 10, aiAlert: 1, aiCombat: 1, aiPerception: 1, aiContext: 18, aiMotives: 7, aiIntentions: 9, aiFeedback: 3, aiPois: 4, aiRuntime: 1,
     aiFaunaActions: 1, aiFaunaProfile: 2, aiNpcActions: 19, aiNpcLabProfile: 5, aiNpcHostileProfile: 5, aiNpcHiveProfile: 4, aiNpcCivilianProfile: 12,
-    territoryClient: 6, tiles: 6, host: 77, authoring: 3, quadrantPresence: 2, capitalDressing: 1
+    places: 1, territoryClient: 6, tiles: 7, host: 77, authoring: 3, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -43,8 +43,7 @@
         q('js/engine/meleeCombat.js', V.melee),
         q('js/engine/character-base.js', V.characterBase),
         q('js/engine/player.js', V.player),
-        q('js/engine/npc.js', V.npcClass),
-        q('js/engine/npcPresence.js', V.npcPresence),
+        q('js/engine/npcs.js', V.npcs),
         // Shared AI matrix (fauna + npc profiles load extras in their phases)
         q('js/engine/ai/softBrain.js', V.aiSoft),
         q('js/engine/ai/alert.js', V.aiAlert),
@@ -61,7 +60,6 @@
         q('js/engine/ai/profiles/npc-civilian.js', V.aiNpcCivilianProfile),
         q('js/engine/inventory.js', V.inventory),
         q('js/engine/entities.js', V.entities),
-        q('js/engine/spawns.js', V.spawns),
         q('js/world/build.js', V.build),
         q('js/world/containers.js', V.containers),
         q('js/world/zones.js', V.zones),
@@ -69,7 +67,6 @@
         q('js/ui/menu.js', V.menu),
         q('js/ui/wallet.js', V.wallet),
         q('js/ui/dialog.js', V.dialog),
-        q('js/boot/init.js', V.init),
         q('js/engine/controls.js', V.controls),
         q('js/engine/loop.js', V.loop),
         q('js/engine/audio.js', V.audio),
@@ -79,7 +76,6 @@
         q('js/ui/hud.js', V.hud),
         q('js/engine/ambience.js', V.ambience),
         q('js/levels/manager.js', V.levels),
-        q('js/persist/cloud.js', V.cloud),
         q('js/persist/cloud-save.js', V.cloudSave),
         q('js/boot/boot.js', V.boot)
       ]
@@ -91,7 +87,6 @@
         q('js/assets/leader-portraits.js', V.leaderPortraits),
         q('js/ui/lore.js', V.lore),
         q('js/world/faction-territory.js', V.territory),
-        q('js/world/faction-hive.js', V.hive),
         q('js/engine/ai/profiles/npc-hive.js', V.aiNpcHiveProfile),
         q('js/world/gov-building.js', V.gov),
         q('js/world/market-building.js', V.market),
@@ -126,7 +121,6 @@
       id: 'online',
       when: 'menu:online|url:room',
       scripts: [
-        q('js/online/online-config.js', V.onlineConfig),
         q('js/online/net.js', V.net),
         q('js/online/online-core.js', V.onlineCore),
         q('js/online/online-build.js', V.onlineBuild),
@@ -139,7 +133,7 @@
       id: 'neural',
       when: 'level:fauna',
       scripts: [
-        // neuralnet.js retired from hot path (SoftBrain); file kept on disk for archive/lab
+        // neuralnet.js retirado (SoftBrain en engine/ai/ es el hot path); archivo eliminado en la limpieza 2026-12-27
         q('js/engine/ai/actions-fauna.js', V.aiFaunaActions),
         q('js/engine/ai/profiles/fauna-ambient.js', V.aiFaunaProfile),
         q('js/modes/neural-fauna.js', V.fauna)

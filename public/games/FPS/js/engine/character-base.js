@@ -797,7 +797,11 @@
                   if (anchor && typeof damageFactionAnchor === 'function') {
                       if (!isPlayerAtk && this.faction && anchor.faction === this.faction) continue;
                       const dmg = Math.max(12, (this.attackDamage || (p && p.damage) || 8) * (isPlayerAtk ? 2.2 : 3));
-                      damageFactionAnchor(anchor, dmg);
+                      damageFactionAnchor(anchor, dmg, {
+                          fromNpc: isPlayerAtk ? null : this,
+                          fromPlayer: !!isPlayerAtk,
+                          attackerRef: isPlayerAtk ? this : null
+                      });
                       try { playSound('hit'); } catch (e) {}
                       try {
                           if (typeof createHarvestEffect === 'function') createHarvestEffect(hits[i].point);

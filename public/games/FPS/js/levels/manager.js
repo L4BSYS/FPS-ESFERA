@@ -962,6 +962,8 @@ function loadLevel(id, opts) {
   }
   // Recién acá la mochila queda marcada como persistente y se guarda.
   if (opts.from === 'tutorial' && def.id !== 'tutorial') markTutorialDone();
+  // Primer mundo listo: soltar la pantalla de carga y habilitar la física.
+  try { __fpsHideLoading(); } catch (e) {}
 }
 
 // Inicia la PARTIDA en un mundo: desactiva modo creador y estado de edición.

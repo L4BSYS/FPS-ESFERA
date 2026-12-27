@@ -5,7 +5,7 @@
   'use strict';
 
   var PREF_KEY = 'lagrieta_hud_prefs_v1';
-  var PREF_DEFAULTS = { resources: true, weapon: true, tool: false, objective: false, quadrant: false };
+  var PREF_DEFAULTS = { resources: true, weapon: true, tool: false, objective: false, quadrant: false, tileHighlight: false };
   var CURRENCIES = {
     peronia: { name: 'Peronio', plural: 'Peronios', glyph: '₱' },
     chetoslovakia: { name: 'Chetodólar', plural: 'Chetodólares', glyph: 'C$' },
@@ -107,6 +107,12 @@
     body.classList.toggle('hud-hide-weapon', prefs.weapon === false);
     body.classList.toggle('hud-hide-objective', prefs.objective === false);
     body.classList.toggle('hud-hide-quadrantinfo', prefs.quadrant === false);
+    try {
+      var qTiles = global.LaGrietaQuadrantTiles;
+      if (qTiles && typeof qTiles.setHighlightEnabled === 'function') {
+        qTiles.setHighlightEnabled(prefs.tileHighlight === true);
+      }
+    } catch (e) {}
     body.classList.toggle('hud-show-tool', prefs.tool === true);
     try {
       if (typeof player !== 'undefined' && player && typeof player.updateToolHUD === 'function') {
@@ -280,7 +286,7 @@
   }
 
   function resetPrefs() {
-    prefs = { resources: PREF_DEFAULTS.resources, weapon: PREF_DEFAULTS.weapon, tool: PREF_DEFAULTS.tool };
+    prefs = Object.assign({}, PREF_DEFAULTS);
     savePrefs();
     refresh();
   }
