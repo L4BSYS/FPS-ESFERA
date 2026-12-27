@@ -378,14 +378,23 @@ function updateWorldZones(delta) {
       const t = z.tickAcc;
       z.tickAcc = 0;
       if (p && p.container && isInsideWorldZone(z, p.container.position)) {
+        // Sonido de regen solo mientras la salud realmente sube: al 100% calla
+        // (base/plaza propias ya no suenan sin motivo) y resetea el acumulador.
+        const friend = isFactionZoneFriend(z, p);
+        const hpBefore = p.health || 0;
         applyFactionZoneTickToEntity(z, p, t);
-        z._fxAcc = (z._fxAcc || 0) + t;
-        if (z._fxAcc >= 0.9) {
+        const healedNow = (p.health || 0) > hpBefore;
+        if (friend && !healedNow) {
           z._fxAcc = 0;
-          try {
-            if (isFactionZoneFriend(z, p)) playSound('health-regen');
-            else { p.applyDamageEffect(); playSound('damage-taken'); }
-          } catch (e) {}
+        } else {
+          z._fxAcc = (z._fxAcc || 0) + t;
+          if (z._fxAcc >= 0.9) {
+            z._fxAcc = 0;
+            try {
+              if (friend) playSound('health-regen');
+              else { p.applyDamageEffect(); playSound('damage-taken'); }
+            } catch (e) {}
+          }
         }
       }
       try {

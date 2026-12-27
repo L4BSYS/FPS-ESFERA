@@ -7,7 +7,7 @@
     config: 6, identity: 18, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
     systems: 47, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 3, player: 6, npcs: 2,
-    inventory: 22, entities: 29, build: 39, containers: 14, zones: 10, tech: 14,
+    inventory: 22, entities: 29, build: 39, containers: 14, zones: 11, tech: 14,
     menu: 26, wallet: 3, dialog: 31, controls: 24, loop: 36, audio: 12,
     serialize: 7, ui: 30, marketUi: 3, hud: 5, ambience: 8, levels: 52, cloudSave: 4, boot: 11,
     gov: 22, market: 3, house: 9, office: 4, lore: 8, territory: 17,
