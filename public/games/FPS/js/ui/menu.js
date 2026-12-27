@@ -876,7 +876,9 @@
       } catch (e) {}
       pauseUI.playerStats.textContent = 'HP ' + hp + max + extra + ' · ESC retoma el mundo';
       try {
-        if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode &&
+        if (typeof isCombatLabActive === 'function' && isCombatLabActive()) {
+          /* Combat Lab pocket: sin badge de cuadrante */
+        } else if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode &&
             typeof window.renderInfo === 'function') {
           /* 34-host actualiza el badge */
         }
@@ -946,9 +948,17 @@
 
   function refreshPauseArgenPanel() {
       // 34-host.renderInfo pinta pauseArgenCard con la card gorda + salir.
-      // Fallback si no hay cuadrante:
+      // Fallback si no hay cuadrante (o estamos en Combat Lab pocket):
       try { mountPauseArgenMap(); } catch (e) {}
       if (!pauseUI.argenCard) return;
+      try {
+        if (typeof isCombatLabActive === 'function' && isCombatLabActive()) {
+          pauseUI.argenCard.innerHTML =
+            '<div class="rg-home-card"><h3>Combat Lab</h3>' +
+            '<p>Habitación-pocket de pelea. El territorio (tiles / capital) queda afuera hasta que vuelvas.</p></div>';
+          return;
+        }
+      } catch (eLab) {}
       if (window.__lagrietaQuadrantMode) return;
       pauseUI.argenCard.innerHTML =
         '<div class="rg-home-card"><h3>Sesión local</h3>' +
@@ -1027,6 +1037,19 @@
               return;
           }
       } catch (e) {}
+      // Overlay gremio (win/lose): no abrir ESC encima ni re-lockear.
+      try {
+          if ((typeof isGremioLabOverlayOpen === 'function' && isGremioLabOverlayOpen()) ||
+              (typeof openModal === 'string' && openModal === 'gremioLab') ||
+              document.getElementById('gremioLabOverlay')) {
+              isGamePaused = true;
+              try {
+                  if (pauseMenu) pauseMenu.style.display = 'none';
+              } catch (ePm) {}
+              try { document.exitPointerLock(); } catch (ePl) {}
+              return;
+          }
+      } catch (eG) {}
       isGamePaused = !isGamePaused;
       console.log("Game Paused:", isGamePaused);
       if (isGamePaused) {

@@ -276,6 +276,9 @@ function destroyFactionAnchor(anchor, quiet) {
     } catch (e) {}
     try { playSound('explosion'); } catch (e) {}
   }
+  try {
+    if (typeof combatLabOnBaseDestroyed === 'function') combatLabOnBaseDestroyed(anchor);
+  } catch (eLab) {}
 }
 
 function clearFactionAnchors() {
@@ -305,6 +308,11 @@ function placeFactionTerritoryBundle(opts) {
   var wakeSpawn = opts.wakeSpawn !== false; // proximity wake (default)
   var meleeCount = (typeof opts.meleeCount === 'number') ? opts.meleeCount : 2;
   var rangedCount = (typeof opts.rangedCount === 'number') ? opts.rangedCount : 1;
+  // Paso E: Life civilians on house claims only (not mast/totem)
+  var anchorKind = opts.kind || 'totem';
+  var lifeCount = (typeof opts.lifeCount === 'number')
+    ? opts.lifeCount
+    : (anchorKind === 'house' ? 1 : 0);
   var name = FACTION_ANCHOR_LABEL[faction] || faction;
 
   if (typeof placeWorldZone !== 'function') {
@@ -333,7 +341,7 @@ function placeFactionTerritoryBundle(opts) {
     radius: spawnRadius,
     enabled: false,
     autoSpawn: false, // T2 owns spawning via updateFactionTerritorySpawns
-    maxAlive: meleeCount + rangedCount,
+    maxAlive: meleeCount + rangedCount + lifeCount,
     interval: (typeof opts.spawnInterval === 'number') ? opts.spawnInterval : 4.5,
     label: 'Spawn ' + name,
     activateRange: (typeof opts.activateRange === 'number') ? opts.activateRange : 32
@@ -344,6 +352,8 @@ function placeFactionTerritoryBundle(opts) {
     spawnZ.wakeOnProximity = wakeSpawn;
     spawnZ.rosterMelee = meleeCount;
     spawnZ.rosterRanged = rangedCount;
+    spawnZ.rosterLife = lifeCount;
+    spawnZ.lifeSpawnAcc = 0;
     spawnZ.spawnAcc = 0;
   }
 
@@ -351,7 +361,7 @@ function placeFactionTerritoryBundle(opts) {
     faction: faction,
     x: x,
     z: z,
-    kind: opts.kind || 'totem',
+    kind: anchorKind,
     hp: opts.hp,
     zoneId: bipolar ? bipolar.id : null,
     spawnZoneId: spawnZ ? spawnZ.id : null,
@@ -717,11 +727,66 @@ function countTerritoryRoster(spawnZone) {
     var n = npcs[i];
     if (!n || n.health <= 0 || n.state === 'dead') continue;
     if (n.zoneSpawnId !== spawnZone.id) continue;
+    // Paso E: Life civilians are a separate roster
+    if (n.territoryLife || (n.civilian && !n.territoryDefender)) continue;
     out.total++;
     if (isTerritoryMeleeNpc(n)) out.melee++;
     else out.ranged++;
   }
   return out;
+}
+
+/** Paso E — SoftBrain Life townies tied to a house spawn zone (no hive tentacle). */
+function countTerritoryLife(spawnZone) {
+  var n = 0;
+  if (!spawnZone || typeof npcs === 'undefined' || !npcs) return n;
+  for (var i = 0; i < npcs.length; i++) {
+    var npc = npcs[i];
+    if (!npc || npc.health <= 0 || npc.state === 'dead') continue;
+    if (!npc.territoryLife) continue;
+    if (npc.zoneSpawnId !== spawnZone.id) continue;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * SoftBrain home pos for tile Life: door POI if house mesh registered, else anchor/zone.
+ */
+function territoryLifeHomePos(spawnZone) {
+  var hx = spawnZone ? spawnZone.x : 0;
+  var hz = spawnZone ? spawnZone.z : 0;
+  var kind = 'house';
+  var refId = spawnZone && spawnZone.anchorId != null ? spawnZone.anchorId : null;
+  try {
+    var anchor = null;
+    if (refId != null && typeof factionAnchors !== 'undefined' && factionAnchors) {
+      for (var ai = 0; ai < factionAnchors.length; ai++) {
+        if (factionAnchors[ai] && factionAnchors[ai].id === refId) {
+          anchor = factionAnchors[ai];
+          break;
+        }
+      }
+    }
+    if (anchor) {
+      if (anchor.kind === 'house') kind = 'house';
+      else if (anchor.kind === 'mast') kind = 'plaza';
+      else kind = 'anchor';
+      if (anchor.pos) {
+        hx = anchor.pos.x;
+        hz = anchor.pos.z;
+      }
+      if (anchor.mesh && typeof FPSAI !== 'undefined' && FPSAI.pois &&
+          typeof FPSAI.pois.worldPosFromRef === 'function') {
+        var door = FPSAI.pois.worldPosFromRef(anchor.mesh);
+        if (door) {
+          hx = door.x;
+          hz = door.z;
+        }
+      }
+    }
+  } catch (e) {}
+  return { x: hx, z: hz, kind: kind, refId: refId };
 }
 
 /**
@@ -750,6 +815,55 @@ function spawnTerritoryNpc(spawnZone, role) {
   npc.factionAnchorId = spawnZone.anchorId != null ? spawnZone.anchorId : null;
   npc.territoryRole = role === 'ranged' ? 'ranged' : 'melee';
   npc.isHostile = true;
+  // Paso D: tile Combat defender (casa/claim) — SoftBrain Engage/Flee + _home
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.combat && FPSAI.combat.markTileDefender) {
+      FPSAI.combat.markTileDefender(npc, { role: npc.territoryRole });
+    } else {
+      npc.territoryDefender = true;
+    }
+  } catch (eDef) { npc.territoryDefender = true; }
+  // Paso A: SoftBrain _home from house/anchor claim (not totem-leash philosophy)
+  try {
+    var homeAnchor = null;
+    if (npc.factionAnchorId != null && typeof factionAnchors !== 'undefined' && factionAnchors) {
+      for (var ai = 0; ai < factionAnchors.length; ai++) {
+        if (factionAnchors[ai] && factionAnchors[ai].id === npc.factionAnchorId) {
+          homeAnchor = factionAnchors[ai];
+          break;
+        }
+      }
+    }
+    var homeRadius = 20;
+    try {
+      if (typeof HIVE_HOME_RADIUS === 'number') {
+        homeRadius = Math.max(18, HIVE_HOME_RADIUS * 1.6);
+      }
+      if (spawnZone.radius) homeRadius = Math.max(homeRadius, spawnZone.radius * 2.4);
+    } catch (eR) {}
+    if (typeof attachNpcHomeFromAnchor === 'function') {
+      attachNpcHomeFromAnchor(npc, homeAnchor, {
+        x: homeAnchor ? undefined : spawnZone.x,
+        z: homeAnchor ? undefined : spawnZone.z,
+        radius: homeRadius
+      });
+    } else if (typeof FPSAI !== 'undefined' && FPSAI.softBrain && FPSAI.softBrain.attachHomeFromAnchor) {
+      FPSAI.softBrain.attachHomeFromAnchor(npc, homeAnchor, {
+        x: homeAnchor ? undefined : spawnZone.x,
+        z: homeAnchor ? undefined : spawnZone.z,
+        radius: homeRadius
+      });
+    } else if (typeof attachNpcHome === 'function' || (FPSAI && FPSAI.softBrain && FPSAI.softBrain.attachHome)) {
+      var ah = (typeof attachNpcHome === 'function') ? attachNpcHome : FPSAI.softBrain.attachHome;
+      ah(npc, {
+        x: (homeAnchor && homeAnchor.pos) ? homeAnchor.pos.x : spawnZone.x,
+        z: (homeAnchor && homeAnchor.pos) ? homeAnchor.pos.z : spawnZone.z,
+        radius: homeRadius,
+        kind: (homeAnchor && homeAnchor.kind === 'house') ? 'house' : 'anchor',
+        refId: npc.factionAnchorId
+      });
+    }
+  } catch (eHome) {}
   // Wake-frame grace: no hunt/engage until settled on civil order (see HIVE_SPAWN_GRACE_MS)
   try {
     npc._hiveSpawnAt = (typeof hiveNowMs === 'function') ? hiveNowMs()
@@ -793,6 +907,85 @@ function spawnTerritoryNpc(spawnZone, role) {
     if (typeof brainRequestOrder === 'function') brainRequestOrder(npc);
     else if (typeof assignIdleOrder === 'function') assignIdleOrder(npc);
   } catch (e) {}
+  return npc;
+}
+
+/**
+ * Paso E — SoftBrain Life (civilian) at tile house claim.
+ * No factionAnchorId → npc.civilian profile (not hive tentacle).
+ * _home = casa/door; BrowsePoi uses door POI when present.
+ */
+function spawnTerritoryLifeNpc(spawnZone) {
+  if (!spawnZone || typeof spawnRobot !== 'function') return null;
+  var faction = spawnZone.faction;
+  if (!faction) return null;
+  var home = territoryLifeHomePos(spawnZone);
+  var ang = Math.random() * Math.PI * 2;
+  var rad = 2.4 + Math.random() * 2.2;
+  var sx = home.x + Math.cos(ang) * rad;
+  var sz = home.z + Math.sin(ang) * rad;
+  var flavors = ['slim', 'normie', 'normie_blue', 'tank'];
+  var flavor = flavors[(Math.random() * flavors.length) | 0];
+  var npc = null;
+  try {
+    npc = spawnRobot(new THREE.Vector3(sx, 0, sz), {
+      faction: faction,
+      civilian: true,
+      isHostile: false,
+      flavorId: flavor,
+      curiosityBias: 0.85 + Math.random() * 0.55
+    });
+  } catch (e) { return null; }
+  if (!npc) return null;
+
+  try {
+    if (typeof makeNpcCivilian === 'function') {
+      makeNpcCivilian(npc, {
+        curiosityBias: npc.curiosityBias,
+        homeX: home.x,
+        homeZ: home.z,
+        homeRadius: 16
+      });
+    }
+  } catch (eCiv) {}
+
+  npc.territoryLife = true;
+  npc.territoryDefender = false;
+  npc.civilian = true;
+  npc.isHostile = false;
+  npc.factionAnchorId = null;
+  npc.zoneSpawnId = spawnZone.id;
+  npc.territoryRole = 'life';
+
+  var homeRadius = 16;
+  try {
+    if (spawnZone.radius) homeRadius = Math.max(14, Math.min(22, spawnZone.radius * 2.2));
+  } catch (eR) {}
+  try {
+    if (typeof attachNpcHome === 'function') {
+      attachNpcHome(npc, {
+        x: home.x,
+        z: home.z,
+        radius: homeRadius,
+        kind: home.kind || 'house',
+        refId: home.refId
+      });
+    } else if (typeof FPSAI !== 'undefined' && FPSAI.softBrain && FPSAI.softBrain.attachHome) {
+      FPSAI.softBrain.attachHome(npc, {
+        x: home.x,
+        z: home.z,
+        radius: homeRadius,
+        kind: home.kind || 'house',
+        refId: home.refId
+      });
+    }
+  } catch (eHome) {}
+
+  try {
+    if (faction && typeof applyNpcFaction === 'function') applyNpcFaction(npc, faction);
+    else if (faction) npc.faction = faction;
+  } catch (eFac) {}
+
   return npc;
 }
 
@@ -847,29 +1040,54 @@ function updateFactionTerritorySpawns(delta) {
 
     var needMelee = spawnZ.rosterMelee != null ? spawnZ.rosterMelee : 2;
     var needRanged = spawnZ.rosterRanged != null ? spawnZ.rosterRanged : 1;
+    var needLife = spawnZ.rosterLife != null ? spawnZ.rosterLife : 0;
     var roster = countTerritoryRoster(spawnZ);
+    var lifeCountNow = needLife > 0 ? countTerritoryLife(spawnZ) : 0;
     var missingMelee = Math.max(0, needMelee - roster.melee);
     var missingRanged = Math.max(0, needRanged - roster.ranged);
-    if (missingMelee <= 0 && missingRanged <= 0) {
+    var missingLife = Math.max(0, needLife - lifeCountNow);
+    if (missingMelee <= 0 && missingRanged <= 0 && missingLife <= 0) {
       spawnZ.spawnAcc = 0;
+      spawnZ.lifeSpawnAcc = 0;
       continue;
     }
 
     spawnZ.spawnAcc = (spawnZ.spawnAcc || 0) + (delta || 0);
     var interval = spawnZ.interval != null ? spawnZ.interval : 4.5;
     // First wave: fill faster
-    if (roster.total === 0) interval = Math.min(interval, 1.2);
-    if (spawnZ.spawnAcc < interval) continue;
-    spawnZ.spawnAcc = 0;
-
-    var role = null;
-    if (missingMelee > 0 && missingRanged > 0) {
-      role = Math.random() < 0.65 ? 'melee' : 'ranged';
-    } else if (missingMelee > 0) {
-      role = 'melee';
-    } else {
-      role = 'ranged';
+    if (roster.total === 0 && (missingMelee > 0 || missingRanged > 0)) {
+      interval = Math.min(interval, 1.2);
     }
-    try { spawnTerritoryNpc(spawnZ, role); } catch (e) {}
+
+    // Combat roster first
+    if (missingMelee > 0 || missingRanged > 0) {
+      if (spawnZ.spawnAcc >= interval) {
+        spawnZ.spawnAcc = 0;
+        var role = null;
+        if (missingMelee > 0 && missingRanged > 0) {
+          role = Math.random() < 0.65 ? 'melee' : 'ranged';
+        } else if (missingMelee > 0) {
+          role = 'melee';
+        } else {
+          role = 'ranged';
+        }
+        try { spawnTerritoryNpc(spawnZ, role); } catch (e) {}
+      }
+    } else {
+      spawnZ.spawnAcc = 0;
+    }
+
+    // Paso E: Life after at least one defender exists (stable claim feel)
+    if (missingLife > 0 && roster.total >= 1) {
+      spawnZ.lifeSpawnAcc = (spawnZ.lifeSpawnAcc || 0) + (delta || 0);
+      var lifeInterval = Math.max(interval * 1.35, 5.5);
+      if (lifeCountNow === 0) lifeInterval = Math.min(lifeInterval, 2.8);
+      if (spawnZ.lifeSpawnAcc >= lifeInterval) {
+        spawnZ.lifeSpawnAcc = 0;
+        try { spawnTerritoryLifeNpc(spawnZ); } catch (eLife) {}
+      }
+    } else if (missingLife <= 0) {
+      spawnZ.lifeSpawnAcc = 0;
+    }
   }
 }

@@ -207,6 +207,135 @@
     npc.brain = null; // ensure no NN handle
   }
 
+  /**
+   * Paso A — unified SoftBrain home (plaza / house / anchor).
+   * Shape: { x, z, radius, kind, refId }
+   * kind: 'plaza' | 'house' | 'anchor'
+   * Writes npc._home and keeps npc._plazaHome as alias for capital paths.
+   */
+  function attachHome(npc, opts) {
+    opts = opts || {};
+    if (!npc) return null;
+    var home = {
+      x: opts.x != null ? opts.x : 0,
+      z: opts.z != null ? opts.z : 0,
+      radius: opts.radius != null ? opts.radius : 36,
+      kind: opts.kind || 'plaza',
+      refId: opts.refId != null ? opts.refId : null
+    };
+    npc._home = home;
+    npc._plazaHome = home;
+    return home;
+  }
+
+  /** Prefer _home; migrate legacy _plazaHome if needed. */
+  function getHome(npc) {
+    if (!npc) return null;
+    if (npc._home) return npc._home;
+    if (npc._plazaHome) {
+      npc._home = npc._plazaHome;
+      return npc._home;
+    }
+    return null;
+  }
+
+  /** 0 = at/past rim, 1 = plenty of room inside home. */
+  function homeEdge(npc) {
+    var home = getHome(npc);
+    if (!home || !npc.container) return 1;
+    var dx = npc.container.position.x - home.x;
+    var dz = npc.container.position.z - home.z;
+    var d = Math.sqrt(dx * dx + dz * dz);
+    var r = home.radius || 36;
+    if (r <= 1) return 0;
+    var room = (r - d) / r;
+    if (room <= 0) return 0;
+    if (room >= 1) return 1;
+    return room;
+  }
+
+  /**
+   * Claim center for SoftBrain home (Paso F).
+   * World FactionAnchor = HP/claim/UI; IA destinations prefer door/casa, not “tótem tip”.
+   */
+  function claimCenterFromAnchor(anchor) {
+    if (!anchor) return null;
+    try {
+      if (anchor.kind === 'house' && anchor.mesh &&
+          FPSAI.pois && typeof FPSAI.pois.worldPosFromRef === 'function') {
+        var door = FPSAI.pois.worldPosFromRef(anchor.mesh);
+        if (door) return { x: door.x, y: door.y || 0, z: door.z };
+      }
+    } catch (e) {}
+    if (anchor.pos) {
+      return {
+        x: anchor.pos.x != null ? anchor.pos.x : 0,
+        y: anchor.pos.y != null ? anchor.pos.y : 0,
+        z: anchor.pos.z != null ? anchor.pos.z : 0
+      };
+    }
+    if (anchor.mesh && anchor.mesh.position) {
+      return {
+        x: anchor.mesh.position.x,
+        y: anchor.mesh.position.y || 0,
+        z: anchor.mesh.position.z
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Attach home from a FactionAnchor / spawn zone (tile / hive).
+   * kind house if anchor.kind==='house', else anchor (legacy claim skin).
+   */
+  function attachHomeFromAnchor(npc, anchor, opts) {
+    opts = opts || {};
+    if (!npc) return null;
+    var x = 0;
+    var z = 0;
+    var kind = 'anchor';
+    var refId = null;
+    var radius = opts.radius;
+    if (anchor) {
+      refId = anchor.id != null ? anchor.id : null;
+      var center = claimCenterFromAnchor(anchor);
+      if (center) {
+        x = center.x;
+        z = center.z;
+      }
+      if (anchor.kind === 'house') kind = 'house';
+      else if (anchor.kind === 'mast') kind = 'plaza';
+    }
+    if (opts.x != null) x = opts.x;
+    if (opts.z != null) z = opts.z;
+    if (opts.kind) kind = opts.kind;
+    if (radius == null) {
+      try {
+        if (typeof HIVE_HOME_RADIUS === 'number') radius = Math.max(18, HIVE_HOME_RADIUS * 1.6);
+        else radius = 20;
+      } catch (e) { radius = 20; }
+    }
+    return attachHome(npc, { x: x, z: z, radius: radius, kind: kind, refId: refId });
+  }
+
+  /** SoftBrain destination bag → plain xz (Paso F IA contract). */
+  function getHomePos(npc, fallback) {
+    var home = getHome(npc);
+    if (home) {
+      return { x: home.x, y: 0, z: home.z, radius: home.radius, kind: home.kind };
+    }
+    if (fallback && fallback.x != null && fallback.z != null) {
+      return {
+        x: fallback.x,
+        y: fallback.y != null ? fallback.y : 0,
+        z: fallback.z,
+        radius: null,
+        kind: 'fallback'
+      };
+    }
+    return null;
+  }
+
   FPSAI.softBrain = {
     PRESETS: PRESETS,
     getPreset: getPreset,
@@ -214,6 +343,28 @@
     sampleFaunaSteer: sampleFaunaSteer,
     tickBaseHunt: tickBaseHunt,
     syncBrainOutFromSteer: syncBrainOutFromSteer,
+    attachHome: attachHome,
+    getHome: getHome,
+    getHomePos: getHomePos,
+    homeEdge: homeEdge,
+    attachHomeFromAnchor: attachHomeFromAnchor,
+    claimCenterFromAnchor: claimCenterFromAnchor,
     clamp01: clamp01
   };
+
+  /**
+   * Paso F — claim contract for SoftBrain.
+   * FactionAnchor mesh/HP stays in world; AI locomotion uses getHome / getHomePos.
+   */
+  FPSAI.claim = {
+    getHome: getHome,
+    getHomePos: getHomePos,
+    attachHomeFromAnchor: attachHomeFromAnchor,
+    claimCenterFromAnchor: claimCenterFromAnchor
+  };
+
+  // Globals for territory/hive (classic scripts)
+  global.attachNpcHome = attachHome;
+  global.getNpcHome = getHome;
+  global.attachNpcHomeFromAnchor = attachHomeFromAnchor;
 })(typeof window !== 'undefined' ? window : this);

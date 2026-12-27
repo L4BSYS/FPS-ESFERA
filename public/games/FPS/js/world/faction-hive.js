@@ -1,12 +1,14 @@
 ﻿// js/33-faction-hive.js — FactionBrain (Hive v0). LOAD after 32-faction-territory.js.
 // Tentacles: report facts → brain assigns order; execute only.
 // Hard kit: ranged=patrol, melee work|rest. Fight = order hunt (individual).
+// Paso F: FactionAnchor = HP/claim/UI + roster id. SoftBrain destinations use
+// `_home` (hiveClaimHomePos) — not “walk to totem tip”. Totem-sitter leash deprecated.
 // Contract: FPS/plan.md
 
 var factionBrains = [];
 var _factionBrainTickAcc = 0;
 var FACTION_BRAIN_TICK = 0.75;
-/** Civil work / leash inside home ring (playground nodes ~8–9 m from ancla). */
+/** Civil work / emergency leash ring around SoftBrain claim home (not totem worship). */
 var HIVE_HOME_RADIUS = 12;
 /** Must cover playground node offsets (yellow ≈11.3 m). */
 var HIVE_WORK_SEEK = 13;
@@ -81,12 +83,50 @@ function hiveClampToArena(pos) {
 }
 
 /**
- * Clamp pos to a disk around the ancla (keeps hunt/work from pointing through walls).
+ * Paso F — claim home xz for SoftBrain / Duty locomotion.
+ * Prefers npc._home (casa/puerta); else door/center from anchor; never “tótem tip” as concept.
+ */
+function hiveClaimHomePos(brain, npc) {
+  try {
+    if (npc) {
+      var h = null;
+      if (typeof getNpcHome === 'function') h = getNpcHome(npc);
+      else if (typeof FPSAI !== 'undefined' && FPSAI.softBrain && FPSAI.softBrain.getHome) {
+        h = FPSAI.softBrain.getHome(npc);
+      } else {
+        h = npc._home || npc._plazaHome || null;
+      }
+      if (!h && brain && brain.anchor && typeof attachNpcHomeFromAnchor === 'function') {
+        attachNpcHomeFromAnchor(npc, brain.anchor, {});
+        h = (typeof getNpcHome === 'function') ? getNpcHome(npc) : (npc._home || null);
+      }
+      if (h) return { x: h.x, y: 0, z: h.z };
+    }
+  } catch (e) {}
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.claim &&
+        typeof FPSAI.claim.claimCenterFromAnchor === 'function' && brain && brain.anchor) {
+      var c = FPSAI.claim.claimCenterFromAnchor(brain.anchor);
+      if (c) return { x: c.x, y: c.y || 0, z: c.z };
+    }
+  } catch (e2) {}
+  if (brain && brain.anchor && brain.anchor.pos) {
+    return {
+      x: brain.anchor.pos.x,
+      y: brain.anchor.pos.y || 0,
+      z: brain.anchor.pos.z
+    };
+  }
+  return null;
+}
+
+/**
+ * Clamp pos to a disk around SoftBrain claim home (keeps hunt/work inside barrio).
  * @returns {object|null}
  */
-function hiveClampToHome(brain, pos, maxR) {
+function hiveClampToHome(brain, pos, maxR, npc) {
   if (!pos) return null;
-  var ap = brain && brain.anchor && brain.anchor.pos;
+  var ap = hiveClaimHomePos(brain, npc) || (brain && brain.anchor && brain.anchor.pos);
   if (!ap) return hiveClampToArena(pos);
   var r = maxR != null ? maxR : HIVE_HOME_RADIUS;
   var dx = (pos.x != null ? pos.x : 0) - ap.x;
@@ -102,13 +142,18 @@ function hiveClampToHome(brain, pos, maxR) {
   return hiveClampToArena(out);
 }
 
-/** True if tentacle xz is past home ring (used to abort outward chase). */
+/** True if tentacle xz is past SoftBrain home ring (abort outward chase). */
 function hiveTentacleTooFarFromHome(npc, mult) {
   if (!npc || npc.factionAnchorId == null) return false;
   var brain = getFactionBrain(npc.factionAnchorId);
   if (!brain) return false;
   var m = mult != null ? mult : 1.2;
-  return hiveDistToAnchor(npc, brain) > HIVE_HOME_RADIUS * m;
+  var r = HIVE_HOME_RADIUS * m;
+  try {
+    var home = (typeof getNpcHome === 'function') ? getNpcHome(npc) : (npc._home || null);
+    if (home && home.radius) r = Math.max(r, home.radius * m);
+  } catch (e) {}
+  return hiveDistToAnchor(npc, brain) > r;
 }
 
 
@@ -214,7 +259,7 @@ function hiveOnCombatStart(npc) {
 }
 
 /**
- * After chase/flee/search ends → always walk home, then hard role on arrival.
+ * After chase/flee/search ends → wounded home hard; else SoftBrain Alert / soft pull.
  */
 function hiveOnCombatEnd(npc) {
   if (!npc || npc.factionAnchorId == null) return;
@@ -223,6 +268,8 @@ function hiveOnCombatEnd(npc) {
     try { hiveForceReturnHomeWounded(npc); } catch (e) {}
     return;
   }
+  // Paso C: prefer Alert recoil over Duty leash spam
+  if (hiveSoftBrainRecoilHome(npc)) return;
   try { hiveForceReturnHomeLeash(npc); } catch (e) {
     try {
       if (typeof brainWhatNow === 'function') brainWhatNow(npc);
@@ -248,7 +295,10 @@ function hiveEnforceFightAuthority(npc) {
   npc.state = 'wandering';
   npc.target = null;
   npc._hiveInCombat = false;
-  try { hiveForceReturnHomeLeash(npc); } catch (e) {}
+  // Paso C: Alert recoil first; hard leash only if SoftBrain Alert unavailable
+  if (!hiveSoftBrainRecoilHome(npc)) {
+    try { hiveForceReturnHomeLeash(npc); } catch (e) {}
+  }
   return true;
 }
 
@@ -278,13 +328,15 @@ function hiveShouldReturnHomeWounded(npc) {
 }
 
 /**
- * Break combat/civil work and limp to ancla (zone bipolar heals friends).
+ * Break combat/civil work and limp to SoftBrain claim home (zone heals friends).
  * @returns {boolean} true if order applied
  */
 function hiveForceReturnHomeWounded(npc) {
   if (!npc || npc.factionAnchorId == null) return false;
   var brain = getFactionBrain(npc.factionAnchorId);
-  if (!brain || !brain.anchor || !brain.anchor.pos) return false;
+  if (!brain || !brain.anchor) return false;
+  var homePos = hiveClaimHomePos(brain, npc);
+  if (!homePos) return false;
   try {
     if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(npc);
   } catch (e) {}
@@ -292,7 +344,7 @@ function hiveForceReturnHomeWounded(npc) {
     if (typeof cancelNpcPresence === 'function') cancelNpcPresence(npc);
   } catch (e) {}
   assignHiveOrder(npc, 'returnHome', {
-    target: brain.anchor.pos,
+    target: homePos,
     source: 'brain',
     woundedHome: true,
     until: hiveNowMs() + 20000
@@ -319,10 +371,11 @@ function hiveIsLeashHome(npc) {
   return !!(npc && npc.order && npc.order.type === 'returnHome' && npc.order._leashHome);
 }
 
-/** xz distance NPC → ancla; Infinity if unknown. */
+/** xz distance NPC → SoftBrain claim home (Paso F). Infinity if unknown. */
 function hiveDistToAnchor(npc, brain) {
-  if (!npc || !npc.container || !brain || !brain.anchor || !brain.anchor.pos) return Infinity;
-  var ap = brain.anchor.pos;
+  if (!npc || !npc.container) return Infinity;
+  var ap = hiveClaimHomePos(brain, npc);
+  if (!ap) return Infinity;
   var p = npc.container.position;
   return Math.hypot(p.x - ap.x, p.z - ap.z);
 }
@@ -333,8 +386,34 @@ function hiveIsOutsideHome(npc, brain, radius) {
 }
 
 /**
- * Soft leash: pull tentacle home when outside the influence ring.
- * Peace: always. Alert/combat: only after disengage (caller gates).
+ * SoftBrain Alert recoil toward claim home (Paso C preferred over Duty leash).
+ * @returns {boolean} true if Alert started
+ */
+function hiveSoftBrainRecoilHome(npc) {
+  if (!npc || npc.factionAnchorId == null) return false;
+  try {
+    if (typeof FPSAI === 'undefined' || !FPSAI.alert ||
+        typeof FPSAI.alert.beginAlert !== 'function') return false;
+    if (FPSAI.alert.isAlerting(npc)) return true;
+    // Ensure _home exists from anchor if missing
+    try {
+      if ((!npc._home && !npc._plazaHome) && typeof attachNpcHomeFromAnchor === 'function') {
+        var br = getFactionBrain(npc.factionAnchorId);
+        if (br && br.anchor) attachNpcHomeFromAnchor(npc, br.anchor, {});
+      }
+    } catch (eH) {}
+    return !!FPSAI.alert.beginAlert(npc, {
+      mode: 'recoil',
+      threatPos: null,
+      duration: 2.4 + Math.random() * 0.6
+    });
+  } catch (e) {}
+  return false;
+}
+
+/**
+ * Hard leash order: only emergency (arena rim / SoftBrain missing).
+ * Prefer hiveSoftBrainRecoilHome / Alert in calm roam (Paso C).
  * @returns {boolean} true if order applied
  */
 function hiveForceReturnHomeLeash(npc) {
@@ -342,7 +421,9 @@ function hiveForceReturnHomeLeash(npc) {
   if (npc.health <= 0 || npc.state === 'dead') return false;
   if (hiveIsWoundedHome(npc) || hiveIsLeashHome(npc)) return true;
   var brain = getFactionBrain(npc.factionAnchorId);
-  if (!brain || !brain.anchor || !brain.anchor.pos) return false;
+  if (!brain || !brain.anchor) return false;
+  var homePos = hiveClaimHomePos(brain, npc);
+  if (!homePos) return false;
   try {
     if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(npc);
   } catch (e) {}
@@ -350,7 +431,7 @@ function hiveForceReturnHomeLeash(npc) {
     if (typeof cancelNpcPresence === 'function') cancelNpcPresence(npc);
   } catch (e) {}
   assignHiveOrder(npc, 'returnHome', {
-    target: brain.anchor.pos,
+    target: homePos,
     source: 'brain',
     leashHome: true,
     until: hiveNowMs() + 25000
@@ -366,8 +447,8 @@ function hiveForceReturnHomeLeash(npc) {
 }
 
 /**
- * Soft leash for non-fighters outside home ring.
- * Runs even during alert mood — hunters keep hunt; sitters/workers stay home.
+ * Paso C: yank only past SoftBrain `_home` (or ~2.2× HIVE_HOME), prefer Alert.
+ * Hunters / combat / wounded untouched. No longer a continuous 12 m totem leash.
  */
 function hiveLeashIfPeaceOutside(npc) {
   if (!npc || npc.factionAnchorId == null) return false;
@@ -376,7 +457,22 @@ function hiveLeashIfPeaceOutside(npc) {
   if (hiveIsCombatState(npc.state)) return false;
   if (hiveIsHuntOrder(npc.order)) return false;
   if (hiveIsWoundedHome(npc) || hiveIsLeashHome(npc)) return false;
-  if (!hiveIsOutsideHome(npc, brain)) return false;
+
+  var r = HIVE_HOME_RADIUS * 2.2;
+  try {
+    var home = null;
+    if (typeof getNpcHome === 'function') home = getNpcHome(npc);
+    else if (typeof FPSAI !== 'undefined' && FPSAI.softBrain && FPSAI.softBrain.getHome) {
+      home = FPSAI.softBrain.getHome(npc);
+    } else {
+      home = npc._home || npc._plazaHome || null;
+    }
+    if (home && home.radius) r = Math.max(r, home.radius * 1.05);
+  } catch (eR) {}
+
+  if (!hiveIsOutsideHome(npc, brain, r)) return false;
+
+  if (hiveSoftBrainRecoilHome(npc)) return true;
   return hiveForceReturnHomeLeash(npc);
 }
 
@@ -487,9 +583,9 @@ function hiveAssignHunt(npc, brain, opts) {
   } catch (e) {}
   npc._hivePresenceCleared = true;
   var pos = hiveCopyPos(opts.pos) || hiveCopyPos(brain.memory && brain.memory.lastThreatPos);
-  if (!pos && brain.anchor.pos) pos = hiveCopyPos(brain.anchor.pos);
-  // Never point hunt through arena walls / past home ring
-  pos = hiveClampToHome(brain, pos, HIVE_HOME_RADIUS);
+  if (!pos) pos = hiveClaimHomePos(brain, npc);
+  // Never point hunt through arena walls / past SoftBrain home ring
+  pos = hiveClampToHome(brain, pos, HIVE_HOME_RADIUS, npc);
   if (pos) {
     if (!brain.memory) brain.memory = {};
     brain.memory.lastThreatPos = pos;
@@ -547,13 +643,15 @@ function pushMoodOrders(brain) {
   hiveAssignHardRosterRoles(brain);
 }
 
-/** Nearest harvestable resource node to ancla (xz), within maxDist. */
+/** Nearest harvestable resource node to SoftBrain claim home (xz), within maxDist. */
 function _hiveFindWorkNodeNearAnchor(brain, maxDist) {
-  if (!brain || !brain.anchor || !brain.anchor.pos) return null;
+  if (!brain || !brain.anchor) return null;
   if (typeof resourceNodes === 'undefined' || !resourceNodes || !resourceNodes.length) return null;
+  var center = hiveClaimHomePos(brain, null);
+  if (!center) return null;
   var maxD = maxDist != null ? maxDist : HIVE_WORK_SEEK;
-  var ax = brain.anchor.pos.x;
-  var az = brain.anchor.pos.z;
+  var ax = center.x;
+  var az = center.z;
   var best = null;
   var bestD = maxD;
   for (var i = 0; i < resourceNodes.length; i++) {
@@ -575,12 +673,14 @@ function _hiveCanAssignWork(brain, now) {
   return !!_hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK);
 }
 
-/** Patrol ring around casa (corta/media distancia). force=true rebuilds. */
+/** Patrol ring around SoftBrain claim home (casa/puerta). force=true rebuilds. */
 function _hiveEnsurePatrolWaypoints(brain, force) {
-  if (!brain || !brain.anchor || !brain.anchor.pos) return;
+  if (!brain || !brain.anchor) return;
   if (!force && brain.patrolWaypoints && brain.patrolWaypoints.length >= 5) return;
-  var ax = brain.anchor.pos.x;
-  var az = brain.anchor.pos.z;
+  var center = hiveClaimHomePos(brain, null);
+  if (!center) return;
+  var ax = center.x;
+  var az = center.z;
   // Stay inside home ring (leave margin for rest/work)
   var rMax = Math.max(4.5, HIVE_HOME_RADIUS * 0.65);
   var r = Math.min(rMax, 5.2 + Math.random() * 1.2);
@@ -650,7 +750,7 @@ function hiveEnsureHardRole(npc, brain) {
 
 /** Apply one NPC's sticky hard role (civil). */
 function hiveAssignHardRole(npc, brain) {
-  if (!npc || !brain || !brain.anchor || !brain.anchor.pos) return null;
+  if (!npc || !brain || !brain.anchor) return null;
   if (hiveIsWoundedHome(npc) || hiveIsLeashHome(npc)) return npc.order || null;
   if (hiveIsCombatState(npc.state)) return npc.order || null;
   if (hiveIsHuntOrder(npc.order)) return npc.order || null;
@@ -679,7 +779,8 @@ function hiveAssignHardRole(npc, brain) {
     if (typeof cancelNpcPresence === 'function') cancelNpcPresence(npc);
   } catch (e) {}
 
-  var ap = brain.anchor.pos;
+  var ap = hiveClaimHomePos(brain, npc);
+  if (!ap) return npc.order || null;
   var opts = { source: 'brain', until: null };
   if (type === 'work') {
     opts.target = node;
@@ -688,6 +789,7 @@ function hiveAssignHardRole(npc, brain) {
     opts.target = ap;
     opts.wpIndex = (npc.eid || 0) % ((brain.patrolWaypoints && brain.patrolWaypoints.length) || 1);
   } else {
+    // rest: sit near SoftBrain claim home (casa/puerta)
     var ang = ((npc.eid || 1) * 1.7) % (Math.PI * 2);
     opts.target = {
       x: ap.x + Math.sin(ang) * 2.2,
@@ -708,10 +810,11 @@ function hiveAssignHardRole(npc, brain) {
 
 /**
  * Hard roster: kit roles, no random shuffle.
- * ranged = soldier patrol; 1 melee = worker; other melee = sitter at totem.
+ * ranged = soldier patrol; 1 melee = worker; other melee = rest at claim `_home`
+ * (Paso F: not “sitter at totem”).
  */
 function hiveAssignHardRosterRoles(brain) {
-  if (!brain || !brain.anchor || !brain.anchor.pos) return;
+  if (!brain || !brain.anchor) return;
   _hiveEnsurePatrolWaypoints(brain, false);
   var all = _hiveListTentacles(brain);
   for (var i = 0; i < all.length; i++) {
@@ -963,11 +1066,15 @@ function tickNpcHiveOrder(npc, dt) {
   }
 
   var brain = getFactionBrain(npc.factionAnchorId);
-  if (!brain || !brain.anchor || !brain.anchor.pos) {
+  if (!brain || !brain.anchor) {
     out.hold = true;
     return out;
   }
-  var ap = brain.anchor.pos;
+  var ap = hiveClaimHomePos(brain, npc);
+  if (!ap) {
+    out.hold = true;
+    return out;
+  }
   var px = npc.container.position.x;
   var pz = npc.container.position.z;
   var distA = Math.hypot(px - ap.x, pz - ap.z);
@@ -976,7 +1083,7 @@ function tickNpcHiveOrder(npc, dt) {
   if (o.type === 'hunt') {
     out.hunt = true;
     var tp = o.target || (brain.memory && brain.memory.lastThreatPos);
-    tp = hiveClampToHome(brain, tp, HIVE_HOME_RADIUS);
+    tp = hiveClampToHome(brain, tp, HIVE_HOME_RADIUS, npc);
     if (!tp) {
       out.hold = true;
       return out;
@@ -1073,7 +1180,7 @@ function tickNpcHiveOrder(npc, dt) {
         o._leashHome = false;
         brainRequestOrder(npc);
       } else if (o._fromWork && o._homeHoldT > 0.55) {
-        // Worker cycle: back at totem → same hard role (work again)
+        // Worker cycle: back at claim `_home` → same hard role (work again)
         o._fromWork = false;
         brainRequestOrder(npc);
       } else if (!o._fromWork && o._homeHoldT > 1.0) {
@@ -1186,7 +1293,7 @@ function updateFactionBrains(delta) {
       hiveForceReturnHomeWounded(wnpc);
     }
 
-    // Soft leash non-hunters outside home (even during alert)
+    // Paso C: rare emergency yank past SoftBrain home (not continuous 12 m leash)
     for (var lh = 0; lh < tentacles.length; lh++) {
       hiveLeashIfPeaceOutside(tentacles[lh]);
     }

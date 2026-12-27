@@ -98,16 +98,13 @@
       } catch (e3) {}
     }
 
-    // Peace leash / wounded home prep (authority helpers)
+    // Wounded home hard (keep). Peace leash is brain-tick only (Paso C — no per-frame yank).
     try {
       if (typeof hiveShouldReturnHomeWounded === 'function' && hiveShouldReturnHomeWounded(npc) &&
           typeof hiveForceReturnHomeWounded === 'function') {
         hiveForceReturnHomeWounded(npc);
       }
     } catch (e4) {}
-    try {
-      if (typeof hiveLeashIfPeaceOutside === 'function') hiveLeashIfPeaceOutside(npc);
-    } catch (e5) {}
 
     var decideWorld = {
       player: player,
@@ -137,7 +134,14 @@
     // Live overrides
     var intention = decision.intention;
     if (ctx.woundedHome) intention = 'ReturnHome';
-    else if (ctx.mayFight && ctx.threatInEngage && !ctx.inGrace) intention = 'EngageThreat';
+    else if (ctx.mayFight && ctx.threatInEngage && !ctx.inGrace) {
+      intention = 'EngageThreat';
+      // Paso D: authorized Combat commits — drop Alert watch/recoil
+      try {
+        if (FPSAI.combat && FPSAI.combat.clearAlertForEngage) FPSAI.combat.clearAlertForEngage(npc);
+        else if (FPSAI.alert && FPSAI.alert.clearAlert) FPSAI.alert.clearAlert(npc);
+      } catch (eClr) {}
+    }
 
     // Unauthorized combat → duty
     try {
@@ -146,6 +150,45 @@
         intention = (ctx.orderType && FPSAI.intentions.ORDER_TO_INTENTION[ctx.orderType]) || 'Wander';
       }
     } catch (e6) {}
+
+    // Paso B: calm tentacle (no fight authority) → shared Alert recoil to _home
+    // Paso D: skip when mayFight (Combat owns the frame)
+    try {
+      if (FPSAI.alert && !ctx.mayFight && !ctx.inGrace && !ctx.woundedHome) {
+        if (FPSAI.alert.isAlerting(npc)) {
+          if (FPSAI.alert.stepAlert(npc, { player: player, collidables: collidables }, delta)) {
+            syncLoco(npc, 'flee');
+            npc._aiIntention = 'Alert';
+            return true;
+          }
+        }
+        var th = FPSAI.alert.scanThreat(npc, {
+          player: player,
+          playerDist: focusDist
+        });
+        if ((!th || !th.near) && sense.aware && focus && focus.pos &&
+            (focus.kind === 'player' || focus.kind === 'npc') && focusDist < 12) {
+          th = {
+            near: 1,
+            pos: { x: focus.pos.x, y: focus.pos.y || 0, z: focus.pos.z },
+            dist: focusDist,
+            kind: focus.kind
+          };
+        }
+        if (FPSAI.alert.shouldBeginAlert(npc, { role: 'hive', threat: th, mayFight: false })) {
+          FPSAI.alert.beginAlert(npc, {
+            mode: 'recoil',
+            threatPos: th && th.pos,
+            duration: 2.4
+          });
+          if (FPSAI.alert.stepAlert(npc, { player: player, collidables: collidables }, delta)) {
+            syncLoco(npc, 'flee');
+            npc._aiIntention = 'Alert';
+            return true;
+          }
+        }
+      }
+    } catch (eAlert) {}
 
     var ok = FPSAI.actions.npc.runNpcHiveIntention(npc, intention, {
       player: player,

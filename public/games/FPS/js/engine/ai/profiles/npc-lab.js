@@ -22,11 +22,22 @@
     var player = world.player;
     var collidables = world.collidables || [];
 
+    // 4v4v4 SoftBrain: hunt rival base when no fighter in close band
+    try {
+      if (typeof tickCombatLabBaseHunt === 'function') tickCombatLabBaseHunt(npc);
+    } catch (eHunt) {}
+
     var focus = null;
     var focusDist = 999;
     try {
       focus = npc.selectFocus(player);
       if (!focus || !focus.pos) return false;
+      // Engage a superficie exterior de base lab (no centro del volumen)
+      try {
+        if (typeof combatLabRemapFocusSurface === 'function') {
+          focus = combatLabRemapFocusSurface(focus, npc.container.position) || focus;
+        }
+      } catch (eSurf) {}
       var p0 = npc.container.position;
       if (typeof p0.distanceTo === 'function') {
         focusDist = p0.distanceTo(focus.pos);
@@ -39,12 +50,19 @@
       return false;
     }
 
-    var sense = { aware: focusDist < (npc.detectionRange || 22), dist: focusDist };
+    // Lab cage: distance awareness is enough (MOTIVE-BIBLE — no LOS gate).
+    // Still sample senseThreat for dist/hasLos debug, then force aware in-range.
+    var sense = { aware: false, hasLos: true, dist: focusDist, seen: false, heard: false };
     try {
       if (typeof npc.senseThreat === 'function') {
-        sense = npc.senseThreat(player, collidables, delta);
+        sense = npc.senseThreat(player, collidables, delta) || sense;
       }
     } catch (e2) {}
+    if (focusDist < (npc.detectionRange || 22)) {
+      sense.aware = true;
+      sense.dist = focusDist;
+      if (sense.hasLos == null) sense.hasLos = true;
+    }
 
     var decideWorld = {
       player: player,
@@ -80,16 +98,31 @@
     // If Engage but context says out of detect, fall through motives next tick;
     // still run current intention with fresh ctx.
     var intention = decision.intention;
-    // Live re-pick when wounded mid-engage (safety) without waiting full tick
-    if (ctx.hpFrac <= ctx.fleeThreshold && ctx.inDetect) {
-      intention = 'FleeThreat';
+    // Flee hysteresis: once latched, keep fleeing until HP recovers past threshold+margin
+    // or a short min flee time elapsed with distance opened. Stops flip-flop chase limbo.
+    var fleeTh = ctx.fleeThreshold != null ? ctx.fleeThreshold : 0.25;
+    if (ctx.hpFrac <= fleeTh && ctx.inDetect) {
+      npc._labFleeLatch = true;
+    }
+    if (npc._labFleeLatch) {
+      var fleeT = npc._labFleeT || 0;
+      var recovered = ctx.hpFrac > fleeTh + 0.14;
+      var escaped = fleeT > 1.2 && focusDist > Math.max(8, (npc.detectionRange || 22) * 0.45);
+      var timedOut = fleeT > 4.5 && ctx.hpFrac > fleeTh;
+      if (recovered || escaped || timedOut) {
+        npc._labFleeLatch = false;
+        npc._labFleeT = 0;
+      } else {
+        intention = 'FleeThreat';
+      }
     }
 
     var ok = FPSAI.actions.npc.runNpcLabIntention(npc, intention, {
       player: player,
       collidables: collidables,
       focus: focus,
-      context: ctx
+      context: ctx,
+      sense: sense
     }, delta);
 
     var loco = (decision.feedback && decision.feedback.loco) || 'wander';

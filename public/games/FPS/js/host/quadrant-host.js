@@ -1117,6 +1117,14 @@
       toast('Ese tile está fuera de Argenlandia.');
       return;
     }
+    // Combat Lab pocket: no reclamo / tiles mientras la jaula está activa.
+    try {
+      if ((typeof isCombatLabActive === 'function' && isCombatLabActive()) ||
+          (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'combat_lab')) {
+        toast('Estás en la jaula · el territorio queda afuera.');
+        return;
+      }
+    } catch (eLabClaim) {}
     if (capitalOwnerOf(state.quadrantId)) {
       toast('Las capitales son permanentes y no se pueden reclamar.');
       return;
@@ -1491,7 +1499,7 @@
         // inyectado por awaitingDeploy, loadLevel deja isGamePaused=true sin
         // menú visible y el jugador no responde hasta pausar/continuar.
         var resumeBoot = params.get('resume') === '1' ||
-          ['door', 'fps-map', 'fps'].indexOf((params.get('from') || '').toLowerCase()) >= 0 ||
+          ['door', 'fps-map', 'fps', 'gremio', 'modos'].indexOf((params.get('from') || '').toLowerCase()) >= 0 ||
           ['north', 'south', 'east', 'west'].indexOf((params.get('arrive') || '').toLowerCase()) >= 0;
         return playLevel('mundo-1', resumeBoot ? {
           skipNeural: true, holdAtMenu: false,
@@ -1664,6 +1672,12 @@
   }
 
   function territorialize() {
+    try {
+      if ((typeof isCombatLabActive === 'function' && isCombatLabActive()) ||
+          (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'combat_lab')) {
+        return;
+      }
+    } catch (eLabTer) {}
     if (typeof placeFactionTerritoryBundle !== 'function') return;
     purgeTerritoryActors();
     // Reanudar en la última posición (px/pz/py/pyaw de la entrada fresca):
@@ -3191,7 +3205,7 @@
     // true sin menú y las teclas de movimiento no responden).
     try {
       var resumeStart = params.get('resume') === '1' ||
-        ['door', 'fps-map', 'fps'].indexOf((params.get('from') || '').toLowerCase()) >= 0 ||
+        ['door', 'fps-map', 'fps', 'gremio', 'modos'].indexOf((params.get('from') || '').toLowerCase()) >= 0 ||
         ['north', 'south', 'east', 'west'].indexOf((params.get('arrive') || '').toLowerCase()) >= 0;
       if (resumeStart && typeof LEVEL !== 'undefined' && LEVEL) {
         LEVEL.awaitingDeploy = false;
@@ -3224,6 +3238,13 @@
     renderInfo();
     openSession();
     setInterval(function () {
+      // Pocket lab: no tick de tile / badge de sector.
+      try {
+        if ((typeof isCombatLabActive === 'function' && isCombatLabActive()) ||
+            (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'combat_lab')) {
+          return;
+        }
+      } catch (eLabTick) {}
       checkFallSafety();
       checkDeathDrop();
       checkStuckPause();
@@ -3231,6 +3252,12 @@
       renderInfo();
     }, 500);
     setInterval(function () {
+      try {
+        if ((typeof isCombatLabActive === 'function' && isCombatLabActive()) ||
+            (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current === 'combat_lab')) {
+          return;
+        }
+      } catch (eLabTick2) {}
       if (refreshPlayerFaction()) renderInfo();
     }, 2500);
   }

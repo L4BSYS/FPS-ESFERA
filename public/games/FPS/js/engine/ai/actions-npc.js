@@ -14,11 +14,237 @@
     npc.container.rotation.y += THREE.MathUtils.clamp(diff, -delta * 3, delta * 3);
   }
 
+  /**
+   * Flee: away from threat; if SoftBrain _home exists (tile/casa), blend toward home.
+   * Paso D — same retreat for hostile + tile defenders.
+   */
   function runFlee(npc, focus, delta) {
     if (npc.isGuarding) npc.setGuard(false);
-    faceAway(npc, focus && focus.pos ? focus.pos : null, delta);
+    var threatPos = focus && focus.pos ? focus.pos : null;
+    var home = homeOf(npc);
+    if (home && threatPos && npc.container) {
+      var px = npc.container.position.x;
+      var pz = npc.container.position.z;
+      var awayX = px - threatPos.x;
+      var awayZ = pz - threatPos.z;
+      var al = Math.sqrt(awayX * awayX + awayZ * awayZ) || 1;
+      var toHx = home.x - px;
+      var toHz = home.z - pz;
+      var hl = Math.sqrt(toHx * toHx + toHz * toHz) || 1;
+      var bx = (awayX / al) * 0.5 + (toHx / hl) * 0.5;
+      var bz = (awayZ / al) * 0.5 + (toHz / hl) * 0.5;
+      var bl = Math.sqrt(bx * bx + bz * bz) || 1;
+      var tx = px + (bx / bl) * 10;
+      var tz = pz + (bz / bl) * 10;
+      var ddx = tx - home.x;
+      var ddz = tz - home.z;
+      var dd = Math.sqrt(ddx * ddx + ddz * ddz);
+      var hr = (home.radius || 36) * 0.92;
+      if (dd > hr && dd > 0.001) {
+        tx = home.x + ddx * (hr / dd);
+        tz = home.z + ddz * (hr / dd);
+      }
+      try {
+        if (typeof npc.turnTowards === 'function') {
+          npc.turnTowards({ x: tx, y: npc.container.position.y, z: tz }, delta, 3.4);
+        } else {
+          faceAway(npc, threatPos, delta);
+        }
+      } catch (e) {
+        faceAway(npc, threatPos, delta);
+      }
+    } else {
+      faceAway(npc, threatPos, delta);
+    }
     npc.input.forward = -1;
     npc.state = 'fleeing';
+  }
+
+  /** Soft XZ push so lab packs don't fuse into one mass. */
+  function separateLabPeers(npc, delta) {
+    if (!npc || !npc.container || typeof npcs === 'undefined' || !npcs) return;
+    var minD = 1.25;
+    var minD2 = minD * minD;
+    var px = npc.container.position.x;
+    var pz = npc.container.position.z;
+    var pushX = 0;
+    var pushZ = 0;
+    var hits = 0;
+    for (var i = 0; i < npcs.length; i++) {
+      var o = npcs[i];
+      if (!o || o === npc || !(o.health > 0) || !o.container) continue;
+      if (!o.labEnemy && !npc.labEnemy) continue;
+      var dx = px - o.container.position.x;
+      var dz = pz - o.container.position.z;
+      var d2 = dx * dx + dz * dz;
+      if (d2 < 1e-6 || d2 >= minD2) continue;
+      var d = Math.sqrt(d2);
+      var w = (minD - d) / minD;
+      pushX += (dx / d) * w;
+      pushZ += (dz / d) * w;
+      hits++;
+    }
+    if (!hits) return;
+    var dt = (typeof delta === 'number' && delta > 0) ? Math.min(delta, 0.05) : 0.016;
+    var str = 2.8 * dt;
+    npc.container.position.x += pushX * str;
+    npc.container.position.z += pushZ * str;
+    // Slight yaw peel so they don't share the same chase lane
+    if (Math.abs(pushX) + Math.abs(pushZ) > 0.01) {
+      npc.container.rotation.y += (pushX > 0 ? 0.04 : -0.04);
+    }
+  }
+
+  /**
+   * Mag seco en lab Armas → fists stack (melee armado sin fists no daña NPCs).
+   */
+  function promoteLabDryToFists(npc) {
+    if (!npc || npc._labDryFists) return;
+    npc._labDryFists = true;
+    npc.canRanged = false;
+    npc.rangedRange = 0;
+    npc.attackMode = 'melee';
+    npc.magazine = 0;
+    try {
+      if (typeof enableFistsCombat === 'function') {
+        enableFistsCombat(npc, {
+          meleeOnly: true,
+          guardChance: 0.28,
+          guardDuration: 0.55,
+          attackCooldownBase: 0.42
+        });
+      } else {
+        npc.fistsCombat = true;
+      }
+    } catch (e) {
+      npc.fistsCombat = true;
+    }
+    try {
+      if (npc.body && typeof npc.body.setGun === 'function') npc.body.setGun(false);
+      else if (npc.body && typeof npc.body.hideGunProp === 'function') npc.body.hideGunProp();
+    } catch (e2) {}
+    try { npc._aiCombatNote = 'lab_dry_fists'; } catch (e3) {}
+  }
+
+  /**
+   * Combat Lab flee: fast face-away (evita correr hacia la amenaza mientras gira),
+   * peer separate, panic shot ocasional si aún hay mag.
+   */
+  function runFleeLab(npc, focus, ctx, delta, collidables, player) {
+    ctx = ctx || {};
+    if (npc.isGuarding) npc.setGuard(false);
+    try { if (typeof cancelNpcPresence === 'function') cancelNpcPresence(npc); } catch (e0) {}
+
+    npc._labFleeT = (npc._labFleeT || 0) + (delta || 0);
+    npc.state = 'fleeing';
+
+    var threatPos = focus && focus.pos ? focus.pos : null;
+    var shootTarget = focus && (focus.target || focus.ref) ? (focus.target || focus.ref) : null;
+    var focusDist = ctx.focusDist != null ? ctx.focusDist : 999;
+
+    if (threatPos && npc.container) {
+      var px = npc.container.position.x;
+      var pz = npc.container.position.z;
+      var ax = px - threatPos.x;
+      var az = pz - threatPos.z;
+      var al = Math.hypot(ax, az) || 1;
+      // Lateral peel by eid so the pack fans out instead of one file
+      var peel = 0.35;
+      try {
+        var h = 0;
+        var id = String(npc.eid || npc.id || '');
+        for (var ci = 0; ci < id.length; ci++) h = (h + id.charCodeAt(ci) * (ci + 3)) | 0;
+        peel = (h & 1) ? 0.55 : -0.55;
+      } catch (eP) {}
+      var fx = ax / al;
+      var fz = az / al;
+      var lx = -fz * peel;
+      var lz = fx * peel;
+      var tx = px + fx * 8 + lx;
+      var tz = pz + fz * 8 + lz;
+      var targetY = Math.atan2(tx - px, tz - pz);
+      var diff = ((targetY - npc.container.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+      // Giro rápido: el flee lento del runner genérico los hacía “perseguir” un rato
+      var turnRate = (npc._labFleeT < 0.35) ? 10 : 5.5;
+      npc.container.rotation.y += THREE.MathUtils.clamp(diff, -delta * turnRate, delta * turnRate);
+      // Primeros frames: snap duro si aún miran casi de frente a la amenaza
+      if (npc._labFleeT < 0.2 && Math.abs(diff) > 1.2) {
+        npc.container.rotation.y = targetY;
+      }
+    } else {
+      faceAway(npc, threatPos, delta);
+    }
+
+    npc.input.forward = -1;
+    try { separateLabPeers(npc, delta); } catch (eSep) {}
+    try { if (typeof npc.smartAvoidance === 'function') npc.smartAvoidance(collidables, player); } catch (eAv) {}
+
+    // Panic shot: mag restante, sin frenar la huida (tiro de espalda / flanco)
+    var magOk = typeof npc.magazine === 'number' ? npc.magazine > 0 : !!npc.labWeapons;
+    var canPanic = !!(npc.labWeapons && npc.canRanged !== false && magOk &&
+      shootTarget && typeof npc.shootAt === 'function' &&
+      focusDist < (npc.rangedRange || 18) && (npc.attackCooldown || 0) <= 0 &&
+      (npc.energy || 0) > 25 && (npc._labFleeT || 0) > 0.25);
+    if (canPanic && Math.random() < 0.35) {
+      try {
+        npc.attackMode = 'ranged';
+        var fired = npc.shootAt(shootTarget);
+        npc.attackCooldown = 0.85;
+        npc.energy = Math.max(0, (npc.energy || 0) - 14);
+        npc._aiCombatNote = (fired === false ? 'lab_flee_dry' : 'lab_flee_shot') +
+          ' d=' + focusDist.toFixed(1);
+      } catch (eSh) {}
+    } else {
+      try {
+        npc._aiCombatNote = 'lab_flee t=' + (npc._labFleeT || 0).toFixed(1) +
+          ' d=' + focusDist.toFixed(1);
+      } catch (eN) {}
+    }
+
+    // Si se secaron mid-flee, preparar fists para cuando vuelvan a Engage
+    if (npc.labWeapons && typeof npc.magazine === 'number' && npc.magazine <= 0) {
+      try { promoteLabDryToFists(npc); } catch (eDry) {}
+    }
+  }
+
+  function homeOf(npc) {
+    try {
+      if (FPSAI.softBrain && typeof FPSAI.softBrain.getHome === 'function') {
+        return FPSAI.softBrain.getHome(npc);
+      }
+    } catch (e) {}
+    return npc ? (npc._home || npc._plazaHome || null) : null;
+  }
+
+  /**
+   * Emergency only: past hard home rim → walk home.
+   * Normal townie motion uses short-destination wander (runCivilianWander).
+   */
+  function pullPlazaHome(npc, delta) {
+    var home = homeOf(npc);
+    if (!home || !npc.container) return false;
+    var dx = home.x - npc.container.position.x;
+    var dz = home.z - npc.container.position.z;
+    var d = Math.sqrt(dx * dx + dz * dz);
+    var r = home.radius || 36;
+    if (d <= r * 1.05) return false;
+    var target = { x: home.x, y: npc.container.position.y, z: home.z };
+    try {
+      if (typeof npc.turnTowards === 'function') npc.turnTowards(target, delta, 3.2);
+    } catch (e) {}
+    npc.input.forward = -1;
+    npc.input.backward = 0;
+    npc.state = 'wandering';
+    try {
+      var bag = FPSAI.context && FPSAI.context.ensurePlazaWander
+        ? FPSAI.context.ensurePlazaWander(npc) : null;
+      if (bag) {
+        bag.tx = home.x;
+        bag.tz = home.z;
+        bag.holdT = 0;
+      }
+    } catch (eBag) {}
+    return true;
   }
 
   function runWander(npc, delta, collidables, player, opts) {
@@ -35,6 +261,141 @@
     if ((steer.drive || 0) > 0.5) npc.input.forward = -1;
     else if ((steer.drive || 0) < 0.22 && opts.allowBack) npc.input.backward = -1;
     npc.state = 'wandering';
+  }
+
+  /** Pick a short reposition point (5–12 m), clamped inside SoftBrain home. */
+  function pickCivilianWanderDest(npc) {
+    if (!npc || !npc.container) return null;
+    var px = npc.container.position.x;
+    var pz = npc.container.position.z;
+    var home = homeOf(npc);
+    var ang = Math.random() * Math.PI * 2;
+    var dist = 5 + Math.random() * 7;
+    // Near rim: bias toward home so reposition stays in plaza
+    if (home) {
+      var toHx = home.x - px;
+      var toHz = home.z - pz;
+      var fromHome = Math.sqrt(toHx * toHx + toHz * toHz);
+      var r = home.radius || 36;
+      if (fromHome > r * 0.55) {
+        ang = Math.atan2(toHx, toHz) + (Math.random() - 0.5) * 0.9;
+        dist = 4 + Math.random() * 6;
+      }
+    }
+    var tx = px + Math.sin(ang) * dist;
+    var tz = pz + Math.cos(ang) * dist;
+    if (home) {
+      var hx = home.x;
+      var hz = home.z;
+      var hr = (home.radius || 36) * 0.88;
+      var ddx = tx - hx;
+      var ddz = tz - hz;
+      var dd = Math.sqrt(ddx * ddx + ddz * ddz);
+      if (dd > hr && dd > 0.001) {
+        var s = hr / dd;
+        tx = hx + ddx * s;
+        tz = hz + ddz * s;
+      }
+    }
+    return { x: tx, z: tz };
+  }
+
+  /**
+   * Civilian Wander: short walk to a point, then idle hold — reposition context.
+   * Endless SoftBrain drive is not used here.
+   */
+  function runCivilianWander(npc, world, delta) {
+    world = world || {};
+    var player = world.player;
+    var collidables = world.collidables;
+    if (npc.isGuarding) {
+      try { npc.setGuard(false); } catch (eG) {}
+    }
+    // Emergency rim only
+    if (homeOf(npc) && pullPlazaHome(npc, delta)) {
+      try {
+        if (typeof npc.smartAvoidance === 'function') npc.smartAvoidance(collidables, player);
+      } catch (eAv) {}
+      return true;
+    }
+
+    var bag = null;
+    try {
+      bag = FPSAI.context && FPSAI.context.ensurePlazaWander
+        ? FPSAI.context.ensurePlazaWander(npc) : null;
+    } catch (eBag) { bag = null; }
+    if (!bag) {
+      runWander(npc, delta, collidables, player, { turnScale: 1.2, allowBack: false });
+      return true;
+    }
+
+    if (bag.holdT > 0) {
+      bag.holdT -= delta || 0;
+      npc.input.forward = 0;
+      npc.input.backward = 0;
+      npc.input.left = 0;
+      npc.input.right = 0;
+      npc.state = 'idle';
+      try {
+        if (typeof updateNpcPresence === 'function') updateNpcPresence(npc, player, delta);
+      } catch (eP) {}
+      if (bag.holdT <= 0) {
+        bag.tx = null;
+        bag.tz = null;
+        bag.cd = 0.6 + Math.random() * 1.2;
+      }
+      return true;
+    }
+
+    if (bag.cd > 0) {
+      bag.cd -= delta || 0;
+      npc.input.forward = 0;
+      npc.input.backward = 0;
+      npc.state = 'idle';
+      try {
+        if (typeof updateNpcPresence === 'function') updateNpcPresence(npc, player, delta);
+      } catch (eP2) {}
+      return true;
+    }
+
+    if (bag.tx == null || bag.tz == null) {
+      var dest = pickCivilianWanderDest(npc);
+      if (!dest) {
+        bag.holdT = 1.2 + Math.random() * 1.5;
+        return true;
+      }
+      bag.tx = dest.x;
+      bag.tz = dest.z;
+    }
+
+    var dx = bag.tx - npc.container.position.x;
+    var dz = bag.tz - npc.container.position.z;
+    var dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist <= 1.15) {
+      bag.tx = null;
+      bag.tz = null;
+      bag.holdT = 1.4 + Math.random() * 2.2;
+      npc.input.forward = 0;
+      npc.input.backward = 0;
+      npc.state = 'idle';
+      return true;
+    }
+
+    try {
+      if (typeof npc.moveTo === 'function') {
+        npc.moveTo({ x: bag.tx, y: npc.container.position.y, z: bag.tz });
+      } else {
+        npc.turnTowards({ x: bag.tx, y: 0, z: bag.tz }, delta, 2.2);
+        npc.input.forward = -1;
+      }
+    } catch (eMove) {
+      npc.input.forward = -1;
+    }
+    try {
+      if (typeof npc.smartAvoidance === 'function') npc.smartAvoidance(collidables, player);
+    } catch (eAv2) {}
+    npc.state = 'wandering';
+    return true;
   }
 
   function runEngageFists(npc, focus, ctx, delta, collidables, player) {
@@ -151,15 +512,145 @@
     if (chaseAim) npc.turnTowards(chaseAim, delta, (npc.config && npc.config.speed ? npc.config.speed : 5) * 2.0);
 
     var chaseGunOk = !npc.holsters || (npc.body && npc.body.gunDrawn);
+    // Plaza/hive: need sense.aware|hasLos. Lab cage: SoftBrain ctx.aware/inDetect is enough.
+    var labAware = !!(npc.labEnemy && (ctx.aware || ctx.inDetect || ctx.canShoot));
+    var senseOk = !!(sense.hasLos || sense.aware || labAware);
     if (npc.canRanged !== false && npc.rangedRange > 0 && chaseGunOk &&
         focusDist <= npc.rangedRange && (npc.attackCooldown || 0) <= 0 &&
         (ctx.baseFocus || (npc.energy || 0) > 30) &&
-        (ctx.baseFocus || sense.hasLos || sense.aware) &&
+        senseOk &&
         focus && focus.target && typeof npc.shootAt === 'function') {
+      npc.attackMode = 'ranged';
       npc.shootAt(focus.target);
       npc.attackCooldown = (npc.attackCooldownBase || 1.5) * 1.5;
       if (!ctx.baseFocus) npc.energy = (npc.energy || 0) - 20;
+      try { npc._aiCombatNote = 'chase_shoot mag=' + (npc.magazine != null ? npc.magazine : '?'); } catch (eN) {}
+    } else {
+      try {
+        npc._aiCombatNote = 'chase_no_shot' +
+          ' canR=' + (npc.canRanged !== false) +
+          ' gunOk=' + chaseGunOk +
+          ' sense=' + senseOk +
+          ' eng=' + Math.floor(npc.energy || 0) +
+          ' mag=' + (npc.magazine != null ? npc.magazine : '-');
+      } catch (eN2) {}
     }
+  }
+
+  /**
+   * Combat Lab Engage — SoftBrain ctx drives fists vs pistola.
+   * Prefer shoot while inGunRange; close the gap only if out of gun band or dry.
+   */
+  function runEngageLab(npc, focus, ctx, delta, collidables, player, sense) {
+    sense = sense || {};
+    ctx = ctx || {};
+
+    // Mag seco → fists (antes del branch ranged; melee sin fists no pega a NPCs)
+    if (npc.labWeapons && typeof npc.magazine === 'number' && npc.magazine <= 0 && !npc.fistsCombat) {
+      try { promoteLabDryToFists(npc); } catch (eDry) {}
+      ctx.fists = 1;
+      ctx.canShoot = 0;
+      ctx.armed = 0;
+    }
+
+    if (ctx.fists || (typeof npc.usesFistsCombat === 'function' && npc.usesFistsCombat())) {
+      runEngageFists(npc, focus, ctx, delta, collidables, player);
+      try { separateLabPeers(npc, delta); } catch (eSep0) {}
+      try { npc._aiCombatNote = 'lab_fists'; } catch (e) {}
+      return;
+    }
+
+    if (npc.isGuarding) npc.setGuard(false);
+    try { if (typeof cancelNpcPresence === 'function') cancelNpcPresence(npc); } catch (e0) {}
+    try {
+      if (typeof syncNpcGunAlert === 'function') syncNpcGunAlert(npc, ctx.focusDist, true);
+    } catch (e1) {}
+
+    var focusDist = ctx.focusDist != null ? ctx.focusDist : 999;
+    var canShoot = !!(ctx.canShoot || (npc.labWeapons && npc.canRanged !== false &&
+      (typeof npc.magazine !== 'number' || npc.magazine > 0)));
+    var gunRange = ctx.gunRange || npc.rangedRange || 18;
+    var gunOk = !npc.holsters || !!(npc.body && npc.body.gunDrawn);
+    var strikeReach = ctx.strikeReach || npc.attackRange || 2.4;
+    var shootTarget = focus && (focus.target || focus.ref) ? (focus.target || focus.ref) : null;
+
+    if (focus && focus.pos) {
+      npc.turnTowards(focus.pos, delta, 3.2);
+    }
+    try { separateLabPeers(npc, delta); } catch (eSep1) {}
+
+    // Prefer ranged: hold band ~6–14 m, shoot on cooldown (bases: energy gate laxer).
+    var energyOk = ctx.baseFocus ? (npc.energy || 0) > 8 : (npc.energy || 0) > 15;
+    if (canShoot && gunOk && shootTarget && typeof npc.shootAt === 'function' &&
+        focusDist <= gunRange && focusDist > strikeReach * 0.85) {
+      npc.state = 'attacking';
+      npc.attackMode = 'ranged';
+      // Ease forward if far, stop if mid band
+      if (focusDist > Math.min(gunRange * 0.65, 12)) {
+        npc.input.forward = -1;
+        try { npc.smartAvoidance(collidables, player); } catch (e2) {}
+      } else {
+        npc.input.forward = 0;
+      }
+      if ((npc.attackCooldown || 0) <= 0 && energyOk) {
+        var fired = npc.shootAt(shootTarget);
+        npc.attackCooldown = Math.max(0.55, (npc.attackCooldownBase || 1.2) * 0.85);
+        npc.energy = Math.max(0, (npc.energy || 0) - (ctx.baseFocus ? 8 : 12));
+        if (fired === false || (typeof npc.magazine === 'number' && npc.magazine <= 0)) {
+          try { promoteLabDryToFists(npc); } catch (eD2) {}
+        }
+        try {
+          npc._aiCombatNote = (fired === false ? 'lab_dry' : 'lab_shot') +
+            ' d=' + focusDist.toFixed(1) + ' mag=' + (npc.magazine != null ? npc.magazine : '?');
+        } catch (e3) {}
+      } else {
+        try {
+          npc._aiCombatNote = 'lab_hold d=' + focusDist.toFixed(1) +
+            ' cd=' + (npc.attackCooldown || 0).toFixed(2) +
+            ' mag=' + (npc.magazine != null ? npc.magazine : '?');
+        } catch (e4) {}
+      }
+      return;
+    }
+
+    // Too close with ammo: backpedal / hip shot band, else fists if dry
+    if (focusDist <= strikeReach * 1.08) {
+      if (canShoot && shootTarget && typeof npc.shootAt === 'function' && (npc.attackCooldown || 0) <= 0) {
+        npc.state = 'attacking';
+        npc.attackMode = 'ranged';
+        npc.input.forward = 0;
+        try { npc.shootAt(shootTarget); } catch (eHs) {}
+        npc.attackCooldown = 0.5;
+        try { npc._aiCombatNote = 'lab_hip d=' + focusDist.toFixed(1); } catch (e5a) {}
+        return;
+      }
+      npc.state = 'attacking';
+      npc.attackMode = 'melee';
+      npc.input.forward = 0;
+      if (!npc.fistsCombat) {
+        try { promoteLabDryToFists(npc); } catch (eD3) {}
+        runEngageFists(npc, focus, ctx, delta, collidables, player);
+        return;
+      }
+      if ((npc.attackCooldown || 0) <= 0 && typeof npc.attackFocus === 'function') {
+        npc.attackFocus(focus);
+        npc.attackCooldown = npc.attackCooldownBase || 1.2;
+      }
+      try { npc._aiCombatNote = 'lab_melee d=' + focusDist.toFixed(1); } catch (e5) {}
+      return;
+    }
+
+    // Close distance (out of gun band or gun not ready)
+    npc.state = 'chasing';
+    npc.input.forward = -1;
+    try { npc.smartAvoidance(collidables, player); } catch (e6) {}
+    if (!gunOk && canShoot && npc.body && typeof npc.body.setGun === 'function') {
+      try { npc.body.setGun(true); } catch (e7) {}
+    }
+    try {
+      npc._aiCombatNote = 'lab_chase d=' + focusDist.toFixed(1) +
+        ' canShoot=' + (canShoot ? 1 : 0) + ' gunOk=' + (gunOk ? 1 : 0);
+    } catch (e8) {}
   }
 
   function runInvestigate(npc, delta, player, sense) {
@@ -259,18 +750,17 @@
     var player = world.player;
     var collidables = world.collidables;
     if (intention === 'FleeThreat') {
-      runFlee(npc, focus, delta);
+      runFleeLab(npc, focus, ctx, delta, collidables, player);
       return true;
     }
     if (intention === 'EngageThreat') {
-      if (ctx.fists || (typeof npc.usesFistsCombat === 'function' && npc.usesFistsCombat())) {
-        runEngageFists(npc, focus, ctx, delta, collidables, player);
-      } else {
-        runEngageHostile(npc, focus, ctx, delta, collidables, player, world.sense);
-      }
+      // Clear flee latch timer when re-engaging
+      try { npc._labFleeT = 0; } catch (e) {}
+      runEngageLab(npc, focus, ctx, delta, collidables, player, world.sense || {});
       return true;
     }
     runWander(npc, delta, collidables, player, {});
+    try { separateLabPeers(npc, delta); } catch (eW) {}
     return true;
   }
 
@@ -352,10 +842,19 @@
         if (typeof hiveShouldReturnHomeWounded === 'function' && hiveShouldReturnHomeWounded(npc) &&
             typeof hiveForceReturnHomeWounded === 'function') {
           hiveForceReturnHomeWounded(npc);
+        } else if (typeof hiveSoftBrainRecoilHome === 'function' && hiveSoftBrainRecoilHome(npc)) {
+          // Paso C: SoftBrain Alert owns the walk home
         } else if (typeof hiveForceReturnHomeLeash === 'function') {
           hiveForceReturnHomeLeash(npc);
         }
       } catch (e) {}
+      try {
+        if (FPSAI.alert && FPSAI.alert.isAlerting(npc) &&
+            FPSAI.alert.stepAlert(npc, { player: player, collidables: collidables }, delta)) {
+          npc.baseHunt = null;
+          return true;
+        }
+      } catch (eAl) {}
       runHiveDutyOrder(npc, delta, player);
       npc.baseHunt = null;
       return true;
@@ -370,14 +869,24 @@
         runHiveDutyOrder(npc, delta, player);
         return true;
       }
+      try {
+        if (FPSAI.combat && typeof FPSAI.combat.clearAlertForEngage === 'function') {
+          FPSAI.combat.clearAlertForEngage(npc);
+        }
+      } catch (eClr) {}
       runEngageHostile(npc, focus, ctx, delta, collidables, player, sense);
-      // If engage tried to flee, force home instead
+      // Paso D: panic flee → home-biased SoftBrain flee (same as hostile), wounded stays hard
       if (npc.state === 'fleeing') {
-        npc.state = 'wandering';
         try {
-          if (typeof hiveForceReturnHomeWounded === 'function') hiveForceReturnHomeWounded(npc);
-          else if (typeof hiveForceReturnHomeLeash === 'function') hiveForceReturnHomeLeash(npc);
-        } catch (e3) {}
+          if (typeof hiveShouldReturnHomeWounded === 'function' && hiveShouldReturnHomeWounded(npc) &&
+              typeof hiveForceReturnHomeWounded === 'function') {
+            hiveForceReturnHomeWounded(npc);
+          } else {
+            runFlee(npc, focus, delta);
+          }
+        } catch (e3) {
+          runFlee(npc, focus, delta);
+        }
       }
       npc.baseHunt = null;
       return true;
@@ -411,8 +920,42 @@
     if (FPSAI.context && typeof FPSAI.context.ensurePlazaBrowse === 'function') {
       return FPSAI.context.ensurePlazaBrowse(npc);
     }
-    if (!npc._plaza) npc._plaza = { poiId: null, lookT: 0, cd: 0, heatGiven: false };
+    if (!npc._plaza) npc._plaza = { poiId: null, lookT: 0, cd: 0, heatGiven: false, lingerSit: false };
     return npc._plaza;
+  }
+
+  /** Paso B: shared Alert recoil via FPSAI.alert. */
+  function seedCivilianRecoil(npc, ctx) {
+    ctx = ctx || {};
+    try {
+      if (FPSAI.alert && typeof FPSAI.alert.beginAlert === 'function') {
+        FPSAI.alert.beginAlert(npc, {
+          mode: 'recoil',
+          threatPos: ctx.threatPos || null,
+          duration: 2.6 + Math.random() * 0.8
+        });
+        return;
+      }
+    } catch (e) {}
+  }
+
+  function runNpcAlert(npc, world, delta) {
+    world = world || {};
+    var ctx = world.context || {};
+    try {
+      if (FPSAI.alert && FPSAI.alert.isAlerting(npc) && FPSAI.alert.stepAlert(npc, world, delta)) {
+        return true;
+      }
+      if (FPSAI.alert && typeof FPSAI.alert.beginAlert === 'function') {
+        FPSAI.alert.beginAlert(npc, {
+          mode: 'recoil',
+          threatPos: ctx.threatPos || null
+        });
+        if (FPSAI.alert.stepAlert(npc, world, delta)) return true;
+      }
+    } catch (e) {}
+    seedCivilianRecoil(npc, ctx);
+    return runCivilianWander(npc, world, delta);
   }
 
   function runBrowsePoi(npc, world, delta) {
@@ -428,14 +971,14 @@
       return true;
     }
 
-    // Threat mid-browse: abort, short cooldown
+    // Threat mid-browse: abort → shared Alert recoil
     if (ctx.threatNear) {
       plaza.lookT = 0;
       plaza.poiId = null;
       plaza.cd = Math.max(plaza.cd || 0, 4);
       plaza.heatGiven = false;
-      runWander(npc, delta, collidables, player, { turnScale: 1.8, allowBack: false });
-      return true;
+      plaza.lingerSit = false;
+      return runNpcAlert(npc, world, delta);
     }
 
     if (plaza.poiId !== poiId) {
@@ -480,6 +1023,11 @@
         plaza.poiId = null;
         plaza.cd = 8 + Math.random() * 6;
         plaza.heatGiven = false;
+        // After browse: chance to linger / sit (plaza life)
+        var sitB = npc.sitBias != null ? npc.sitBias : 1;
+        if (Math.random() < 0.42 * Math.min(1.4, sitB)) {
+          plaza.lingerSit = true;
+        }
       }
       return true;
     }
@@ -511,14 +1059,74 @@
     return true;
   }
 
+  /** Soft mutual wave between plaza townies (gesture only — no dialog). */
+  function runCivilianPeerGesture(npc, ctx, delta) {
+    ctx = ctx || {};
+    if (!ctx.peerPos) return false;
+    if (!npc._civSocial) npc._civSocial = { peerCd: 0, peerId: null };
+    if ((npc._civSocial.peerCd || 0) > 0) return false;
+
+    npc.input.forward = 0;
+    npc.input.backward = 0;
+    npc.input.left = 0;
+    npc.input.right = 0;
+    npc.state = 'idle';
+    try {
+      if (typeof npc.turnTowards === 'function') npc.turnTowards(ctx.peerPos, delta, 2.4);
+    } catch (eFace) {}
+
+    var waved = false;
+    try {
+      if (npc.body && typeof npc.body.playEmote === 'function') {
+        waved = !!npc.body.playEmote('wave');
+      }
+    } catch (eEm) {}
+
+    // Soft invite: peer faces back and waves if their peerCd is free
+    try {
+      if (typeof npcs !== 'undefined' && npcs && ctx.peerId != null) {
+        for (var i = 0; i < npcs.length; i++) {
+          var peer = npcs[i];
+          if (!peer || peer === npc || !(peer.health > 0)) continue;
+          var id = peer.eid != null ? peer.eid : peer.id;
+          if (id !== ctx.peerId) continue;
+          if (!peer._civSocial) peer._civSocial = { peerCd: 0, peerId: null };
+          if ((peer._civSocial.peerCd || 0) > 0) break;
+          try {
+            if (typeof peer.turnTowards === 'function' && npc.container) {
+              peer.turnTowards(npc.container.position, delta, 2.2);
+            }
+          } catch (ePFace) {}
+          try {
+            if (peer.body && typeof peer.body.playEmote === 'function') {
+              peer.body.playEmote('wave');
+            }
+          } catch (ePEm) {}
+          peer._civSocial.peerCd = 7 + Math.random() * 5;
+          peer._civSocial.peerId = npc.eid != null ? npc.eid : npc.id;
+          break;
+        }
+      }
+    } catch (ePeer) {}
+
+    npc._civSocial.peerCd = 8 + Math.random() * 6;
+    npc._civSocial.peerId = ctx.peerId;
+    return waved || true;
+  }
+
   function runNpcCivilianIntention(npc, intention, world, delta) {
     world = world || {};
     var player = world.player;
     var collidables = world.collidables;
+    var ctx = world.context || {};
 
     // Never combat as civilian
     if (npc.isGuarding) {
       try { npc.setGuard(false); } catch (e) {}
+    }
+
+    if (intention === 'Alert') {
+      return runNpcAlert(npc, world, delta);
     }
 
     if (intention === 'BrowsePoi') {
@@ -529,8 +1137,15 @@
       var busy = false;
       try {
         if (typeof tickNpcWorkMime === 'function') busy = !!tickNpcWorkMime(npc, delta);
-        if (!busy && typeof maybeStartNpcWorkMime === 'function') {
-          if (maybeStartNpcWorkMime(npc) && typeof tickNpcWorkMime === 'function') {
+        if (!busy) {
+          var started = false;
+          if (ctx.stallPos && typeof startNpcStallMime === 'function') {
+            started = !!startNpcStallMime(npc, ctx.stallPos.x, ctx.stallPos.y, ctx.stallPos.z);
+          }
+          if (!started && typeof maybeStartNpcWorkMime === 'function') {
+            started = !!maybeStartNpcWorkMime(npc);
+          }
+          if (started && typeof tickNpcWorkMime === 'function') {
             busy = !!tickNpcWorkMime(npc, delta);
           }
         }
@@ -542,6 +1157,10 @@
       // fall through to presence / wander if mime did not start
     }
 
+    if (intention === 'Emote' && ctx.peerWaveClose && ctx.peerPos) {
+      if (runCivilianPeerGesture(npc, ctx, delta)) return true;
+    }
+
     if (intention === 'Emote' || intention === 'Sit' || intention === 'Work') {
       var sitHold = false;
       try {
@@ -551,6 +1170,12 @@
           sitHold = !!updateNpcPresence(npc, player, delta);
         }
       } catch (e3) {}
+      if (intention === 'Sit') {
+        try {
+          var plz = plazaOf(npc);
+          if (plz) plz.lingerSit = false;
+        } catch (eLs) {}
+      }
       if (sitHold || intention === 'Sit' || intention === 'Emote') {
         if (sitHold) {
           npc.input.forward = 0;
@@ -560,20 +1185,29 @@
           npc.state = 'idle';
         } else if (intention === 'Emote') {
           npc.state = 'idle';
+        } else if (intention === 'Sit') {
+          // Nudge sit emote once if presence didn't hold yet
+          try {
+            if (npc.body && typeof npc.body.playEmote === 'function' &&
+                !(typeof npc.body.isEmoting === 'function' && npc.body.isEmoting())) {
+              npc.body.playEmote('sit');
+            }
+          } catch (eSit) {}
+          npc.input.forward = 0;
+          npc.input.backward = 0;
+          npc.state = 'idle';
         }
         return true;
       }
     }
 
-    // Wander + soft gaze via presence (non-holding)
-    if (npc.state === 'idle') npc.state = 'wandering';
-    runWander(npc, delta, collidables, player, { turnScale: 1.6, allowBack: false });
-    try {
-      if (typeof updateNpcPresence === 'function') {
-        updateNpcPresence(npc, player, delta);
-      }
-    } catch (e4) {}
-    return true;
+    // Threat without Alert intention: still use shared Alert
+    if (ctx.threatNear) {
+      return runNpcAlert(npc, world, delta);
+    }
+
+    // Short reposition wander (not endless SoftBrain drive)
+    return runCivilianWander(npc, world, delta);
   }
 
   FPSAI.actions = FPSAI.actions || {};
@@ -581,6 +1215,8 @@
     runNpcLabIntention: runNpcLabIntention,
     runNpcHostileIntention: runNpcHostileIntention,
     runNpcHiveIntention: runNpcHiveIntention,
-    runNpcCivilianIntention: runNpcCivilianIntention
+    runNpcCivilianIntention: runNpcCivilianIntention,
+    promoteLabDryToFists: promoteLabDryToFists,
+    separateLabPeers: separateLabPeers
   };
 })(typeof window !== 'undefined' ? window : this);

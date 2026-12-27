@@ -1339,6 +1339,12 @@ class Inventory {
     // ---------- Cinturón / atajos ----------
     quickSelect(slotIndex) {
         if (slotIndex < 0 || slotIndex >= this.quickSlots.length) return;
+        try {
+            if (typeof isGremioBeltLocked === 'function' && isGremioBeltLocked()) {
+                this._notify('Cinturón cerrado · lab a piñas');
+                return;
+            }
+        } catch (eLock) {}
         const item = this.quickSlots[slotIndex];
         if (!item) {
             this.unequipItem();

@@ -899,6 +899,34 @@ function loadLevel(id, opts) {
         }
       } catch (e) {}
     }
+    // Vuelta del gremio (hard reload capital): perfil + toast pendientes.
+    if (!isLab) {
+      try {
+        var gProfRaw = sessionStorage.getItem('gremioLabInvProfile');
+        if (gProfRaw && player && player.inventory && typeof player.inventory.applyProfile === 'function') {
+          sessionStorage.removeItem('gremioLabInvProfile');
+          player.inventory.applyProfile(JSON.parse(gProfRaw));
+          try { player.inventory.updateQuickSlotUI(); } catch (eQui) {}
+          try {
+            if (typeof player.updateToolModelVisibility === 'function') player.updateToolModelVisibility();
+          } catch (eVis) {}
+          try { if (typeof player.updateToolHUD === 'function') player.updateToolHUD(); } catch (eHud) {}
+        }
+      } catch (eGremioInv) {}
+      try {
+        var gToast = sessionStorage.getItem('gremioLabReturnToast');
+        if (gToast) {
+          sessionStorage.removeItem('gremioLabReturnToast');
+          setTimeout(function () {
+            try {
+              if (typeof lvToast === 'function') {
+                lvToast(gToast === 'win' ? 'Volviste a la plaza · gremio OK' : 'Volviste a la plaza');
+              }
+            } catch (eToast) {}
+          }, 700);
+        }
+      } catch (eGremioToast) {}
+    }
 
     LEVEL.current = def.id;
     try { if (typeof netSetLevel === 'function') netSetLevel(def.id); } catch (e) {}
@@ -1209,7 +1237,10 @@ function showTutorialReward() {
 
   const row = document.createElement('div');
   row.className = 'rg-menubtns';
-  row.appendChild(lvBtn('▶ Continuar (La Grieta)', 'rg-btn-primary', function () { play('mundo-1'); }));
+  row.appendChild(lvBtn('▶ Continuar (La Grieta)', 'rg-btn-primary', function () {
+    m.style.display = 'none';
+    launchModoLaGrieta({ from: 'modos' });
+  }));
   row.appendChild(lvBtn('🗺 Mis mundos', '', function () {
     m.style.display = 'none';
     isGamePaused = true;
@@ -1450,6 +1481,15 @@ function motherDeploy() {
   if (LEVEL.current && !LEVEL.loading) {
     try { if (typeof lockPointer === 'function') lockPointer(); } catch (e) {}
     return;
+  }
+  // Sin cuadrante en URL: capital del bando (no campaña pelada).
+  try {
+    if (typeof launchModoLaGrieta === 'function') {
+      launchModoLaGrieta({ from: 'modos' });
+      return;
+    }
+  } catch (eCap) {
+    console.error('motherDeploy capital', eCap);
   }
   try { playLevel(soloStartLevelId()); } catch (e) {
     console.error('motherDeploy', e);
@@ -1747,9 +1787,9 @@ function renderModeListItem(parent, icon, label, blurb, onClick, locked) {
 function renderModosFamily(body) {
   const list = document.createElement('div');
   list.className = 'rg-mode-list';
-  renderModeListItem(list, '▶', 'Modo La Grieta', 'Campaña / jugar solo · demo de supervivencia.', function () {
+  renderModeListItem(list, '▶', 'Modo La Grieta', 'Capital de tu bando · mismo path que JUGAR.', function () {
     LEVEL.awaitingDeploy = false;
-    playLevel(soloStartLevelId(), { holdAtMenu: false });
+    launchModoLaGrieta({ from: 'modos' });
   });
   renderModeListItem(list, '🎓', 'Tutorial', 'Repetir el aprendizaje básico.', function () {
     LEVEL.awaitingDeploy = false;
@@ -2512,6 +2552,146 @@ function soloStartLevelId() {
   return 'mundo-1';
 }
 
+/** Bando para lanzar capital (mismo criterio que site JUGAR / gremio return). */
+function resolveFactionKeyForCapital() {
+  function norm(k) {
+    if (!k) return null;
+    try {
+      if (typeof LaGrietaFactions !== 'undefined' && LaGrietaFactions && LaGrietaFactions.normalize) {
+        return LaGrietaFactions.normalize(k) || null;
+      }
+    } catch (e) {}
+    var s = String(k).trim();
+    if (s === 'peronia' || s === 'chetoslovakia' || s === 'franjaDegrassa') return s;
+    if (s === 'red') return 'peronia';
+    if (s === 'blue') return 'chetoslovakia';
+    if (s === 'yellow') return 'franjaDegrassa';
+    return null;
+  }
+  try {
+    var p = new URLSearchParams(window.location.search);
+    var fromUrl = norm(p.get('owner') || p.get('tileOwner') || p.get('devFaction') || p.get('faction'));
+    if (fromUrl) return fromUrl;
+  } catch (e0) {}
+  try {
+    var dev = window.LaGrietaDevAuth;
+    if (dev && typeof dev.getAlignment === 'function') {
+      var a = norm(dev.getAlignment());
+      if (a) return a;
+    }
+  } catch (e1) {}
+  try {
+    if (typeof getPlayerFaction === 'function') {
+      var band = norm(getPlayerFaction());
+      if (band) return band;
+    }
+  } catch (e2) {}
+  try {
+    var rawPos = localStorage.getItem('lagrieta_lastpos_v1');
+    if (rawPos) {
+      var pos = JSON.parse(rawPos);
+      var o = pos && norm(pos.owner);
+      if (o) return o;
+    }
+  } catch (e3) {}
+  return 'franjaDegrassa';
+}
+
+/**
+ * Modo La Grieta / Continuar: capital del bando (34-host), no playLevel('mundo-1') pelado.
+ * Mismo bootstrap que site JUGAR y Volver a la plaza del gremio.
+ */
+function launchModoLaGrieta(opts) {
+  opts = opts || {};
+  var fromTag = opts.from || 'modos';
+  var F = (typeof LaGrietaFactions !== 'undefined') ? LaGrietaFactions : null;
+  var faction = resolveFactionKeyForCapital();
+  var params = (F && typeof F.playParamsForCapital === 'function')
+    ? F.playParamsForCapital(faction)
+    : null;
+  if (!params || !params.quadrant) {
+    try {
+      if (typeof lvToast === 'function') lvToast('No hay capital para el bando');
+    } catch (eT) {}
+    return false;
+  }
+  // Reanudar última posición de cuadrante (espejo site openGame).
+  try {
+    var savedPos = null;
+    var rawPos = localStorage.getItem('lagrieta_lastpos_v1');
+    if (rawPos) savedPos = JSON.parse(rawPos);
+    if (savedPos && savedPos.mode === 'quadrant' && savedPos.quadrantId &&
+        (!savedPos.ts || (Date.now() - savedPos.ts) < 30 * 24 * 3600 * 1000)) {
+      params = Object.assign({}, params, {
+        quadrant: savedPos.quadrantId,
+        tile: savedPos.tile != null ? savedPos.tile : params.tile,
+        px: savedPos.x,
+        pz: savedPos.z,
+        py: savedPos.y,
+        pyaw: savedPos.yaw
+      });
+      if (savedPos.owner) params.owner = savedPos.owner;
+      if (savedPos.place) params.place = savedPos.place;
+      else delete params.place;
+    }
+  } catch (ePos) {}
+
+  // Ya en ese cuadrante con host: solo desplegar (sin reload).
+  try {
+    var cur = new URLSearchParams(window.location.search);
+    var sameQ = cur.get('quadrant') && String(cur.get('quadrant')) === String(params.quadrant);
+    if (sameQ && window.__lagrietaQuadrantMode && LEVEL && LEVEL.current === 'mundo-1' &&
+        !LEVEL.loading) {
+      LEVEL.awaitingDeploy = false;
+      try { hideMainMenu(); } catch (eH) {}
+      try { isGamePaused = false; } catch (eP) {}
+      try {
+        if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
+      } catch (ePm) {}
+      try { if (typeof lockPointer === 'function') lockPointer(); } catch (eL) {}
+      try {
+        if (typeof lvToast === 'function') lvToast('📍 ' + motherSessionTitle());
+      } catch (eToast) {}
+      return true;
+    }
+  } catch (eSame) {}
+
+  try {
+    var u = new URL(window.location.href);
+    ['owner', 'region', 'place', 'mode', 'session', 'arrive', 'tile', 'resume', 'from',
+      'px', 'pz', 'py', 'pyaw', 'quadrant', 'tileOwner'].forEach(function (k) {
+      u.searchParams.delete(k);
+    });
+    Object.keys(params).forEach(function (k) {
+      if (params[k] != null && params[k] !== '') u.searchParams.set(k, String(params[k]));
+    });
+    u.searchParams.set('resume', '1');
+    u.searchParams.set('from', fromTag);
+    // Conservar / reinyectar betatest local.
+    try {
+      var curQ = new URLSearchParams(window.location.search);
+      if (curQ.get('devAuth') === '1' || (window.LaGrietaDevAuth && window.LaGrietaDevAuth.isActive &&
+          window.LaGrietaDevAuth.isActive())) {
+        u.searchParams.set('devAuth', '1');
+        u.searchParams.set('devFaction', faction);
+      } else if (curQ.get('devAuth')) {
+        u.searchParams.set('devAuth', curQ.get('devAuth'));
+        if (curQ.get('devFaction')) u.searchParams.set('devFaction', curQ.get('devFaction'));
+      }
+    } catch (eDev) {}
+    try { window.__fpsLeaving = true; } catch (eLeave) {}
+    try { LEVEL.awaitingDeploy = false; } catch (eAd) {}
+    location.assign(u.toString());
+    return true;
+  } catch (eAssign) {
+    console.error('launchModoLaGrieta', eAssign);
+    try {
+      if (typeof lvToast === 'function') lvToast('No se pudo abrir la capital');
+    } catch (eT2) {}
+    return false;
+  }
+}
+
 // ¿Llegamos a mitad de sesión in-FPS? (puerta entre cuadrantes / resume)
 // En ese caso NO reabrir el menú madre: el jugador ya estaba jugando.
 function fpsShouldResumeInWorld() {
@@ -2522,7 +2702,7 @@ function fpsShouldResumeInWorld() {
     if (arrive === 'north' || arrive === 'south' || arrive === 'east' || arrive === 'west') return true;
     if (params.get('resume') === '1') return true;
     var from = (params.get('from') || '').toLowerCase();
-    if (from === 'door' || from === 'fps-map' || from === 'fps') return true;
+    if (from === 'door' || from === 'fps-map' || from === 'fps' || from === 'gremio' || from === 'modos') return true;
   } catch (e) {}
   return false;
 }
@@ -2722,8 +2902,9 @@ function initLevels() {
     }
   });
   registerLevel({
-    id: 'combat_lab', name: 'Combat Lab', kind: 'lab', size: 40,
-    spawn: { x: 0, z: 0, rot: Math.PI }, resetInventory: true, env: 'day',
+    id: 'combat_lab', name: 'Combat Lab', kind: 'lab', size: 60,
+    // 1v1 cerca del centro — config elige modo al entrar
+    spawn: { x: 5, z: 0, rot: Math.PI }, resetInventory: true, env: 'day',
     doors: {},
     build: function (def) {
       if (typeof buildCombatLabLevel === 'function') buildCombatLabLevel(def);

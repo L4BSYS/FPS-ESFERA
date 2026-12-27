@@ -203,8 +203,10 @@
           super.update(delta, collidables);
 
           // Belt: tentacles never leave the arena square (wall cull bugs / south gap).
+          // Civilians get the same hard belt so SoftBrain wander can't walk them off the map.
           try {
-              if (this.factionAnchorId != null && typeof hiveArenaHalf === 'function') {
+              const needsArenaBelt = (this.factionAnchorId != null) || this.civilian === true || this.isHostile === false;
+              if (needsArenaBelt && typeof hiveArenaHalf === 'function') {
                   const h = hiveArenaHalf();
                   const p = this.container.position;
                   let clamped = false;
@@ -221,7 +223,8 @@
                       this.input.right = 0;
                       // Soft leash home if they kissed the wall
                       try {
-                          if (typeof hiveForceReturnHomeLeash === 'function' &&
+                          if (this.factionAnchorId != null &&
+                              typeof hiveForceReturnHomeLeash === 'function' &&
                               typeof hiveIsLeashHome === 'function' &&
                               !hiveIsLeashHome(this) &&
                               typeof hiveIsHuntOrder === 'function' &&
@@ -229,6 +232,15 @@
                               hiveForceReturnHomeLeash(this);
                           }
                       } catch (eL) {}
+                      // SoftBrain home: face home after kissing the arena rim
+                      try {
+                          const home = this._home || this._plazaHome;
+                          if (home && (this.civilian || this.isHostile === false || this.factionAnchorId != null)) {
+                              const hx = home.x;
+                              const hz = home.z;
+                              this.container.rotation.y = Math.atan2(hx - p.x, hz - p.z);
+                          }
+                      } catch (eCivBelt) {}
                   }
               }
           } catch (eClamp) {}
@@ -460,6 +472,23 @@
                       target.updateStatsHUD();
                       if (target.health <= 0) showGameOver();
                   }
+              } else if (target && target !== this && target.health != null && target.health > 0) {
+                  // NPC↔NPC melee (lab dry-mag / non-fists fallback)
+                  const dmg = this.attackDamage || 8;
+                  if (typeof target.takeDamage === 'function') {
+                      target.takeDamage(dmg, {
+                          heavy: dmg >= 12,
+                          from: this.container ? this.container.position : null,
+                          fromNpc: this
+                      });
+                  } else {
+                      target.health = Math.max(0, target.health - dmg);
+                      try {
+                          if (typeof target.applyDamageEffect === 'function') {
+                              target.applyDamageEffect({ heavy: dmg >= 12 });
+                          }
+                      } catch (eNpcHit) {}
+                  }
               }
           } else if (this.canRanged !== false && this.attackMode === 'ranged' &&
                      this.rangedRange > 0 && distanceToTarget <= this.rangedRange) {
@@ -469,6 +498,26 @@
 
       shootAt(target) {
           try {
+              // Combat Lab Armas (y cualquier NPC con magazine numérico): 1 cargador, sin refill.
+              if (typeof this.magazine === 'number') {
+                  if (this.magazine <= 0) {
+                      this.attackMode = 'melee';
+                      if (this.labWeapons) {
+                          this.canRanged = false;
+                          try {
+                              if (typeof FPSAI !== 'undefined' && FPSAI.actions && FPSAI.actions.npc &&
+                                  typeof FPSAI.actions.npc.promoteLabDryToFists === 'function') {
+                                  FPSAI.actions.npc.promoteLabDryToFists(this);
+                              } else if (!this.fistsCombat && typeof enableFistsCombat === 'function') {
+                                  enableFistsCombat(this, { meleeOnly: true, guardChance: 0.28 });
+                              } else {
+                                  this.fistsCombat = true;
+                              }
+                          } catch (eDry) { this.fistsCombat = true; }
+                      }
+                      return false;
+                  }
+              }
               const muzzlePos = this.container.position.clone();
               muzzlePos.y += this.height * 0.4;
               const targetPos = target.container.position.clone();
@@ -489,9 +538,17 @@
               bullet.lifetime = Math.min(bullet.lifetime, 3);
               bullet.mesh.material.color.setHex(0xff3333);
               bullet.mesh.material.emissive.setHex(0xff0000);
+              if (typeof this.magazine === 'number' && this.magazine > 0) {
+                  this.magazine -= 1;
+                  if (this.magazine <= 0) {
+                      this.attackMode = 'melee';
+                      if (this.labWeapons) this.canRanged = false;
+                  }
+              }
               try { playSoundAt('enemy_shot', muzzlePos, { gain: 0.9, maxDist: 55 }); } catch (e) {}
               try { this.emitNoise(0.7); } catch (e) {}
-          } catch (e) { console.error('NPC shoot failed:', e); }
+              return true;
+          } catch (e) { console.error('NPC shoot failed:', e); return false; }
       }
 
       selectFocus(player) {

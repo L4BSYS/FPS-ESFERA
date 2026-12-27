@@ -44,7 +44,66 @@
       npc.canRanged = false;
       npc.rangedRange = 0;
     } catch (e2) {}
+    if (opts.homeX != null && opts.homeZ != null) {
+      attachPlazaHome(npc, opts.homeX, opts.homeZ, opts.homeRadius);
+    }
     return npc;
+  }
+
+  /**
+   * Soft plaza home for capital townies (Paso A: writes unified _home).
+   * Origin = hub/gov door when known, else market. Generous radius.
+   */
+  function defaultPlazaHomeRadius() {
+    try {
+      if (typeof hiveArenaHalf === 'function') {
+        return Math.max(28, Math.min(42, hiveArenaHalf() * 0.78));
+      }
+    } catch (e) {}
+    return 36;
+  }
+
+  function attachPlazaHome(npc, x, z, radius) {
+    if (!npc) return null;
+    var r = radius != null ? radius : defaultPlazaHomeRadius();
+    try {
+      if (FPSAI.softBrain && typeof FPSAI.softBrain.attachHome === 'function') {
+        return FPSAI.softBrain.attachHome(npc, {
+          x: x || 0,
+          z: z || 0,
+          radius: r,
+          kind: 'plaza',
+          refId: null
+        });
+      }
+    } catch (e) {}
+    // Fallback if softBrain missing
+    var home = { x: x || 0, z: z || 0, radius: r, kind: 'plaza', refId: null };
+    npc._home = home;
+    npc._plazaHome = home;
+    return home;
+  }
+
+  /** 0 = at/past rim, 1 = plenty of room inside home. */
+  function plazaHomeEdge(npc) {
+    try {
+      if (FPSAI.softBrain && typeof FPSAI.softBrain.homeEdge === 'function') {
+        return FPSAI.softBrain.homeEdge(npc);
+      }
+    } catch (e) {}
+    var home = (FPSAI.softBrain && FPSAI.softBrain.getHome)
+      ? FPSAI.softBrain.getHome(npc)
+      : (npc && (npc._home || npc._plazaHome));
+    if (!home || !npc.container) return 1;
+    var dx = npc.container.position.x - home.x;
+    var dz = npc.container.position.z - home.z;
+    var d = Math.sqrt(dx * dx + dz * dz);
+    var r = home.radius || 36;
+    if (r <= 1) return 0;
+    var room = (r - d) / r;
+    if (room <= 0) return 0;
+    if (room >= 1) return 1;
+    return room;
   }
 
   function usesNpcCivilianProfile(npc) {
@@ -100,6 +159,18 @@
         if (pl.cd > 0) pl.cd -= delta || 0;
       }
     } catch (eCd) {}
+    // Peer-gesture cooldown
+    try {
+      if (npc._civSocial && npc._civSocial.peerCd > 0) {
+        npc._civSocial.peerCd -= delta || 0;
+      }
+    } catch (ePeerCd) {}
+    // Wander hold/cd tick only while not actively walking a leg (runner owns hold)
+    try {
+      if (FPSAI.context && FPSAI.context.ensurePlazaWander) {
+        FPSAI.context.ensurePlazaWander(npc);
+      }
+    } catch (eW) {}
 
     npc._aiTickAcc = (npc._aiTickAcc || 0) + (delta || 0);
     var due = npc._aiTickAcc >= 0.2 || !npc._aiDecision;
@@ -111,7 +182,8 @@
       npc._aiDecision = decision;
       try {
         if (FPSAI.softBrain && FPSAI.softBrain.sampleFaunaSteer) {
-          FPSAI.softBrain.sampleFaunaSteer(npc, {}, { blend: 0.3 });
+          var edge = plazaHomeEdge(npc);
+          FPSAI.softBrain.sampleFaunaSteer(npc, { edge: edge }, { blend: 0.3 });
           if (FPSAI.softBrain.syncBrainOutFromSteer) {
             FPSAI.softBrain.syncBrainOutFromSteer(npc);
           }
@@ -135,8 +207,25 @@
       }
     } catch (e3) {}
 
-    // Mid-step threat aborts sticky browse
-    if (ctx.threatNear && intention === 'BrowsePoi') intention = 'Wander';
+    // Mid-step threat → shared Alert (Paso B)
+    if (ctx.threatNear && intention !== 'Alert') {
+      intention = 'Alert';
+    }
+    try {
+      if (FPSAI.alert && FPSAI.alert.isAlerting(npc) && !ctx.threatNear) {
+        // Finish active alert step even if threat cleared this tick
+        if (intention === 'Wander' || intention === 'BrowsePoi') intention = 'Alert';
+      }
+    } catch (eAl) {}
+
+    // Outside SoftBrain home: drop browse/work and walk back (soft leash)
+    try {
+      var hasHome = !!(npc._home || npc._plazaHome);
+      if (hasHome && plazaHomeEdge(npc) < 0.12 &&
+          intention !== 'Emote' && intention !== 'Sit') {
+        intention = 'Wander';
+      }
+    } catch (eHome) {}
 
     var ok = FPSAI.actions.npc.runNpcCivilianIntention(npc, intention, {
       player: player,
@@ -145,7 +234,8 @@
     }, delta);
 
     var loco = 'wander';
-    if (intention === 'Work') loco = 'work';
+    if (intention === 'Alert') loco = 'flee';
+    else if (intention === 'Work') loco = 'work';
     else if (intention === 'Sit' || intention === 'Emote') loco = 'idle';
     else if (intention === 'BrowsePoi' && npc._plaza && npc._plaza.lookT > 0) loco = 'idle';
     syncLoco(npc, loco);
@@ -191,11 +281,17 @@
     }
     if (!base) return [];
 
+    // Plaza home: prefer hub/gov door origin (generous leash), else market
+    var homeX = opts.homeX != null ? opts.homeX : base.x;
+    var homeZ = opts.homeZ != null ? opts.homeZ : base.z;
+    var homeRadius = opts.homeRadius != null ? opts.homeRadius : defaultPlazaHomeRadius();
+
     var out = [];
     var flavors = ['slim', 'normie', 'normie_blue', 'tank'];
     for (var i = 0; i < count; i++) {
       var ang = (i / count) * Math.PI * 2 + 0.4;
-      var rad = 4.5 + (i % 2) * 1.2;
+      // Tight ring so peer gestures can fire before they wander apart
+      var rad = 2.8 + (i % 2) * 0.7;
       var x = base.x + Math.cos(ang) * rad;
       var z = base.z + Math.sin(ang) * rad;
       var npc = null;
@@ -210,7 +306,12 @@
       } catch (eSp) { npc = null; }
       if (!npc) continue;
       try {
-        makeNpcCivilian(npc, { curiosityBias: npc.curiosityBias });
+        makeNpcCivilian(npc, {
+          curiosityBias: npc.curiosityBias,
+          homeX: homeX,
+          homeZ: homeZ,
+          homeRadius: homeRadius
+        });
       } catch (eCiv) {}
       // Ensure not a hive tentacle
       try {
@@ -220,6 +321,7 @@
         npc.civilian = true;
         if (faction && typeof applyNpcFaction === 'function') applyNpcFaction(npc, faction);
         else if (faction) npc.faction = faction;
+        attachPlazaHome(npc, homeX, homeZ, homeRadius);
       } catch (eClr) {}
       out.push(npc);
     }
@@ -259,7 +361,20 @@
         }
       }
     } catch (eIdem) {}
-    var spawned = spawnPlazaTowniesNearMarket(market, { faction: faction, count: opts.count != null ? opts.count : 3 });
+    var homeX = null;
+    var homeZ = null;
+    try {
+      if (placed.hubOrigin) {
+        homeX = placed.hubOrigin.x;
+        homeZ = placed.hubOrigin.z;
+      }
+    } catch (eHub) {}
+    var spawned = spawnPlazaTowniesNearMarket(market, {
+      faction: faction,
+      count: opts.count != null ? opts.count : 3,
+      homeX: homeX,
+      homeZ: homeZ
+    });
     try { market.userData._plazaTowniesSpawned = true; } catch (eMark) {}
     return spawned;
   }
@@ -270,14 +385,19 @@
     step: stepNpcCivilian,
     uses: usesNpcCivilianProfile,
     makeCivilian: makeNpcCivilian,
+    attachPlazaHome: attachPlazaHome,
+    plazaHomeEdge: plazaHomeEdge,
     spawnPlazaTowniesNearMarket: spawnPlazaTowniesNearMarket,
     onCapitalHubPlaced: onCapitalHubPlaced
   };
+  // Paso E: migration alias — same Life SoftBrain engine (plaza + tile house)
+  FPSAI.profiles.npcLife = FPSAI.profiles.npcCivilian;
 
   FPSAI.capital = FPSAI.capital || {};
   FPSAI.capital.onHubPlaced = onCapitalHubPlaced;
 
   // Global helper for spawns / creator
   global.makeNpcCivilian = makeNpcCivilian;
+  global.attachPlazaHome = attachPlazaHome;
   global.spawnPlazaTowniesNearMarket = spawnPlazaTowniesNearMarket;
 })(typeof window !== 'undefined' ? window : this);

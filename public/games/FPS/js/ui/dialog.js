@@ -558,6 +558,39 @@
           openMarket(faction);
         }
       }
+      if (String(action).indexOf('gremioLab:') === 0) {
+        var gMode = String(action).slice('gremioLab:'.length) || '1v1_melee';
+        try { closeDialog(); } catch (eClose) {}
+        function launchGremio() {
+          if (typeof startGremioLabMatch === 'function') {
+            startGremioLabMatch(gMode);
+            return;
+          }
+          // Último recurso si la fase lab no expuso la API
+          try { global.__gremioMatchPending = gMode; } catch (eP) {}
+          if (typeof playLevel === 'function') {
+            playLevel('combat_lab', { holdAtMenu: false, preserveInventory: true, gremioMatch: gMode });
+          } else {
+            toast('El gremio todavía no cargó. Probá desde el menú ⚔ Combat Lab.');
+          }
+        }
+        try {
+          if (typeof startGremioLabMatch === 'function') {
+            launchGremio();
+          } else if (typeof FPS !== 'undefined' && typeof FPS.ensureForLevel === 'function') {
+            toast('Cargando jaula del gremio…');
+            FPS.ensureForLevel('combat_lab').then(launchGremio).catch(function (err) {
+              try { console.warn('gremio ensure', err); } catch (e) {}
+              toast('No se pudo cargar la jaula del gremio.');
+            });
+          } else {
+            launchGremio();
+          }
+        } catch (eG) {
+          toast('No se pudo abrir la jaula del gremio.');
+        }
+        return;
+      }
       if (String(action).indexOf('openVentanilla:') === 0) {
         var ventFaction = String(action).slice('openVentanilla:'.length);
         openDialog('hub.ventanilla1.' + ventFaction, { force: true });
@@ -1500,7 +1533,7 @@
         prompt: '[E] Hablar',
         hola: 'Che, bienvenido al Conurbano Profundo. Acá la plaza siempre tiene gente. ¿Qué necesitás?',
         mirar: 'El ancla del medio es lo nuestro. Las puertas llevan a pelear tiles. La ventanilla atiende trámites.',
-        laburo: 'Laburo formal después. Por ahora mirá, charlá y defendé la casa.',
+        laburo: 'Laburo de oficina, después. La forma rápida de hacer plata es unirse al gremio de barras bravas: rina 1v1 a piñas, cinturón cerrado. Otros formatos vienen después.',
         toast: 'Charla en el Conurbano'
       },
       puesto: {
@@ -1532,7 +1565,7 @@
         prompt: '[E] Hablar',
         hola: 'Bienvenido a Cheto Hills. Mantengamos el orden. ¿En qué lo ayudo?',
         mirar: 'Vidrio, fila y ancla cuidada. Las puertas son para el territorio; la plaza, para trámites.',
-        laburo: 'El cowork / laburo llega después. Hoy: ventanilla y paseo.',
+        laburo: 'El cowork llega después. La vía rápida de ingresos: gremio de barras bravas — 1v1 a piñas, sin armas en el cinturón. El resto de formatos, más adelante.',
         toast: 'Charla en Cheto Hills'
       },
       puesto: {
@@ -1564,7 +1597,7 @@
         prompt: '[E] Hablar',
         hola: 'Ey. Primera vez en Esperanza, ¿no? Acá sobrevivimos con estilo. ¿Qué buscás?',
         mirar: 'Ancla al medio, puertas a pelear tiles, ventanilla de la junta. La feria compra recursos del afuera y vende mejoras.',
-        laburo: 'El taller llega. Por ahora mirá la plaza y bancá el barrio.',
+        laburo: 'El taller llega. Mientras, la plata rápida es el gremio de barras bravas: 1v1 a piñas, cinturón trabado. Después vienen más modos.',
         toast: 'Charla en Villa Esperanza'
       },
       puesto: {
@@ -1975,8 +2008,20 @@
         laburo: {
           message: n.laburo,
           options: [
-            { label: 'Entendido.', next: null, feedback: { flag: 'hub_spoke_npc_' + fk, toast: n.toast } },
+            { label: 'Quiero participar…', next: 'gremioIntro', feedback: { flag: 'hub_spoke_npc_' + fk } },
             { label: 'Volver', next: 'hola' }
+          ]
+        },
+        gremioIntro: {
+          message: [
+            'Gremio · barras bravas — jaula de combate.',
+            'Adentro elegís 1v1, 4v4 o 4v4v4, y si pelean a piñas o con armas (un cargador).',
+            'Al terminar volvés a la misma pantalla o a la plaza.'
+          ],
+          options: [
+            { label: 'Entrar a la jaula', next: null, action: 'gremioLab:1v1_melee' },
+            { label: 'Después', next: null, feedback: { toast: n.toast } },
+            { label: 'Volver', next: 'laburo' }
           ]
         },
         reclamo: {
@@ -2219,6 +2264,7 @@
       });
     }
 
+    placed.hubOrigin = { x: cx, z: cz };
     placed.props.push(slot(
       'ventanilla',
       'hub.ventanilla.' + faction,

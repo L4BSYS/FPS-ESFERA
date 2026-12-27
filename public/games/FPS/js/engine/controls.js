@@ -161,17 +161,19 @@
           if (typeof benchOpen !== 'undefined' && benchOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleBench(false); return; }
           if (typeof containerOpen !== 'undefined' && containerOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleContainer(false); return; }
           if (typeof marketOpen !== 'undefined' && marketOpen && (e.key || '').toLowerCase() === KeyMap.interact && !isTypingTarget(e)) { toggleMarket(false); return; }
-          if (isGamePaused) return; // Ignore game keys if paused
 
-          // Combat Lab restart (F8) — before lowercasing (e.key is 'F8')
+          // Combat Lab F8 = reiniciar round (solo si ya estás peleando)
           if ((e.key === 'F8' || e.code === 'F8') && !isTypingTarget(e)) {
               if (typeof isCombatLabActive === 'function' && isCombatLabActive() &&
+                  typeof LAB !== 'undefined' && LAB && LAB.matchState === 'fighting' &&
                   typeof restartCombatLab === 'function') {
                   e.preventDefault();
                   try { restartCombatLab(); } catch (err) {}
                   return;
               }
           }
+
+          if (isGamePaused) return; // Ignore game keys if paused
 
           const key = e.key.toLowerCase();
           keys[key] = true; // Update global keys state

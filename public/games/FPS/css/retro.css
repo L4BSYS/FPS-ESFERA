@@ -3045,3 +3045,58 @@ input[type="range"] {
     padding: 8px 10px;
   }
 }
+
+/* ============ Combat Lab config overlay ============ */
+#gremioLabOverlay.rg-overlay {
+  display: flex;
+  z-index: 2200;
+  background: rgba(0, 0, 0, 0.78);
+  pointer-events: auto;
+  cursor: default;
+}
+#gremioLabOverlay .rg-lab-card {
+  text-align: center;
+  min-width: min(300px, 92vw);
+}
+#gremioLabOverlay .rg-lab-result {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 14px;
+  letter-spacing: 1px;
+  margin: 0 0 10px;
+  text-shadow: 2px 2px 0 #000;
+}
+#gremioLabOverlay .rg-lab-result.won { color: var(--rg-green); }
+#gremioLabOverlay .rg-lab-result.lost { color: var(--rg-red); }
+#gremioLabOverlay .rg-lab-blurb {
+  text-align: left;
+  font-size: 19px;
+  line-height: 1.45;
+  color: var(--rg-ink);
+  margin: 8px 0 4px;
+  opacity: 0.92;
+}
+#gremioLabOverlay .rg-lab-modes {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px 0 8px;
+}
+#gremioLabOverlay .rg-lab-mode.is-on {
+  background: #3a2a08;
+  border-color: var(--rg-amber);
+  color: #ffedbe;
+  box-shadow: 0 4px 0 #1a1204, 0 0 10px rgba(255, 179, 0, 0.28);
+}
+#gremioLabOverlay .rg-lab-tick {
+  justify-content: center;
+  margin: 12px 0 4px;
+  font-size: 19px;
+}
+#gremioLabOverlay .rg-lab-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}

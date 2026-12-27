@@ -254,6 +254,14 @@ function closeTopModal() {
   if (openModal === 'bench' && typeof toggleBench === 'function') { toggleBench(false); return true; }
   if (openModal === 'container' && typeof toggleContainer === 'function') { toggleContainer(false); return true; }
   if (openModal === 'market' && typeof closeMarket === 'function') { closeMarket(); return true; }
+  // Gremio win/lose: ESC no cierra el resultado (hay que elegir reiniciar o volver).
+  if (openModal === 'gremioLab' || (typeof isGremioLabOverlayOpen === 'function' && isGremioLabOverlayOpen()) ||
+      document.getElementById('gremioLabOverlay')) {
+    try { isGamePaused = true; } catch (e) {}
+    try { document.exitPointerLock(); } catch (e2) {}
+    try { if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none'; } catch (e3) {}
+    return true;
+  }
   if (typeof LEVEL !== 'undefined' && LEVEL.menuOpen && typeof hideMainMenu === 'function') {
       hideMainMenu();
       isGamePaused = false;
@@ -940,6 +948,10 @@ function applyPausePanels() {
   }
 }
 function showGameOver() {
+  // Gremio Combat Lab match: no world game-over — lose overlay instead
+  try {
+    if (typeof gremioLabOnPlayerDown === 'function' && gremioLabOnPlayerDown()) return;
+  } catch (eG) {}
   try { if (typeof player !== 'undefined' && player) player.health = Math.min(player.health, 0); } catch (e) {}
   try { if (typeof cancelPlacement === 'function') cancelPlacement(true); } catch (e) {}
   const onlineDown = (typeof onlineIsActive === 'function' && onlineIsActive() &&

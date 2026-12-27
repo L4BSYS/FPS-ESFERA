@@ -46,6 +46,7 @@
   };
 
   var NPC_CIVILIAN_FEEDBACK = {
+    Alert: { stateKey: 'wandering', loco: 'flee' },
     Emote: { stateKey: 'idle', loco: 'idle' },
     Sit: { stateKey: 'idle', loco: 'idle' },
     Work: { stateKey: 'wandering', loco: 'work' },
@@ -92,11 +93,13 @@
   function pickNpcCivilianIntention(motives, ctx) {
     motives = motives || {};
     ctx = ctx || {};
-    // Threat overrides curiosity / browse (calm away — no combat)
-    if (ctx.threatNear) return 'Wander';
-    // Wave/talk only when player is close enough to matter
-    if ((motives.social || 0) >= 0.5 && ctx.waveClose) return 'Emote';
-    if ((motives.social || 0) >= 0.65 && ctx.talkClose) return 'Emote';
+    // Threat → shared Alert macro (recoil), not combat
+    if (ctx.threatNear) return 'Alert';
+    // Gesture: player close, or peer townie close (no conversation)
+    if ((motives.social || 0) >= 0.5 && (ctx.waveClose || ctx.peerWaveClose)) return 'Emote';
+    if ((motives.social || 0) >= 0.65 && (ctx.talkClose || ctx.peerNear)) return 'Emote';
+    // At market stall: Work mime beats idle Browse (plaza job beat)
+    if ((motives.work || 0) >= 0.5 && ctx.stallNear) return 'Work';
     if ((motives.curiosity || 0) >= 0.5 && ctx.poiId) return 'BrowsePoi';
     if ((motives.work || 0) >= 0.5) return 'Work';
     if ((motives.rest || 0) >= 0.5) return 'Sit';

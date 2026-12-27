@@ -26,10 +26,79 @@
   }
 
   /**
+   * Short reposition wander (civilian): walk to a nearby point, then hold.
+   * Not endless SoftBrain drive.
+   */
+  function ensurePlazaWander(npc) {
+    if (!npc) return null;
+    if (!npc._plazaWander) {
+      npc._plazaWander = { tx: null, tz: null, holdT: 0, cd: 0 };
+    }
+    return npc._plazaWander;
+  }
+
+  /**
+   * Nearest other plaza townie (civilian, not hive tentacle) for gesture Emote.
+   * Paso G: prefers FPSAI.perception.scanPeerNear.
+   * @returns {{ peer: object, dist: number, pos: {x,y,z} }|null}
+   */
+  function scanCivilianPeerNear(npc, opts) {
+    try {
+      if (FPSAI.perception && typeof FPSAI.perception.scanPeerNear === 'function') {
+        return FPSAI.perception.scanPeerNear(npc, opts);
+      }
+    } catch (eP) {}
+    opts = opts || {};
+    var range = opts.range != null ? opts.range : 6.5;
+    if (!npc || !npc.container) return null;
+    if (typeof npcs === 'undefined' || !npcs) return null;
+    var cx = npc.container.position.x;
+    var cz = npc.container.position.z;
+    var best = null;
+    var bestD = range;
+    try {
+      for (var i = 0; i < npcs.length; i++) {
+        var other = npcs[i];
+        if (!other || other === npc || !(other.health > 0)) continue;
+        if (other.state === 'dead') continue;
+        if (!other.civilian && other.isHostile !== false) continue;
+        if (other.factionAnchorId != null) continue;
+        if (!other.container) continue;
+        var d = Math.hypot(other.container.position.x - cx, other.container.position.z - cz);
+        if (d < bestD) {
+          bestD = d;
+          best = other;
+        }
+      }
+    } catch (e) {}
+    if (!best) return null;
+    return {
+      peer: best,
+      dist: bestD,
+      pos: {
+        x: best.container.position.x,
+        y: best.container.position.y,
+        z: best.container.position.z
+      }
+    };
+  }
+
+  /**
    * Combat threat near a civilian (curiosity yields).
+   * Paso G / B: FPSAI.perception → FPSAI.alert.scanThreat.
    * @returns {0|1}
    */
   function scanCombatThreatNear(npc, world) {
+    try {
+      if (FPSAI.perception && typeof FPSAI.perception.scanThreat === 'function') {
+        var hitP = FPSAI.perception.scanThreat(npc, world);
+        return hitP && hitP.near ? 1 : 0;
+      }
+      if (FPSAI.alert && typeof FPSAI.alert.scanThreat === 'function') {
+        var hit = FPSAI.alert.scanThreat(npc, world);
+        return hit && hit.near ? 1 : 0;
+      }
+    } catch (eA) {}
     world = world || {};
     var playerDist = world.playerDist != null ? world.playerDist : 999;
     try {
@@ -39,7 +108,8 @@
         for (var ti = 0; ti < npcs.length; ti++) {
           var other = npcs[ti];
           if (!other || other === npc || !(other.health > 0)) continue;
-          if (!other.isHostile || other.civilian) continue;
+          var fighter = other.isHostile === true || other.factionAnchorId != null;
+          if (!fighter) continue;
           var st = other.state;
           if (st !== 'chasing' && st !== 'attacking' && st !== 'fleeing' && st !== 'searching') continue;
           if (!other.container) continue;
@@ -125,9 +195,10 @@
     var focusDist = world.focusDist != null ? world.focusDist : 999;
     var detection = npc.detectionRange != null ? npc.detectionRange : 22;
     var strikeReach = npc.attackRange || 1.4;
+    var fistsOn = false;
     try {
-      if (typeof npc.usesFistsCombat === 'function' && npc.usesFistsCombat() &&
-          typeof npc.getFistsStats === 'function') {
+      fistsOn = typeof npc.usesFistsCombat === 'function' && npc.usesFistsCombat();
+      if (fistsOn && typeof npc.getFistsStats === 'function') {
         var fs = npc.getFistsStats();
         if (fs && fs.reach) strikeReach = fs.reach;
       }
@@ -137,19 +208,37 @@
     // Lab sparring: distance gate only (no LOS required)
     var aware = inDetect;
 
+    // SoftBrain ranged debug / engage: Armas tick → labWeapons + mag finito.
+    var armed = !!(npc.labWeapons && npc.canRanged !== false && (npc.rangedRange || 0) > 0 && !fistsOn);
+    var magLeft = (typeof npc.magazine === 'number') ? npc.magazine : (armed ? 12 : 0);
+    var canShoot = !!(armed && magLeft > 0);
+    var gunRange = npc.rangedRange || 18;
+    var gunOk = !npc.holsters || !!(npc.body && npc.body.gunDrawn);
+    var inGunRange = !!(canShoot && focusDist <= gunRange);
+    var focusKind = focus && focus.kind ? focus.kind : null;
+    var baseFocus = focusKind === 'base' || focusKind === 'anchor';
+    if (baseFocus) aware = true;
+
     return {
       profile: 'npc.lab',
       hpFrac: hpFrac,
       fleeThreshold: fleeT,
       focusDist: focusDist,
-      focusKind: focus && focus.kind ? focus.kind : null,
+      focusKind: focusKind,
       detectionRange: detection,
       strikeReach: strikeReach,
       inDetect: inDetect ? 1 : 0,
       inStrike: focusDist <= strikeReach * 1.05 ? 1 : 0,
       outOfStrike: focusDist > strikeReach * 1.12 ? 1 : 0,
       aware: aware ? 1 : 0,
-      fists: (typeof npc.usesFistsCombat === 'function' && npc.usesFistsCombat()) ? 1 : 0
+      fists: fistsOn ? 1 : 0,
+      armed: armed ? 1 : 0,
+      canShoot: canShoot ? 1 : 0,
+      magLeft: magLeft,
+      gunRange: gunRange,
+      gunOk: gunOk ? 1 : 0,
+      inGunRange: inGunRange ? 1 : 0,
+      baseFocus: baseFocus ? 1 : 0
     };
   }
 
@@ -160,6 +249,20 @@
     world = world || {};
     var base = buildNpcLabContext(npc, world);
     var sense = world.sense || {};
+    // Paso G: optional perception overlay (home + sense bag)
+    var perc = null;
+    try {
+      if (FPSAI.perception && typeof FPSAI.perception.sample === 'function') {
+        perc = FPSAI.perception.sample(npc, {
+          player: world.player,
+          playerDist: world.focusDist,
+          sense: world.sense,
+          skipPoi: true,
+          skipPeer: true
+        });
+        if (perc && perc.sense && perc.sense.raw) sense = perc.sense.raw;
+      }
+    } catch (ePerc) {}
     var focus = world.focus || null;
     var focusKind = focus && focus.kind ? focus.kind : null;
     var baseFocus = focusKind === 'base' || focusKind === 'anchor';
@@ -186,6 +289,10 @@
     base.baseFocus = baseFocus ? 1 : 0;
     base.enemyPlayer = enemyPlayer ? 1 : 0;
     base.inDetect = (base.focusDist < base.detectionRange) ? 1 : 0;
+    if (perc) {
+      base.home = perc.home;
+      base.homeEdge = perc.homeEdge;
+    }
     return base;
   }
 
@@ -232,10 +339,21 @@
 
   /**
    * Context for npc.civilian (Social / Rest / WorkMime).
+   * Paso G: world snapshot via FPSAI.perception.sample (sense/home/threat/poi/peer).
    */
   function buildNpcCivilianContext(npc, world) {
     world = world || {};
-    var playerDist = world.playerDist != null ? world.playerDist : 999;
+    var plaza = ensurePlazaBrowse(npc);
+    var perc = null;
+    try {
+      if (FPSAI.perception && typeof FPSAI.perception.sample === 'function') {
+        perc = FPSAI.perception.sample(npc, world);
+      }
+    } catch (ePerc) { perc = null; }
+
+    var playerDist = perc && perc.playerDist != null
+      ? perc.playerDist
+      : (world.playerDist != null ? world.playerDist : 999);
     var socialBias = npc.socialBias != null ? npc.socialBias : 1;
     var sitBias = npc.sitBias != null ? npc.sitBias : 1;
     var curiosityBias = npc.curiosityBias != null ? npc.curiosityBias : 1;
@@ -248,10 +366,11 @@
 
     var workReady = 0;
     var resourceNear = 0;
+    var stallNear = 0;
+    var stallPos = null;
     try {
       if (typeof isNpcWorkMime === 'function' && isNpcWorkMime(npc)) workReady = 1;
-      else if (npc._presence && !(npc._presence.workCd > 0)) {
-        // soft: resource within seek range
+      else if (!(npc._presence && npc._presence.workCd > 0)) {
         if (typeof resourceNodes !== 'undefined' && resourceNodes && npc.container) {
           var px = npc.container.position.x;
           var pz = npc.container.position.z;
@@ -264,20 +383,35 @@
             }
           }
         }
-        if (resourceNear) workReady = 1;
+        if (!resourceNear && FPSAI.pois && typeof FPSAI.pois.list === 'function' && npc.container) {
+          var mx = npc.container.position.x;
+          var mz = npc.container.position.z;
+          var markets = FPSAI.pois.list('market') || [];
+          for (var mi = 0; mi < markets.length; mi++) {
+            var mp = markets[mi];
+            if (!mp) continue;
+            var md = Math.hypot((mp.x || 0) - mx, (mp.z || 0) - mz);
+            if (md < 9) {
+              stallNear = 1;
+              stallPos = { x: mp.x, y: mp.y || 0, z: mp.z };
+              break;
+            }
+          }
+        }
+        if (resourceNear || stallNear) workReady = 1;
       }
     } catch (e) {}
 
     var alone = playerDist > 16 ? 1 : 0;
     var restPulse = 0;
     try {
-      var t = world.nowMs != null ? world.nowMs : (typeof performance !== 'undefined' ? performance.now() : 0);
+      var t = perc && perc.nowMs != null
+        ? perc.nowMs
+        : (world.nowMs != null ? world.nowMs : (typeof performance !== 'undefined' ? performance.now() : 0));
       var phase = npc._civPhase != null ? npc._civPhase : (npc._civPhase = Math.random() * Math.PI * 2);
       restPulse = Math.sin(t * 0.00011 + phase) > 0.25 ? 1 : 0;
     } catch (e2) {}
 
-    var plaza = ensurePlazaBrowse(npc);
-    // Map symbols: prefer hot plaza POI (flock), else nearest
     var poiId = null;
     var poiDist = 999;
     var poiHot = 0;
@@ -285,34 +419,50 @@
     var poiBrowse = 0;
     var poiPos = null;
     var poiKind = null;
+    if (perc && perc.poi) {
+      poiId = perc.poi.id;
+      poiDist = perc.poi.dist;
+      poiHot = perc.poi.hot ? 1 : 0;
+      poiNear = perc.poi.near ? 1 : 0;
+      poiBrowse = perc.poi.browse ? 1 : 0;
+      poiPos = perc.poi.pos;
+      poiKind = perc.poi.kind;
+    }
+
+    var threatNear = perc ? (perc.threatNear ? 1 : 0) : 0;
+    var threatPos = perc ? perc.threatPos : null;
+    if (!perc) {
+      try {
+        threatNear = scanCombatThreatNear(npc, {
+          player: world.player,
+          playerDist: playerDist
+        });
+      } catch (eTh) {}
+    }
+
+    var peerNear = 0;
+    var peerWaveClose = 0;
+    var peerDist = 999;
+    var peerPos = null;
+    var peerId = null;
+    var peerCd = 0;
     try {
-      if (FPSAI.pois && typeof FPSAI.pois.pickForNpc === 'function') {
-        var onCd = plaza && plaza.cd > 0;
-        if (!onCd) {
-          var picked = FPSAI.pois.pickForNpc(npc, {
-            kinds: (FPSAI.pois.PLAZA_KINDS || ['market', 'sign', 'door']),
-            range: 42
-          });
-          if (picked && picked.poi) {
-            poiId = picked.poi.id;
-            poiDist = picked.dist;
-            poiHot = picked.hot ? 1 : 0;
-            poiKind = picked.poi.kind || 'market';
-            poiPos = { x: picked.poi.x, y: picked.poi.y || 0, z: picked.poi.z };
-            var browseR = picked.poi.browseRange != null ? picked.poi.browseRange : 2.2;
-            poiNear = poiDist < 22 ? 1 : 0;
-            poiBrowse = poiDist <= browseR * 1.15 ? 1 : 0;
-          }
+      if (!npc._civSocial) npc._civSocial = { peerCd: 0, peerId: null };
+      peerCd = npc._civSocial.peerCd || 0;
+      if (peerCd <= 0 && !threatNear) {
+        var peerHit = (perc && perc.peer) ? perc.peer : scanCivilianPeerNear(npc, { range: 6.5 });
+        if (peerHit) {
+          peerDist = peerHit.dist;
+          peerPos = peerHit.pos;
+          peerId = peerHit.id != null
+            ? peerHit.id
+            : (peerHit.peer && (peerHit.peer.eid != null ? peerHit.peer.eid : peerHit.peer.id));
+          peerNear = peerDist < 6.5 ? 1 : 0;
+          peerWaveClose = peerDist < 5.0 ? 1 : 0;
         }
       }
-    } catch (ePoi) {}
+    } catch (ePeer) {}
 
-    var threatNear = scanCombatThreatNear(npc, {
-      player: world.player,
-      playerDist: playerDist
-    });
-
-    // Curiosity: approach interesting POI; hot POI boosts flock
     var curiosityRaw = 0;
     if (!threatNear && poiId && poiNear) {
       var prox = clamp01(1 - poiDist / 22);
@@ -324,20 +474,43 @@
       }
     }
 
+    var socialRaw = 0;
+    if (nearPlayer) {
+      socialRaw = Math.min(1, socialBias * (waveClose ? 1 : talkClose ? 0.75 : 0.45));
+    }
+    if (peerWaveClose) {
+      socialRaw = Math.max(socialRaw, Math.min(1, socialBias * 0.9));
+    } else if (peerNear) {
+      socialRaw = Math.max(socialRaw, Math.min(1, socialBias * 0.55));
+    }
+
     return {
       profile: 'npc.civilian',
       playerDist: playerDist,
       nearPlayer: nearPlayer,
       talkClose: talkClose,
       waveClose: waveClose,
+      peerNear: peerNear,
+      peerWaveClose: peerWaveClose,
+      peerDist: peerDist,
+      peerPos: peerPos,
+      peerId: peerId,
+      peerCd: peerCd,
       socialBias: socialBias,
       sitBias: sitBias,
       curiosityBias: curiosityBias,
       workReady: workReady,
       resourceNear: resourceNear,
-      alone: alone,
+      stallNear: stallNear,
+      stallPos: stallPos,
+      alone: alone && !peerNear ? 1 : 0,
       restPulse: restPulse,
+      lingerSit: !!(plaza && plaza.lingerSit),
       threatNear: threatNear,
+      threatPos: threatPos,
+      home: perc ? perc.home : null,
+      homeEdge: perc ? perc.homeEdge : null,
+      sense: perc ? perc.sense : null,
       poiId: poiId,
       poiDist: poiDist,
       poiHot: poiHot,
@@ -345,8 +518,11 @@
       poiBrowse: poiBrowse,
       poiPos: poiPos,
       poiKind: poiKind,
-      socialRaw: nearPlayer ? Math.min(1, (socialBias * (waveClose ? 1 : talkClose ? 0.75 : 0.45))) : 0,
-      restRaw: (sitBias * 0.55) * (alone || restPulse ? 1 : 0.35),
+      socialRaw: socialRaw,
+      restRaw: clamp01(
+        (sitBias * 0.55) * (alone || restPulse ? 1 : 0.35) +
+        ((plaza && plaza.lingerSit) ? 0.45 * sitBias : 0)
+      ),
       curiosityRaw: curiosityRaw
     };
   }
@@ -358,6 +534,8 @@
     buildNpcHiveContext: buildNpcHiveContext,
     buildNpcCivilianContext: buildNpcCivilianContext,
     ensurePlazaBrowse: ensurePlazaBrowse,
+    ensurePlazaWander: ensurePlazaWander,
+    scanCivilianPeerNear: scanCivilianPeerNear,
     scanCombatThreatNear: scanCombatThreatNear,
     planarDist: planarDist
   };

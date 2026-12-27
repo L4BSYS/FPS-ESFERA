@@ -124,6 +124,57 @@
     var ctx = FPSAI.context.buildNpcHostileContext(npc, decideWorld);
     decision.context = ctx;
 
+    // Paso B: shared Alert before Combat (watch far / recoil low-HP+home)
+    try {
+      if (FPSAI.alert) {
+        if (FPSAI.alert.isAlerting(npc)) {
+          if (FPSAI.alert.stepAlert(npc, {
+            player: player,
+            collidables: collidables
+          }, delta)) {
+            syncLoco(npc, 'flee');
+            npc._aiIntention = 'Alert';
+            return true;
+          }
+        }
+        var threatHint = {
+          near: 0,
+          pos: null,
+          dist: focusDist,
+          kind: focus && focus.kind
+        };
+        if (sense.aware && focus && focus.pos && focus.kind !== 'none' && focus.kind !== 'base') {
+          threatHint.near = 1;
+          threatHint.pos = {
+            x: focus.pos.x,
+            y: focus.pos.y || 0,
+            z: focus.pos.z
+          };
+        }
+        var begin = FPSAI.alert.shouldBeginAlert(npc, {
+          role: 'combat',
+          threat: threatHint,
+          senseAware: !!sense.aware,
+          focusDist: focusDist
+        });
+        // Don't Alert-steal active Flee/Engage at close range
+        var closeFight = focusDist < 6 && (ctx.aware || ctx.inDetect);
+        if (!closeFight && begin) {
+          var mode = begin === 'watch' ? 'watch' : 'recoil';
+          FPSAI.alert.beginAlert(npc, {
+            mode: mode,
+            threatPos: threatHint.pos,
+            duration: mode === 'watch' ? 0.5 : 2.2
+          });
+          if (FPSAI.alert.stepAlert(npc, { player: player, collidables: collidables }, delta)) {
+            syncLoco(npc, mode === 'watch' ? 'idle' : 'flee');
+            npc._aiIntention = 'Alert';
+            return true;
+          }
+        }
+      }
+    } catch (eAlert) {}
+
     var intention = decision.intention;
     // Live safety override
     if (ctx.hpFrac <= ctx.fleeThreshold && (ctx.aware || ctx.inDetect || ctx.baseFocus)) {
@@ -166,4 +217,6 @@
     step: stepNpcHostile,
     uses: usesNpcHostileProfile
   };
+  // Paso D: migration alias — same Combat engine
+  FPSAI.profiles.npcCombat = FPSAI.profiles.npcHostile;
 })(typeof window !== 'undefined' ? window : this);

@@ -258,6 +258,18 @@ function endModalPause() {
     return;
   }
   try {
+    if (typeof isGremioLabOverlayOpen === 'function' && isGremioLabOverlayOpen()) {
+      isGamePaused = true;
+      return;
+    }
+  } catch (eG) {}
+  try {
+    if (typeof openModal === 'string' && openModal === 'gremioLab') {
+      isGamePaused = true;
+      return;
+    }
+  } catch (eG2) {}
+  try {
     if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) return;
   } catch (e) {}
   try {
@@ -275,6 +287,9 @@ function shouldSuppressUnlockPause() {
   if (typeof totemOpen !== 'undefined' && totemOpen) return true;
   if (typeof marketOpen !== 'undefined' && marketOpen) return true;
   try {
+    if (typeof isGremioLabOverlayOpen === 'function' && isGremioLabOverlayOpen()) return true;
+  } catch (eG) {}
+  try {
     if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isModalOpen && LaGrietaLore.isModalOpen()) return true;
     if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.isBigOpen && LaGrietaLore.isBigOpen()) return true;
   } catch (e) {}
@@ -285,7 +300,7 @@ function shouldSuppressUnlockPause() {
     if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog.isOpen && LaGrietaDialog.isOpen()) return true;
   } catch (e) {}
   try {
-    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet' || openModal === 'dialog' || openModal === 'market')) return true;
+    if (typeof openModal === 'string' && (openModal === 'cartel' || openModal === 'totem' || openModal === 'lore' || openModal === 'wallet' || openModal === 'dialog' || openModal === 'market' || openModal === 'gremioLab')) return true;
   } catch (e) {}
   return false;
 }
@@ -1999,7 +2014,8 @@ function snapshotScene() {
         factionKeepAlive: !!z.factionKeepAlive,
         wakeOnProximity: z.wakeOnProximity !== false,
         rosterMelee: z.rosterMelee,
-        rosterRanged: z.rosterRanged
+        rosterRanged: z.rosterRanged,
+        rosterLife: z.rosterLife
       };
     }),
     totems: totems.map(function (t) {
@@ -2117,6 +2133,7 @@ function deserializeProps(items, nodes, benches, extras) {
         z.wakeOnProximity = d.wakeOnProximity !== false;
         if (typeof d.rosterMelee === 'number') z.rosterMelee = d.rosterMelee;
         if (typeof d.rosterRanged === 'number') z.rosterRanged = d.rosterRanged;
+        if (typeof d.rosterLife === 'number') z.rosterLife = d.rosterLife;
         z.spawnAcc = 0;
       }
   });

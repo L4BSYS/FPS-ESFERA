@@ -390,7 +390,8 @@
       npc.holsters = true;
       if (npc.canRanged === false && !npc.labEnemy) {
         /* keep explicit canRanged=false (lab) */
-      } else if (npc.labEnemy) {
+      } else if (npc.labEnemy && !npc.labWeapons) {
+        // Combat Lab fists round: keep sparring partners unarmed.
         npc.holsters = false;
         npc.weaponKit = 'unarmed';
         try {
@@ -398,12 +399,16 @@
         } catch (e) {}
         return npc;
       } else {
-        if (npc.canRanged == null) npc.canRanged = true;
+        // Includes labWeapons rounds: labEnemy may carry a finite mag.
+        if (npc.canRanged == null || npc.labWeapons) npc.canRanged = true;
         if (!(npc.rangedRange > 0)) npc.rangedRange = 15;
+        // Keep holsters=true so syncNpcGunAlert can draw/holster.
+        // Lab Armas: spawn already drawn (everyone enters ready to shoot).
+        if (npc.labWeapons) npc.holsters = true;
       }
       try {
         if (npc.body && typeof npc.body.ensureGunProp === 'function') {
-          npc.body.ensureGunProp(false); // start holstered
+          npc.body.ensureGunProp(!!npc.labWeapons); // lab Armas: drawn; else hip
         }
       } catch (e) {}
     } else {
@@ -689,19 +694,29 @@
     if (npc.state === 'dead' || npc.health <= 0) return false;
     if (presenceCombatBusy(npc)) return false;
     var node = target || findNpcWorkTarget(npc, WORK_SEEK_DIST);
-    if (!node) return false;
+    if (!node || !node.position) return false;
+    if (typeof node.position.x !== 'number' || typeof node.position.z !== 'number') return false;
     try {
       if (typeof npc.body.cancelEmote === 'function') npc.body.cancelEmote();
     } catch (e) {}
     npc._workMime = {
       target: node,
       phase: 'seek',
-      swingsLeft: 2 + Math.floor(Math.random() * 2),
+      swingsLeft: node.isStall ? (1 + Math.floor(Math.random() * 2)) : (2 + Math.floor(Math.random() * 2)),
       didUse: false,
       swingCd: 0,
-      timeout: 12
+      timeout: node.isStall ? 8 : 12
     };
     return true;
+  }
+
+  /** Visual work at a world point (market stall) — no harvest node required. */
+  function startNpcStallMime(npc, x, y, z) {
+    if (x == null || z == null) return false;
+    return startNpcWorkMime(npc, {
+      isStall: true,
+      position: { x: x, y: y || 0, z: z }
+    });
   }
 
   /** Soft chance to begin WorkMime (idle/wander). Honors workCd. */
@@ -765,7 +780,13 @@
       return false;
     }
     var node = w.target;
-    if (!node || node.isHarvested || node.visible === false || !node.position) {
+    if (!node || !node.position) {
+      cancelNpcWorkMime(npc);
+      st.workCd = WORK_CD_MIN * 0.5;
+      return false;
+    }
+    // Real harvest nodes can vanish; stall proxies never do
+    if (!node.isStall && (node.isHarvested || node.visible === false)) {
       cancelNpcWorkMime(npc);
       st.workCd = WORK_CD_MIN * 0.5;
       return false;
@@ -1063,6 +1084,7 @@
   global.cancelNpcPresence = cancelNpcPresence;
   global.findNpcWorkTarget = findNpcWorkTarget;
   global.startNpcWorkMime = startNpcWorkMime;
+  global.startNpcStallMime = startNpcStallMime;
   global.maybeStartNpcWorkMime = maybeStartNpcWorkMime;
   global.tickNpcWorkMime = tickNpcWorkMime;
   global.cancelNpcWorkMime = cancelNpcWorkMime;

@@ -19,9 +19,12 @@
     ctx = ctx || {};
     var wounded = (ctx.hpFrac != null && ctx.fleeThreshold != null)
       ? (ctx.hpFrac <= ctx.fleeThreshold) : false;
+    var fk = ctx.focusKind;
+    var hasThreat = !!(fk === 'player' || fk === 'npc' || fk === 'anchor' || fk === 'base');
+    var threatNear = !!(hasThreat && (ctx.aware || ctx.inDetect || ctx.baseFocus));
     return {
-      safety: (wounded && ctx.inDetect) ? 1 : 0,
-      aggression: (ctx.aware || ctx.inDetect) ? 1 : 0,
+      safety: (wounded && threatNear) ? 1 : 0,
+      aggression: threatNear ? 1 : 0,
       wander: 0.3
     };
   }

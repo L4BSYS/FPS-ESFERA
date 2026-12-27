@@ -128,6 +128,7 @@ No Duty / Social / Forage. SoftBrain preset `npcLab`.
 | `inStrike` | focusDist ≤ strikeReach × 1.05 |
 | `outOfStrike` | focusDist &gt; strikeReach × 1.12 |
 | `aware` | lab: `inDetect` (no LOS required for sparring) |
+| `armed` / `canShoot` / `magLeft` / `inGunRange` / `gunOk` | Armas tick: pistola + mag finito; SoftBrain engage prefer shoot |
 
 ## SoftBrain `npcLab`
 
@@ -164,8 +165,10 @@ noiseAmp: 0.04
 | Intention | Behavior |
 |-----------|----------|
 | `FleeThreat` | face away from focus, forward |
-| `EngageThreat` | chase with `smartAvoidance` / turnTowards; in fists range guard-or-strike (legacy lab fists rules) |
+| `EngageThreat` | `runEngageLab`: fists → guard/strike; Armas → hold mid-band + `shootAt` (sense passed; aware=inDetect); dry/close → melee |
 | `Wander` | SoftBrain steer yaw + forward |
+
+Debug probe on NPC: `_aiCombatNote`, `_aiCtxCanShoot`, `_aiCtxMag`, `_aiIntention` (from `attachAiDebug`).
 
 Wired only when `npc.labEnemy` and `FPSAI.profiles.npcLab` loaded (lab phase).
 
@@ -240,11 +243,14 @@ noiseAmp: 0.05
 
 | Intention | Behavior |
 |-----------|----------|
-| `FleeThreat` | away from focus |
+| `FleeThreat` | home-biased SoftBrain flee (`runFlee` + `_home`) when home exists (Paso D) |
 | `EngageThreat` | chase/attack; break blocks; ranged on move; fists if enabled; pack chase aim |
 | `Investigate` | moveTo lastKnown → look → clear (legacy search) |
 | `Wander` | SoftBrain steer + avoidance + tryBreakBlockAhead |
+| `Alert` | shared `FPSAI.alert` watch/recoil before Combat (Paso B) |
 
+Alias: `FPSAI.profiles.npcCombat` = `npcHostile` (Paso D).  
+Tile defenders: same motor + `FPSAI.combat.markTileDefender` at spawn.  
 Presence / WorkMime: deferred for lone hostiles. Hive Duty: see **npc.hive** below.
 
 ---
@@ -291,13 +297,41 @@ SoftBrain `npcHive`: `wSafety 1.3`, `wAggression 1.05`, `wDuty 1.15`, `wWander 0
 
 | Intention | Implementation |
 |-----------|----------------|
-| `ReturnHome` | `hiveForceReturnHomeWounded` / `hiveForceReturnHomeLeash` / tick order |
-| `EngageThreat` | chase/attack (reuse hostile engage); no panic flee |
+| `ReturnHome` | Wounded → `hiveForceReturnHomeWounded`; else Alert `hiveSoftBrainRecoilHome` (Paso C); hard leash solo emergencia |
+| `EngageThreat` | chase/attack (reuse hostile engage); `FPSAI.combat.clearAlertForEngage`; panic → home-biased `runFlee` (Paso D); wounded hard return |
 | `HuntApproach` | `tickNpcHiveOrder` hunt walk, then Engage when close |
 | `GuardPost` / `Patrol` / `Work` / `Rest` | `tickNpcHiveOrder` + rest presence |
 | `Wander` | `brainWhatNow` then soft hold |
+| `Alert` | Solo sin `mayFight` (Paso D: Combat owns the frame when authorized) |
 
 Loaded in **campaign** phase after `faction-hive.js`.
+
+---
+
+# SoftBrain Combat (Paso D)
+
+Shared fight helpers for tile defenders + lone hostiles. Macro **Combat** sits above SoftBrain when fight is authorized.
+
+## API (`FPSAI.combat`)
+
+| Helper | Role |
+|--------|------|
+| `markTileDefender(npc, opts)` | Sets `territoryDefender` + `isHostile` (spawn tile/casa) |
+| `isTileDefender(npc)` | Roster / claim fighter |
+| `mayEngage(npc, ctx)` | Hive: `hiveTentacleMayFight`; else hostile/lab |
+| `clearAlertForEngage(npc)` | Drop Alert watch/recoil so Engage can commit |
+| `getHome(npc)` | SoftBrain `_home` for retreat bias |
+
+## Profiles
+
+- `npc.hostile` = motor Engage/Flee (playground + world).
+- `npc.combat` = **alias** del mismo objeto (mapa de migración).
+- Tile spawn: `spawnTerritoryNpc` → `markTileDefender` + `_home` casa/anchor.
+- Flee: `runFlee` mezcla alejarse amenaza + hacia `_home`, clamp a radio de hogar.
+
+## Capital
+
+Life puro; no spawnea tile defenders por defecto.
 
 ---
 
@@ -321,10 +355,10 @@ Hive tentacles stay on `npc.hive` (Rest/Work via Duty). Enemy hostiles stay on `
 
 | Id | Drivers |
 |----|---------|
-| `social` | player within talk/look range × socialBias |
+| `social` | player within talk/look range × socialBias; **or** peer townie within ~4–5.5 m |
 | `curiosity` | nearest/hot market POI × curiosityBias; hot POI flock bonus |
 | `rest` | sitBias pulse when alone-ish or after idle |
-| `work` | WorkMime available (cooldown clear, resource near) |
+| `work` | WorkMime ready: harvest node near **or** market stall within ~9 m (`stallPos`) |
 | `wander` | baseline |
 
 SoftBrain `npcCivilian`: `wSocial 1.1`, `wRest 1.0`, `wWork 0.85`, `wCuriosity 0.95`, `wWander 0.55`, `noiseAmp 0.04`
@@ -340,8 +374,8 @@ SoftBrain `npcCivilian`: `wSocial 1.1`, `wRest 1.0`, `wWork 0.85`, `wCuriosity 0
 
 ## Intention pick
 
-1. `threatNear` → `Wander` (abort browse)  
-2. social ≥ 0.5 + wave/talk close → `Emote`  
+1. `threatNear` → `Alert` (shared recoil via `FPSAI.alert`)  
+2. social ≥ 0.5 + (player wave/talk **or** peer townie close) → `Emote`  
 3. curiosity ≥ 0.5 + poiId → `BrowsePoi`  
 4. work ≥ 0.5 → `Work` (WorkMime)  
 5. rest ≥ 0.5 → `Sit` / hold  
@@ -352,10 +386,64 @@ SoftBrain `npcCivilian`: `wSocial 1.1`, `wRest 1.0`, `wWork 0.85`, `wCuriosity 0
 | Intention | API |
 |-----------|-----|
 | `BrowsePoi` | `moveTo` plaza POI → look (kind-tuned) → `pois.addHeat` → cooldown |
-| `Emote` / `Sit` | `updateNpcPresence` |
-| `Work` | `maybeStartNpcWorkMime` + `tickNpcWorkMime` |
-| `Wander` | SoftBrain steer + light presence gaze |
+| `Emote` (player) | `updateNpcPresence` (wave/gaze) |
+| `Emote` (peer) | face peer + `playEmote('wave')` + soft mutual invite; `_civSocial.peerCd` |
+| `Sit` | `updateNpcPresence` |
+| `Work` | `startNpcStallMime` (market) or `maybeStartNpcWorkMime` + `tickNpcWorkMime` |
+| `Alert` | `FPSAI.alert.beginAlert` + `stepAlert` (recoil / watch); shared Life+Combat+hive-calm |
+| `Wander` | Short reposition: pick point 5–12 m (inside SoftBrain `_home`) → `moveTo` → idle hold 1.4–3.6 s → small cd. SoftBrain endless drive **not** used. Emergency `pullPlazaHome` only past hard rim. |
+
+## SoftBrain `_home` (Paso A)
+
+Canonical bag: `{ x, z, radius, kind, refId }` on `npc._home` (`_plazaHome` alias).  
+`kind`: `plaza` (capital) | `house` (tile claim casa) | `anchor` (legacy claim skin).  
+API: `FPSAI.softBrain.attachHome` / `getHome` / `getHomePos` / `homeEdge` / `attachHomeFromAnchor` / `claimCenterFromAnchor`.  
+Capital townies: plaza hub. Tile/hive roster: house door (preferred) or claim center at spawn.
+
+## Paso F — Claim vs SoftBrain (no “tótem IA”)
+
+| Capa | Rol |
+|------|-----|
+| FactionAnchor mesh/HP | Claim / UI / destruible; `factionAnchorId` = roster membership |
+| SoftBrain `_home` | Único destino de calma: Alert recoil, rest, returnHome, patrol ring, flee bias |
+| `FPSAI.claim` | Facade: `getHome`, `getHomePos`, `attachHomeFromAnchor`, `claimCenterFromAnchor` |
+| `hiveClaimHomePos` | Duty hive lee `_home` (no “walk to totem tip”) |
+
+**Deprecated as IA concepts:** continuous totem leash; “sitter at totem”.  
+**Kept:** emergency hard leash (Paso C), wounded return to claim home, FactionBrain orders/hunt auth.
+
+## Paso G — Perception facade
+
+`FPSAI.perception.sample(npc, world)` returns one snapshot:
+
+| Field | Source |
+|-------|--------|
+| `sense` | world.sense / npc._sense |
+| `home` / `homeEdge` | `FPSAI.claim` / SoftBrain `_home` |
+| `threat` / `threatNear` | `FPSAI.alert.scanThreat` |
+| `poi` | `FPSAI.pois.pickForNpc` (respects plaza cd) |
+| `peer` | nearest Life civilian (no hive tentacle) |
+
+`buildNpcCivilianContext` consumes the sample for poi/peer/threat/home.  
+Hostile/hive attach `home` via sample with `skipPoi`/`skipPeer`.  
+Helpers: `scanPeerNear`, `scanThreat`, `pickPoi`.
 
 Helper: `makeNpcCivilian(npc)` sets `isHostile=false`, unarmed kit, default `curiosityBias`.  
 Flavors: slim high curiosity, tank low. `spawnRobot({ civilian: true })` applies civilian.  
 Capital hub: `quadrant-host` → `FPSAI.capital.onHubPlaced` spawns 2–3 same-band townies (no `factionAnchorId`); hive tentacles stay on Duty.
+
+Alias: `FPSAI.profiles.npcLife` = `npcCivilian` (Paso E).
+
+## SoftBrain Life on tiles (Paso E)
+
+Conquered **house** claims get 1 Life civilian (`spawnTerritoryLifeNpc`) besides Combat defenders.
+
+| Flag | Value |
+|------|--------|
+| `territoryLife` | true |
+| `factionAnchorId` | **null** (civilian profile, not hive) |
+| `zoneSpawnId` | spawn zone id (keep-alive count) |
+| `_home.kind` | `house` (door world pos when mesh has doorAnchor) |
+
+Keep-alive: `spawnZ.rosterLife` (default 1 for `kind:house`, 0 for mast/totem). Spawns after ≥1 Combat defender on the zone.  
+Tile POIs: usually just `door` from `placeFactionHouse` (BrowsePoi / Emote / Wander corto / Alert). Capital keeps market+sign+door plaza set.

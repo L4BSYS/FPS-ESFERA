@@ -28,6 +28,14 @@
     agent._aiParity = !legacyState || !decision.feedback
       ? null
       : (legacyState === decision.feedback.stateKey);
+    // SoftBrain combat probe (lab ranged): why shoot / hold / chase
+    try {
+      var ctx = decision.context || {};
+      agent._aiCtxArmed = ctx.armed || 0;
+      agent._aiCtxCanShoot = ctx.canShoot || 0;
+      agent._aiCtxMag = ctx.magLeft != null ? ctx.magLeft : null;
+      agent._aiCtxInGun = ctx.inGunRange || 0;
+    } catch (e) {}
   }
 
   FPSAI.feedback = {
