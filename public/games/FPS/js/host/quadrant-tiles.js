@@ -281,12 +281,16 @@
     var floorGeo = new THREE.PlaneGeometry(cell - gap, cell - gap);
     for (var i = 0; i < 16; i++) {
       var c = tileCenter(i);
-      var mat = new THREE.MeshBasicMaterial({
+      // Iluminado (no básico): de noche el piso ya no brilla solo; la luz
+      // viene del ambiente y de las fuentes de la capital.
+      var mat = new THREE.MeshStandardMaterial({
         color: NEUTRAL_FILL,
         transparent: true,
         opacity: NEUTRAL_OPACITY,
         depthWrite: false,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        roughness: 0.95,
+        metalness: 0
       });
       var mesh = new THREE.Mesh(floorGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
@@ -529,7 +533,7 @@
         var col = owner ? colorHex(owner) : NEUTRAL_MARKER;
         crystal.material.color.setHex(col);
         crystal.material.emissive.setHex(col);
-        crystal.material.emissiveIntensity = owner ? 0.85 : 0.35;
+        crystal.material.emissiveIntensity = owner ? 0.45 : 0.18;
       }
       marker.userData.tileOwner = owner;
       marker.userData.tileInPerimeter = land;

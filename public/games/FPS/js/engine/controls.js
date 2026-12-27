@@ -445,6 +445,10 @@
 
       if (actionBtn) bindTap(actionBtn, primaryAction);
 
+      // El prompt de interacción también es botón: tocarlo ejecuta la acción
+      // (en móvil el texto ya viene traducido a 👆 por fpsPromptText).
+      bindTap(document.getElementById('interactionPrompt'), primaryAction);
+
       bindTap(document.getElementById('secondaryBtn'), secondaryAction);
 
       bindTap(document.getElementById('menuBtn'), () => {
@@ -551,8 +555,13 @@
           if (typeof tryOpenDialog === 'function' && tryOpenDialog()) return;
           if (typeof tryOpenCartel === 'function' && tryOpenCartel()) return;
           if (typeof tryOpenTotem === 'function' && tryOpenTotem()) return;
+          if (typeof onlineTryRevive === 'function' && onlineTryRevive()) return;
       } catch (e) {}
-      if (checkForPickupItems()) { player.interactOrPickup(); return; }
+      // Puertas/pickups/interactuables por el mismo camino que la tecla E;
+      // la herramienta solo actúa si no había nada que interactuar.
+      try {
+          if (player.interactOrPickup()) return;
+      } catch (e2) {}
       performToolPrimaryAction();
   }
 
@@ -583,14 +592,9 @@
       const actionBtn = document.getElementById('actionBtn');
       if (!actionBtn) return;
 
-      // Clear existing handlers
-      actionBtn.onclick = null;
-      
-      // Determine the best action based on context
-      actionBtn.onclick = (e) => {
-          e.preventDefault();
-          primaryAction();
-      };
+      // Sin onclick: el único handler es el pointerdown táctil de
+      // setupMobileControls (bindTap). Asignar onclick acá lo duplicaba
+      // (la puerta abría y cerraba en el mismo toque).
 
       // Update icon from IDENTITY (§1)
       const tool = player.currentTool;

@@ -5,7 +5,7 @@
   'use strict';
 
   var PREF_KEY = 'lagrieta_hud_prefs_v1';
-  var PREF_DEFAULTS = { resources: true, weapon: true, tool: false };
+  var PREF_DEFAULTS = { resources: true, weapon: true, tool: false, objective: false, quadrant: false };
   var CURRENCIES = {
     peronia: { name: 'Peronio', plural: 'Peronios', glyph: '₱' },
     chetoslovakia: { name: 'Chetodólar', plural: 'Chetodólares', glyph: 'C$' },
@@ -32,7 +32,7 @@
   }
 
   function loadPrefs() {
-    var out = { resources: PREF_DEFAULTS.resources, weapon: PREF_DEFAULTS.weapon, tool: PREF_DEFAULTS.tool };
+    var out = Object.assign({}, PREF_DEFAULTS);
     try {
       var raw = global.localStorage && global.localStorage.getItem(PREF_KEY);
       if (raw) {
@@ -105,6 +105,8 @@
     if (!body) return;
     body.classList.toggle('hud-hide-resources', prefs.resources === false);
     body.classList.toggle('hud-hide-weapon', prefs.weapon === false);
+    body.classList.toggle('hud-hide-objective', prefs.objective === false);
+    body.classList.toggle('hud-hide-quadrantinfo', prefs.quadrant === false);
     body.classList.toggle('hud-show-tool', prefs.tool === true);
     try {
       if (typeof player !== 'undefined' && player && typeof player.updateToolHUD === 'function') {

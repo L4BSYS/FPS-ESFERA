@@ -168,6 +168,9 @@ body, html {
 .rg-hres-money.cur-franjaDegrassa { border-color: rgba(224, 185, 63, 0.65); color: #ffe08a; }
 body.hud-hide-resources #hudRes { display: none !important; }
 body.hud-hide-weapon #weaponHud { display: none !important; }
+body.hud-hide-objective #objectiveHud { display: none !important; }
+body.hud-hide-quadrantinfo #levelHud,
+body.hud-hide-quadrantinfo #lagrieta-dev-banner { display: none !important; }
 body.hud-show-tool #toolHud { display: block; }
 /* El banner de devAuth (?devAuth=1) ocupa la franja superior: correr el HUD. */
 body:has(#lagrieta-dev-banner) #stats { top: 32px; }
@@ -215,7 +218,7 @@ body:has(#lagrieta-dev-banner) #hudRes { top: 68px; }
   font-size: 20px;
   transition: opacity 0.3s;
   opacity: 0;
-  pointer-events: none;
+  pointer-events: auto;
   z-index: 100;
 }
 /* Aviso: el mouse todavía no está capturado */

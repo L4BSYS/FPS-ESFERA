@@ -2391,6 +2391,9 @@
   // Barrido host antes del loadLevel: anclas/zonas/guards + carteles del sector anterior.
   // loadLevel también hace teardown; esto evita que un frame de overlap deje actors viejos.
   function purgeSceneForTravel() {
+    try {
+      if (typeof clearCapitalDressing === 'function') clearCapitalDressing();
+    } catch (eDress) {}
     try { purgeTerritoryActors(); } catch (e) {}
     try {
       if (window.LaGrietaQuadrantTiles && LaGrietaQuadrantTiles.clear) {
@@ -2864,6 +2867,17 @@
     } catch (e) {}
     // Teletransportadores de misión definidos por admin en lugares canónicos.
     try { placeMissionTeleporters(); } catch (eMissionPlace) {}
+    // Vestuario urbano de capital (luz nocturna, perímetro, basura/fogatas).
+    try {
+      if (isCapitalSector && typeof placeCapitalDressing === 'function') {
+        placeCapitalDressing({
+          factionKey: capitalOwnerOf(state.quadrantId),
+          quadrantId: state.quadrantId
+        });
+      } else if (typeof clearCapitalDressing === 'function') {
+        clearCapitalDressing();
+      }
+    } catch (eDressing) {}
 
     // Capital urbana: scrub naturales en todo el footprint (no solo plaza).
     if (isCapitalSector) {

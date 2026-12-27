@@ -702,6 +702,12 @@
       addHudToggle('Herramienta en mano', 'Etiqueta extra de herramienta (normalmente redundante)',
           function () { return hudPrefEnabled('tool', false); },
           function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('tool', v); });
+      addHudToggle('Mensaje de misión', 'Objetivo/tutorial arriba a la izquierda (apagado por defecto)',
+          function () { return hudPrefEnabled('objective', false); },
+          function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('objective', v); });
+      addHudToggle('Cuadrante y tile', 'Banner superior con cuadrante y tile (apagado por defecto)',
+          function () { return hudPrefEnabled('quadrant', false); },
+          function (v) { if (window.LaGrietaHud) window.LaGrietaHud.setPref('quadrant', v); });
       addHudToggle('Minimapa (N)', 'Mini-mapa esquemático arriba a la derecha',
           hudMiniVisible,
           function (v) {

@@ -1088,12 +1088,12 @@
               const interactTarget = hitObject.isPickupable || hitObject.isInteractable ? hitObject : 
                                   (hitObject.parent?.isPickupable || hitObject.parent?.isInteractable ? hitObject.parent : null);
 
-              if (!interactTarget) return;
+              if (!interactTarget) return false;
 
               // Priority 1: Door interaction
               if (interactTarget.userData?.isDoor) {
                   this.tryOpenDoor(interactTarget);
-                  return;
+                  return true;
               }
 
               // Priority 2: Pickup items (regardless of current tool)
@@ -1102,27 +1102,29 @@
                       if (typeof directorPickupTutorialBag === 'function') {
                           try { directorPickupTutorialBag(interactTarget); } catch (e) {}
                       }
-                      return;
+                      return true;
                   }
                   if (interactTarget.userData && interactTarget.userData.playgroundBag) {
                       if (typeof pickupPlaygroundBag === 'function') {
                           try { pickupPlaygroundBag(interactTarget); } catch (e) {}
                       }
-                      return;
+                      return true;
                   }
                   if (!this.heldItem) {
                       this.pickupItem(interactTarget);
-                  } else {
-                      console.log("Hands are full!");
+                      return true;
                   }
-                  return;
+                  console.log("Hands are full!");
+                  return false;
               }
 
               // Priority 3: Other interactions
               if (interactTarget.isInteractable && interactTarget.userData.interact) {
                   interactTarget.userData.interact(this);
+                  return true;
               }
           }
+          return false;
       }
 
       tryOpenDoor(door) {

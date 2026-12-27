@@ -1,9 +1,12 @@
 // js/host/quadrant-presence.js — Presencia + chat del sector en modo cuadrante.
-// Reutiliza los patrones del coop (net.js): cápsula + tag de nombre por
-// remoto, interpolación suave, panel de chat con tope de 140 caracteres.
-// A diferencia del legado por sectores del net, acá la clave es el
-// cuadrante del atlas: solo ves a quienes están en tu mismo sector de
-// Argenlandia. Requiere usuario Firebase real (devAuth no publica).
+// Fase 1 económica (2026-12-26): sharding por celdas de 20 m (suscripción
+// 3x3), pose empaquetada [seq,x10,y10,z10,yaw16,estado] estilo coop, meta
+// (nombre/facción) separada escrita una vez por celda, buffer de
+// interpolación con delay y marcha procedural sobre la cápsula.
+// Rutas RTDB: quadrantPresence/{qid}/cells/{cell}/players/{uid} (pose)
+//             quadrantPresence/{qid}/cells/{cell}/meta/{uid}    {n,f}
+//             quadrantPresence/{qid}/chat/{pushId}               {u,n,m,t}
+// Requiere usuario Firebase real (devAuth no publica).
 (function (global) {
   'use strict';
 
@@ -17,27 +20,38 @@
     chetoslovakia: '#5b8fe5',
     franjaDegrassa: '#e0b93f'
   };
+  var CELL_SIZE = 20;
+  var CELL_GRID = 8;
   var PUBLISH_MOVE_M = 0.6;
   var PUBLISH_YAW_RAD = 0.2;
-  var HEARTBEAT_MS = 5000;
+  var HEARTBEAT_MS = 10000;
   var STALE_MS = 20000;
   var INTEREST_M = 48;
+  var INTERP_DELAY_MS = 130;
+  var SNAP_KEEP = 8;
 
   var state = {
     started: false,
     uid: null,
     qid: null,
+    cell: null,
     name: 'Jugador',
     faction: null,
-    playersRef: null,
+    seq: 0,
+    ownPlayersRef: null,
+    ownMetaRef: null,
+    metaKey: '',
+    cellSubs: {},
     chatRef: null,
     remotes: {},
+    pendingMeta: {},
     lastPub: { x: 0, y: 0, z: 0, yaw: 0, ts: 0 },
     lastSend: 0,
     panelOpen: false,
     hinted: false
   };
   var capsuleGeo = null;
+  var blobGeo = null;
   var animRunning = false;
   var lastTs = 0;
 
@@ -108,6 +122,22 @@
     return false;
   }
 
+  function cellKeyFor(x, z) {
+    var cx = Math.floor((x + 80) / CELL_SIZE);
+    var cz = Math.floor((z + 80) / CELL_SIZE);
+    cx = Math.max(0, Math.min(CELL_GRID - 1, cx));
+    cz = Math.max(0, Math.min(CELL_GRID - 1, cz));
+    return cx + '_' + cz;
+  }
+
+  function parseCellKey(key) {
+    var parts = String(key || '').split('_');
+    return {
+      cx: Math.max(0, Math.min(CELL_GRID - 1, Math.floor(Number(parts[0]) || 0))),
+      cz: Math.max(0, Math.min(CELL_GRID - 1, Math.floor(Number(parts[1]) || 0)))
+    };
+  }
+
   function makeNameTag(name, cssColor) {
     var canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -137,74 +167,144 @@
     if (!r) return;
     try { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); } catch (e) {}
     try { if (r.tag && r.tag.parent) r.tag.parent.remove(r.tag); } catch (e2) {}
-    try {
-      if (r.mesh && r.mesh.material) r.mesh.material.dispose();
-    } catch (e3) {}
+    try { if (r.blob && r.blob.parent) r.blob.parent.remove(r.blob); } catch (e3) {}
+    try { if (r.mesh && r.mesh.material) r.mesh.material.dispose(); } catch (e4) {}
+    try { if (r.blob && r.blob.material) r.blob.material.dispose(); } catch (e5) {}
     try {
       if (r.tag && r.tag.material) {
         if (r.tag.material.map) r.tag.material.map.dispose();
         r.tag.material.dispose();
       }
-    } catch (e4) {}
+    } catch (e6) {}
     delete state.remotes[uid];
+    delete state.pendingMeta[uid];
   }
 
-  function remoteAvatar(uid, d) {
-    if (!d || typeof d.x !== 'number' || typeof d.z !== 'number') return;
-    if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return;
-    var faction = d.f || null;
+  function applyRemoteMeta(r, uid, meta) {
+    if (!meta) return;
+    var name = String(meta.n || 'Jugador').slice(0, 16);
+    var faction = meta.f || null;
+    if (r.name === name && r.faction === faction) return;
     var hex = FACTION_HEX[faction] || 0x888888;
     var css = FACTION_CSS[faction] || '#ffffff';
-    var name = String(d.n || 'Jugador').slice(0, 16);
-    var r = state.remotes[uid];
-    if (!r) {
-      if (!capsuleGeo) {
-        try { capsuleGeo = new THREE.CapsuleGeometry(0.35, 1.0, 4, 8); }
-        catch (e) { return; }
+    r.name = name;
+    r.faction = faction;
+    try {
+      if (r.mesh.material && r.mesh.material.color) r.mesh.material.color.setHex(hex);
+    } catch (e) {}
+    try {
+      if (r.tag && r.tag.parent) r.tag.parent.remove(r.tag);
+      if (r.tag && r.tag.material) {
+        if (r.tag.material.map) r.tag.material.map.dispose();
+        r.tag.material.dispose();
       }
-      var mesh = new THREE.Mesh(capsuleGeo, new THREE.MeshStandardMaterial({
-        color: hex, roughness: 0.6, transparent: true, opacity: 0.92
-      }));
-      mesh.position.set(d.x, (typeof d.y === 'number' ? d.y : 0.9), d.z);
-      mesh.rotation.y = typeof d.yaw === 'number' ? d.yaw : 0;
-      var tag = makeNameTag(name, css);
-      tag.position.set(d.x, mesh.position.y + 1.5, d.z);
-      try { scene.add(mesh); scene.add(tag); } catch (e) { return; }
-      r = state.remotes[uid] = {
-        mesh: mesh,
-        tag: tag,
-        tx: d.x, ty: typeof d.y === 'number' ? d.y : 0.9, tz: d.z,
-        yaw: typeof d.yaw === 'number' ? d.yaw : 0,
-        ts: Date.now(),
-        name: name,
-        faction: faction
-      };
-      ensureAnimLoop();
-      return;
+      var freshTag = makeNameTag(name, css);
+      freshTag.position.set(r.mesh.position.x, r.mesh.position.y + 1.5, r.mesh.position.z);
+      scene.add(freshTag);
+      r.tag = freshTag;
+    } catch (e2) {}
+  }
+
+  function createRemote(uid, snap) {
+    if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return null;
+    var meta = state.pendingMeta[uid] || {};
+    var faction = meta.f || null;
+    var name = String(meta.n || 'Jugador').slice(0, 16);
+    var hex = FACTION_HEX[faction] || 0x888888;
+    var css = FACTION_CSS[faction] || '#ffffff';
+    if (!capsuleGeo) {
+      try { capsuleGeo = new THREE.CapsuleGeometry(0.35, 1.0, 4, 8); }
+      catch (e) { return null; }
     }
-    r.tx = d.x;
-    r.ty = typeof d.y === 'number' ? d.y : r.ty;
-    r.tz = d.z;
-    if (typeof d.yaw === 'number') r.yaw = d.yaw;
+    if (!blobGeo) {
+      try { blobGeo = new THREE.CircleGeometry(0.42, 20); }
+      catch (e2) { return null; }
+    }
+    var mesh = new THREE.Mesh(capsuleGeo, new THREE.MeshStandardMaterial({
+      color: hex, roughness: 0.6, transparent: true, opacity: 0.92
+    }));
+    mesh.position.set(snap.x, snap.y, snap.z);
+    mesh.rotation.y = snap.yaw;
+    var blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({
+      color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false
+    }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(snap.x, Math.max(0.14, snap.y - 0.85), snap.z);
+    blob.renderOrder = 1;
+    var tag = makeNameTag(name, css);
+    tag.position.set(snap.x, snap.y + 1.5, snap.z);
+    try { scene.add(mesh); scene.add(blob); scene.add(tag); }
+    catch (e3) { return null; }
+    var r = {
+      mesh: mesh,
+      blob: blob,
+      tag: tag,
+      snaps: [snap],
+      name: name,
+      faction: faction,
+      ts: Date.now(),
+      phase: 0,
+      speed: 0,
+      lastX: snap.x,
+      lastZ: snap.z
+    };
+    state.remotes[uid] = r;
+    ensureAnimLoop();
+    return r;
+  }
+
+  function decodePose(arr) {
+    if (!Array.isArray(arr) || arr.length < 6) return null;
+    for (var i = 1; i < 6; i++) {
+      if (typeof arr[i] !== 'number' || !isFinite(arr[i])) return null;
+    }
+    var yaw16 = ((Math.floor(arr[4]) % 16) + 16) % 16;
+    return {
+      seq: Math.floor(Number(arr[0]) || 0),
+      x: arr[1] / 10,
+      y: arr[2] / 10,
+      z: arr[3] / 10,
+      yaw: (yaw16 / 16) * Math.PI * 2,
+      poseState: Math.max(0, Math.min(2, Math.floor(arr[5] || 0))),
+      t: Date.now()
+    };
+  }
+
+  function pushSnapshot(uid, arr) {
+    var snap = decodePose(arr);
+    if (!snap) return;
+    var r = state.remotes[uid] || createRemote(uid, snap);
+    if (!r) return;
+    var last = r.snaps[r.snaps.length - 1];
+    if (last && snap.seq === last.seq) return;
+    r.snaps.push(snap);
+    while (r.snaps.length > SNAP_KEEP) r.snaps.shift();
     r.ts = Date.now();
-    if (r.name !== name || r.faction !== faction) {
-      r.name = name;
-      r.faction = faction;
-      try {
-        if (r.mesh.material && r.mesh.material.color) r.mesh.material.color.setHex(hex);
-      } catch (e) {}
-      try {
-        if (r.tag && r.tag.parent) r.tag.parent.remove(r.tag);
-        if (r.tag && r.tag.material) {
-          if (r.tag.material.map) r.tag.material.map.dispose();
-          r.tag.material.dispose();
-        }
-        var freshTag = makeNameTag(name, css);
-        freshTag.position.set(r.mesh.position.x, r.mesh.position.y + 1.5, r.mesh.position.z);
-        scene.add(freshTag);
-        r.tag = freshTag;
-      } catch (e2) {}
+  }
+
+  function sampleRemote(r, renderTs) {
+    var snaps = r.snaps;
+    if (!snaps.length) return null;
+    if (snaps.length === 1 || renderTs <= snaps[0].t) return snaps[0];
+    for (var i = 1; i < snaps.length; i++) {
+      if (snaps[i].t >= renderTs) {
+        var a = snaps[i - 1];
+        var b = snaps[i];
+        var span = Math.max(1, b.t - a.t);
+        var f = Math.min(1, Math.max(0, (renderTs - a.t) / span));
+        var dyaw = b.yaw - a.yaw;
+        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        return {
+          x: a.x + (b.x - a.x) * f,
+          y: a.y + (b.y - a.y) * f,
+          z: a.z + (b.z - a.z) * f,
+          yaw: a.yaw + dyaw * f,
+          poseState: b.poseState
+        };
+      }
     }
+    return snaps[snaps.length - 1];
   }
 
   function ensureAnimLoop() {
@@ -217,26 +317,50 @@
       try {
         var p = (typeof player !== 'undefined' && player && player.container) ?
           player.container.position : null;
-        var k = Math.min(1, dt * 10);
+        var renderTs = Date.now() - INTERP_DELAY_MS;
         var maxD2 = INTEREST_M * INTEREST_M;
         Object.keys(state.remotes).forEach(function (uid) {
           var r = state.remotes[uid];
           if (!r) return;
           hasRemotes = true;
-          r.mesh.position.x += (r.tx - r.mesh.position.x) * k;
-          r.mesh.position.z += (r.tz - r.mesh.position.z) * k;
-          r.mesh.position.y += ((r.ty + 0.9) - r.mesh.position.y) * k;
-          r.mesh.rotation.y = r.yaw;
-          r.tag.position.set(
-            r.mesh.position.x, r.mesh.position.y + 1.5, r.mesh.position.z);
-          var visible = true;
-          if (p) {
-            var dx = r.mesh.position.x - p.x;
-            var dz = r.mesh.position.z - p.z;
-            if ((dx * dx + dz * dz) > maxD2) visible = false;
+          var s = sampleRemote(r, renderTs);
+          if (!s) return;
+          var moved = Math.sqrt(
+            Math.pow(s.x - r.lastX, 2) + Math.pow(s.z - r.lastZ, 2));
+          var instSpeed = dt > 0 ? moved / dt : 0;
+          r.speed += (instSpeed - r.speed) * Math.min(1, dt * 8);
+          r.lastX = s.x;
+          r.lastZ = s.z;
+          var moving = r.speed > 0.35;
+          if (moving) r.phase += dt * (4 + r.speed * 2.2);
+          var bob = moving ?
+            Math.abs(Math.sin(r.phase)) * (s.poseState === 2 ? 0.09 : 0.06) : 0;
+          r.mesh.position.set(s.x, s.y + bob, s.z);
+          r.mesh.rotation.y = s.yaw;
+          r.mesh.rotation.z = moving ? Math.sin(r.phase) * 0.05 : 0;
+          r.mesh.scale.y = moving ? 1 - Math.abs(Math.sin(r.phase)) * 0.04 : 1;
+          if (r.blob) {
+            r.blob.position.set(s.x, Math.max(0.14, s.y - 0.85), s.z);
           }
+          r.tag.position.set(s.x, s.y + bob + 1.5, s.z);
+          var visible = true;
+          var dist = 0;
+          if (p) {
+            var dx = s.x - p.x;
+            var dz = s.z - p.z;
+            dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist > INTEREST_M) visible = false;
+          }
+          var fade = 1;
+          if (dist > 30) fade = Math.max(0.45, 1 - (dist - 30) / 18 * 0.55);
+          if (r.mesh.material) r.mesh.material.opacity = 0.92 * fade;
+          if (r.tag.material) {
+            r.tag.material.opacity = dist < 20 ? 1 :
+              Math.max(0, 1 - (dist - 20) / 10);
+          }
+          if (r.tag.material) r.tag.visible = visible && dist < 30;
           r.mesh.visible = visible;
-          r.tag.visible = visible;
+          if (r.blob) r.blob.visible = visible;
         });
       } catch (e) {}
       if (hasRemotes || state.qid) {
@@ -249,10 +373,102 @@
     requestAnimationFrame(frame);
   }
 
-  function publishPose(force) {
-    if (!state.uid || !state.qid || inCoopRoom()) return;
+  function playersPath(qid, cell) {
+    return 'quadrantPresence/' + qid + '/cells/' + cell + '/players';
+  }
+
+  function metaPath(qid, cell) {
+    return 'quadrantPresence/' + qid + '/cells/' + cell + '/meta';
+  }
+
+  function subscribeCell(cell) {
+    if (state.cellSubs[cell] || !state.qid) return;
     var database = db();
     if (!database) return;
+    var sub = { playersRef: null, metaRef: null };
+    try {
+      sub.playersRef = database.ref(playersPath(state.qid, cell));
+      var onPose = function (snap) {
+        if (!snap || snap.key === state.uid) return;
+        pushSnapshot(snap.key, snap.val());
+      };
+      sub.playersRef.on('child_added', onPose);
+      sub.playersRef.on('child_changed', onPose);
+      sub.playersRef.on('child_removed', function (snap) {
+        if (snap) removeRemote(snap.key);
+      });
+    } catch (e) { sub.playersRef = null; }
+    try {
+      sub.metaRef = database.ref(metaPath(state.qid, cell));
+      var onMeta = function (snap) {
+        if (!snap || snap.key === state.uid) return;
+        var m = snap.val();
+        state.pendingMeta[snap.key] = m || {};
+        var r = state.remotes[snap.key];
+        if (r) applyRemoteMeta(r, snap.key, m);
+      };
+      sub.metaRef.on('child_added', onMeta);
+      sub.metaRef.on('child_changed', onMeta);
+      sub.metaRef.on('child_removed', function (snap) {
+        if (snap) delete state.pendingMeta[snap.key];
+      });
+    } catch (e2) { sub.metaRef = null; }
+    state.cellSubs[cell] = sub;
+  }
+
+  function unsubscribeCell(cell) {
+    var sub = state.cellSubs[cell];
+    if (!sub) return;
+    try { if (sub.playersRef) sub.playersRef.off(); } catch (e) {}
+    try { if (sub.metaRef) sub.metaRef.off(); } catch (e2) {}
+    delete state.cellSubs[cell];
+  }
+
+  function syncNeighborhoods(myCell) {
+    if (!myCell || !state.qid) return;
+    var c = parseCellKey(myCell);
+    var need = {};
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dz = -1; dz <= 1; dz++) {
+        var nx = c.cx + dx;
+        var nz = c.cz + dz;
+        if (nx < 0 || nz < 0 || nx >= CELL_GRID || nz >= CELL_GRID) continue;
+        need[nx + '_' + nz] = true;
+      }
+    }
+    Object.keys(state.cellSubs).forEach(function (k) {
+      if (!need[k]) unsubscribeCell(k);
+    });
+    Object.keys(need).forEach(subscribeCell);
+  }
+
+  function joinCell(cell) {
+    var database = db();
+    if (!database || !cell || !state.qid || !state.uid) return;
+    var oldCell = state.cell;
+    if (oldCell && oldCell !== cell) {
+      try {
+        if (state.ownPlayersRef) state.ownPlayersRef.onDisconnect().cancel();
+        state.ownPlayersRef && state.ownPlayersRef.remove();
+      } catch (e) {}
+      try {
+        if (state.ownMetaRef) state.ownMetaRef.onDisconnect().cancel();
+        state.ownMetaRef && state.ownMetaRef.remove();
+      } catch (e2) {}
+    }
+    state.cell = cell;
+    state.ownPlayersRef = database.ref(playersPath(state.qid, cell) + '/' + state.uid);
+    state.ownMetaRef = database.ref(metaPath(state.qid, cell) + '/' + state.uid);
+    try { state.ownPlayersRef.onDisconnect().remove(); } catch (e3) {}
+    try { state.ownMetaRef.onDisconnect().remove(); } catch (e4) {}
+    state.metaKey = '';
+    syncNeighborhoods(cell);
+    publishPose(true);
+  }
+
+  function publishPose(force) {
+    if (!state.uid || !state.qid || !state.cell || inCoopRoom()) return;
+    if (!state.ownPlayersRef) return;
     if (typeof player === 'undefined' || !player || !player.container) return;
     if (typeof document !== 'undefined' && document.hidden && !force) return;
     try {
@@ -260,59 +476,65 @@
       var yaw = player.container.rotation.y || 0;
       var now = Date.now();
       var dx = pp.x - state.lastPub.x;
+      var dz = pp.z - state.lastPub.z;
+      var dist = Math.sqrt(dx * dx + dz * dz);
       var dyaw = Math.abs(yaw - state.lastPub.yaw);
-      var moved = Math.sqrt(dx * dx + Math.pow(pp.z - state.lastPub.z, 2)) > PUBLISH_MOVE_M;
       var heartbeat = (now - state.lastPub.ts) > HEARTBEAT_MS;
-      if (!force && !moved && dyaw < PUBLISH_YAW_RAD && !heartbeat) return;
+      if (!force && dist <= PUBLISH_MOVE_M && dyaw < PUBLISH_YAW_RAD && !heartbeat) return;
+      var dtPub = Math.max(0.25, (now - state.lastPub.ts) / 1000);
+      var speed = state.lastPub.ts ? dist / dtPub : 0;
+      var poseState = 0;
+      if (player.isSprinting || speed > 7) poseState = 2;
+      else if (speed > 0.4 || dist > PUBLISH_MOVE_M) poseState = 1;
+      var yawNorm = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      var yaw16 = Math.floor((yawNorm / (Math.PI * 2)) * 16) % 16;
+      state.seq++;
+      state.ownPlayersRef.set([
+        state.seq,
+        Math.round(pp.x * 10),
+        Math.round(pp.y * 10),
+        Math.round(pp.z * 10),
+        yaw16,
+        poseState
+      ]);
+      var metaNow = myName() + '|' + (myFaction() || '');
+      if (metaNow !== state.metaKey && state.ownMetaRef) {
+        state.metaKey = metaNow;
+        state.ownMetaRef.set({ n: myName(), f: myFaction() });
+      }
       state.lastPub = { x: pp.x, y: pp.y, z: pp.z, yaw: yaw, ts: now };
-      database.ref('quadrantPresence/' + state.qid + '/players/' + state.uid).set({
-        x: Math.round(pp.x * 100) / 100,
-        y: Math.round(pp.y * 100) / 100,
-        z: Math.round(pp.z * 100) / 100,
-        yaw: Math.round(yaw * 1000) / 1000,
-        f: myFaction(),
-        n: myName(),
-        ts: now
-      });
     } catch (e) {}
   }
 
   function unsubscribeQid() {
-    try { if (state.playersRef) state.playersRef.off(); } catch (e) {}
+    Object.keys(state.cellSubs).forEach(unsubscribeCell);
     try { if (state.chatRef) state.chatRef.off(); } catch (e2) {}
-    state.playersRef = null;
     state.chatRef = null;
     Object.keys(state.remotes).forEach(removeRemote);
   }
 
   function leaveCurrentQid() {
-    if (state.qid && state.uid) {
+    if (state.qid && state.uid && state.cell) {
       try {
-        db() && db().ref(
-          'quadrantPresence/' + state.qid + '/players/' + state.uid).remove();
+        var database = db();
+        if (database) {
+          database.ref(playersPath(state.qid, state.cell) + '/' + state.uid).remove();
+          database.ref(metaPath(state.qid, state.cell) + '/' + state.uid).remove();
+        }
       } catch (e) {}
     }
     unsubscribeQid();
     state.qid = null;
+    state.cell = null;
+    state.ownPlayersRef = null;
+    state.ownMetaRef = null;
+    state.metaKey = '';
     state.lastPub = { x: 0, y: 0, z: 0, yaw: 0, ts: 0 };
   }
 
-  function subscribeQid(qid) {
+  function subscribeChat(qid) {
     var database = db();
-    if (!database || !state.uid) return;
-    try {
-      state.playersRef = database.ref('quadrantPresence/' + qid + '/players');
-      var onRemote = function (snap) {
-        if (!snap || snap.key === state.uid) return;
-        var d = snap.val();
-        remoteAvatar(snap.key, d);
-      };
-      state.playersRef.on('child_added', onRemote);
-      state.playersRef.on('child_changed', onRemote);
-      state.playersRef.on('child_removed', function (snap) {
-        if (snap) removeRemote(snap.key);
-      });
-    } catch (e) { state.playersRef = null; }
+    if (!database) return;
     try {
       state.chatRef = database.ref('quadrantPresence/' + qid + '/chat').limitToLast(30);
       state.chatRef.on('child_added', function (snap) {
@@ -320,12 +542,7 @@
         if (!d || typeof d.m !== 'string') return;
         chatLine(d.n || '?', d.m, d.u === state.uid);
       });
-    } catch (e2) { state.chatRef = null; }
-    try {
-      var ownRef = database.ref('quadrantPresence/' + qid + '/players/' + state.uid);
-      ownRef.onDisconnect().remove();
-    } catch (e3) {}
-    publishPose(true);
+    } catch (e) { state.chatRef = null; }
   }
 
   // —— Chat de sector (patrón del chat coop) ——
@@ -424,7 +641,7 @@
     if (qid !== state.qid) {
       leaveCurrentQid();
       state.qid = qid;
-      subscribeQid(qid);
+      subscribeChat(qid);
       if (!state.hinted) {
         state.hinted = true;
         try {
@@ -433,6 +650,11 @@
           }
         } catch (e) {}
       }
+    }
+    if (typeof player !== 'undefined' && player && player.container) {
+      var myCell = cellKeyFor(
+        player.container.position.x, player.container.position.z);
+      if (myCell !== state.cell) joinCell(myCell);
     }
     publishPose(false);
     var now = Date.now();
@@ -485,6 +707,7 @@
       return {
         uid: state.uid,
         qid: state.qid,
+        cell: state.cell,
         remotes: Object.keys(state.remotes).length,
         panelOpen: state.panelOpen
       };

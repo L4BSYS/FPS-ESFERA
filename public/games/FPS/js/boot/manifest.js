@@ -6,16 +6,16 @@
   var V = {
     config: 6, identity: 18, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
     systems: 45, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
-    characterBase: 2, player: 5, npcClass: 1, npcPresence: 35,
+    characterBase: 2, player: 6, npcClass: 1, npcPresence: 35,
     inventory: 20, entities: 28, spawns: 23, build: 39, containers: 14, zones: 10, tech: 13,
-    menu: 21, wallet: 3, dialog: 24, init: 9, controls: 21, loop: 34, audio: 12,
-    serialize: 7, ui: 28, marketUi: 3, hud: 2, ambience: 7, levels: 47, cloud: 1, cloudSave: 4, boot: 10,
+    menu: 23, wallet: 3, dialog: 24, init: 9, controls: 22, loop: 34, audio: 12,
+    serialize: 7, ui: 28, marketUi: 3, hud: 4, ambience: 7, levels: 47, cloud: 1, cloudSave: 4, boot: 10,
     gov: 22, market: 1, house: 4, office: 4, lore: 8, territory: 10, hive: 16,
     leaderPortraits: 1,
     playground: 35, tutorial: 10, lab: 12,
     onlineConfig: 1, net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 7, map: 20,
-    territoryClient: 6, tiles: 5, host: 72, authoring: 1, quadrantPresence: 1
+    territoryClient: 6, tiles: 6, host: 73, authoring: 1, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -80,6 +80,7 @@
         q('js/world/market-building.js', V.market),
         q('js/world/house-building.js', V.house),
         q('js/world/office-building.js', V.office),
+        q('js/world/capital-dressing.js', V.capitalDressing),
         q('js/levels/templates/campaign.js', 1)
       ]
     },
