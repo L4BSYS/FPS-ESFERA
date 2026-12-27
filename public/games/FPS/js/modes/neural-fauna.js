@@ -1,10 +1,5 @@
-// js/22-neural-fauna.js. LaGrieta FPS — fauna neuronal: criaturas ambientales
-// que expresan lo que hacen y cumplen una función con la luz y los recursos.
-// Usa NeuralNetwork de 20-neuralnet.js. Scripts clásicos: comparten globals.
-
-const FAUNA_INPUTS = 8;
-const FAUNA_OUTPUTS = 3;
-
+// neural-fauna.js — ambient fauna + SoftBrain enemy tick (baseHunt / steer).
+// Classic globals. Fauna: FPSAI.profiles.faunaAmbient. Enemy NN retired (neuralnet not loaded).
 const FAUNA_STATES = {
   dormida:     { text: 'zZ  dormida',     color: 0x8a7dff, css: '#8a7dff' },
   explorando:  { text: '✦  explorando',   color: 0x6fe3ff, css: '#6fe3ff' },
@@ -147,9 +142,7 @@ class AmbientCreature {
     this.heading = Math.random() * Math.PI * 2;
     this.speed = 1.1 + Math.random() * 1.3;
     this.orbitDir = Math.random() < 0.5 ? -1 : 1;
-    this.brain = new NeuralNetwork(FAUNA_INPUTS, [6, 6], FAUNA_OUTPUTS, false, { connectionDensity: 0.9 });
-    this.brainTimer = 0;
-    this.out = [0.5, 0.6, 0.5];
+    this.steer = { turn: 0.45 + Math.random() * 0.2, drive: 0.55 + Math.random() * 0.25, bob: 0.4 + Math.random() * 0.3 };
     this.state = 'explorando';
     this.scanTimer = 0;
     this.nearNode = null;
@@ -226,97 +219,34 @@ class AmbientCreature {
     const ambient = (typeof AMB !== 'undefined' && AMB && AMB.current) ? AMB.current.ambient : 0.5;
     const dark = ambient < 0.24;
 
-    this.brainTimer += delta;
-    if (this.brainTimer >= 0.2) {
-      this.brainTimer = 0;
-      const half = this.size / 2;
-      const edge = Math.max(0, Math.min(half - Math.abs(px), half - Math.abs(pz))) / half;
-      try {
-        this.out = this.brain.activate([
-          Math.max(0, Math.min(1, edge)),
-          px / half,
-          pz / half,
-          Math.sin(now * 0.0005),
-          Math.cos(now * 0.0007),
-          Math.random(),
-          Math.min(1, this.baseY / 8),
-          Math.max(0, Math.min(1, ambient * 4))
-        ]);
-      } catch (e) {}
-    }
-
     this.scanTimer += delta;
     if (this.scanTimer >= 0.35) {
       this.scanTimer = 0;
       this.scanResources(px, pz);
     }
 
-    // --- Elegir qué está haciendo ---
-    let state = 'explorando';
-    if (dPlayer < 4.2) state = 'asustada';
-    else if (this.nearNode) state = 'polinizando';
-    else if (ambient > 0.42 && dPlayer > 14 && Math.sin(now * 0.00013 + this.phase) > 0.35) state = 'dormida';
-    else if (dark && dPlayer > 5 && dPlayer < 18) state = 'curiosa';
-    this.setState(state);
-
-    // --- Movimiento según la conducta ---
-    let targetHeading = this.heading;
-    let moveSpeed = 0;
-    if (state === 'asustada' && p) {
-      const dx = px - p.x, dz = pz - p.z;
-      const len = Math.hypot(dx, dz) || 1;
-      targetHeading = Math.atan2(dx / len, dz / len);
-      moveSpeed = 3.4;
-    } else if (state === 'polinizando' && this.nearNode) {
-      const n = this.nearNode;
-      const dx = n.position.x - px, dz = n.position.z - pz;
-      const d = Math.hypot(dx, dz) || 1;
-      if (d > 3.2) {
-        targetHeading = Math.atan2(dx / d, dz / d);
-        moveSpeed = 1.5;
-      } else {
-        targetHeading = Math.atan2(dx / d, dz / d) + (Math.PI / 2) * this.orbitDir;
-        moveSpeed = 1.0;
+    // Phase 2: motives → intention → action runners (+ SoftBrain steer)
+    const worldAi = { playerPos: p, ambient: ambient, nowMs: now, size: this.size };
+    let state = this.state || 'explorando';
+    let plan = null;
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.profiles && FPSAI.profiles.faunaAmbient &&
+          typeof FPSAI.profiles.faunaAmbient.step === 'function') {
+        const step = FPSAI.profiles.faunaAmbient.step(this, delta, worldAi);
+        state = step.stateKey || state;
+        plan = step.plan;
       }
-      markFaunaPollinated(n);
-    } else if (state === 'curiosa' && p) {
-      const dx = p.x - px, dz = p.z - pz;
-      const d = Math.hypot(dx, dz) || 1;
-      if (d > 5.5) {
-        targetHeading = Math.atan2(dx / d, dz / d);
-        moveSpeed = 1.0;
-      } else {
-        targetHeading = Math.atan2(dx / d, dz / d) + Math.PI / 2;
-        moveSpeed = 0.45;
-      }
-    } else if (state === 'dormida') {
-      targetHeading = this.heading + Math.sin(now * 0.0002 + this.phase) * 0.15;
-      moveSpeed = 0.06;
-    } else {
-      targetHeading = this.heading + (this.out[0] - 0.5) * 3.2 * delta;
-      moveSpeed = Math.max(0, this.out[1] - 0.45) * 2.4 * this.speed;
-    }
+    } catch (eAi) {}
 
-    let dh = ((targetHeading - this.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    this.heading += dh * Math.min(1, delta * (state === 'asustada' ? 8 : 3.5));
-    this.group.position.x += Math.sin(this.heading) * moveSpeed * delta;
-    this.group.position.z += Math.cos(this.heading) * moveSpeed * delta;
-
-    // Paredes del mundo
-    const lim = Math.max(6, this.size / 2 - 6);
-    if (this.group.position.x > lim) { this.group.position.x = lim; this.heading += Math.PI * 0.6; }
-    if (this.group.position.x < -lim) { this.group.position.x = -lim; this.heading += Math.PI * 0.6; }
-    if (this.group.position.z > lim) { this.group.position.z = lim; this.heading += Math.PI * 0.6; }
-    if (this.group.position.z < -lim) { this.group.position.z = -lim; this.heading += Math.PI * 0.6; }
-
-    // Flotación y balanceo (más lento si duerme)
-    const bobRate = state === 'dormida' ? 0.35 : (1.1 + this.out[2]);
-    const bobAmp = state === 'dormida' ? 0.18 : 0.9;
+    // Visual bob / spin from plan (motion XZ already applied by runner)
+    const bobRate = plan ? plan.bobRate : 1.2;
+    const bobAmp = plan ? plan.bobAmp : 0.9;
+    const ringMul = plan && plan.ringMul != null ? plan.ringMul : 1;
     this.phase += delta * bobRate;
     this.group.position.y = this.baseY + Math.sin(this.phase) * bobAmp;
     this.group.rotation.y += delta * 0.6;
     this.group.rotation.x = Math.sin(this.phase * 0.7) * 0.25;
-    if (this.ring) this.ring.rotation.z += delta * 1.6 * (state === 'dormida' ? 0.3 : 1);
+    if (this.ring) this.ring.rotation.z += delta * 1.6 * ringMul;
     if (this.shell) {
       const s = 1 + Math.sin(this.phase * 1.7) * 0.06;
       this.shell.scale.set(s, s, s);
@@ -326,7 +256,7 @@ class AmbientCreature {
     if (state === 'explorando') {
       this.tmpColor.copy(this.baseColor);
       if (dark) this.tmpColor.lerp(new THREE.Color(0x66ccff), 0.3);
-    } else {
+    } else if (FAUNA_STATES[state]) {
       this.tmpColor.setHex(FAUNA_STATES[state].color);
     }
     this.moodColor.lerp(this.tmpColor, 1 - Math.exp(-delta * 3));
@@ -340,7 +270,6 @@ class AmbientCreature {
     if (state === 'asustada') glow += 0.35;
     this.shellMat.emissiveIntensity = glow + Math.sin(this.phase * 2) * 0.15;
 
-    // Luz: de noche iluminan el entorno; de día casi no se ven
     if (this.light) {
       this.light.color.copy(this.moodColor);
       this.light.intensity = Math.max(0, (0.32 - ambient) * 3.0) +
@@ -348,7 +277,6 @@ class AmbientCreature {
       this.light.visible = this.light.intensity > 0.03;
     }
 
-    // Chirp ambiental ocasional, espacializado
     this.chirpTimer = (this.chirpTimer || 0) - delta;
     if (this.chirpTimer <= 0) {
       const alert = state === 'asustada';
@@ -366,7 +294,6 @@ class AmbientCreature {
       }
     }
 
-    // Etiqueta: visible de cerca, se desvanece con la distancia
     if (this.label) {
       const vis = dPlayer < 30;
       this.label.sprite.visible = vis;
@@ -416,80 +343,51 @@ function spawnNeuralFauna(def) {
 }
 
 // ------------------------------------------------------------
-//  Cerebros de enemigos (vagar + atacar bases)
+//  SoftBrain enemy tick (wander steer + baseHunt) — no NeuralNetwork
 // ------------------------------------------------------------
-function ensureNpcBrain(npc) {
+function ensureNpcSoftBrain(npc) {
   if (!npc) return;
-  if (!npc.brain) {
-    try {
-      npc.brain = new NeuralNetwork(8, [6, 6], 3, false, { connectionDensity: 0.85 });
-      npc.brainOut = [0.5, 0.5, 0.5];
-      npc.brainTimer = 0;
-    } catch (e) { return; }
+  if (!npc.steer) npc.steer = { turn: 0.5, drive: 0.65, bob: 0.5 };
+  if (!npc.brainOut) npc.brainOut = [0.5, 0.65, 0.5];
+  npc.brain = null;
+  if (!npc.homePos && npc.container && npc.container.position) {
+    try { npc.homePos = npc.container.position.clone(); } catch (e) {
+      npc.homePos = {
+        x: npc.container.position.x,
+        y: npc.container.position.y,
+        z: npc.container.position.z
+      };
+    }
   }
-  if (!npc.homePos) npc.homePos = npc.container.position.clone();
 }
+// Back-compat alias (old call sites / debug)
+function ensureNpcBrain(npc) { ensureNpcSoftBrain(npc); }
 
 function updateEnemyBrains(delta) {
   neuralNpcAcc += delta;
   if (neuralNpcAcc < 0.2) return;
   neuralNpcAcc = 0;
   if (typeof npcs === 'undefined') return;
+  if (typeof FPSAI === 'undefined' || !FPSAI.softBrain) return;
   const p = (typeof player !== 'undefined') ? player : null;
   npcs.forEach(function (npc) {
     if (!npc || npc.health <= 0 || !npc.container || !npc.container.parent) return;
-    ensureNpcBrain(npc);
-    if (!npc.brain) return;
+    // Hive / lab owned by their profiles; still sync steer for any leftover FSM wander
+    ensureNpcSoftBrain(npc);
     const pos = npc.container.position;
-    let distP = 999, los = 0;
-    if (p) {
-      distP = pos.distanceTo(p.container.position);
-      try { los = npc.hasLineOfSight(p, collidableObjects) ? 1 : 0; } catch (e) {}
-    }
-    let wbD = 999;
-    try {
-      for (const wb of workbenches) {
-        if (!wb || wb.hp <= 0) continue;
-        wbD = Math.min(wbD, pos.distanceTo(wb.pos));
+    let distP = 999;
+    if (p && p.container) {
+      try { distP = pos.distanceTo(p.container.position); } catch (e) {
+        distP = Math.hypot(pos.x - p.container.position.x, pos.z - p.container.position.z);
       }
-    } catch (e) {}
-
-    let blocked = 0;
-    try {
-      const origin = pos.clone(); origin.y += (npc.height || 1.6) * 0.5;
-      // NPC body / chase facing = local +Z (same as Character.getForwardDir)
-      const yaw = npc.container.rotation.y;
-      const fwd = (typeof npc.getForwardDir === 'function')
-        ? npc.getForwardDir(new THREE.Vector3())
-        : new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-      const ray = new THREE.Raycaster(origin, fwd, 0, 2.2);
-      blocked = ray.intersectObjects(collidableObjects, true).length ? 1 : 0;
-    } catch (e) {}
-
-    const light = (typeof AMB !== 'undefined' && AMB && AMB.current) ? AMB.current.ambient : 0.5;
-    try {
-      npc.brainOut = npc.brain.activate([
-        Math.max(0, Math.min(1, 1 - distP / 45)),
-        los,
-        Math.max(0, Math.min(1, 1 - wbD / 45)),
-        blocked,
-        Math.max(0, Math.min(1, npc.health / (npc.maxHealth || 100))),
-        Math.max(0, Math.min(1, (npc.energy || 0) / (npc.maxEnergy || 100))),
-        Math.sin(performance.now() * 0.0004),
-        Math.max(0, Math.min(1, light * 4))
-      ]);
-    } catch (e) {}
-
-    // Curiosidad por la base: si hay una mesa cerca y no hay jugador más cerca, va a atacarla.
-    if (!npc.baseHunt && wbD < 26 && wbD < distP + 8) {
-      try {
-        for (const wb of workbenches) {
-          if (!wb || wb.hp <= 0) continue;
-          if (pos.distanceTo(wb.pos) < 26) { npc.baseHunt = wb; break; }
-        }
-      } catch (e) {}
-      if (npc.baseHunt && (npc.state === 'idle' || npc.state === 'wandering')) npc.state = 'chasing';
     }
+    try {
+      FPSAI.softBrain.sampleFaunaSteer(npc, {}, { blend: 0.3 });
+      FPSAI.softBrain.syncBrainOutFromSteer(npc);
+    } catch (e2) {}
+    try {
+      FPSAI.softBrain.tickBaseHunt(npc, { playerDist: distP, preset: 'npcHostile' });
+    } catch (e3) {}
   });
 }
 

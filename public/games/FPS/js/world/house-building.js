@@ -487,6 +487,15 @@
     } catch (eR) {}
 
     try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.attachWorldProp === 'function') {
+        FPSAI.pois.attachWorldProp(g, {
+          kind: 'door',
+          factionKey: g.userData && g.userData.factionKey
+        });
+      }
+    } catch (ePoi) {}
+
+    try {
       console.warn('[house] placed', {
         variant: variant,
         lookId: g.userData.lookId,
@@ -528,6 +537,11 @@
         });
         husks.forEach(function (h) {
           try {
+            if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.detachMesh === 'function') {
+              FPSAI.pois.detachMesh(h);
+            }
+          } catch (eDet) {}
+          try {
             if (h.parent) h.parent.remove(h);
             scene.remove(h);
           } catch (eRm) {}
@@ -539,6 +553,14 @@
               pos: healthy.position ? { x: healthy.position.x, z: healthy.position.z } : null
             });
           } catch (eLog) {}
+          try {
+            if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.attachWorldProp === 'function') {
+              FPSAI.pois.attachWorldProp(healthy, {
+                kind: 'door',
+                factionKey: healthy.userData && healthy.userData.factionKey
+              });
+            }
+          } catch (ePoiH) {}
           return healthy;
         }
       }

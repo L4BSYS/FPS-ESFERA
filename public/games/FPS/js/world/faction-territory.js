@@ -377,20 +377,15 @@ function placeFactionTerritoryBundle(opts) {
 var _joinFactionAnchor = null;
 var joinFactionOpen = false;
 
-var PLAYER_ALIGNMENT_TO_FACTION = {
-  peronia: 'red',
-  chetoslovakia: 'blue',
-  franjadegrassa: 'yellow',
-  red: 'red',
-  blue: 'blue',
-  yellow: 'yellow'
-};
-
+// Canonical band map lives in npcPresence.normalizeFactionBand — no second table here.
 var _playerFactionKey = null;
 
 function normalizePlayerFaction(faction) {
   if (!faction || typeof faction !== 'string') return null;
-  return PLAYER_ALIGNMENT_TO_FACTION[faction.trim().toLowerCase()] || null;
+  try {
+    if (typeof normalizeFactionBand === 'function') return normalizeFactionBand(faction);
+  } catch (e) {}
+  return null;
 }
 
 /** Player's primary band (red|blue|yellow) or null when neutral. */

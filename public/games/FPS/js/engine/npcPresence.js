@@ -35,6 +35,7 @@
       presenceBias: 1,
       socialBias: 1,
       sitBias: 1,
+      curiosityBias: 1,
       weaponKit: 'pistol'
     },
     {
@@ -44,6 +45,7 @@
       presenceBias: 1.35,
       socialBias: 0.65,
       sitBias: 1.45,
+      curiosityBias: 0.65,
       weaponKit: 'pistol'
     },
     {
@@ -53,6 +55,7 @@
       presenceBias: 0.85,
       socialBias: 1.4,
       sitBias: 0.55,
+      curiosityBias: 1.35,
       weaponKit: 'pistol'
     },
     {
@@ -62,6 +65,7 @@
       presenceBias: 1,
       socialBias: 1.1,
       sitBias: 0.9,
+      curiosityBias: 1.05,
       weaponKit: 'pistol'
     }
   ];
@@ -75,15 +79,44 @@
     yellow: identityColor('faction-yellow-world', 0xd6b73a)
   };
 
+  /**
+   * Canonical product alignment → NPC/player band (red|blue|yellow).
+   * Single source for spawn shirts, capital townies, and territory player faction.
+   */
+  var ALIGNMENT_TO_BAND = {
+    peronia: 'red',
+    red: 'red',
+    chetoslovakia: 'blue',
+    chetos: 'blue',
+    blue: 'blue',
+    franjadegrassa: 'yellow',
+    franja: 'yellow',
+    yellow: 'yellow'
+  };
+
+  /** @returns {string|null} red|blue|yellow or null if unknown (no random) */
+  function normalizeFactionBand(preferId) {
+    if (!preferId || typeof preferId !== 'string') return null;
+    var mapped = ALIGNMENT_TO_BAND[preferId.trim().toLowerCase()];
+    if (mapped) return mapped;
+    if (NPC_FACTIONS.indexOf(preferId) >= 0) return preferId;
+    return null;
+  }
+
+  function normalizeNpcFactionId(preferId) {
+    return normalizeFactionBand(preferId);
+  }
+
   function pickNpcFaction(preferId) {
-    if (preferId && NPC_FACTIONS.indexOf(preferId) >= 0) return preferId;
+    var mapped = normalizeFactionBand(preferId);
+    if (mapped) return mapped;
     return NPC_FACTIONS[(Math.random() * NPC_FACTIONS.length) | 0];
   }
 
   /**
    * Tag faction + force readable shirt color. Safe before/after body mount.
    * @param {object} npc
-   * @param {string} [factionId] red|blue|yellow — random if omitted
+   * @param {string} [factionId] red|blue|yellow or product key (peronia|…) — random if omitted/unknown
    */
   function applyNpcFaction(npc, factionId) {
     if (!npc) return npc;
@@ -1004,6 +1037,8 @@
   global.NPC_FLAVORS = NPC_FLAVORS;
   global.NPC_FACTIONS = NPC_FACTIONS;
   global.FACTION_SHIRT = FACTION_SHIRT;
+  global.ALIGNMENT_TO_BAND = ALIGNMENT_TO_BAND;
+  global.normalizeFactionBand = normalizeFactionBand;
   global.ALERT_ON = ALERT_ON;
   global.ALERT_OFF = ALERT_OFF;
   global.LOOK_DIST = LOOK_DIST;

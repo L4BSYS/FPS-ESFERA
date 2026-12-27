@@ -1395,6 +1395,15 @@
       collidableObjects.push(g);
     }
     props.push(ref);
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.attachWorldProp === 'function') {
+        FPSAI.pois.attachWorldProp(g, {
+          mask: mask,
+          dialogId: dialogId,
+          factionKey: opts.factionKey || opts.faction || null
+        });
+      }
+    } catch (ePoi) {}
     return ref;
   }
 
@@ -1407,6 +1416,11 @@
     props.slice().forEach(function (p) {
       try {
         if (!p || !p.mesh) return;
+        try {
+          if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.detachMesh === 'function') {
+            FPSAI.pois.detachMesh(p.mesh);
+          }
+        } catch (eDet) {}
         scene.remove(p.mesh);
         var i = collidableObjects.indexOf(p.mesh);
         if (i > -1) collidableObjects.splice(i, 1);
@@ -2088,6 +2102,20 @@
     mesh.userData.dialogRef = ref;
     mesh.userData.solid = true;
     props.push(ref);
+    // House/market register at place*; attach only leftover dialog props (cartels)
+    try {
+      var ud = mesh.userData || {};
+      var isHouse = !!(ud.urbanHouse || ud.kind === 'urbanHouse');
+      var isMarket = !!(ud.urbanMarket || ud.kind === 'urbanMarket');
+      if (!isHouse && !isMarket && typeof FPSAI !== 'undefined' && FPSAI.pois &&
+          typeof FPSAI.pois.attachWorldProp === 'function') {
+        FPSAI.pois.attachWorldProp(mesh, {
+          mask: mask,
+          dialogId: dialogId,
+          factionKey: opts.factionKey || ud.factionKey || null
+        });
+      }
+    } catch (ePoiA) {}
     return ref;
   }
 
@@ -2282,6 +2310,7 @@
     try { console.log('[dialog] capital hub', pack.capital, faction); } catch (e) {}
     return placed;
   }
+  // Townie spawn lives in FPSAI.capital.onHubPlaced (quadrant-host after placeCapitalHub).
 
   registerSamples();
   registerAllHubScripts();

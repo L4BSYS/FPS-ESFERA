@@ -2862,7 +2862,13 @@
         try {
           if (govLayout && govLayout.hub) hubOpts.slots = govLayout.hub;
         } catch (eSlots) {}
-        LaGrietaDialog.placeCapitalHub(hubOpts);
+        var hubPlaced = LaGrietaDialog.placeCapitalHub(hubOpts);
+        try {
+          if (hubPlaced && typeof FPSAI !== 'undefined' && FPSAI.capital &&
+              typeof FPSAI.capital.onHubPlaced === 'function') {
+            FPSAI.capital.onHubPlaced(hubPlaced, { faction: hubFaction || hubPlaced.faction });
+          }
+        } catch (eTown) {}
       }
     } catch (e) {}
     // Teletransportadores de misión definidos por admin en lugares canónicos.

@@ -527,6 +527,12 @@
     } catch (eR) {}
 
     try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.attachWorldProp === 'function') {
+        FPSAI.pois.attachWorldProp(g, { kind: 'market', factionKey: g.userData && g.userData.factionKey });
+      }
+    } catch (ePoi) {}
+
+    try {
       console.warn('[market] placed', {
         variant: variant,
         lookId: g.userData.lookId,

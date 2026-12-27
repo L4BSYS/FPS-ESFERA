@@ -1,3 +1,5 @@
+// ARCHIVE / lab-only. Not loaded by FPS manifest (SoftBrain owns agent AI).
+// Keep for experiments / drawNetwork; do not re-wire to hot path without a profile plan.
 class NeuralNetwork {
     /**
      * Creates an instance of NeuralNetwork.

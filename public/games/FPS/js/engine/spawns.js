@@ -116,7 +116,8 @@
       } catch (e) {}
       let faction = opts.faction || null;
       try {
-        if (!faction && typeof pickNpcFaction === 'function') faction = pickNpcFaction();
+        // Normalize product keys (peronia|…) → band (red|blue|yellow); random only if missing
+        if (typeof pickNpcFaction === 'function') faction = pickNpcFaction(faction || null);
       } catch (e) {}
       if (!faction) faction = 'red';
       const factionShirt = (typeof FACTION_SHIRT !== 'undefined' && FACTION_SHIRT[faction])
@@ -140,6 +141,7 @@
           presenceBias: flavor ? flavor.presenceBias : undefined,
           socialBias: flavor && flavor.socialBias != null ? flavor.socialBias : undefined,
           sitBias: flavor && flavor.sitBias != null ? flavor.sitBias : undefined,
+          curiosityBias: flavor && flavor.curiosityBias != null ? flavor.curiosityBias : undefined,
           flavorId: flavor ? flavor.id : undefined,
           weaponKit: flavor && flavor.weaponKit ? flavor.weaponKit : 'pistol',
           faction: faction
@@ -196,6 +198,16 @@
           applyNpcPersonality(npc, opts.personality || null);
         }
       } catch (e) {}
+      // Civilian townie: Social/Rest presence profile (allies / isHostile false)
+      try {
+        if (opts.civilian || opts.isHostile === false) {
+          if (typeof makeNpcCivilian === 'function') makeNpcCivilian(npc, opts);
+          else {
+            npc.isHostile = false;
+            npc.civilian = true;
+          }
+        }
+      } catch (eCiv) {}
       // PR5a: stable eid for host mobs/{eid} publish/adopt (guest AI keeps its own eids).
       try {
         if (typeof onlineEnsureNpcEid === 'function') onlineEnsureNpcEid(npc);

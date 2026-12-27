@@ -170,6 +170,13 @@
               try { if (typeof updateHeartbeat === 'function') updateHeartbeat(delta); } catch (e) {}
           }
 
+          // SoftBrain plaza heat (once per frame — not per civilian step)
+          try {
+              if (typeof FPSAI !== 'undefined' && FPSAI.pois && typeof FPSAI.pois.tickHeat === 'function') {
+                  FPSAI.pois.tickHeat();
+              }
+          } catch (ePoiHeat) {}
+
           // Update NPCs (skip puppets — PR5b guest mirrors pose from mobs)
           npcs.forEach(npc => {
               if (npc.isPuppet) return;
