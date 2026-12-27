@@ -742,10 +742,10 @@
       '<label class="aw-field"><span>Zoom mínimo z</span>' +
       '<input type="number" id="aw-place-z" class="form-control form-control-sm" ' +
       'step="0.5" min="1" max="20" value="' + escapeHtmlAdmin(p.z) + '"></label>' +
-      '<label class="aw-field"><span>Juego</span>' +
-      '<input type="text" id="aw-place-game" class="form-control form-control-sm" ' +
-      'value="' + escapeHtmlAdmin(p.game || '') + '" maxlength="32" ' +
-      'placeholder="intro / fps"></label>' +
+      '<label class="aw-field"><span>Archivo JS del lugar</span>' +
+      '<input type="text" id="aw-place-script" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(p.script || '') + '" maxlength="48" ' +
+      'placeholder="lujania.js (vacío = sin monumento)"></label>' +
       '<label class="aw-field"><span>Teletransporte misión · destino</span>' +
       '<input type="text" id="aw-place-tm-dest" class="form-control form-control-sm" ' +
       'value="' + escapeHtmlAdmin(tmPlace.destQuadrantId || '') + '" maxlength="16" ' +
@@ -848,7 +848,8 @@
       reg: val('aw-place-reg'),
       t: val('aw-place-t'),
       z: val('aw-place-z'),
-      game: val('aw-place-game'),
+      script: val('aw-place-script'),
+      game: (current && current.place ? current.place.game : '') || '',
       desc: val('aw-place-desc'),
       locked: checked('aw-place-locked'),
       hidden: checked('aw-place-hidden'),

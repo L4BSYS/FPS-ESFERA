@@ -154,7 +154,16 @@
         q('js/host/quadrant-tiles.js', V.tiles),
         q('js/host/world-authoring.js', V.authoring),
         q('js/host/quadrant-host.js', V.host),
-        q('js/host/quadrant-presence.js', V.quadrantPresence)
+        q('js/host/quadrant-presence.js', V.quadrantPresence),
+        q('js/world/places/base.js', V.places),
+        q('js/world/places/lujania.js', V.places),
+        q('js/world/places/capitolio.js', V.places),
+        q('js/world/places/feria-pandora.js', V.places),
+        q('js/world/places/guarida-del-gato.js', V.places),
+        q('js/world/places/monte-libertador.js', V.places),
+        q('js/world/places/plaza-jubilado.js', V.places),
+        q('js/world/places/cueva-libertino.js', V.places),
+        q('js/world/places/kiosco-figuritas.js', V.places)
       ]
     }
   ];

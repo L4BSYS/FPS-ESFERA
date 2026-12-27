@@ -2394,6 +2394,10 @@
     try {
       if (typeof clearCapitalDressing === 'function') clearCapitalDressing();
     } catch (eDress) {}
+    try {
+      if (typeof LaGrietaPlaceMonuments !== 'undefined' &&
+          LaGrietaPlaceMonuments.clear) LaGrietaPlaceMonuments.clear();
+    } catch (eMonClear) {}
     try { purgeTerritoryActors(); } catch (e) {}
     try {
       if (window.LaGrietaQuadrantTiles && LaGrietaQuadrantTiles.clear) {
@@ -2873,6 +2877,29 @@
     } catch (e) {}
     // Teletransportadores de misión definidos por admin en lugares canónicos.
     try { placeMissionTeleporters(); } catch (eMissionPlace) {}
+    // Monumento del lugar canónico (archivo JS asociado en world/places/).
+    try {
+      if (typeof LaGrietaPlaceMonuments !== 'undefined' &&
+          LaGrietaPlaceMonuments.mountForPlace && placeId) {
+        var placeObj2 = null;
+        try {
+          var wmPlaces2 = window.LaGrietaWorldMap;
+          if (wmPlaces2 && typeof wmPlaces2.clonePlaces === 'function') {
+            var allPlaces2 = wmPlaces2.clonePlaces() || [];
+            for (var pi2 = 0; pi2 < allPlaces2.length; pi2++) {
+              if (allPlaces2[pi2].id === placeId) { placeObj2 = allPlaces2[pi2]; break; }
+            }
+          }
+        } catch (ePl2) {}
+        if (placeObj2 && placeObj2.script) {
+          LaGrietaPlaceMonuments.mountForPlace(placeObj2, {
+            x: (typeof hubX === 'number' && isFinite(hubX) ? hubX : cx) + 9,
+            z: (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3,
+            quadrantId: state.quadrantId
+          });
+        }
+      }
+    } catch (eMonument) {}
     // Vestuario urbano de capital (luz nocturna, perímetro, basura/fogatas).
     try {
       if (isCapitalSector && typeof placeCapitalDressing === 'function') {

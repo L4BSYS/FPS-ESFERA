@@ -554,17 +554,17 @@
     // lugares nuevos sin necesidad de redeploy. CANONICAL_PLACES es la lista
     // activa que leen el mapa y el FPS.
     var DEFAULT_PLACES = [
-        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.5, z: 2.5, game: 'intro', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
-        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.55, z: 2.5, desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
-        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, capital: true, game: 'fps', desc: 'La base inicial. Acá se gesta la rebelión.' },
-        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.5, z: 2.5, locked: true, desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.' },
+        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.5, z: 2.5, script: 'capitolio.js', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
+        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.55, z: 2.5, script: 'lujania.js', desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
+        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, capital: true, desc: 'La base inicial. Acá se gesta la rebelión.' },
+        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.5, z: 2.5, locked: true, script: 'monte-libertador.js', desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.' },
         { id: 'conurbano', name: 'Conurbano Profundo', icon: '\uD83C\uDF2D', lat: -36, reg: 1, t: 0.4, z: 1, capital: true, desc: 'Fervor político, choripán y lealtad al líder carismático.' },
         { id: 'chetohills', name: 'Cheto Hills', icon: '\uD83E\uDD42', lat: -30, reg: 3, t: 0.5, z: 1, capital: true, desc: 'Barrio cerrado de Chetoslovacos orgullosos de su privilegio.' },
-        { id: 'pandora', name: 'Feria de Pandora', icon: '\uD83D\uDCB0', lat: -37.5, reg: 2, t: 0.5, z: 3, desc: 'Pandora, la astuta comerciante, tiene todo… a un precio.' },
-        { id: 'jubilado', name: 'Plaza del Jubilado Justiciero', icon: '\uD83D\uDC74', lat: -28.5, reg: 1, t: 0.3, z: 5, desc: 'Sabiduría de barrio. Siempre tiene algo para decirte.' },
-        { id: 'gato', name: 'Guarida de El Gato', icon: '\uD83D\uDC08\u200D\u2B1B', lat: -33.5, reg: 3, t: 0.7, z: 5, locked: true, desc: 'El Chetoslovako más hábil en el arte del engaño.' },
-        { id: 'libertino', name: 'Cueva del Libertino', icon: '\uD83E\uDD85', lat: -47, reg: 2, t: 0.5, z: 7, locked: true, desc: 'Temperamental y libertario. Mejor no despertarlo.' },
-        { id: 'figuritas', name: 'Kiosco de Figuritas', icon: '\u26BD', lat: -38.5, reg: 1, t: 0.6, z: 9, desc: 'Ídolos del fútbol argentino y el legendario Libro Gordo de Petete.' }
+        { id: 'pandora', name: 'Feria de Pandora', icon: '\uD83D\uDCB0', lat: -37.5, reg: 2, t: 0.5, z: 3, script: 'feria-pandora.js', desc: 'Pandora, la astuta comerciante, tiene todo… a un precio.' },
+        { id: 'jubilado', name: 'Plaza del Jubilado Justiciero', icon: '\uD83D\uDC74', lat: -28.5, reg: 1, t: 0.3, z: 5, script: 'plaza-jubilado.js', desc: 'Sabiduría de barrio. Siempre tiene algo para decirte.' },
+        { id: 'gato', name: 'Guarida de El Gato', icon: '\uD83D\uDC08\u200D\u2B1B', lat: -33.5, reg: 3, t: 0.7, z: 5, locked: true, script: 'guarida-del-gato.js', desc: 'El Chetoslovako más hábil en el arte del engaño.' },
+        { id: 'libertino', name: 'Cueva del Libertino', icon: '\uD83E\uDD85', lat: -47, reg: 2, t: 0.5, z: 7, locked: true, script: 'cueva-libertino.js', desc: 'Temperamental y libertario. Mejor no despertarlo.' },
+        { id: 'figuritas', name: 'Kiosco de Figuritas', icon: '\u26BD', lat: -38.5, reg: 1, t: 0.6, z: 9, script: 'kiosco-figuritas.js', desc: 'Ídolos del fútbol argentino y el legendario Libro Gordo de Petete.' }
     ];
 
     var CANONICAL_PLACES = DEFAULT_PLACES.map(clonePlace);
@@ -581,6 +581,7 @@
             capital: !!place.capital,
             locked: !!place.locked,
             game: place.game || null,
+            script: place.script || null,
             desc: place.desc || ''
         };
     }
@@ -619,6 +620,13 @@
         };
     }
 
+    // Archivo JS del lugar (monumento en games/FPS/js/world/places/):
+    // reemplaza al campo game histórico. Solo nombres simples, sin rutas.
+    function normalizePlaceScript(raw) {
+        var s = String(raw == null ? '' : raw).trim().toLowerCase();
+        return /^[a-z0-9][a-z0-9_-]{0,44}\.js$/.test(s) ? s : null;
+    }
+
     function normalizePlace(raw, fallbackId) {
         if (!raw || typeof raw !== 'object') return null;
         var id = String(raw.id || fallbackId || '').trim().toLowerCase();
@@ -650,6 +658,7 @@
             capital: raw.capital === true,
             locked: raw.locked === true,
             game: game || null,
+            script: normalizePlaceScript(raw.script),
             desc: desc,
             teleporterMission: normalizeTeleporterMission(raw.teleporterMission)
         };
