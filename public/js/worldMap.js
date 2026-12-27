@@ -854,6 +854,12 @@
     // Polígonos históricos del mapa (lon, lat). Misma fuente que mapa/index.
     var SILHOUETTE_MAIN = [[-67.2,-22.8],[-65.5,-22.1],[-64.6,-22.2],[-63.9,-22.0],[-62.8,-22.3],[-62.0,-22.5],[-60.0,-24.0],[-58.2,-25.3],[-57.6,-25.5],[-57.6,-27.3],[-55.9,-27.4],[-55.0,-26.0],[-54.6,-25.6],[-53.7,-26.3],[-54.5,-27.3],[-55.7,-28.2],[-56.8,-29.5],[-57.6,-30.2],[-58.2,-32.0],[-58.4,-33.0],[-58.4,-33.9],[-58.2,-34.3],[-57.5,-35.2],[-57.2,-36.2],[-56.7,-36.9],[-57.5,-38.0],[-58.8,-38.5],[-60.5,-38.9],[-62.2,-38.8],[-62.1,-39.3],[-62.2,-40.6],[-63.8,-41.0],[-65.1,-41.1],[-65.0,-42.0],[-63.6,-42.5],[-64.9,-42.8],[-65.0,-43.3],[-64.3,-44.3],[-65.7,-44.8],[-67.5,-45.9],[-67.5,-46.4],[-65.9,-47.75],[-67.7,-49.3],[-68.4,-50.0],[-68.4,-51.6],[-68.3,-52.4],[-69.0,-52.2],[-70.0,-52.0],[-72.3,-51.5],[-72.0,-50.0],[-73.5,-49.5],[-72.6,-47.5],[-72.0,-46.0],[-71.7,-44.5],[-71.9,-43.0],[-71.7,-41.8],[-71.5,-40.5],[-71.2,-39.0],[-70.4,-38.0],[-70.4,-36.5],[-70.0,-35.2],[-70.4,-33.9],[-70.0,-32.5],[-69.9,-30.5],[-69.0,-29.0],[-68.3,-27.0],[-68.5,-25.5],[-68.3,-24.0]];
     var SILHOUETTE_TDF = [[-68.6,-52.65],[-67.8,-53.8],[-66.4,-54.4],[-65.3,-54.7],[-66.5,-55.05],[-68.6,-54.9]];
+    // Islas Malvinas (Gran Malvina y Soledad): polígonos propios; en el
+    // terreno van en pasada separada para no ensanchar el span regional.
+    var SILHOUETTE_MALVINAS = [
+        [[-59.2,-51.75],[-58.8,-51.55],[-58.1,-51.55],[-57.85,-51.75],[-58.0,-52.05],[-58.5,-52.3],[-59.0,-52.2],[-59.25,-51.95]],
+        [[-57.7,-51.6],[-57.0,-51.45],[-56.3,-51.6],[-56.05,-51.95],[-56.4,-52.3],[-57.1,-52.35],[-57.6,-52.05],[-57.75,-51.8]]
+    ];
 
     var terrainCache = null;
 
@@ -897,6 +903,23 @@
                 }
             }
         }
+        // Malvinas: pasada separada (REG=3, extremo este) para no ensanchar
+        // el span MN..MX del continente en las filas australes.
+        for (r = 0; r < ROWS; r++) {
+            for (c = 0; c < COLS; c++) {
+                if (LAND[r * COLS + c]) continue;
+                var lonM = LON0 + (c + 0.5) * DLON;
+                var latM = LAT0 - (r + 0.5) * CELL;
+                var inMal = false;
+                for (var mi = 0; mi < SILHOUETTE_MALVINAS.length; mi++) {
+                    if (pointInPoly(lonM, latM, SILHOUETTE_MALVINAS[mi])) { inMal = true; break; }
+                }
+                if (inMal) {
+                    LAND[r * COLS + c] = 1;
+                    REG[r * COLS + c] = 3;
+                }
+            }
+        }
         function band(g, row) {
             return [
                 [0, MN[row], B1[row], B2[row]][g],
@@ -915,6 +938,35 @@
             ROWS: ROWS
         };
         return terrainCache;
+    }
+
+    // ------------------------------------------------------------
+    //  6b) Bioma por defecto según lat/lon (aprox. real, escala 0.2°)
+    // ------------------------------------------------------------
+
+    // Orden importa: islas, cordillera, puna, selva, chaco, sierras,
+    // estepa, monte, delta, litoral y por defecto pampa húmeda.
+    function biomeForLatLon(lat, lon) {
+        if (lat <= -50.5 && lon >= -62 && lon <= -55) return 'malvinas';
+        if (lat < -52) return 'patagonia';
+        if (lon <= -69) return 'andes';
+        if (lat >= -28 && lon <= -66) return 'puna';
+        if (lat >= -28.5 && lon >= -58.5) return 'selva';
+        if (lat >= -27 && lon > -65 && lon < -58.5) return 'chaco';
+        if (lat >= -34 && lat < -27.5 && lon > -66.5 && lon <= -63.5) return 'sierras';
+        if (lat <= -38.5) return 'patagonia';
+        if (lat >= -33 && lat < -29 && lon <= -64) return 'monte';
+        if (lat >= -35.5 && lat < -33 && lon >= -59.5) return 'delta';
+        if (lon >= -58.5 && lat < -28) return 'litoral';
+        if (lon <= -63.5) return 'monte';
+        return 'pampa';
+    }
+
+    function biomeForQuadrantTile(quadrantIdValue, tileIndex) {
+        var coords = tileCellCoords(quadrantIdValue, tileIndex);
+        if (!coords) return 'pampa';
+        var center = cellCenterLatLon(coords.col, coords.row);
+        return biomeForLatLon(center.lat, center.lon);
     }
 
     // ------------------------------------------------------------
@@ -960,6 +1012,8 @@
         cellIsLand: cellIsLand,
         tileCellCoords: tileCellCoords,
         tileInPerimeter: tileInPerimeter,
+        biomeForLatLon: biomeForLatLon,
+        biomeForQuadrantTile: biomeForQuadrantTile,
         tileIndicesInPerimeter: tileIndicesInPerimeter,
         quadrantInPerimeter: quadrantInPerimeter,
         firstTileInPerimeter: firstTileInPerimeter,

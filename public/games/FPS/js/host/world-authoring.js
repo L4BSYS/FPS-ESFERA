@@ -74,6 +74,26 @@
       id: 'capital', label: 'Capital', biome: 'urbano',
       color: 0x8a7a5f, accent: 0xd9b45a, emblem: 'city',
       props: ['block:stone', 'block:metal', 'prop:workbench', 'item:key_golden', 'struct:wall']
+    },
+    selva: {
+      id: 'selva', label: 'Selva', biome: 'selva',
+      color: 0x2f6b35, accent: 0x4f9a55, emblem: 'tree',
+      props: ['block:wood', 'node:wood', 'item:food', 'struct:platform', 'struct:stairs']
+    },
+    chaco: {
+      id: 'chaco', label: 'Chaco', biome: 'chaqueño',
+      color: 0x8a7a45, accent: 0x6b5f33, emblem: 'cactus',
+      props: ['block:wood', 'block:stone', 'node:wood', 'item:food']
+    },
+    andes: {
+      id: 'andes', label: 'Cordillera', biome: 'cordillera',
+      color: 0x7c7f86, accent: 0xe8ecf2, emblem: 'snow',
+      props: ['block:stone', 'block:metal', 'node:stone', 'node:metal', 'struct:wall']
+    },
+    malvinas: {
+      id: 'malvinas', label: 'Malvinas', biome: 'oceánica',
+      color: 0x6b7a5e, accent: 0x8a9a7a, emblem: 'water',
+      props: ['block:stone', 'node:stone', 'item:food']
     }
   };
 
@@ -84,7 +104,11 @@
     sierra: { label: 'Sierra', types: ['sierras'] },
     estepa: { label: 'Estepa', types: ['patagonia'] },
     altiplano: { label: 'Altiplano', types: ['puna'] },
-    urbano: { label: 'Urbano', types: ['conurbano', 'capital'] }
+    urbano: { label: 'Urbano', types: ['conurbano', 'capital'] },
+    selva: { label: 'Selva', types: ['selva'] },
+    chaqueño: { label: 'Chaqueño', types: ['chaco'] },
+    cordillera: { label: 'Cordillera', types: ['andes'] },
+    oceánica: { label: 'Oceánica', types: ['malvinas'] }
   };
 
   function resolveType(id) {
@@ -93,12 +117,21 @@
     return TILE_TYPES[DEFAULT_TYPE];
   }
 
-  function normalizeTiles(raw) {
+  // Sin dato publicado, el tile ausente se siembra desde el bioma real
+  // aproximado por lat/lon (worldMap.biomeForQuadrantTile); lo publicado
+  // por admin manda siempre.
+  function normalizeTiles(raw, qid) {
     var src = Array.isArray(raw) ? raw : [];
     var out = [];
+    var wm = null;
+    try { wm = global.LaGrietaWorldMap || null; } catch (e) {}
     for (var i = 0; i < TILES; i++) {
       var v = src[i];
+      var hasRaw = !!(v && (typeof v === 'string' || v.t || v.type || v.biome));
       if (v && typeof v === 'object') v = v.t || v.type || v.biome;
+      if (!hasRaw && qid && wm && typeof wm.biomeForQuadrantTile === 'function') {
+        try { v = wm.biomeForQuadrantTile(qid, i) || v; } catch (e2) {}
+      }
       out.push(resolveType(v).id);
     }
     return out;
@@ -164,7 +197,7 @@
       v: Number(data.v) || VERSION,
       quadrantId: qid,
       defaultType: resolveType(data.defaultType).id,
-      tiles: normalizeTiles(data.tiles),
+      tiles: normalizeTiles(data.tiles, qid),
       objects: objects,
       revision: rev,
       updatedAt: data.updatedAt || null,
@@ -219,7 +252,7 @@
     if (editor.dirty && editor.qid === qid) {
       tiles = normalizeTiles(editor.tiles);
     } else {
-      tiles = doc ? normalizeTiles(doc.tiles) : normalizeTiles(null);
+      tiles = doc ? normalizeTiles(doc.tiles, qid) : normalizeTiles(null, qid);
       if (!doc && editor.qid === qid && !editor.dirty) tiles = normalizeTiles(editor.tiles);
     }
     try {
@@ -587,14 +620,14 @@
         try { applyObjects(qid, doc, !!opts.forceObjects); } catch (e) {}
       }
       if (!editor.dirty) {
-        editor.tiles = doc ? normalizeTiles(doc.tiles) : normalizeTiles(null);
+        editor.tiles = doc ? normalizeTiles(doc.tiles, qid) : normalizeTiles(null, qid);
       }
       refreshEditor();
       return true;
     }
     // First sync before the network answers: paint the default biome now.
     if (!editor.dirty) {
-      editor.tiles = normalizeTiles(null);
+      editor.tiles = normalizeTiles(null, qid);
       applyTiles(qid, null);
       refreshEditor();
     }
@@ -605,7 +638,7 @@
         try { applyObjects(qid, doc, false); } catch (e) {}
       }
       if (!editor.dirty) {
-        editor.tiles = doc ? normalizeTiles(doc.tiles) : normalizeTiles(null);
+        editor.tiles = doc ? normalizeTiles(doc.tiles, qid) : normalizeTiles(null, qid);
       }
       refreshEditor();
     });
@@ -622,7 +655,7 @@
       applyTiles(qid, doc);
       if (doc) { try { applyObjects(qid, doc, true); } catch (e) {} }
       else { try { clearApplied(qid); } catch (eC) {} }
-      editor.tiles = doc ? normalizeTiles(doc.tiles) : normalizeTiles(null);
+      editor.tiles = doc ? normalizeTiles(doc.tiles, qid) : normalizeTiles(null, qid);
       refreshEditor();
       return doc;
     });
@@ -889,7 +922,7 @@
     if (currentQuadrant()) {
       fetchMap(currentQuadrant()).then(function (doc) {
         if (!doc) return;
-        if (!editor.dirty) editor.tiles = normalizeTiles(doc.tiles);
+        if (!editor.dirty) editor.tiles = normalizeTiles(doc.tiles, currentQuadrant());
         refreshEditor();
       });
     }
@@ -909,7 +942,7 @@
     getTiles: function (qid) {
       var id = qid || currentQuadrant();
       var doc = cache[id];
-      return doc ? normalizeTiles(doc.tiles) : normalizeTiles(null);
+      return doc ? normalizeTiles(doc.tiles, id) : normalizeTiles(null, id);
     },
     setTileType: setTileType,
     selectTile: selectTile,

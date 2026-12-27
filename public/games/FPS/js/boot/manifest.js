@@ -9,7 +9,7 @@
     characterBase: 2, player: 6, npcClass: 8, npcPresence: 38,
     inventory: 20, entities: 28, spawns: 26, build: 39, containers: 14, zones: 10, tech: 13,
     menu: 23, wallet: 3, dialog: 27, init: 9, controls: 22, loop: 35, audio: 12,
-    serialize: 7, ui: 28, marketUi: 3, hud: 4, ambience: 7, levels: 47, cloud: 1, cloudSave: 4, boot: 10,
+    serialize: 7, ui: 28, marketUi: 3, hud: 4, ambience: 8, levels: 47, cloud: 1, cloudSave: 4, boot: 10,
     gov: 22, market: 3, house: 8, office: 4, lore: 8, territory: 12, hive: 16,
     leaderPortraits: 1,
     playground: 35, tutorial: 10, lab: 13,
@@ -17,7 +17,7 @@
     neural: 6, fauna: 10, map: 20,
     aiSoft: 8, aiContext: 10, aiMotives: 6, aiIntentions: 6, aiFeedback: 2, aiPois: 4, aiRuntime: 1,
     aiFaunaActions: 1, aiFaunaProfile: 2, aiNpcActions: 8, aiNpcLabProfile: 2, aiNpcHostileProfile: 3, aiNpcHiveProfile: 1, aiNpcCivilianProfile: 5,
-    territoryClient: 6, tiles: 6, host: 74, authoring: 1, quadrantPresence: 2, capitalDressing: 1
+    territoryClient: 6, tiles: 6, host: 74, authoring: 2, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }

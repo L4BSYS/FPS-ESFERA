@@ -3,6 +3,49 @@
 
 let AMB = null;
 
+// Reloj mundial compartido (2026-12-26): en modo cuadrante el ciclo no
+// avanza localmente; la fase se deriva de la hora de servidor (offset de
+// RTDB, gratis y sin escrituras) sobre una época fija. Todos los clientes
+// ven el mismo cielo sin gastar base de datos.
+const WORLD_CYCLE_MS = 300000;
+const WORLD_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+let worldServerOffsetMs = 0;
+let worldOffsetWired = false;
+
+function wireWorldClockOffset() {
+  if (worldOffsetWired) return;
+  worldOffsetWired = true;
+  try {
+    if (typeof firebase !== 'undefined' && firebase.database) {
+      firebase.database().ref('.info/serverTimeOffset').on('value', function (snap) {
+        var v = snap && snap.val();
+        if (typeof v === 'number' && isFinite(v)) worldServerOffsetMs = v;
+      });
+    }
+  } catch (e) {}
+}
+
+function worldNowMs() {
+  return Date.now() + worldServerOffsetMs;
+}
+
+function worldCyclePhase(nowMs) {
+  var t = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : worldNowMs();
+  var ph = ((t - WORLD_EPOCH_MS) % WORLD_CYCLE_MS) / WORLD_CYCLE_MS;
+  return ph < 0 ? ph + 1 : ph;
+}
+
+function isSharedWorldAmbience() {
+  try {
+    if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode) return true;
+    if (typeof window !== 'undefined' && window.location) {
+      var q = new URLSearchParams(window.location.search);
+      if (q.get('quadrant')) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 const AMBIENCE_PRESETS = {
   day:   { skyTop: 0x2f6fb0, skyBottom: 0xbfe0ff, fog: 0xbfd8e8, ambientColor: 0xffffff, ambient: 0.62, sunColor: 0xfff2d0, sun: 1.35, exposure: 1.00, stars: 0.00, sunSize: 7.0, fogNear: 70, fogFar: 260, sunAngle: 0.95 },
   dawn:  { skyTop: 0x2a2a6a, skyBottom: 0xffc0a0, fog: 0x9a90b0, ambientColor: 0xffd0c0, ambient: 0.45, sunColor: 0xffd090, sun: 0.90, exposure: 1.02, stars: 0.20, sunSize: 8.0, fogNear: 60, fogFar: 230, sunAngle: 1.30 },
@@ -152,6 +195,7 @@ function initAmbience() {
     sunAngle: AMB.base.sunAngle
   };
 
+  wireWorldClockOffset();
   applyAmbienceNow();
   return AMB;
 }
@@ -229,7 +273,11 @@ function updateAmbience(delta) {
   const amb = initAmbience();
   if (!amb || !amb.current) return;
   if (amb.cycle) {
-    amb.time = (amb.time + amb.speed * delta) % 1;
+    if (isSharedWorldAmbience()) {
+      amb.time = worldCyclePhase();
+    } else {
+      amb.time = (amb.time + amb.speed * delta) % 1;
+    }
   }
   const target = amb.cycle ? ambCycleSpecAt(amb.time) : (function () {
     const out = {};
@@ -244,3 +292,14 @@ function updateAmbience(delta) {
   AMB_KEYS.forEach(function (key) { c[key] += (target[key] - c[key]) * k; });
   applyAmbienceNow();
 }
+
+// API para eventos compartidos futuros (mismo reloj que ve todo el mundo).
+try {
+  window.__lagrietaWorldClock = {
+    cycleMs: WORLD_CYCLE_MS,
+    epochMs: WORLD_EPOCH_MS,
+    phase: worldCyclePhase,
+    nowMs: worldNowMs,
+    offsetMs: function () { return worldServerOffsetMs; }
+  };
+} catch (e) {}
