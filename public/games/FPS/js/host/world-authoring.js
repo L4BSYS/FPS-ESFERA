@@ -81,7 +81,7 @@
       props: ['block:wood', 'node:wood', 'item:food', 'struct:platform', 'struct:stairs']
     },
     chaco: {
-      id: 'chaco', label: 'Chaco', biome: 'chaqueño',
+      id: 'chaco', label: 'Chaco', biome: 'chaqueno',
       color: 0x8a7a45, accent: 0x6b5f33, emblem: 'cactus',
       props: ['block:wood', 'block:stone', 'node:wood', 'item:food']
     },
@@ -91,7 +91,7 @@
       props: ['block:stone', 'block:metal', 'node:stone', 'node:metal', 'struct:wall']
     },
     malvinas: {
-      id: 'malvinas', label: 'Malvinas', biome: 'oceánica',
+      id: 'malvinas', label: 'Malvinas', biome: 'oceanica',
       color: 0x6b7a5e, accent: 0x8a9a7a, emblem: 'water',
       props: ['block:stone', 'node:stone', 'item:food']
     }
@@ -106,9 +106,9 @@
     altiplano: { label: 'Altiplano', types: ['puna'] },
     urbano: { label: 'Urbano', types: ['conurbano', 'capital'] },
     selva: { label: 'Selva', types: ['selva'] },
-    chaqueño: { label: 'Chaqueño', types: ['chaco'] },
+    chaqueno: { label: 'Chaqueño', types: ['chaco'] },
     cordillera: { label: 'Cordillera', types: ['andes'] },
-    oceánica: { label: 'Oceánica', types: ['malvinas'] }
+    oceanica: { label: 'Oceánica', types: ['malvinas'] }
   };
 
   function resolveType(id) {

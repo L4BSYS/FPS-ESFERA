@@ -1756,3 +1756,28 @@ body.admin-modal-open {
         width: 100%;
     }
 }
+
+/* Tabs del Mundo (admin): una acción por pantalla. */
+.aw-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 14px;
+}
+
+.aw-tab {
+    border: 1px solid #3a3f47;
+    background: #23272e;
+    color: #cfd4da;
+    border-radius: 4px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.aw-tab.is-active {
+    background: #2f6fed;
+    border-color: #2f6fed;
+    color: #fff;
+    font-weight: 600;
+}

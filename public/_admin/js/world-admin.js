@@ -52,9 +52,31 @@
         pampa: {
           id: 'pampa', label: 'Pampa', biome: 'pastizal',
           color: 0x7d9a52
+        },
+        selva: {
+          id: 'selva', label: 'Selva', biome: 'selva',
+          color: 0x2f6b35
+        },
+        chaco: {
+          id: 'chaco', label: 'Chaco', biome: 'chaqueno',
+          color: 0x8a7a45
+        },
+        andes: {
+          id: 'andes', label: 'Cordillera', biome: 'cordillera',
+          color: 0x7c7f86
+        },
+        malvinas: {
+          id: 'malvinas', label: 'Malvinas', biome: 'oceanica',
+          color: 0x6b7a5e
         }
       },
-      biomes: {pastizal: {label: 'Pastizal', types: ['pampa']}},
+      biomes: {
+        pastizal: {label: 'Pastizal', types: ['pampa']},
+        selva: {label: 'Selva', types: ['selva']},
+        chaqueno: {label: 'Chaqueño', types: ['chaco']},
+        cordillera: {label: 'Cordillera', types: ['andes']},
+        oceanica: {label: 'Oceánica', types: ['malvinas']}
+      },
       defaultType: DEFAULT_TYPE
     };
   }
@@ -178,11 +200,15 @@
     return out;
   }
 
-  function awNormalizeTypes(data) {
+  // Sin tile publicado, siembra desde el bioma real por lat/lon del tile
+  // (incluye Malvinas); lo publicado manda siempre.
+  function awNormalizeTypes(data, qid) {
     var catalog = awCatalog();
     var def = awResolveType(data && data.defaultType);
     var raw = data && data.tiles;
     var source = Array.isArray(raw) ? raw : [];
+    var wmSeed = null;
+    try { wmSeed = window.LaGrietaWorldMap || null; } catch (e) {}
     var out = [];
     for (var i = 0; i < TILES; i++) {
       var value = source[i];
@@ -197,7 +223,13 @@
           catalog.types[catalog.biomes[value].types[0]]) {
         out.push(catalog.biomes[value].types[0]);
       } else {
-        out.push(def);
+        var seeded = null;
+        try {
+          if (qid && wmSeed && typeof wmSeed.biomeForQuadrantTile === 'function') {
+            seeded = wmSeed.biomeForQuadrantTile(qid, i);
+          }
+        } catch (e2) {}
+        out.push(seeded && catalog.types && catalog.types[seeded] ? seeded : def);
       }
     }
     return out;
@@ -248,8 +280,23 @@
     };
   }
 
+  // Propiedad real: solo cuentan los tiles reclamados/defendidos (p > 0).
+  // Los tiles sembrados con p=0 no marcan dueño en el admin; las capitales
+  // son totales por su regla aparte.
+  function awClaimedControl(tiles) {
+    if (!tiles) {
+      return {faction: null, dominant: null, points: 0, counts: {}, claimed: 0};
+    }
+    var claimedTiles = tiles.map(function (t) {
+      return (t && t.f && (t.p || 0) > 0) ? t : null;
+    });
+    var control = awControlFromTiles(claimedTiles);
+    control.claimed = claimedTiles.filter(Boolean).length;
+    return control;
+  }
+
   function awTileSummary(tiles) {
-    var control = awControlFromTiles(tiles);
+    var control = awClaimedControl(tiles);
     var parts = [];
     var owned = 0;
     Object.keys(control.counts).sort(function (a, b) {
@@ -285,6 +332,18 @@
   // ------------------------------------------------------------
   //  Vista Mundo (única)
   // ------------------------------------------------------------
+  function awShowTab(name) {
+    AW.activeTab = name || 'mapa';
+    document.querySelectorAll('[data-aw-tabbtn]').forEach(function (btn) {
+      btn.classList.toggle('is-active',
+        btn.getAttribute('data-aw-tabbtn') === AW.activeTab);
+    });
+    document.querySelectorAll('[data-aw-pane]').forEach(function (pane) {
+      pane.style.display =
+        pane.getAttribute('data-aw-pane') === AW.activeTab ? '' : 'none';
+    });
+  }
+
   function awRenderWorldPage() {
     setPage('Mundo', 'Mapa, cuadrantes, capitales, lugares canónicos y mantenimiento.');
     var content = $('#content');
@@ -296,6 +355,14 @@
       '<span class="admin-toolbar-spacer"></span>' +
       '<span id="aw-page-status" class="admin-toolbar-label"></span>' +
       '</div>' +
+      '<div class="aw-tabs" role="tablist">' +
+      '<button type="button" class="aw-tab is-active" data-aw-tabbtn="mapa">Mapa y sector</button>' +
+      '<button type="button" class="aw-tab" data-aw-tabbtn="lugares">Lugares canónicos</button>' +
+      '<button type="button" class="aw-tab" data-aw-tabbtn="capitales">Capitales</button>' +
+      '<button type="button" class="aw-tab" data-aw-tabbtn="guardados">Guardados</button>' +
+      '<button type="button" class="aw-tab" data-aw-tabbtn="mantenimiento">Mantenimiento</button>' +
+      '</div>' +
+      '<div class="aw-tab-pane" data-aw-pane="mapa">' +
       '<div class="admin-world-layout">' +
       '<div class="admin-panel aw-map-panel">' +
       '<h3>Mapa de Argenlandia</h3>' +
@@ -324,15 +391,17 @@
       'o escribí su ID para empezar.</div></div>' +
       '</div>' +
       '</div>' +
-      '<div id="aw-capitals-panel"></div>' +
-      '<div id="aw-places-panel"></div>' +
-      '<div id="aw-saved-panels"></div>' +
-      '<div class="admin-panel">' +
+      '</div>' +
+      '<div id="aw-capitals-panel" class="aw-tab-pane" data-aw-pane="capitales" style="display:none"></div>' +
+      '<div id="aw-places-panel" class="aw-tab-pane" data-aw-pane="lugares" style="display:none"></div>' +
+      '<div id="aw-saved-panels" class="aw-tab-pane" data-aw-pane="guardados" style="display:none"></div>' +
+      '<div class="admin-panel aw-tab-pane" data-aw-pane="mantenimiento" style="display:none">' +
       '<h3>Base de datos y mantenimiento</h3>' +
       '<p class="admin-note" id="ad-page-status"></p>' +
       '<div id="ad-body"><div class="admin-empty">Cargando estado de la base…</div></div>' +
       '</div>'
     );
+    awShowTab(AW.activeTab || 'mapa');
     awRefreshAll();
   }
 
@@ -391,7 +460,7 @@
       awRenderPlacesInto();
       if (AW.selectedId && !AW.draftDirty) {
         AW.draftTiles = awNormalizeTiles(AW.selectedId, AW.quadrants[AW.selectedId] || null);
-        AW.draftTypes = awNormalizeTypes(AW.worldMaps[AW.selectedId] || null);
+        AW.draftTypes = awNormalizeTypes(AW.worldMaps[AW.selectedId] || null, AW.selectedId);
       }
       var pending = AW.pendingSelect;
       AW.pendingSelect = null;
@@ -435,7 +504,7 @@
         var wmDoc = AW.worldMaps[id] || null;
         var cap = awCapitalFor(id);
         var tiles = stored ? awNormalizeTiles(id, stored) : null;
-        var control = tiles ? awControlFromTiles(tiles) : null;
+        var control = tiles ? awClaimedControl(tiles) : null;
         var owner = cap ? cap.faction :
           (control && (control.faction || control.dominant));
         var hasData = !!stored || !!wmDoc;
@@ -450,10 +519,9 @@
         if (!hasData) classes.push('is-empty');
         if (wmDoc) classes.push('has-map');
         if (AW.selectedId === id) classes.push('is-selected');
-        var title = id + ' · ' + (wm.regionLabel ? wm.regionLabel(
-          awQuadrantMeta(id) ? awQuadrantMeta(id).region : 0) : '') +
-          ' · ' + (owner ? awFactionLabel(owner) : 'Neutral');
-        if (cap) title += ' · capital permanente';
+        var title = id + ' · ' +
+          (cap ? awFactionLabel(cap.faction) + ' (capital permanente)' :
+            (owner ? awFactionLabel(owner) : 'Sin reclamos'));
         if (control) title += ' · ' + awTileSummary(tiles);
         if (wmDoc) title += ' · mapa base';
         cells.push(
@@ -480,8 +548,8 @@
     var quadRows = quadIds.map(function (id) {
       var data = AW.quadrants[id] || {};
       var tiles = awNormalizeTiles(id, data);
-      var control = awControlFromTiles(tiles);
-      var owned = tiles.filter(function (t) { return t && t.f; }).length;
+      var control = awClaimedControl(tiles);
+      var owned = tiles.filter(function (t) { return t && t.f && (t.p || 0) > 0; }).length;
       var cap = awCapitalFor(id);
       var updated = adminToDate((data.control && data.control.updatedAt) ||
         data.updatedAt);
@@ -493,7 +561,7 @@
         '" data-aw-select="' + escapeHtmlAdmin(id) + '">' +
         '<span class="aw-saved-id">' + escapeHtmlAdmin(id) + '</span>' +
         '<span>' + escapeHtmlAdmin(label) + (cap ? ' · capital' : '') + '</span>' +
-        '<span>' + owned + '/' + TILES + ' tiles</span>' +
+        '<span>' + owned + '/' + TILES + ' reclamados</span>' +
         '<span>' + (control.points || 0) + ' pts</span>' +
         '<span class="aw-muted">' +
         escapeHtmlAdmin(updated ? adminFormatDate(updated) : '—') + '</span>' +
@@ -685,6 +753,55 @@
     awRenderPlaceForm();
   }
 
+  function awPlaceLatLonFromForm() {
+    var wm = window.LaGrietaWorldMap;
+    var latEl = document.getElementById('aw-place-lat');
+    var tEl = document.getElementById('aw-place-t');
+    if (!wm || !latEl || !tEl) return null;
+    var lat = Number(latEl.value);
+    var t = Number(tEl.value);
+    if (!isFinite(lat) || !isFinite(t)) return null;
+    return { lat: lat, lon: wm.LON0 + t * wm.COLS * wm.DLON };
+  }
+
+  function awUpdatePlacePreview() {
+    var el = document.getElementById('aw-place-preview');
+    if (!el) return;
+    var wm = window.LaGrietaWorldMap;
+    var ll = awPlaceLatLonFromForm();
+    if (!wm || !ll) {
+      el.textContent = '—';
+      return;
+    }
+    el.textContent = wm.quadrantForLatLon(ll.lat, ll.lon) || 'fuera del mapa';
+  }
+
+  function awApplyPlacePick(qid) {
+    var wm = window.LaGrietaWorldMap;
+    if (!wm) return;
+    var parsed = wm.parseQuadrantId(qid);
+    if (!parsed) return;
+    var col = Math.min(wm.COLS - 1, parsed.qc * wm.QUADRANT_SIZE + 1);
+    var row = Math.min(wm.ROWS - 1, parsed.qr * wm.QUADRANT_SIZE + 1);
+    var center = wm.cellCenterLatLon(col, row);
+    var latEl = document.getElementById('aw-place-lat');
+    var tEl = document.getElementById('aw-place-t');
+    var regEl = document.getElementById('aw-place-reg');
+    if (latEl) latEl.value = center.lat.toFixed(3);
+    if (tEl) tEl.value = ((center.lon - wm.LON0) / (wm.COLS * wm.DLON)).toFixed(3);
+    try {
+      var terrain = wm.getTerrain && wm.getTerrain();
+      if (terrain && regEl && terrain.REG) {
+        var reg = terrain.REG[row * wm.COLS + col];
+        if (reg >= 1 && reg <= 3) regEl.value = String(reg);
+      }
+    } catch (e) {}
+    awUpdatePlacePreview();
+    awShowTab('lugares');
+    var st = document.getElementById('aw-page-status');
+    if (st) st.textContent = 'Ubicación tomada de ' + qid + '.';
+  }
+
   function awRenderPlaceForm() {
     var host = document.getElementById('aw-place-form');
     if (!host) return;
@@ -733,9 +850,6 @@
       '<label class="aw-field"><span>Latitud</span>' +
       '<input type="number" id="aw-place-lat" class="form-control form-control-sm" ' +
       'step="any" min="-90" max="90" value="' + escapeHtmlAdmin(p.lat) + '"></label>' +
-      '<label class="aw-field"><span>Región</span>' +
-      '<select id="aw-place-reg" class="form-control form-control-sm">' +
-      regionOptions + '</select></label>' +
       '<label class="aw-field"><span>Posición t (0–1)</span>' +
       '<input type="number" id="aw-place-t" class="form-control form-control-sm" ' +
       'step="0.01" min="0" max="1" value="' + escapeHtmlAdmin(p.t) + '"></label>' +
@@ -760,6 +874,8 @@
       '<input type="number" id="aw-place-tm-fare" class="form-control form-control-sm" ' +
       'min="0" step="1" value="' + escapeHtmlAdmin(tmPlace.fare || 0) + '"></label>' +
       '</div>' +
+      '<label class="aw-field"><span>Cuadrante resultante</span>' +
+      '<span id="aw-place-preview" class="aw-muted">—</span></label>' +
       '<label class="aw-field"><span>Descripción</span>' +
       '<textarea id="aw-place-desc" class="form-control form-control-sm" ' +
       'rows="2" maxlength="600">' + escapeHtmlAdmin(p.desc || '') + '</textarea></label>' +
@@ -772,6 +888,8 @@
       (p.capital ? ' (las capitales no se ocultan)' : '') + '</label>' +
       '</div>' +
       '<div class="aw-actions">' +
+      '<button type="button" class="btn btn-sm btn-outline-secondary" id="aw-place-pick">' +
+      'Ubicar en el mapa</button>' +
       '<button type="button" class="btn btn-sm btn-primary" id="aw-place-save">' +
       'Guardar lugar</button>' +
       '<button type="button" class="btn btn-sm btn-outline-secondary" ' +
@@ -850,6 +968,8 @@
       z: val('aw-place-z'),
       script: val('aw-place-script'),
       game: (current && current.place ? current.place.game : '') || '',
+      reg: (current && current.place ? current.place.reg : 0) || 0,
+      tAbsolute: true,
       desc: val('aw-place-desc'),
       locked: checked('aw-place-locked'),
       hidden: checked('aw-place-hidden'),
@@ -941,7 +1061,7 @@
   function awSetDraftFor(qid) {
     AW.selectedId = qid;
     AW.draftTiles = awNormalizeTiles(qid, AW.quadrants[qid] || null);
-    AW.draftTypes = awNormalizeTypes(AW.worldMaps[qid] || null);
+    AW.draftTypes = awNormalizeTypes(AW.worldMaps[qid] || null, qid);
     AW.draftDirty = false;
   }
 
@@ -966,7 +1086,7 @@
     var stored = AW.quadrants[qid] || null;
     var wmDoc = AW.worldMaps[qid] || null;
     var storedTiles = stored ? awNormalizeTiles(qid, stored) : null;
-    var storedControl = storedTiles ? awControlFromTiles(storedTiles) : null;
+    var storedControl = storedTiles ? awClaimedControl(storedTiles) : null;
     var wmSummary = wmDoc ? awWorldMapSummary(wmDoc) : null;
     var regionLabel = meta && wm.regionLabel ?
       wm.regionLabel(meta.region) : '—';
@@ -985,16 +1105,17 @@
         escapeHtmlAdmin(awFactionLabel(cap.faction)) + '</span>' :
         (inPerimeter ? '<span class="aw-pill">Sector jugable</span>' :
           '<span class="aw-pill is-danger">Fuera del perímetro</span>')) +
-      '<span class="aw-pill is-muted">' + escapeHtmlAdmin(regionLabel) + ' · ' +
+      '<span class="aw-pill is-muted">' +
       landPct + '% tierra</span>' +
       (wmDoc ? '<span class="aw-pill is-map">Mapa base publicado</span>' : '') +
       '</div>' +
       '<div class="aw-editor-meta">' +
       '<span>Control guardado: <strong>' +
-      (stored ? escapeHtmlAdmin(storedControl.faction ?
-        awFactionLabel(storedControl.faction) :
-        (storedControl.dominant ?
-          awFactionLabel(storedControl.dominant) + ' (mixto)' : 'Neutral')) : 'sin documento') +
+      (stored ? escapeHtmlAdmin(cap ? awFactionLabel(cap.faction) + ' (capital)' :
+        (storedControl.faction ?
+          awFactionLabel(storedControl.faction) :
+          (storedControl.dominant ?
+            awFactionLabel(storedControl.dominant) + ' (mixto)' : 'Sin reclamos'))) : 'sin documento') +
       '</strong></span>' +
       '<span>Actualizado: ' + awDateHtml(stored &&
         ((stored.control && stored.control.updatedAt) || stored.updatedAt)) + '</span>' +
@@ -1504,8 +1625,29 @@
     awRenderMapInto();
   });
 
+  $(document).on('click', '[data-aw-tabbtn]', function () {
+    awShowTab(String($(this).attr('data-aw-tabbtn') || 'mapa'));
+  });
+
+  $(document).on('click', '#aw-place-pick', function () {
+    AW.placePicking = true;
+    awShowTab('mapa');
+    var st = document.getElementById('aw-page-status');
+    if (st) st.textContent = 'Ubicación: hacé clic en un cuadrante del mapa…';
+  });
+
+  $(document).on('input', '#aw-place-lat, #aw-place-t', function () {
+    awUpdatePlacePreview();
+  });
+
   $(document).on('click', '[data-aw-select]', function () {
-    var qid = String($(this).attr('data-aw-select') || '').trim();
+    var pickQid = String($(this).attr('data-aw-select') || '').trim();
+    if (AW.placePicking && pickQid) {
+      AW.placePicking = false;
+      awApplyPlacePick(pickQid);
+      return;
+    }
+    var qid = pickQid;
     if (!qid) return;
     awSelectQuadrant(qid);
   });

@@ -17,7 +17,7 @@
     neural: 6, fauna: 10, map: 20,
     aiSoft: 8, aiContext: 10, aiMotives: 6, aiIntentions: 6, aiFeedback: 2, aiPois: 4, aiRuntime: 1,
     aiFaunaActions: 1, aiFaunaProfile: 2, aiNpcActions: 8, aiNpcLabProfile: 2, aiNpcHostileProfile: 3, aiNpcHiveProfile: 1, aiNpcCivilianProfile: 5,
-    territoryClient: 6, tiles: 6, host: 74, authoring: 2, quadrantPresence: 2, capitalDressing: 1
+    territoryClient: 6, tiles: 6, host: 74, authoring: 3, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
