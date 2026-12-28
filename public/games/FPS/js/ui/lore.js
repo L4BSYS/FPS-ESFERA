@@ -105,16 +105,64 @@
         'Media curandera, media matrona: con dos gritos te organiza el barrio.',
         'En Villa Esperanza el poder no usa uniforme: usa delantal.'
       ]
+    },
+    'capital-tramites-peronia': {
+      id: 'capital-tramites-peronia',
+      factionKey: 'peronia',
+      title: 'Trámites · Reclamar un tile',
+      ico: '📋',
+      sub: 'Cartel en Conurbano Profundo',
+      unlockHint: 'Leé el cartel de trámites en la cabina de informes (Conurbano).',
+      face: ['TRÁMITES', 'Reclamar tile', 'E — leer'],
+      body: [
+        'Para reclamar un tile —sea neutral o enemigo— necesitás el expediente territorial vigente.',
+        'Entrá a la oficina municipal de Conurbano Profundo. Ventanilla 1: tocá la campanilla y esperá que el empleado te atienda (según su humor, insistí).',
+        'Con el expediente en la mochila, andá al cuadrante y reclamá desde el marcador del tile en el piso.',
+        'Sin expediente no hay reclamo. La plata del trámite se paga en la moneda local de la capital.'
+      ]
+    },
+    'capital-tramites-chetoslovakia': {
+      id: 'capital-tramites-chetoslovakia',
+      factionKey: 'chetoslovakia',
+      title: 'Trámites · Reclamar un tile',
+      ico: '📋',
+      sub: 'Cartel en Cheto Hills',
+      unlockHint: 'Leé el cartel de trámites en la cabina de informes (Cheto Hills).',
+      face: ['TRÁMITES', 'Reclamar tile', 'E — leer'],
+      body: [
+        'Para reclamar un tile —sea neutral o enemigo— necesitás el expediente territorial vigente.',
+        'Entrá a la oficina municipal de Cheto Hills. Ventanilla 1: tocá la campanilla y esperá que el empleado te atienda (según su humor, insistí).',
+        'Con el expediente en la mochila, andá al cuadrante y reclamá desde el marcador del tile en el piso.',
+        'Sin expediente no hay reclamo. La plata del trámite se paga en Chetodólares.'
+      ]
+    },
+    'capital-tramites-franjaDegrassa': {
+      id: 'capital-tramites-franjaDegrassa',
+      factionKey: 'franjaDegrassa',
+      title: 'Trámites · Reclamar un tile',
+      ico: '📋',
+      sub: 'Cartel en Villa Esperanza',
+      unlockHint: 'Leé el cartel de trámites en la cabina de informes (Villa Esperanza).',
+      face: ['TRÁMITES', 'Reclamar tile', 'E — leer'],
+      body: [
+        'Para reclamar un tile —sea neutral o enemigo— necesitás el expediente territorial vigente.',
+        'Entrá a la oficina municipal de Villa Esperanza. Ventanilla 1: tocá la campanilla y esperá que el empleado te atienda (según su humor, insistí).',
+        'Con el expediente en la mochila, andá al cuadrante y reclamá desde el marcador del tile en el piso.',
+        'Sin expediente no hay reclamo. La plata del trámite se paga en Grassos.'
+      ]
     }
   };
 
   var ENTRY_ORDER = [
     'capital-welcome-peronia',
     'capital-leader-peronia',
+    'capital-tramites-peronia',
     'capital-welcome-franjaDegrassa',
     'capital-leader-franjaDegrassa',
+    'capital-tramites-franjaDegrassa',
     'capital-welcome-chetoslovakia',
-    'capital-leader-chetoslovakia'
+    'capital-leader-chetoslovakia',
+    'capital-tramites-chetoslovakia'
   ];
 
   // Placeholders bloqueados (dilución futura).
@@ -496,6 +544,11 @@
     return ENTRIES['capital-leader-' + factionKey] || null;
   }
 
+  function tramitesEntryForFaction(factionKey) {
+    if (!factionKey) return null;
+    return ENTRIES['capital-tramites-' + factionKey] || null;
+  }
+
   // Capital welcome cartel for current quadrant (34-host).
   function placeCapitalWelcomeCartel(opts) {
     opts = opts || {};
@@ -585,6 +638,7 @@
     placeCapitalLeaderPoster: placeCapitalLeaderPoster,
     entryForFaction: entryForFaction,
     importFlags: importFlags,
-    leaderEntryForFaction: leaderEntryForFaction
+    leaderEntryForFaction: leaderEntryForFaction,
+    tramitesEntryForFaction: tramitesEntryForFaction
   };
 })(window);

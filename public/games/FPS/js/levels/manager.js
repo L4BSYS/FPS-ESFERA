@@ -432,6 +432,11 @@ function buildQuadrantLevel(def) {
       tryPlaceFactionHouseForCurrentCapital({ faction: factionKey });
     }
   } catch (eHouse) { console.warn('faction house capital', eHouse); }
+  try {
+    if (typeof tryPlaceInfoBoothForCurrentCapital === 'function') {
+      tryPlaceInfoBoothForCurrentCapital({ faction: factionKey });
+    }
+  } catch (eBooth) { console.warn('info booth capital', eBooth); }
 }
 
 // ------------------------------------------------------------

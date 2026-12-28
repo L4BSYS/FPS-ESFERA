@@ -1,8 +1,15 @@
-# Motive Bible — fauna.ambient (v0)
+# Motive Bible — SoftBrain profiles
 
+**Updated:** 2026-12-28 · **Path:** `public/games/FPS/js/engine/ai/MOTIVE-BIBLE.md`  
 Unified AI matrix: **context → motives → intention → action → feedback**.  
-SoftBrain: **named weights + noise** (not the heavy `NeuralNetwork` hot path).  
-First slice: ambient fauna. NPC profiles deferred until this path proves parity.
+SoftBrain: **named weights + noise** (not the heavy `NeuralNetwork` hot path).
+
+**Profiles on disk** (`profiles/`): `fauna-ambient.js` · `npc-lab.js` · `npc-hostile.js` · `npc-hive.js` · `npc-civilian.js`.  
+Sections below: fauna.ambient → npc.lab → npc.hostile → npc.hive → npc.civilian.
+
+---
+
+# Motive Bible — fauna.ambient (v0)
 
 ## Motives (fauna)
 

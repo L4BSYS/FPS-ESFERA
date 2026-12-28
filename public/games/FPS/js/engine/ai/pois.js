@@ -340,6 +340,16 @@
     if (ud.urbanHouse || ud.kind === 'urbanHouse' || opts.kind === 'door') {
       return registerDoor(mesh, { factionKey: factionKey, id: opts.id });
     }
+    // Cabina de informes: plaza browse como cartel (interactAnchor = vano).
+    // Antes kind:'infoBooth' caía en null → townies no la veían.
+    if (ud.urbanInfoBooth || ud.kind === 'urbanInfoBooth' || opts.kind === 'infoBooth') {
+      return registerSign(mesh, {
+        id: opts.id || mesh.name || ('sign_info_booth_' + (factionKey || 'x')),
+        dialogId: opts.dialogId || ud.dialogId || 'info_booth',
+        factionKey: factionKey,
+        browseRange: opts.browseRange != null ? opts.browseRange : 2.0
+      });
+    }
     // Signs: explicit kind, cartel look, or non-hablar dialog masks
     var asSign = opts.kind === 'sign' || ud.lookId === 'cartel' ||
       opts.mask === 'lectura' || opts.mask === 'terminal' || opts.mask === 'tramite';

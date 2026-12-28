@@ -372,6 +372,9 @@
     // Separación lateral respecto al eje de la puerta (no del edificio entero).
     xOuter: 5.2,
     xInner: 2.6,
+    // Cabina: oeste del mástil, fuera del pad de baldosas 10×10 (borde ≈ ±5).
+    // 9.5 m deja aire baldosa↔cabina (cara este del booth ~−8.1); no usar xOuter 5.2.
+    infoBoothOuter: 9.5,
     // Bienvenida más cerca del ancla que del edificio.
     welcomeGapFromAnchor: 3.5,
     anchorGap: 14
@@ -399,11 +402,25 @@
       hub: {
         ventanilla: { dx: -xO, dz: rowZ, rotY: 0 },
         npc: { dx: xI, dz: rowZ, rotY: 0 },
-        puesto: { dx: xO, dz: rowZ, rotY: 0 }
+        // Mercado: espejo este de la cabina (misma Z mástil, fachada oeste).
+        // Relativo a hubOrigin=door → world (infoBoothOuter, anchorZ).
+        puesto: {
+          dx: GOV_CAPITAL_LAYOUT.infoBoothOuter,
+          dz: GOV_CAPITAL_LAYOUT.anchorGap,
+          rotY: -Math.PI / 2
+        }
       },
       // Casa faccional: oeste de la plaza, visible al acercarse desde el sur.
       // Más cerca que -14 para no quedar “fuera de cámara” en el approach.
       house: { x: doorX - 10, z: doorZ + 4.5, rotY: 0 },
+      // Cabina de informes: ancla espacial = mástil (layout.anchor), NO la fila hub de puerta.
+      // Desde el mástil mirando oeste: cabina en línea recta, fachada al este (rotY +π/2).
+      // Más afuera que el pad de baldosas (±5 m) — gap tipo mercado vs plaza.
+      infoBooth: {
+        x: doorX - GOV_CAPITAL_LAYOUT.infoBoothOuter,
+        z: anchorZ,
+        rotY: Math.PI / 2
+      },
       anchor: { x: doorX, z: anchorZ }
     };
   }
@@ -666,6 +683,7 @@
       if (ud.govPlazaShowcase || ud.govCapitalDecor || ud.govCapitalFloor || ud.isFloorPatch) return true;
       if (ud.urbanMarket || ud.kind === 'urbanMarket') return true;
       if (ud.urbanHouse || ud.kind === 'urbanHouse') return true;
+      if (ud.urbanInfoBooth || ud.kind === 'urbanInfoBooth') return true;
       if (ud.kind === 'govBuilding' || ud.govBuilding || ud.govCollider || ud.govPlaza === false) return true;
       if (ud.portal || node.isDoor || ud.isDoor) return true;
       if (ud.isTotem || ud.kind === 'totem' || ud.totem) return true;

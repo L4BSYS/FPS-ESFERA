@@ -506,19 +506,28 @@
     if (opts.dialogId) g.userData.dialogId = opts.dialogId;
     if (opts.scale && opts.scale !== 1) g.scale.setScalar(opts.scale);
 
-    // Collider AABB invisible
+    // Collider AABB: visible+opacity0 (resolveCollisions salta visible:false).
+    // worldBoundingBox + isStatic: cull NPC usa pos local del hijo → sin AABB mundo
+    // los townies atraviesan mercado/cabina lejos del origen.
     var fp = g.userData.footprint || { w: 4.2, d: 3.0, h: 3.2 };
     var col = new THREE.Mesh(
       new THREE.BoxGeometry(fp.w, fp.h, fp.d),
-      new THREE.MeshBasicMaterial({ visible: false, transparent: true, opacity: 0 })
+      new THREE.MeshBasicMaterial({
+        visible: true, transparent: true, opacity: 0, depthWrite: false
+      })
     );
     col.position.set(0, fp.h * 0.5, 0);
     col.userData.lookCollider = true;
     col.userData.solid = true;
+    col.isStatic = true;
     g.add(col);
     g.userData.collideMesh = col;
 
     scene.add(g);
+    try {
+      g.updateMatrixWorld(true);
+      col.userData.worldBoundingBox = new THREE.Box3().setFromObject(col, true);
+    } catch (eBox) {}
     try {
       if (typeof collidableObjects !== 'undefined' && collidableObjects) collidableObjects.push(col);
     } catch (eC) {}

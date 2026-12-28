@@ -127,6 +127,34 @@
       colorToken: ['paper-white', 'struct-neutral', 'faction-blue-world', 'metal-prop'],
       aliases: ['house_chetos']
     },
+    // Cabina de informes capital (CANTERA prop cabina informes) — mesh: info-booth-building.js
+    'urban:info_booth_peronia': {
+      id: 'urban:info_booth_peronia',
+      nameES: 'Informes Peronia',
+      class: 'prop-base',
+      glyph: '📋',
+      glyphFuture: null,
+      colorToken: ['paper-cream', 'wood-haft', 'faction-red-world', 'paper-sign'],
+      aliases: ['info_booth_peronia']
+    },
+    'urban:info_booth_chetos': {
+      id: 'urban:info_booth_chetos',
+      nameES: 'Informes Chetos',
+      class: 'prop-base',
+      glyph: '📋',
+      glyphFuture: null,
+      colorToken: ['struct-neutral', 'paper-white', 'faction-blue-world', 'metal-prop'],
+      aliases: ['info_booth_chetos']
+    },
+    'urban:info_booth_franja': {
+      id: 'urban:info_booth_franja',
+      nameES: 'Informes Franja',
+      class: 'prop-base',
+      glyph: '📋',
+      glyphFuture: null,
+      colorToken: ['metal-prop', 'wood-prop', 'faction-yellow-world', 'paper-sign'],
+      aliases: ['info_booth_franja']
+    },
     'enemy:spawn': { id: 'enemy:spawn', nameES: 'Spawn enemigo', class: 'ui-meta', glyph: '👾', glyphFuture: null, colorToken: 'zone-spawn' },
     'erase:erase': { id: 'erase:erase', nameES: 'Sacar', class: 'ui-meta', glyph: '❌', glyphFuture: null, colorToken: 'zone-damage' },
 

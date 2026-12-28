@@ -457,6 +457,16 @@
   var ownedByLore = false;
   var closingGuard = false;
   var currentPortraitId = null; // líder: media en Lectura
+  var currentTutorId = null; // cabina hablar: marito|alexander|braian
+  var currentTutorMood = 'neutral';
+  // Hablar cabina: 1ª visita a un step de respuesta = mood del step;
+  // 2ª pregunta (otra u otra vez la misma) en la misma apertura → hartado.
+  var tutorAnswerCount = 0;
+  var tutorVisitedSteps = Object.create(null);
+  var typewriterTimer = null;
+  var typewriterDone = true;
+  var typewriterFullLines = null;
+  var typewriterLineEls = null;
   var CARTEL_SCRIPT_ID = '__cartel.live';
   var LECTURA_SCRIPT_ID = '__lectura.live';
 
@@ -466,6 +476,7 @@
   var bodyEl = null;
   var optionsEl = null;
   var footEl = null;
+  var hablarBustEl = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -490,6 +501,16 @@
     bodyEl = $('dialogBody');
     optionsEl = $('dialogOptions');
     footEl = $('dialogFoot');
+    var panel = rootEl.querySelector('.dlg-panel');
+    if (panel && !hablarBustEl) {
+      hablarBustEl = panel.querySelector('.dlg-hablar-bust');
+      if (!hablarBustEl) {
+        hablarBustEl = document.createElement('div');
+        hablarBustEl.className = 'dlg-hablar-bust';
+        hablarBustEl.setAttribute('aria-hidden', 'true');
+        panel.insertBefore(hablarBustEl, panel.firstChild);
+      }
+    }
     if (!rootEl._dlgWired) {
       rootEl._dlgWired = true;
       var closeBtn = $('dialogCloseBtn');
@@ -500,8 +521,181 @@
       if (backdrop) {
         backdrop.addEventListener('click', function () { closeDialog(); });
       }
+      if (bodyEl) {
+        bodyEl.addEventListener('click', function () {
+          if (open && currentMask === 'hablar' && !typewriterDone) {
+            finishTypewriter();
+          }
+        });
+      }
+      document.addEventListener('keydown', function (ev) {
+        if (!open || currentMask !== 'hablar' || typewriterDone) return;
+        if (ev.key === ' ' || ev.key === 'Enter') {
+          ev.preventDefault();
+          finishTypewriter();
+        }
+      });
     }
     return true;
+  }
+
+  function resolveTutorForScript(script, step, stepId, prevStepId) {
+    var mood = 'neutral';
+    try {
+      if (step && step.mood) mood = String(step.mood);
+      else if (script && script.mood) mood = String(script.mood);
+    } catch (eM) {}
+    if (typeof LaGrietaTutorPortraits !== 'undefined' &&
+        LaGrietaTutorPortraits.normalizeMood) {
+      mood = LaGrietaTutorPortraits.normalizeMood(mood);
+    } else {
+      mood = String(mood || 'neutral').toLowerCase();
+      if (mood !== 'amable' && mood !== 'hartado') mood = 'neutral';
+    }
+
+    var sid = stepId != null ? String(stepId) : '';
+    var prev = prevStepId != null ? String(prevStepId) : '';
+    var isGreeting = !sid || sid === 'hola';
+
+    if (!isGreeting) {
+      // Re-render del mismo step (typewriter/skip path no aplica; por si acaso):
+      // no mutar contadores; conservar hartado si ya correspondía.
+      if (prev && prev === sid) {
+        if (tutorVisitedSteps[sid] && tutorAnswerCount > 1) mood = 'hartado';
+        else if (tutorAnswerCount > 1) mood = 'hartado';
+      } else {
+        // Navegación real hacia una respuesta.
+        // Hartado si: ya hubo otra respuesta antes, O este step ya se preguntó.
+        var repeatTopic = !!tutorVisitedSteps[sid];
+        var laterQuestion = tutorAnswerCount > 0;
+        if (repeatTopic || laterQuestion) mood = 'hartado';
+        tutorVisitedSteps[sid] = true;
+        tutorAnswerCount += 1;
+      }
+    }
+
+    var tutorId = null;
+    try {
+      if (script && script.tutorId) tutorId = script.tutorId;
+      else if (script && script.factionKey &&
+          typeof LaGrietaTutorPortraits !== 'undefined' &&
+          LaGrietaTutorPortraits.tutorForFaction) {
+        tutorId = LaGrietaTutorPortraits.tutorForFaction(script.factionKey);
+      }
+    } catch (eT) {}
+    if (typeof LaGrietaTutorPortraits !== 'undefined' &&
+        LaGrietaTutorPortraits.normalizeTutorId) {
+      tutorId = LaGrietaTutorPortraits.normalizeTutorId(tutorId);
+    }
+    return { tutorId: tutorId, mood: mood };
+  }
+
+  function paintHablarBust(tutorId, mood) {
+    if (!hablarBustEl) return;
+    hablarBustEl.innerHTML = '';
+    if (!tutorId || typeof LaGrietaTutorPortraits === 'undefined' ||
+        !LaGrietaTutorPortraits.makePortraitCanvas) {
+      hablarBustEl.hidden = true;
+      return;
+    }
+    try {
+      var canvas = LaGrietaTutorPortraits.makePortraitCanvas(tutorId, mood, 5);
+      if (!canvas) {
+        hablarBustEl.hidden = true;
+        return;
+      }
+      canvas.className = 'dlg-tutor-bust';
+      canvas.setAttribute('aria-hidden', 'true');
+      hablarBustEl.appendChild(canvas);
+      hablarBustEl.hidden = false;
+    } catch (eBust) {
+      hablarBustEl.hidden = true;
+    }
+  }
+
+  function stopTypewriter() {
+    if (typewriterTimer != null) {
+      try { clearTimeout(typewriterTimer); } catch (eTw) {}
+      typewriterTimer = null;
+    }
+    typewriterDone = true;
+    typewriterFullLines = null;
+    typewriterLineEls = null;
+    if (bodyEl) bodyEl.classList.remove('is-typing');
+    if (optionsEl) optionsEl.classList.remove('is-waiting');
+  }
+
+  function finishTypewriter() {
+    if (typewriterDone) return;
+    if (typewriterTimer != null) {
+      try { clearTimeout(typewriterTimer); } catch (eTw2) {}
+      typewriterTimer = null;
+    }
+    if (typewriterLineEls && typewriterFullLines) {
+      for (var i = 0; i < typewriterLineEls.length; i++) {
+        if (typewriterLineEls[i]) {
+          typewriterLineEls[i].textContent = typewriterFullLines[i] || '';
+        }
+      }
+    }
+    typewriterDone = true;
+    typewriterFullLines = null;
+    typewriterLineEls = null;
+    if (bodyEl) bodyEl.classList.remove('is-typing');
+    if (optionsEl) optionsEl.classList.remove('is-waiting');
+  }
+
+  function startHablarTypewriter(lines) {
+    stopTypewriter();
+    if (!bodyEl) return;
+    var full = (lines || []).map(function (l) {
+      return String(l == null ? '' : l);
+    });
+    bodyEl.innerHTML = '';
+    var els = [];
+    for (var i = 0; i < full.length; i++) {
+      var el = document.createElement('div');
+      el.className = 'dlg-line';
+      el.textContent = '';
+      bodyEl.appendChild(el);
+      els.push(el);
+    }
+    if (full.length === 0 || full.every(function (s) { return !s; })) {
+      typewriterDone = true;
+      if (optionsEl) optionsEl.classList.remove('is-waiting');
+      return;
+    }
+    typewriterDone = false;
+    typewriterFullLines = full;
+    typewriterLineEls = els;
+    bodyEl.classList.add('is-typing');
+    if (optionsEl) optionsEl.classList.add('is-waiting');
+
+    var li = 0;
+    var ci = 0;
+    var CPS = 42; // chars / segundo aprox
+    var delay = Math.max(12, Math.floor(1000 / CPS));
+
+    function tick() {
+      if (typewriterDone) return;
+      if (li >= full.length) {
+        finishTypewriter();
+        return;
+      }
+      var text = full[li];
+      if (ci >= text.length) {
+        li += 1;
+        ci = 0;
+        typewriterTimer = setTimeout(tick, delay * 4);
+        return;
+      }
+      // Avance por chunks cortos (más fluido que 1 char).
+      var step = text.length - ci > 48 ? 3 : (text.length - ci > 16 ? 2 : 1);
+      ci = Math.min(text.length, ci + step);
+      if (els[li]) els[li].textContent = text.slice(0, ci);
+      typewriterTimer = setTimeout(tick, delay);
+    }
+    typewriterTimer = setTimeout(tick, 30);
   }
 
   function toast(text) {
@@ -1056,6 +1250,7 @@
       closeDialog();
       return;
     }
+    var prevStepId = currentStepId;
     currentStepId = stepId;
     currentMask = normalizeMask(step.mask || currentScript.mask || currentMask);
 
@@ -1069,37 +1264,61 @@
     }
     if (maskTagEl) maskTagEl.textContent = MASK_LABEL[currentMask] || currentMask;
 
-    var lines = messageLines(step);
-    if (bodyEl) {
-      var html = '';
-      if (currentPortraitId && typeof LaGrietaLeaderPortraits !== 'undefined' &&
-          LaGrietaLeaderPortraits.makePortraitCanvas) {
-        try {
-          var pc = LaGrietaLeaderPortraits.makePortraitCanvas(currentPortraitId, 5);
-          if (pc) {
-            pc.className = 'dlg-portrait';
-            pc.setAttribute('aria-hidden', 'true');
-            html += '<div class="dlg-portrait-wrap"></div>';
-          }
-        } catch (ePort) {}
+    if (currentMask === 'hablar') {
+      var tutorRef = resolveTutorForScript(currentScript, step, stepId, prevStepId);
+      currentTutorId = tutorRef.tutorId;
+      currentTutorMood = tutorRef.mood;
+      paintHablarBust(currentTutorId, currentTutorMood);
+    } else {
+      currentTutorId = null;
+      currentTutorMood = 'neutral';
+      if (hablarBustEl) {
+        hablarBustEl.innerHTML = '';
+        hablarBustEl.hidden = true;
       }
-      html += lines.map(function (l) {
-        return '<div class="dlg-line">' + esc(interpolateText(l)) + '</div>';
-      }).join('');
-      html += renderInputsHtml(step);
-      bodyEl.innerHTML = html;
-      if (currentPortraitId && typeof LaGrietaLeaderPortraits !== 'undefined' &&
-          LaGrietaLeaderPortraits.makePortraitCanvas) {
-        try {
-          var wrap = bodyEl.querySelector('.dlg-portrait-wrap');
-          if (wrap) {
-            var canvas = LaGrietaLeaderPortraits.makePortraitCanvas(currentPortraitId, 5);
-            if (canvas) {
-              canvas.className = 'dlg-portrait';
-              wrap.appendChild(canvas);
+    }
+
+    var lines = messageLines(step).map(function (l) {
+      return interpolateText(l);
+    });
+    stopTypewriter();
+    if (bodyEl) {
+      if (currentMask === 'hablar') {
+        startHablarTypewriter(lines);
+      } else {
+        var html = '';
+        // Lectura: retrato de líder (cartel). Hablar: busto tutor va en .dlg-hablar-bust.
+        if (currentPortraitId &&
+            typeof LaGrietaLeaderPortraits !== 'undefined' &&
+            LaGrietaLeaderPortraits.makePortraitCanvas) {
+          try {
+            var pc = LaGrietaLeaderPortraits.makePortraitCanvas(currentPortraitId, 5);
+            if (pc) {
+              pc.className = 'dlg-portrait';
+              pc.setAttribute('aria-hidden', 'true');
+              html += '<div class="dlg-portrait-wrap"></div>';
             }
-          }
-        } catch (ePort2) {}
+          } catch (ePort) {}
+        }
+        html += lines.map(function (l) {
+          return '<div class="dlg-line">' + esc(l) + '</div>';
+        }).join('');
+        html += renderInputsHtml(step);
+        bodyEl.innerHTML = html;
+        if (currentPortraitId &&
+            typeof LaGrietaLeaderPortraits !== 'undefined' &&
+            LaGrietaLeaderPortraits.makePortraitCanvas) {
+          try {
+            var wrap = bodyEl.querySelector('.dlg-portrait-wrap');
+            if (wrap) {
+              var canvas = LaGrietaLeaderPortraits.makePortraitCanvas(currentPortraitId, 5);
+              if (canvas) {
+                canvas.className = 'dlg-portrait';
+                wrap.appendChild(canvas);
+              }
+            }
+          } catch (ePort2) {}
+        }
       }
     }
 
@@ -1135,20 +1354,25 @@
           optionsEl.appendChild(btn);
         });
       }
+      if (currentMask === 'hablar' && !typewriterDone) {
+        optionsEl.classList.add('is-waiting');
+      }
     }
 
     if (footEl) {
       footEl.innerHTML = '';
-      var hint = document.createElement('div');
-      hint.className = 'dlg-hint';
-      if (step.inputs && step.inputs.length) {
-        hint.textContent = 'Completá el campo · ESC cierra';
-      } else if (opts.length > 0) {
-        hint.textContent = 'ESC cierra · clic elige';
-      } else {
-        hint.textContent = 'ESC cierra';
+      if (currentMask !== 'hablar') {
+        var hint = document.createElement('div');
+        hint.className = 'dlg-hint';
+        if (step.inputs && step.inputs.length) {
+          hint.textContent = 'Completá el campo · ESC cierra';
+        } else if (opts.length > 0) {
+          hint.textContent = 'ESC cierra · clic elige';
+        } else {
+          hint.textContent = 'ESC cierra';
+        }
+        footEl.appendChild(hint);
       }
-      footEl.appendChild(hint);
     }
 
     // Foco al primer input (Trámite).
@@ -1201,6 +1425,8 @@
     currentScript = script;
     currentProp = opts.prop || null;
     currentMask = normalizeMask(opts.mask || script.mask || 'lectura');
+    tutorAnswerCount = 0;
+    tutorVisitedSteps = Object.create(null);
     open = true;
     try { global.openModal = 'dialog'; } catch (e4) {}
 
@@ -1220,6 +1446,15 @@
     currentCartelRef = null;
     currentTotemRef = null;
     currentPortraitId = null;
+    currentTutorId = null;
+    currentTutorMood = 'neutral';
+    tutorAnswerCount = 0;
+    tutorVisitedSteps = Object.create(null);
+    stopTypewriter();
+    if (hablarBustEl) {
+      hablarBustEl.innerHTML = '';
+      hablarBustEl.hidden = true;
+    }
     var ret = closeReturnTo;
     var cb = closeOnClose;
     closeReturnTo = null;
@@ -1379,6 +1614,10 @@
 
   function choose(index) {
     if (!open || !currentScript || currentStepId == null) return false;
+    if (currentMask === 'hablar' && !typewriterDone) {
+      finishTypewriter();
+      return false;
+    }
     var step = currentScript.steps[currentStepId];
     if (!step) return false;
     var opts = Array.isArray(step.options) ? step.options : [];
@@ -1664,6 +1903,10 @@
   function tryOpenDialog() {
     var ref = rayHitProp(4.2);
     if (!ref) return false;
+    // Cabina informes A/C/D: misma vía que carteles (lore markRead + Lectura).
+    if (ref.openAsCartel) {
+      return openFromCartel(ref, { force: true });
+    }
     return openDialog(ref.dialogId, { prop: ref, mask: ref.mask });
   }
 
@@ -1676,11 +1919,12 @@
   // —— Capital hub §5.4 (plaza: mismos slots, copy por facción) ——
   // Relativo al cartel de bienvenida (cx, cz). En capital la plaza vive
   // delante del municipio (getGovCapitalLayout); 34-host puede pasar slots.
-  // Default: una fila frente a la puerta (mismo Z), mirando al sur.
+  // Default (si el host no pasa getGovCapitalLayout().hub):
+  // puesto espejo este del mástil — mismos números que gov infoBoothOuter/anchorGap.
   var HUB_SLOTS = {
     ventanilla: { dx: -5.2, dz: 3.2, rotY: 0 },
     npc: { dx: 2.6, dz: 3.2, rotY: 0 },
-    puesto: { dx: 5.2, dz: 3.2, rotY: 0 },
+    puesto: { dx: 9.5, dz: 14, rotY: -Math.PI / 2 },
     teleporter: { dx: -2.6, dz: 6.8, rotY: 0 }
   };
 
@@ -1701,13 +1945,15 @@
         toast: 'Trámite Conurbano OK'
       },
       npc: {
-        face: ['Vecino', '¿Todo bien?', 'E · charlar'],
-        title: 'Vecino del Conurbano',
+        tutorId: 'marito',
+        face: ['Marito', '¿Todo bien?', 'E · charlar'],
+        title: 'Marito',
         prompt: '[E] Hablar',
         hola: 'Che, bienvenido al Conurbano Profundo. Acá la plaza siempre tiene gente. ¿Qué necesitás?',
-        mirar: 'El ancla del medio es lo nuestro. Las puertas llevan a pelear tiles. La ventanilla atiende trámites.',
-        laburo: 'Laburo de oficina, después. La forma rápida de hacer plata es unirse al gremio de barras bravas: rina 1v1 a piñas, cinturón cerrado. Otros formatos vienen después.',
-        toast: 'Charla en el Conurbano'
+        quienSos: 'Soy Marito. Estoy en la cabina para ayudarte. ¿Qué necesitás saber?',
+        mirar: 'El ancla del medio es lo nuestro. Las puertas llevan a pelear tiles. La oficina adentro atiende trámites; afuera, el cartel de trámites de la cabina resume el reclamo de tiles.',
+        laburo: 'Laburo de oficina, después. La plata rápida es el gremio de barras bravas: 1v1 a piñas, cinturón cerrado. Después vienen más modos.',
+        toast: 'Charla con Marito'
       },
       puesto: {
         face: ['Feria Peronia', 'Peronios', 'E · mercado'],
@@ -1733,13 +1979,15 @@
         toast: 'Trámite Cheto Hills OK'
       },
       npc: {
-        face: ['Conserje', '¿Amenities?', 'E · charlar'],
-        title: 'Conserje de Cheto Hills',
+        tutorId: 'alexander',
+        face: ['Alexander', '¿Amenities?', 'E · charlar'],
+        title: 'Alexander',
         prompt: '[E] Hablar',
         hola: 'Bienvenido a Cheto Hills. Mantengamos el orden. ¿En qué lo ayudo?',
-        mirar: 'Vidrio, fila y ancla cuidada. Las puertas son para el territorio; la plaza, para trámites.',
-        laburo: 'El cowork llega después. La vía rápida de ingresos: gremio de barras bravas — 1v1 a piñas, sin armas en el cinturón. El resto de formatos, más adelante.',
-        toast: 'Charla en Cheto Hills'
+        quienSos: 'Alexander, informes de plaza. Estoy para ayudarte. ¿Qué necesita saber?',
+        mirar: 'Vidrio, fila y ancla cuidada. Las puertas son para el territorio; la oficina adentro atiende trámites. El cartel de trámites de esta cabina resume cómo reclamar un tile.',
+        laburo: 'El cowork llega después. La vía rápida de ingresos: gremio de barras bravas — 1v1 a piñas, sin armas en el cinturón. Después vienen más modos.',
+        toast: 'Charla con Alexander'
       },
       puesto: {
         face: ['Boutique', 'Chetodólares', 'E · mercado'],
@@ -1765,13 +2013,15 @@
         toast: 'Trámite Villa Esperanza OK'
       },
       npc: {
-        face: ['Portero', '¿Todo piola?', 'E · charlar'],
-        title: 'Portero de Villa Esperanza',
+        tutorId: 'braian',
+        face: ['Braian', '¿Todo piola?', 'E · charlar'],
+        title: 'Braian',
         prompt: '[E] Hablar',
         hola: 'Ey. Primera vez en Esperanza, ¿no? Acá sobrevivimos con estilo. ¿Qué buscás?',
-        mirar: 'Ancla al medio, puertas a pelear tiles, ventanilla de la junta. La feria compra recursos del afuera y vende mejoras.',
+        quienSos: 'Braian. Estoy para ayudarte, ¿qué necesitás saber?',
+        mirar: 'Ancla al medio, puertas a pelear tiles, junta adentro del edificio. La feria compra recursos del afuera y vende mejoras. El cartel de trámites de la cabina resume el reclamo de tiles.',
         laburo: 'El taller llega. Mientras, la plata rápida es el gremio de barras bravas: 1v1 a piñas, cinturón trabado. Después vienen más modos.',
-        toast: 'Charla en Villa Esperanza'
+        toast: 'Charla con Braian'
       },
       puesto: {
         face: ['Trueque', 'Grassos', 'E · mercado'],
@@ -2154,82 +2404,107 @@
       });
     });
 
+    var factionLabel = fk;
+    try {
+      if (global.LaGrietaFactions && global.LaGrietaFactions.FACTIONS &&
+          global.LaGrietaFactions.FACTIONS[fk] &&
+          global.LaGrietaFactions.FACTIONS[fk].label) {
+        factionLabel = global.LaGrietaFactions.FACTIONS[fk].label;
+      }
+    } catch (eLab) {}
+    if (fk === 'peronia') factionLabel = factionLabel || 'Peronia';
+    if (fk === 'chetoslovakia') factionLabel = factionLabel || 'Chetoslovaquia';
+    if (fk === 'franjaDegrassa') factionLabel = factionLabel || 'Franja Degrassa';
+
+    // Orientación de plaza (¿Dónde estoy?): capital + municipio + mercado + Argentek.
+    var dondeEstoyLines = [
+      'Estás en la capital de ' + factionLabel + '.',
+      'Acá podés hacer trámites en el Municipio. Los trámites te sirven para teletransportarte y conquistar terreno en Argenlandia.',
+      'También podés ir al mercado y vender los recursos que coseches afuera de ' + pack.capital + '.',
+      'Y no te olvides de usar el Teletransportador de Argentek para moverte más rápido por Argenlandia.'
+    ];
+    var dondeEstoyOpts = [
+      { label: '¿Qué hago?', next: 'queHago' },
+      { label: '¿Cómo conquisto un tile?', next: 'reclamo' },
+      { label: 'Pero…', next: 'hola' },
+      { label: 'Chau.', next: null, feedback: { toast: 'Chau' } }
+    ];
+    var queHagoOpts = [
+      {
+        label: 'Unirme al gremio de barras bravas',
+        next: 'gremioIntro',
+        feedback: { flag: 'hub_asked_laburo_' + fk }
+      },
+      { label: '¿Cómo conquisto un tile?', next: 'reclamo' },
+      { label: 'Pero…', next: 'hola' },
+      { label: 'Chau.', next: null, feedback: { toast: 'Chau' } }
+    ];
+
     register('hub.npc.' + fk, {
       mask: 'hablar',
       title: n.title,
       face: n.face,
+      tutorId: n.tutorId || null,
+      factionKey: fk,
+      mood: 'neutral',
       start: 'hola',
       steps: {
         hola: {
+          mood: 'neutral',
           message: n.hola,
           options: [
-            { label: 'Solo miro la plaza.', next: 'mirar', feedback: { toast: n.toast } },
-            { label: '¿Cómo progreso en el juego?', next: 'progreso' },
-            { label: '¿Qué hay en las capitales?', next: 'capitales' },
-            { label: '¿Cómo reclamo un tile?', next: 'reclamo' },
-            { label: '¿Hay laburo?', next: 'laburo', feedback: { flag: 'hub_asked_laburo_' + fk } },
+            { label: '¿Quién sos?', next: 'quienSos' },
+            { label: '¿Dónde estoy?', next: 'dondeEstoy' },
+            { label: '¿Qué hago?', next: 'queHago' }
+          ]
+        },
+        quienSos: {
+          mood: 'amable',
+          message: n.quienSos || 'Estoy para ayudarte. ¿Qué necesitás saber?',
+          options: [
+            { label: '¿Dónde estoy?', next: 'dondeEstoy' },
+            { label: '¿Qué hago?', next: 'queHago' },
             { label: 'Chau.', next: null, feedback: { toast: 'Chau' } }
           ]
         },
-        mirar: {
-          message: n.mirar,
-          options: [
-            { label: 'Gracias.', next: null, feedback: { flag: 'hub_spoke_npc_' + fk, toast: n.toast } },
-            { label: '¿Y el laburo?', next: 'laburo' }
-          ]
+        dondeEstoy: {
+          mood: 'neutral',
+          message: dondeEstoyLines,
+          options: dondeEstoyOpts
         },
-        laburo: {
-          message: n.laburo,
-          options: [
-            { label: 'Quiero participar…', next: 'gremioIntro', feedback: { flag: 'hub_spoke_npc_' + fk } },
-            { label: 'Volver', next: 'hola' }
-          ]
+        queHago: {
+          mood: 'amable',
+          message: [n.laburo],
+          options: queHagoOpts
         },
         gremioIntro: {
+          mood: 'hartado',
           message: [
             'Gremio · barras bravas — jaula de combate.',
             'Adentro elegís 1v1, 4v4 o 4v4v4, y si pelean a piñas o con armas (un cargador).',
             'Al terminar volvés a la misma pantalla o a la plaza.'
           ],
           options: [
-            { label: 'Entrar a la jaula', next: null, action: 'gremioLab:1v1_melee' },
+            {
+              label: 'Entrar a la jaula',
+              next: null,
+              action: 'gremioLab:1v1_melee',
+              feedback: { flag: 'hub_spoke_npc_' + fk }
+            },
             { label: 'Después', next: null, feedback: { toast: n.toast } },
-            { label: 'Volver', next: 'laburo' }
+            { label: 'Pero…', next: 'queHago' }
           ]
         },
         reclamo: {
+          mood: 'amable',
           message: [
-            'Para reclamar un tile —sea neutral o enemigo— necesitás el expediente territorial vigente.',
-            'Adentro de la oficina municipal de ' + pack.capital + ', en la ventanilla 1: tocá la campanilla y esperá que el empleado te atienda (según su humor, insistí).',
-            'Con el expediente en la mochila, andá al cuadrante y reclamá desde el marcador del tile en el piso.'
+            'Para reclamar un tile necesitás el expediente territorial.',
+            'El paso a paso está en el cartel de trámites al costado de esta cabina — leelo con E.',
+            'Con el expediente en la mochila, reclamás desde el marcador del tile en el piso.'
           ],
           options: [
-            { label: 'Entendido, voy para adentro', next: null },
-            { label: 'Volver', next: 'hola' }
-          ]
-        },
-        progreso: {
-          message: [
-            'Hay dos caminos: la demo y el territorio en serio.',
-            'Demo: la campaña (mundo 1 a 3, se entra por el portal del tutorial). Ahí crafteás martillo, mesa, pico y pistola, y probás sin tocar el mapa del país.',
-            'Territorio: expediente en la oficina, reclamás tiles en los cuadrantes y empujás a tu facción en el mapa (tecla M).',
-            'Los documentos de la ventanilla 2 (pasaporte y mapa papel) habilitan el teletransportador entre capitales, y el crédito de la ventanilla 3 te salva cuando no llega la moneda.'
-          ],
-          options: [
-            { label: '¿Y en las capitales qué hay?', next: 'capitales' },
-            { label: 'Volver', next: 'hola' }
-          ]
-        },
-        capitales: {
-          message: [
-            'En cada capital tenés la oficina municipal adentro del edificio (ventanillas por tema, con campanilla y empleado de turno).',
-            'El puesto de mercado compra lo que juntás afuera —madera, piedra, metal— y vende herramientas, munición y mejoras de mochila.',
-            'Y el teletransportador de la plaza salta entre capitales si tenés pasaporte, mapa papel y la máquina habilitada.',
-            'Controles útiles: E hablar/usar, Q mochila, B billetera, M mapa, ESC pausa.'
-          ],
-          options: [
-            { label: '¿Cómo progreso?', next: 'progreso' },
-            { label: 'Volver', next: 'hola' }
+            { label: 'Voy a leer el cartel', next: null, feedback: { toast: n.toast } },
+            { label: 'Pero…', next: 'queHago' }
           ]
         }
       }
@@ -2325,7 +2600,9 @@
       var ud = mesh.userData || {};
       var isHouse = !!(ud.urbanHouse || ud.kind === 'urbanHouse');
       var isMarket = !!(ud.urbanMarket || ud.kind === 'urbanMarket');
-      if (!isHouse && !isMarket && typeof FPSAI !== 'undefined' && FPSAI.pois &&
+      // Cabina: POI en el Group root (placeInfoBooth); no 4 POIs en hits A–D.
+      var isBoothHit = !!(ud.infoBoothHotspot || ud.urbanInfoBooth || ud.kind === 'urbanInfoBooth');
+      if (!isHouse && !isMarket && !isBoothHit && typeof FPSAI !== 'undefined' && FPSAI.pois &&
           typeof FPSAI.pois.attachWorldProp === 'function') {
         FPSAI.pois.attachWorldProp(mesh, {
           mask: mask,
@@ -2449,40 +2726,50 @@
     }
 
     placed.hubOrigin = { x: cx, z: cz };
-    placed.props.push(slot(
-      'ventanilla',
-      'hub.ventanilla.' + faction,
-      pack.ventanilla.face,
-      pack.ventanilla.prompt
-    ));
+    // Cartel plaza ventanilla: absorbido por cabina (hotspot D) cuando
+    // opts.skipPlazaVentanilla. Scripts igual se registran arriba.
+    if (!opts.skipPlazaVentanilla) {
+      placed.props.push(slot(
+        'ventanilla',
+        'hub.ventanilla.' + faction,
+        pack.ventanilla.face,
+        pack.ventanilla.prompt
+      ));
+    } else {
+      placed.skippedPlazaVentanilla = true;
+    }
     // Los empleados viven adentro de la oficina (placeOfficeEmployees al
     // entrar al pocket); el cartel de plaza solo deriva hacia adentro.
-    // Vecino de plaza: cuerpo idle visible con el mismo diálogo de siempre
-    // (placeVentanillaNpc generalizado); si no se puede crear, cartel fallback.
+    // Vecino de plaza: absorbido por cabina de informes (hotspot B) cuando
+    // opts.skipPlazaNpc. Si no, cuerpo idle o cartel fallback.
     var npcPlaced = false;
-    try {
-      var npcSlotPos = slotMap.npc;
-      if (npcSlotPos && typeof placeVentanillaNpc === 'function') {
-        var npcBodyRef = placeVentanillaNpc(
-          faction,
-          cx + npcSlotPos.dx,
-          cz + npcSlotPos.dz,
-          'hub.npc.' + faction,
-          pack.npc.prompt
-        );
-        if (npcBodyRef) {
-          placed.props.push(npcBodyRef);
-          npcPlaced = true;
+    if (!opts.skipPlazaNpc) {
+      try {
+        var npcSlotPos = slotMap.npc;
+        if (npcSlotPos && typeof placeVentanillaNpc === 'function') {
+          var npcBodyRef = placeVentanillaNpc(
+            faction,
+            cx + npcSlotPos.dx,
+            cz + npcSlotPos.dz,
+            'hub.npc.' + faction,
+            pack.npc.prompt
+          );
+          if (npcBodyRef) {
+            placed.props.push(npcBodyRef);
+            npcPlaced = true;
+          }
         }
+      } catch (eNpcPlaza) {}
+      if (!npcPlaced) {
+        placed.props.push(slot(
+          'npc',
+          'hub.npc.' + faction,
+          pack.npc.face,
+          pack.npc.prompt
+        ));
       }
-    } catch (eNpcPlaza) {}
-    if (!npcPlaced) {
-      placed.props.push(slot(
-        'npc',
-        'hub.npc.' + faction,
-        pack.npc.face,
-        pack.npc.prompt
-      ));
+    } else {
+      placed.skippedPlazaNpc = true;
     }
 
     // Puesto = building de mercado faccional (CANTERA); fallback cartel stub.
@@ -2568,6 +2855,8 @@
     placeOfficeEmployees: placeOfficeEmployees,
     removeOfficeEmployees: removeOfficeEmployees,
     capitalFactionFor: capitalFactionFor,
+    normalizeHubFaction: normalizeHubFaction,
+    registerHubScriptsFor: registerHubScriptsFor,
     HUB_SLOTS: HUB_SLOTS,
     HUB_PACKS: HUB_PACKS,
     openLectura: openLectura,

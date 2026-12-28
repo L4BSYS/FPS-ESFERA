@@ -1122,7 +1122,14 @@
             if (!skipCenterCull && (isNpc || cullR < 8)) {
               let ox = null;
               let oz = null;
-              if (obj.position) {
+              // Hijos lookCollider/govCollider: position es local — usar mundo.
+              if (obj.userData && (obj.userData.lookCollider || obj.userData.govCollider) &&
+                  typeof obj.getWorldPosition === 'function') {
+                if (!this._cullWorldPos) this._cullWorldPos = new THREE.Vector3();
+                obj.getWorldPosition(this._cullWorldPos);
+                ox = this._cullWorldPos.x;
+                oz = this._cullWorldPos.z;
+              } else if (obj.position) {
                 ox = obj.position.x;
                 oz = obj.position.z;
               }

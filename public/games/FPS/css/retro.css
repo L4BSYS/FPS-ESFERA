@@ -2879,10 +2879,14 @@ input[type="range"] {
     box-sizing: border-box;
   }
   #dialogRoot[data-mask="hablar"] .dlg-panel {
-    width: 100vw;
-    bottom: 0;
-    max-height: 52vh;
-    border-radius: 8px 8px 0 0;
+    width: min(100vw - 8px, 980px);
+    height: min(76vh, 600px);
+    max-height: 80vh;
+    top: 50%;
+    left: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    border-radius: 10px;
     box-sizing: border-box;
   }
   .dlg-head { gap: 6px; margin-bottom: 8px; }

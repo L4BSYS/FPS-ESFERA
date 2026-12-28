@@ -61,23 +61,122 @@
   background: #0a0806;
 }
 
-/* —— Hablar: franja abajo (NPC) —— */
+/* —— Hablar: modal centrado — (a) busto izq (b) texto der (c) barra opciones —— */
 #dialogRoot[data-mask="hablar"] .dlg-backdrop {
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.55);
 }
 #dialogRoot[data-mask="hablar"] .dlg-panel {
   position: absolute;
+  top: 50%;
   left: 50%;
-  bottom: 4%;
-  transform: translateX(-50%);
-  width: min(720px, 94vw);
-  max-height: 42vh;
-  overflow-y: auto;
-  padding: 16px 18px 14px;
-  background: rgba(8, 18, 12, 0.94);
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(980px, 94vw);
+  height: min(72vh, 620px);
+  max-height: 78vh;
+  overflow: hidden;
+  padding: 16px 18px 12px;
+  background: rgba(8, 18, 12, 0.96);
   border: 2px solid var(--rg-green-dim, #2a5a2a);
-  border-radius: 8px 8px 4px 4px;
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), 0 0 28px rgba(51, 255, 102, 0.08);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 12px;
+  align-items: stretch;
+}
+#dialogRoot .dlg-hablar-bust {
+  display: none;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: start;
+  justify-self: start;
+  width: fit-content;
+  max-width: none;
+  padding: 6px;
+  margin: 0;
+  background: #0a0806;
+  border: 2px solid rgba(201, 162, 39, 0.55);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+#dialogRoot[data-mask="hablar"] .dlg-hablar-bust:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#dialogRoot .dlg-hablar-bust[hidden] {
+  display: none !important;
+}
+#dialogRoot .dlg-tutor-bust {
+  display: block;
+  width: 240px;
+  height: 240px;
+  max-width: min(240px, 28vw);
+  max-height: min(240px, 36vh);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+#dialogRoot[data-mask="hablar"] .dlg-head {
+  grid-column: 2;
+  grid-row: 1;
+  margin-bottom: 0;
+  align-items: center;
+}
+#dialogRoot[data-mask="hablar"] .dlg-body {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(42, 90, 42, 0.85);
+  border-radius: 6px;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35);
+  font-size: 22px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+#dialogRoot[data-mask="hablar"] .dlg-body .dlg-line + .dlg-line {
+  margin-top: 10px;
+}
+#dialogRoot[data-mask="hablar"] .dlg-body.is-typing::after {
+  content: '▍';
+  display: inline-block;
+  margin-left: 2px;
+  animation: dlg-caret 0.9s steps(1) infinite;
+  opacity: 0.7;
+}
+@keyframes dlg-caret {
+  50% { opacity: 0; }
+}
+#dialogRoot[data-mask="hablar"] .dlg-options {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  padding: 10px 4px 2px;
+  border-top: 1px solid rgba(42, 90, 42, 0.65);
+  margin-top: 0;
+}
+#dialogRoot[data-mask="hablar"] .dlg-options.is-waiting {
+  opacity: 0.35;
+  pointer-events: none;
+}
+#dialogRoot[data-mask="hablar"] .dlg-options .dlg-opt {
+  flex: 1 1 auto;
+  min-width: 140px;
+  text-align: left;
+}
+#dialogRoot[data-mask="hablar"] .dlg-foot {
+  display: none;
 }
 
 /* —— Terminal: chrome dispositivo —— */
@@ -256,10 +355,20 @@
 
 @media (max-width: 640px) {
   #dialogRoot[data-mask="hablar"] .dlg-panel {
-    bottom: 8%;
-    max-height: 48vh;
+    width: min(100vw - 12px, 980px);
+    height: min(78vh, 640px);
+    max-height: 82vh;
+    padding: 12px;
+    column-gap: 10px;
+    row-gap: 10px;
   }
-  .dlg-body { font-size: 18px; }
+  #dialogRoot .dlg-tutor-bust {
+    width: 120px;
+    height: 120px;
+    max-width: 120px;
+    max-height: 120px;
+  }
+  #dialogRoot[data-mask="hablar"] .dlg-body { font-size: 18px; padding: 10px 12px; }
   .dlg-opt { font-size: 17px; padding: 12px; }
 }
 
@@ -276,15 +385,19 @@
     box-sizing: border-box;
   }
   #dialogRoot[data-mask="hablar"] .dlg-panel {
-    width: 100vw;
-    bottom: 0;
-    max-height: 54vh;
-    border-radius: 8px 8px 0 0;
+    width: min(100vw - 8px, 980px);
+    height: min(76vh, 600px);
+    max-height: 80vh;
+    top: 50%;
+    left: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    border-radius: 10px;
     box-sizing: border-box;
   }
   .dlg-head { gap: 6px; margin-bottom: 8px; }
   .dlg-title { font-size: 11px; }
-  .dlg-body { font-size: 17px; }
+  #dialogRoot[data-mask="hablar"] .dlg-body { font-size: 17px; }
   .dlg-opt { font-size: 16px; padding: 10px 12px; }
   .dlg-hint { display: none; }
 }

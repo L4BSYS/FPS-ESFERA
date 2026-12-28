@@ -2605,6 +2605,12 @@
           tryPlaceFactionHouseForCurrentCapital();
         }
       } catch (eHouse2) {}
+      try {
+        if (capitalOwnerOf(state.quadrantId) &&
+            typeof tryPlaceInfoBoothForCurrentCapital === 'function') {
+          tryPlaceInfoBoothForCurrentCapital();
+        }
+      } catch (eBooth2) {}
       try { updatePlayerTile(true); } catch (eTile) {}
       try { syncTileLayer(); } catch (eLayer) {}
       try { refreshMapViews(); } catch (eMap) {}
@@ -2758,8 +2764,11 @@
       } catch (eGovEarly) {
         console.warn('[gov] early capital place', eGovEarly);
       }
+      // Cabina de informes absorbe welcome + leader + hub.npc + hub.ventanilla.
+      // Skip carteles sueltos si el builder está cargado; place real post-scrub.
+      var willPlaceInfoBooth = typeof tryPlaceInfoBoothForCurrentCapital === 'function';
       try {
-        if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalWelcomeCartel) {
+        if (!willPlaceInfoBooth && typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalWelcomeCartel) {
           capitalWelcome = LaGrietaLore.placeCapitalWelcomeCartel({
             quadrantId: state.quadrantId,
             placeId: placeId,
@@ -2768,9 +2777,12 @@
             rotY: plazaRotY,
             extraDetail: centerDetail
           });
+        } else if (willPlaceInfoBooth) {
+          // Evita totem fallback en el eje welcome: la cabina cubre lore A.
+          capitalWelcome = { absorbedByInfoBooth: true };
         }
         try {
-          if (typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalLeaderPoster) {
+          if (!willPlaceInfoBooth && typeof LaGrietaLore !== 'undefined' && LaGrietaLore.placeCapitalLeaderPoster) {
             var leadSlot = (govLayout && govLayout.leaderPoster) || null;
             var lx = leadSlot ? leadSlot.x : (cx + 3.4);
             var lz = leadSlot ? leadSlot.z : cz;
@@ -2880,6 +2892,11 @@
         try {
           if (govLayout && govLayout.hub) hubOpts.slots = govLayout.hub;
         } catch (eSlots) {}
+        // Cabina absorbe npc plaza + cartel ventanilla plaza (hotspots B/D).
+        if (typeof tryPlaceInfoBoothForCurrentCapital === 'function') {
+          hubOpts.skipPlazaNpc = true;
+          hubOpts.skipPlazaVentanilla = true;
+        }
         var hubPlaced = LaGrietaDialog.placeCapitalHub(hubOpts);
         try {
           if (hubPlaced && typeof FPSAI !== 'undefined' && FPSAI.capital &&
@@ -2950,6 +2967,12 @@
           tryPlaceFactionHouseForCurrentCapital();
         }
       } catch (eHouse) { console.warn('[host] house after scrub', eHouse); }
+      // Cabina de informes (oeste, fachada este): absorbe welcome/leader/npc/ventanilla.
+      try {
+        if (typeof tryPlaceInfoBoothForCurrentCapital === 'function') {
+          tryPlaceInfoBoothForCurrentCapital();
+        }
+      } catch (eBooth) { console.warn('[host] info booth after scrub', eBooth); }
     }
 
     totemsPlaced = true;
