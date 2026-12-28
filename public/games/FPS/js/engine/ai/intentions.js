@@ -82,7 +82,11 @@
     motives = motives || {};
     ctx = ctx || {};
     if ((motives.safety || 0) >= 0.5) return 'ReturnHome';
-    if ((motives.aggression || 0) >= 0.5) return 'EngageThreat';
+    // Sin foco valido (p.ej. jugador aliado visto pero filtrado) el Engage
+    // pelea contra la nada y nunca camina a la caza: va por duty/HuntApproach.
+    if ((motives.aggression || 0) >= 0.5 &&
+        (ctx.focusKind === 'player' || ctx.focusKind === 'npc' ||
+         ctx.focusKind === 'base' || ctx.focusKind === 'anchor')) return 'EngageThreat';
     if ((motives.duty || 0) >= 0.5) {
       var mapped = ORDER_TO_INTENTION[ctx.orderType];
       if (mapped) return mapped;

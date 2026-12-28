@@ -1049,10 +1049,45 @@
       }
       return node;
   }
+  // Tile reclamado (cualquier faccion): los nodos quedan visibles y se
+  // pueden cosechar, pero NO regeneran mientras dure el reclamo (stock
+  // finito del territorio). Al liberarse el tile, vuelven a renovar.
+  function quadrantTileIndexAt(x, z) {
+      var size = 160;
+      try {
+          var dCan = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || null;
+          if (dCan && dCan.size) size = dCan.size;
+      } catch (eSize) {}
+      var cell = size / 4;
+      var col = Math.floor((x + size / 2) / cell);
+      var row = Math.floor((z + size / 2) / cell);
+      if (col < 0 || col > 3 || row < 0 || row > 3) return -1;
+      return row * 4 + col;
+  }
+
+  function resourceTileClaimedAt(x, z) {
+      try {
+          if (typeof window === 'undefined' || !window.__lagrietaQuadrantMode) return false;
+          var qt = window.LaGrietaQuadrantTiles;
+          if (!qt || typeof qt.getTileOwners !== 'function') return false;
+          var owners = qt.getTileOwners() || [];
+          var idx = quadrantTileIndexAt(x, z);
+          return idx >= 0 && !!owners[idx];
+      } catch (e) { return false; }
+  }
+
   function respawnNode(node) {
       if (!node) return;
       // Si el nodo fue eliminado del mundo (teardown / regeneración), no revivirlo
       if (!node.parent) return;
+      // Tile reclamado: no regenera (reintenta; al liberarse, revive normal).
+      try {
+          if (node.position && resourceTileClaimedAt(node.position.x, node.position.z)) {
+              setTimeout(() => respawnNode(node), 5000);
+              return;
+          }
+      } catch (eClaim) {}
+      if (node.userData) node.userData._claimedHidden = false;
       // If a player-built block now occupies the spot, retry later instead of overlapping
       try {
           const taken = placedBlocks.some(b =>
@@ -1180,6 +1215,37 @@
       return looseKeyFor(others[(Math.random() * others.length) | 0]);
   }
 
+  // Distribucion logica por bioma: cada tipo de tile pondera que recurso
+  // domina en sus clusters. Fuera de cuadrante manda la bolsa clasica.
+  var BIOME_RESOURCE_WEIGHTS = {
+    pampa:     { wood: 6, stone: 3, metal: 1 },
+    litoral:   { wood: 7, stone: 2, metal: 1 },
+    monte:     { wood: 3, stone: 5, metal: 2 },
+    sierras:   { wood: 1, stone: 7, metal: 2 },
+    patagonia: { wood: 1, stone: 6, metal: 3 },
+    puna:      { wood: 1, stone: 5, metal: 4 },
+    delta:     { wood: 7, stone: 2, metal: 1 },
+    conurbano: { wood: 1, stone: 4, metal: 5 },
+    capital:   { wood: 2, stone: 4, metal: 4 },
+    selva:     { wood: 8, stone: 1, metal: 1 },
+    chaco:     { wood: 5, stone: 4, metal: 1 },
+    andes:     { wood: 1, stone: 6, metal: 3 },
+    malvinas:  { wood: 3, stone: 5, metal: 2 }
+  };
+
+  function pickWeightedType(weights) {
+    var total = 0;
+    var keys = ['wood', 'stone', 'metal'];
+    keys.forEach(function (k) { total += (weights && weights[k]) || 0; });
+    if (!(total > 0)) return resourceTypeBag()[0];
+    var r = Math.random() * total;
+    for (var i = 0; i < keys.length; i++) {
+      r -= (weights && weights[keys[i]]) || 0;
+      if (r <= 0) return keys[i];
+    }
+    return keys[0];
+  }
+
   // Genera clusters alrededor de una grilla dispersa (estratificada + jitter),
   // con un cluster inicial cerca del spawn y mezcla de tipos en cada cluster.
   function generateWorldResources(def, opts) {
@@ -1187,10 +1253,11 @@
       if (opts.clear) clearAutoResources();
       if (typeof createResourceNode !== 'function' || typeof scene === 'undefined') return { nodes: 0, loose: 0 };
 
-      // Capital faccional = asentamiento urbano: recolección afuera del sector.
+      // Capital faccional: sin recursos (solo naturaleza/decoracion urbana).
+      // Los recursos viven en la naturaleza de los cuadrantes no-capital.
       try {
           if (typeof isGovCapitalSession === 'function' && isGovCapitalSession()) {
-              try { console.warn('[resources] skipped: capital'); } catch (eLog) {}
+              try { console.warn('[resources] skipped: capital (sin recursos)'); } catch (eLog) {}
               return { nodes: 0, loose: 0, skipped: 'capital' };
           }
       } catch (eCap) {}
@@ -1256,12 +1323,13 @@
           }
           return true;
       }
-      function addNode(type, x, z) {
+      function addNode(type, x, z, markStrategic) {
           if (!canPlace(x, z, type)) return false;
           const y = (typeof groundTopY === 'function') ? groundTopY(x, z) : 0;
           const node = createResourceNode(type, new THREE.Vector3(x, y, z));
           if (!node) return false;
           node.userData.autoResource = true;
+          if (markStrategic) node.userData.strategicResource = true;
           scene.add(node);
           if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(node) === -1) {
               collidableObjects.push(node);
@@ -1275,13 +1343,14 @@
           made++;
           return true;
       }
-      function placeLoose(key, x, z) {
+      function placeLoose(key, x, z, markStrategic) {
           if (!canPlace(x, z, key)) return false;
           if (typeof placeWorldItem !== 'function') return false;
           const item = placeWorldItem(key, new THREE.Vector3(x, 0.35, z));
           if (!item) return false;
           item.userData.autoResource = true;
           item.userData.autoLoose = true;
+          if (markStrategic) item.userData.strategicResource = true;
           placed.push({ x: x, z: z, type: key });
           looseMade++;
           return true;
@@ -1317,9 +1386,41 @@
           }
       }
 
+      // Bioma del tile en (x,z) via tiles del cuadrante (world-authoring).
+      var biomeTilesCache = null;
+      function biomeTypeAt(x, z) {
+          try {
+              if (typeof window === 'undefined' || !window.__lagrietaQuadrantMode ||
+                  !window.__lagrietaQuadrantId || !window.LaGrietaWorldAuthoring ||
+                  typeof window.LaGrietaWorldAuthoring.getTiles !== 'function') return null;
+              if (!biomeTilesCache) {
+                  biomeTilesCache = window.LaGrietaWorldAuthoring.getTiles(String(window.__lagrietaQuadrantId)) || null;
+              }
+              if (!biomeTilesCache || !biomeTilesCache.length) return null;
+              var cellB = size / 4;
+              var colB = Math.floor((x + size / 2) / cellB);
+              var rowB = Math.floor((z + size / 2) / cellB);
+              if (colB < 0 || colB > 3 || rowB < 0 || rowB > 3) return null;
+              return biomeTilesCache[rowB * 4 + colB] || null;
+          } catch (eB) { return null; }
+      }
+      function dominantFor(x, z) {
+          var bt = biomeTypeAt(x, z);
+          var w = bt ? BIOME_RESOURCE_WEIGHTS[bt] : null;
+          return w ? pickWeightedType(w) : null;
+      }
       // Kit inicial alrededor del spawn: alcanza para martillo + mesa + hacha.
       // (rama = 2 madera, piedra suelta = 2 piedra, chatarra = 2 metal)
       scatterLoose({ branch: 7, pebble: 5, scrap: 2 }, sx0, sz0, 6, 12);
+
+      // Garantia estrategica: al menos 1 nodo de cada recurso cerca del spawn.
+      ['wood', 'stone', 'metal'].forEach(function (tp, k) {
+          for (var t2 = 0; t2 < 8; t2++) {
+              var a3 = (k / 3) * Math.PI * 2 + Math.random() * 0.7;
+              var r3 = 9 + Math.random() * 4;
+              if (addNode(tp, sx0 + Math.cos(a3) * r3, sz0 + Math.sin(a3) * r3)) break;
+          }
+      });
 
       // Cluster inicial: siempre hacia adentro del mapa, a 13-18 del spawn.
       let starter = 0;
@@ -1335,7 +1436,7 @@
           let cz = Math.max(-b, Math.min(b, sz0 + (dz / len) * dist));
           if (Math.hypot(cx - sx0, cz - sz0) >= 7) {
               starter = 5;
-              placeCluster(cx, cz, 'wood', starter);
+              placeCluster(cx, cz, dominantFor(cx, cz) || 'wood', starter);
               centers.push({ x: cx, z: cz });
           }
       }
@@ -1376,7 +1477,7 @@
           const base = Math.round(left / Math.max(1, leftClusters));
           let count = Math.max(3, Math.min(9, base + ((Math.random() * 3) | 0) - 1));
           count = Math.max(1, Math.min(count, left));
-          placeCluster(cx, cz, bag[i % bag.length], count);
+          placeCluster(cx, cz, dominantFor(cx, cz) || bag[i % bag.length], count);
           centers.push({ x: cx, z: cz });
       }
 
@@ -1386,7 +1487,8 @@
           const c = centers[(Math.random() * centers.length) | 0];
           const a = Math.random() * Math.PI * 2;
           const r = 4 + Math.random() * 7;
-          addNode(resourceSatelliteType('wood'), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r);
+          const fx = c.x + Math.cos(a) * r, fz = c.z + Math.sin(a) * r;
+          addNode(resourceSatelliteType(dominantFor(fx, fz) || 'wood'), fx, fz);
       }
       try {
           var stamps = 0;
@@ -1400,6 +1502,87 @@
       } catch (eLogStamps) {}
       return { nodes: made, loose: looseMade };
   }
+/**
+ * Anillo estrategico standalone (fuera de generateWorldResources): el host lo
+ * llama tras montar un lugar canonico para garantizar los 3 recursos cerca.
+ * Marca strategicResource para sobrevivir scrubs de capital.
+ */
+function ensureStrategicResourceRing(cx, cz) {
+    try {
+        if (typeof createResourceNode !== 'function' || typeof scene === 'undefined' ||
+            typeof THREE === 'undefined' || typeof cx !== 'number' || typeof cz !== 'number') return 0;
+        var size = 160;
+        try {
+            var dCan = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || null;
+            if (dCan && dCan.size) size = dCan.size;
+        } catch (eSize) {}
+        var b = Math.max(10, size / 2 - Math.max(8, size * 0.06));
+        function okXZ(x, z) {
+            if (Math.abs(x) > b || Math.abs(z) > b) return false;
+            try {
+                if (typeof window !== 'undefined' && window.__lagrietaQuadrantMode && window.__lagrietaQuadrantId) {
+                    var cellCan = size / 4;
+                    var colCan = Math.floor((x + size / 2) / cellCan);
+                    var rowCan = Math.floor((z + size / 2) / cellCan);
+                    if (colCan < 0 || colCan > 3 || rowCan < 0 || rowCan > 3) return false;
+                    var wmCan = window.LaGrietaWorldMap || null;
+                    if (wmCan && typeof wmCan.tileInPerimeter === 'function' &&
+                        !wmCan.tileInPerimeter(String(window.__lagrietaQuadrantId), rowCan * 4 + colCan)) return false;
+                }
+            } catch (eCan) {}
+            try {
+                if (typeof resourceNodes !== 'undefined' && resourceNodes) {
+                    for (var i = 0; i < resourceNodes.length; i++) {
+                        var n = resourceNodes[i];
+                        if (n && n.position && Math.hypot(n.position.x - x, n.position.z - z) < 2.2) return false;
+                    }
+                }
+            } catch (eFar) {}
+            return true;
+        }
+        var made = 0;
+        ['wood', 'stone', 'metal'].forEach(function (tp, k) {
+            for (var t2 = 0; t2 < 12; t2++) {
+                var a = (k / 3) * Math.PI * 2 + (Math.random() - 0.5) * 0.9;
+                var r = 8.5 + (Math.random() - 0.5) * 3;
+                var x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+                if (!okXZ(x, z)) continue;
+                var y = (typeof groundTopY === 'function') ? groundTopY(x, z) : 0;
+                var node = createResourceNode(tp, new THREE.Vector3(x, y, z));
+                if (!node) continue;
+                node.userData.autoResource = true;
+                node.userData.strategicResource = true;
+                scene.add(node);
+                if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(node) === -1) {
+                    collidableObjects.push(node);
+                }
+                made++;
+                break;
+            }
+        });
+        if (typeof placeWorldItem === 'function') {
+            ['branch', 'pebble', 'scrap'].forEach(function (key) {
+                for (var j = 0; j < 2; j++) {
+                    for (var t3 = 0; t3 < 12; t3++) {
+                        var a2 = Math.random() * Math.PI * 2;
+                        var r2 = 6.5 + Math.random() * 4;
+                        var x2 = cx + Math.cos(a2) * r2, z2 = cz + Math.sin(a2) * r2;
+                        if (!okXZ(x2, z2)) continue;
+                        var item = placeWorldItem(key, new THREE.Vector3(x2, 0.35, z2));
+                        if (item) {
+                            item.userData.autoResource = true;
+                            item.userData.autoLoose = true;
+                            item.userData.strategicResource = true;
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+        return made;
+    } catch (e) { return 0; }
+}
+
 // --- World Building Methods
 
   function createLockedDoor(position) {

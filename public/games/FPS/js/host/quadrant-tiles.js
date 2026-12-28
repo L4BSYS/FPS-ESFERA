@@ -29,8 +29,10 @@
   var floorY = 0.137;
   var layout = null;
   var tileTypes = [];
+  var tileOwners = [];
   var tileEmblems = [];
-  var sharedEmblemGeos = {};
+  var tileProps = [];
+  var biomeCells = [];
   var ctx = {
     quadrantId: null,
     tile: 0,
@@ -111,89 +113,495 @@
   // ------------------------------------------------------------
   //  Biome emblems (small data-driven silhouettes, one per tile)
   // ------------------------------------------------------------
-  function emblemGeo(kind) {
-    if (sharedEmblemGeos[kind]) return sharedEmblemGeos[kind];
-    var THREE = global.THREE;
-    if (!THREE) return null;
-    var g = {};
-    if (kind === 'tree') {
-      g.trunk = new THREE.CylinderGeometry(0.16, 0.22, 1.1, 6);
-      g.crown = new THREE.ConeGeometry(1.15, 2.5, 7);
-    } else if (kind === 'rock') {
-      g.body = new THREE.DodecahedronGeometry(1.25, 0);
-    } else if (kind === 'cactus') {
-      g.body = new THREE.CylinderGeometry(0.3, 0.36, 2.4, 7);
-      g.arm = new THREE.CylinderGeometry(0.15, 0.15, 0.95, 6);
-    } else if (kind === 'water') {
-      g.body = new THREE.CircleGeometry(2.1, 20);
-    } else if (kind === 'city') {
-      g.body = new THREE.BoxGeometry(1.8, 2.6, 1.8);
-      g.roof = new THREE.BoxGeometry(2.2, 0.35, 2.2);
-    } else if (kind === 'snow') {
-      g.body = new THREE.OctahedronGeometry(1.1, 0);
-    } else {
-      g.body = new THREE.ConeGeometry(0.9, 1.5, 5);
-    }
-    Object.keys(g).forEach(function (k) { try { g[k].__sharedEmblem = true; } catch (e) {} });
-    sharedEmblemGeos[kind] = g;
-    return g;
-  }
-
   function disposeEmblem(em) {
     if (!em) return;
     try {
       em.traverse(function (o) {
-        if (o.material && typeof o.material.dispose === 'function') o.material.dispose();
+        if (!o) return;
+        if (o.material && !(o.material.userData && o.material.userData.__sharedBiomeMat)) {
+          try { o.material.dispose(); } catch (e) {}
+        }
+        if (o.geometry && !o.geometry.__sharedEmblem && typeof o.geometry.dispose === 'function') {
+          try { o.geometry.dispose(); } catch (e2) {}
+        }
+      });
+    } catch (e3) {}
+  }
+
+  // Emblema hero por tile: pixel prop del catalogo LOOK (decor:*) o def local
+  // layers25d con el mismo formato grilla+paleta corta. Solido = collider.
+  // ------------------------------------------------------------
+  //  TileKit (formato tiles_biomas.html): grids pixel 16x16 por tipo,
+  //  4 variantes (base + sellos), palette derivada de color/accent.
+  // ------------------------------------------------------------
+  var TILEKIT_GRIDS = {
+    pampa:['--1-----------1-','-3----a-----3---','-3a---a-----3a--','-1a--1------1---','-----------a----','--------3--aA---','---1----3a-1----','-----------------','a-------1-------','aA---3-------1--','-1---3a---------','------1----3----','----------a3----','--3-------a1----','--3a---1--------','--1---------a---'],
+    litoral:['11------------11','1--a--------3---','---a--1-----3a--','---1-------11---','------kkk-------','--3--kwwwk---a--','--3a-kwWwwk--a--','--1--kkwwwk--1--','------1kkk1-----','-a----111-------','-a-------3---a--','-1--11---3a--aA-','----1----1----1-','--------------11','--3----a--------','11a----1------11'],
+    monte:['----------------','--kk-------1----','-k33k-----a-----','-k11k----a------','--kk----a-------','-------1--------','--------------a-','a-1-------1--a--','-a----------a---','--a-----kk------','---a---k3-k-----','--------kk1--1--','----1-----------','-3--------------','-3a----a----3---','-1-----1----1---'],
+    sierras:['333k-------k3333','3--1k-----k3----','----1k----k-----','-----1kkkk1-----','------k333k-----','1----k3---1k----','k1---k----11k---','3kkkk1---111kkkk','33--k111111k33--','----k11111k3----','-----kkkkk3-----','-----k3333k-----','----k3----1k----','kkkk3------1kkkk','333k1------k1333','11k11------k1111'],
+    patagonia:['----------------','-kk-------aa----','k3Ak-----a------','k11k--------kk--','-kk--------k3-k-','-----aA----k11k-','----a-------kk--','--------1-------','---kk-----------','--k3Ak-------a--','--k11k------aa--','---kk----1------','----------kk----','-a-------k3-k---','aa--------kk----','-------A--------'],
+    puna:['----1k------3---','----1k----------','-----1k---------','-----1kk------33','------1-kk------','kk---1----kkk---','11kkk1-------kkk','----1k-------111','----1k----------','---1k-----aa----','---1k----aAAa---','--1k------aa----','kk1k------------','11-1kk-------kkk','------kk---kk111','-------1kkk1----'],
+    delta:['----------------','--333-----------','-3---3----------','--------11------','----------------','---------333----','11------3---3---','----------------','----aa----------','---aAAa------11-','----aa----------','----------------','-------333------','------3---3-----','-11-------------','-------------333'],
+    conurbano:['----1-----------','-3---------1----','--------3-------','------1-------3-','aaaa--------aaaa','---------1------','--1-------------','-------3----1---','-----------k----','---1------k-----','---------k------','-3-------k-1----','--------k-----3-','----1---k-------','-------k--------','----------3---1-'],
+    capital:['kkkkkkkkkkkkkkkk','k333333kk333333k','k3----1kk3----1k','k3----1kk3----1k','k3----1kk3----1k','k111111kk111111k','kkkkkkkkkkkkkkkk','kkkkkkkkkkkkkkkk','333kk333333kk333','--1kk3----1kk3--','--1kk3----1kk3--','--1kk3----1kk3--','111kk111111kk111','kkkkkkkkkkkkkkkk','k-1k-1k-1k-1k-1k','kkkkkkkkkkkkkkkk'],
+    selva:['11aa----11---aa-','1aAAa--kk1--aAAa','-aaAa-1aak---aaa','--kk1-aAAak-----','----k-1aaak--11-','-aa----kkk--aa--','aAAa--------aAa-','1aaak--11----aak','-kkk--aa1-----k-','-----aAAa--kk---','11----aaak-aak--','1aa----kk1aAAak-','aAAa------1aaak-','1aaak-------kk--','-kkk---aa-------','------aAAa---11-'],
+    chaco:['------k---------','------k-----a---','-----k-----a----','----k-----a-----','kkkk----aaa-----','----kk----------','------k------kkk','------k---kkk---','------kkkk------','-----k----------','a----k------a---','-a--k-------a---','--kkk------a----','kk---kk---------','-------k-----kkk','------k---------'],
+    andes:['SSSs-------sSSSS','SSs----------sSS','s------kk------s','------k33k------','-----k3311k-----','------kkkk------','----------------','--ss------------','-sSSss-------kk-','sSSSSSs-----k3-k','-ssSSs-------kk-','---ss-----------','----------------','--kk------ss---s','s-------sSSSs-sS','SSs------sSSsSSS'],
+    malvinas:['-3---1----3-----','-3a--a----3a--1-','-1a--------1----','-----kk---------','----k33k----3---','-3--k11k----3a--','-3a--kk-----1---','-1----------a---','-------3--------','--1----3a----kk-','-------1----k3-k','---a---------kk-','--aA------------','---1----3-------','--------3a---a--','-kk-----1----a--']
+  };
+  var TILEKIT_STAMPS = {
+    roca:['.kkk..','k33-k.','k--11k','.kkkk.'],
+    mata:['a...a.','.a.aA.','.aAa..','..1...'],
+    flor:['.y....','yay...','.y..y.','.1..a.'],
+    charco:['.kkkk.','kwWwwk','kwwwWk','.kkkk.'],
+    grieta:['k.....','.kk...','...k..','....kk'],
+    hoja:['..aA..','.aAak.','aaak..','kkk...'],
+    nieve:['.sSS..','sSSSS.','sSSSss','.sss..'],
+    rama:['.....a','a..aa.','.aa...','...a..']
+  };
+  var TILEKIT_EXTRA = {
+    pampa:['flor','mata','roca'], litoral:['hoja','charco','mata'], monte:['roca','rama','mata'],
+    sierras:['roca','grieta','mata'], patagonia:['roca','mata','grieta'], puna:['roca','grieta','mata'],
+    delta:['hoja','hoja','mata'], conurbano:['grieta','roca','charco'], capital:['grieta','mata','hoja'],
+    selva:['flor','hoja','rama'], chaco:['rama','mata','roca'], andes:['nieve','roca','nieve'],
+    malvinas:['charco','roca','flor']
+  };
+  var tilekitTexCache = {};
+  var tilekitMatCache = {};
+
+  function tilekitCss(hex, f) {
+    var n = (typeof hex === 'number') ? hex : 0x7d9a52;
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    function adj(v) { return Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); }
+    return 'rgb(' + adj(r) + ',' + adj(g) + ',' + adj(b) + ')';
+  }
+
+  function tilekitTexture(typeId, variant, color, accent) {
+    var THREE = global.THREE;
+    if (!THREE || !TILEKIT_GRIDS[typeId]) return null;
+    var key = typeId + '|' + variant + '|' + color + '|' + accent;
+    if (tilekitTexCache[key]) return tilekitTexCache[key];
+    var pal = {
+      '-': tilekitCss(color, 0), '1': tilekitCss(color, -0.18), '3': tilekitCss(color, 0.18),
+      'k': tilekitCss(color, -0.45), 'a': tilekitCss(accent, 0), 'A': tilekitCss(accent, 0.3),
+      'w': '#3d6f7a', 'W': '#8fc4c8', 's': '#c3ccd8', 'S': '#f2f5f8', 'y': '#f0c430'
+    };
+    var grid = TILEKIT_GRIDS[typeId].slice(0, 16).map(function (r) {
+      return (r + '----------------').slice(0, 16).split('');
+    });
+    if (variant > 0 && TILEKIT_EXTRA[typeId]) {
+      var stamp = TILEKIT_STAMPS[TILEKIT_EXTRA[typeId][variant - 1]];
+      var oxs = [3, 7, 5], oys = [8, 3, 6];
+      var ox = oxs[variant - 1], oy = oys[variant - 1];
+      if (stamp) stamp.forEach(function (r, y) {
+        r.split('').forEach(function (ch, x) {
+          if (ch !== '.' && grid[oy + y] && grid[oy + y][ox + x] !== undefined) grid[oy + y][ox + x] = ch;
+        });
+      });
+    }
+    var c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    var g2 = c.getContext('2d');
+    g2.imageSmoothingEnabled = false;
+    for (var y = 0; y < 16; y++) {
+      for (var x = 0; x < 16; x++) {
+        g2.fillStyle = pal[grid[y][x]] || pal['-'];
+        g2.fillRect(x, y, 1, 1);
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestMipmapLinearFilter;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    tilekitTexCache[key] = tex;
+    return tex;
+  }
+
+  function tilekitMaterial(typeId, variant, color, accent) {
+    var THREE = global.THREE;
+    var tex = tilekitTexture(typeId, variant, color, accent);
+    if (!THREE || !tex) return null;
+    var key = typeId + '|' + variant + '|' + color + '|' + accent;
+    if (tilekitMatCache[key]) return tilekitMatCache[key];
+    var m = new THREE.MeshStandardMaterial({
+      map: tex, roughness: typeId === 'delta' ? 0.5 : 0.92, metalness: 0
+    });
+    m.onBeforeCompile = function (s) {
+      s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nvec4 wp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nvW=(modelMatrix*wp).xz;');
+      s.fragmentShader = 'varying vec2 vW;\n' + s.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb*=1.0+0.07*sin(vW.x*0.31+sin(vW.y*0.17)*2.0)*sin(vW.y*0.27);');
+    };
+    tilekitMatCache[key] = m;
+    return m;
+  }
+
+  function tileVariantFor(index) {
+    var h = 2166136261;
+    var s = String(ctx.quadrantId || '') + ':' + index;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 7) % 4;
+  }
+
+  function seededRandFor(seedStr) {
+    var h = 2166136261;
+    var s = String(seedStr || 'tile');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    h >>>= 0;
+    return function () {
+      h = Math.imul(h ^ (h >>> 15), 2246822519);
+      h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
+    };
+  }
+
+  // ---- registro de colliders solidos de un grupo (props de bioma / mini-casas) ----
+  function collectFlaggedMeshes(root, flag) {
+    var out = [];
+    if (!root) return out;
+    try {
+      root.traverse(function (o) {
+        if (o && o.isMesh && o.userData && o.userData[flag]) out.push(o);
+      });
+    } catch (e) {}
+    return out;
+  }
+
+  function setGroupColliders(root, on, flag) {
+    if (!root || typeof collidableObjects === 'undefined' || !collidableObjects) return;
+    var list = collectFlaggedMeshes(root, flag || 'biomeSolid');
+    try { root.userData._biomeSolidMeshes = list; } catch (e) {}
+    if (on) {
+      try { root.updateWorldMatrix(true, true); } catch (eU) {}
+      list.forEach(function (m) {
+        try {
+          m.userData.solid = true;
+          m.isStatic = true;
+          m.userData.worldBoundingBox = new global.THREE.Box3().setFromObject(m, true);
+        } catch (eB) {}
+        if (collidableObjects.indexOf(m) === -1) collidableObjects.push(m);
+      });
+    } else {
+      list.forEach(function (m) {
+        var ci = collidableObjects.indexOf(m);
+        if (ci > -1) collidableObjects.splice(ci, 1);
+      });
+    }
+  }
+
+  function unregisterGroupColliders(root) {
+    if (!root || typeof collidableObjects === 'undefined' || !collidableObjects) return;
+    var meshes = [];
+    try { root.traverse(function (o) { if (o && o.isMesh) meshes.push(o); }); } catch (e) {}
+    meshes.forEach(function (m) {
+      var ci = collidableObjects.indexOf(m);
+      if (ci > -1) collidableObjects.splice(ci, 1);
+    });
+  }
+
+  // ---- props de bioma: pixel props layers25d (mismo formato que el catalogo
+  // LOOK de herramientas/nodos: grillas ASCII + paleta corta + pixeles sin
+  // suavizado via makeMergedPixelLayers / makePixelTextureFromGrid) ----
+  function pixLayer(grid, depth, zOff) { return { grid: grid, depth: depth, zOffset: zOff || 0 }; }
+
+  var PIXEL_PROP_DEFS = {
+    tuft: { ps: 0.07, pal: { '1': 0x2f6b2d, '2': 0x4f9a55, '3': 0x8fce6a }, layers: [
+      pixLayer(['...3....2...', '..232..33...', '.23.2.3.2...', '22322232231.', '12221221221.', '.1111111111.'], 0.2, 0),
+      pixLayer(['..3...2.....', '.232.33.....', '22322232....', '12221221....', '.1111111....'], 0.08, 0.14),
+      pixLayer(['..3...2.....', '.232.33.....', '22322232....', '12221221....', '.1111111....'], 0.08, -0.14)
+    ]},
+    flower: { ps: 0.06, pal: { g: 0x3f6b2d, y: 0xf0c430, o: 0xe08800, w: 0xfff6d8 }, layers: [
+      pixLayer(['..yy....', '.yoyoy..', 'yywowyy.', '.yoyoy..', '..yy....', '...g....', '..gg....', '..gg....', '.ggg....'], 0.12, 0),
+      pixLayer(['..y.....', '.yoy....', '..y.....', '...g....', '...g....', '..g.....'], 0.05, 0.09),
+      pixLayer(['..y.....', '.yoy....', '..y.....', '...g....', '...g....', '..g.....'], 0.05, -0.09)
+    ]},
+    bush: { ps: 0.09, pal: { '1': 0x2f6b35, '2': 0x4f9a55, '3': 0x8fce6a, '4': 0xc4e884 }, layers: [
+      pixLayer(['.....444......', '...443344.....', '..433222334...', '.43221222234..', '44322222212344', '43222222222134', '.11222222211..', '..111111111...'], 0.34, 0),
+      pixLayer(['....444.......', '..43344334....', '.4322222234...', '432222222234..', '.1122222211...', '..11111111....'], 0.12, 0.23),
+      pixLayer(['....444.......', '..43344334....', '.4322222234...', '432222222234..', '.1122222211...', '..11111111....'], 0.12, -0.23)
+    ]},
+    rockSmall: { ps: 0.1, pal: { '1': 0x5c6066, '2': 0x8a8f96, '3': 0xb0b4ba, '4': 0x787f86 }, layers: [
+      pixLayer(['....1111....', '..11444211..', '.1332222211.', '133222222331', '122222222221', '.1111111111.'], 0.3, 0),
+      pixLayer(['.....111....', '...144421...', '..13322231..', '.332222233...', '..1111111...'], 0.1, 0.2),
+      pixLayer(['.....111....', '...144421...', '..13322231..', '.332222233...', '..1111111...'], 0.1, -0.2)
+    ]},
+    log: { ps: 0.09, pal: { '1': 0x4a2e1a, '2': 0x6e4526, '3': 0x8f5d38, '4': 0xb08a5a }, layers: [
+      pixLayer(['..............', '....111111....', '..1332222231..', '.1322222222321', '..1111111111..'], 0.22, 0),
+      pixLayer(['....1111......', '..13222331....', '.322222223....', '..111111......'], 0.08, 0.15),
+      pixLayer(['....1111......', '..13222331....', '.322222223....', '..111111......'], 0.08, -0.15)
+    ]},
+    cactus: { ps: 0.11, pal: { g: 0x3f7f45, G: 0x5da85f, l: 0x9fd08a, k: 0x24402a }, layers: [
+      pixLayer(['...gggg...', '..gGGGGg..', '.gGgGGgGg.', '.gGGGGGGg.', 'kggggggggk', '...gggg...', '...gggg...', '...gggg...', '..gggggg..'], 0.26, 0),
+      pixLayer(['...ggg....', '..gGGGg...', '.gGGGGGg..', '...gggg...', '...ggg....', '..gggg....'], 0.1, 0.18),
+      pixLayer(['...ggg....', '..gGGGg...', '.gGGGGGg..', '...gggg...', '...ggg....', '..gggg....'], 0.1, -0.18)
+    ]},
+    snowmound: { ps: 0.13, pal: { s: 0xc3ccd8, S: 0xf2f5f8, b: 0x9fb2c8 }, layers: [
+      pixLayer(['.....SS.....', '...SSSSSS...', '..SSsSSSSs..', '.SSsSSSSsS..', 'SSSSSSSSSSs.', '.bbbbbbbb...'], 0.36, 0),
+      pixLayer(['....SSS.....', '..SSSSSSS...', '.SSsSSSSs...', 'SSSSSSSSs...', '.bbbbbbb....'], 0.12, 0.24),
+      pixLayer(['....SSS.....', '..SSSSSSS...', '.SSsSSSSs...', 'SSSSSSSSs...', '.bbbbbbb....'], 0.12, -0.24)
+    ]},
+    treeFallback: { ps: 0.16, pal: { '1': 0x1b2a1b, '2': 0x2d5a2d, '3': 0x4f9a55, '4': 0x8fce6a, a: 0x6b4a2c, b: 0x8f6b3d, c: 0xb08a5a }, layers: [
+      pixLayer(['....3333......', '..23443322....', '.23433223321..', '2332212343211.', '1221112232211.', '.1111abca111..', '.....abca.....', '.....abca.....', '....aabcaa....', '...aaabbbcaaa..'], 0.5, 0),
+      pixLayer(['...34433......', '..34332233....', '.3322123432...', '.2211122322...', '..11.abca.....', '.....abca.....', '....abcbca....', '...aabbbcaa...'], 0.18, 0.34),
+      pixLayer(['...34433......', '..34332233....', '.3322123432...', '.2211122322...', '..11.abca.....', '.....abca.....', '....abcbca....', '...aabbbcaa...'], 0.18, -0.34)
+    ]}
+  };
+
+  var PIXEL_FLAT_DEFS = {
+    puddle: { pal: { k: 0x26343a, w: 0x3d6f7a, W: 0x8fc4c8, s: 0xc3ccd8 }, grid: [
+      '....kkkk....', '..kkwwwwkk..', '.kwwWWwwwwwk.', '.kwwwwwwsswk.', '..kkwwwwkk..', '....kkkk....'] },
+    crack: { pal: { k: 0x2e2a24, a: 0x5a4a33 }, grid: [
+      'k...........', '.kk.........', '...kkk......', '.....kk..a..', '...a.kkk....', '..kkk.......', '............'] },
+    snowpatch: { pal: { S: 0xf2f5f8, s: 0xc3ccd8 }, grid: [
+      '....SSSS....', '..SSSSSSSS..', '.SSsSSSSSsS.', '.SSSSSSSSs..', '..SSSSSS....', '....SSSS....'] }
+  };
+
+  var pixelPropCache = {};
+  function pixelPropMesh(kind) {
+    var THREE = global.THREE;
+    if (!THREE || typeof global.makeMergedPixelLayers !== 'function') return null;
+    var def = PIXEL_PROP_DEFS[kind];
+    if (!def) return null;
+    var cached = pixelPropCache[kind];
+    if (!cached) {
+      var proto = global.makeMergedPixelLayers(def.layers, def.pal, def.ps);
+      if (!proto) return null;
+      try { proto.geometry.__sharedEmblem = true; } catch (e) {}
+      try { proto.material.userData = proto.material.userData || {}; proto.material.userData.__sharedBiomeMat = true; } catch (e2) {}
+      cached = pixelPropCache[kind] = { geo: proto.geometry, mat: proto.material };
+    }
+    return new THREE.Mesh(cached.geo, cached.mat);
+  }
+
+  var pixelFlatMatCache = {};
+  var pixelFlatGeo = null;
+  function pixelFlatMesh(kind, size) {
+    var THREE = global.THREE;
+    var def = PIXEL_FLAT_DEFS[kind];
+    if (!THREE || !def || typeof global.makePixelTextureFromGrid !== 'function') return null;
+    if (!pixelFlatGeo) pixelFlatGeo = new THREE.PlaneGeometry(1, 1);
+    var mat = pixelFlatMatCache[kind];
+    if (!mat) {
+      var tex = global.makePixelTextureFromGrid(def.grid, def.pal, 'biomeflat-' + kind);
+      if (!tex) return null;
+      mat = new THREE.MeshStandardMaterial({
+        map: tex, transparent: true, alphaTest: 0.08, roughness: kind === 'puddle' ? 0.25 : 0.95,
+        metalness: 0, polygonOffset: true, polygonOffsetFactor: -1
+      });
+      try { mat.userData = mat.userData || {}; mat.userData.__sharedBiomeMat = true; } catch (e) {}
+      pixelFlatMatCache[kind] = mat;
+    }
+    var m = new THREE.Mesh(pixelFlatGeo, mat);
+    m.scale.set(size || 2, size || 2, 1);
+    m.rotation.x = -Math.PI / 2;
+    m.raycast = function () {};
+    return m;
+  }
+
+  function catalogPropMesh(id, scale) {
+    try {
+      if (typeof global.meshNearFromLook !== 'function') return null;
+      var g = global.meshNearFromLook(id);
+      if (!g) return null;
+      if (scale && scale !== 1) g.scale.setScalar(scale);
+      return g;
+    } catch (e) { return null; }
+  }
+
+  var BIOME_RECIPES = {
+    pampa: [['tuft', 6], ['flower', 2], ['pebble', 1]],
+    litoral: [['puddle', 1], ['tuft', 5], ['leaf', 2], ['mushroom', 1]],
+    monte: [['pebble', 2], ['tuft', 3], ['twig', 2]],
+    sierras: [['pebble', 2], ['crack', 1], ['leaf', 1]],
+    patagonia: [['pebble', 3], ['tuft', 3]],
+    puna: [['crack', 2], ['pebble', 2]],
+    delta: [['leaf', 2], ['tuft', 3], ['puddle', 1]],
+    conurbano: [['crack', 2], ['pebble', 1]],
+    capital: [],
+    selva: [['leaf', 3], ['tuft', 3], ['twig', 1], ['flower', 1], ['mushroom', 1]],
+    chaco: [['crack', 1], ['twig', 2], ['tuft', 3], ['leaf', 1]],
+    andes: [['snow', 2], ['pebble', 2], ['crack', 1]],
+    malvinas: [['tuft', 6], ['pebble', 2], ['puddle', 1]]
+  };
+
+  function buildBiomeProps(typeId, color, accent, seedStr) {
+    var THREE = global.THREE;
+    var recipe = BIOME_RECIPES[typeId];
+    if (!THREE || !recipe || !recipe.length || !layout) return null;
+    var rand = seededRandFor(seedStr);
+    var grp = new THREE.Group();
+    grp.name = 'BiomeProps';
+    grp.userData.mats = [];
+    var half = layout.cell * 0.42;
+    function spot() {
+      for (var t = 0; t < 5; t++) {
+        var x = (rand() * 2 - 1) * half;
+        var z = (rand() * 2 - 1) * half;
+        if (Math.hypot(x, z) > 3.2) return { x: x, z: z };
+      }
+      return { x: half * 0.8, z: half * 0.8 };
+    }
+    function markSolids(root) {
+      root.traverse(function (o) {
+        if (o && o.isMesh && !(o.userData && o.userData.lookCollider)) {
+          o.userData.biomeSolid = true;
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+    }
+    function addPixel(kind, solid, scaleMul) {
+      var at = spot();
+      var m = pixelPropMesh(kind);
+      if (!m) return;
+      m.position.set(at.x, 0, at.z);
+      m.rotation.y = rand() * Math.PI * 2;
+      var s = (0.85 + rand() * 0.45) * (scaleMul || 1);
+      m.scale.setScalar(s);
+      if (solid) { m.userData.biomeSolid = true; m.castShadow = true; m.receiveShadow = true; }
+      else m.raycast = function () {};
+      grp.add(m);
+    }
+    function addFlat(kind, sizeMul) {
+      var at = spot();
+      var m = pixelFlatMesh(kind, 2.1 * (sizeMul || 1) * (0.8 + rand() * 0.5));
+      if (!m) return;
+      m.position.set(at.x, 0.015, at.z);
+      m.rotation.z = rand() * Math.PI * 2;
+      grp.add(m);
+    }
+    function addKind(kind) {
+      if (kind === 'tuft') addPixel('tuft', false);
+      else if (kind === 'flower') addPixel('flower', false);
+      else if (kind === 'leaf') addPixel('bush', true);
+      else if (kind === 'pebble') addPixel('rockSmall', true);
+      else if (kind === 'twig') addPixel('log', true);
+      else if (kind === 'puddle') addFlat('puddle', 1);
+      else if (kind === 'crack') addFlat('crack', 1);
+      else if (kind === 'snow') addFlat('snowpatch', 1.2);
+      else if (kind === 'mushroom') {
+        var at = spot();
+        var g = catalogPropMesh('decor:mushroom', 0.95);
+        if (!g) { addPixel('bush', true); return; }
+        g.position.set(at.x, 0, at.z);
+        g.rotation.y = rand() * Math.PI * 2;
+        markSolids(g);
+        grp.add(g);
+      }
+    }
+    recipe.forEach(function (entry) {
+      var kind = entry[0], n = entry[1] || 1;
+      for (var i = 0; i < n; i++) addKind(kind);
+    });
+    return grp;
+  }
+
+  function disposeBiomeProps(grp) {
+    if (!grp) return;
+    try {
+      grp.traverse(function (o) {
+        if (!o || !o.isMesh) return;
+        if (o.material && !(o.material.userData && o.material.userData.__sharedBiomeMat)) {
+          try { o.material.dispose(); } catch (e) {}
+        }
+        if (o.geometry && !o.geometry.__sharedEmblem && o.geometry.dispose) {
+          try { o.geometry.dispose(); } catch (e2) {}
+        }
+      });
+    } catch (e3) {}
+  }
+
+  function markEmblemSolids(root, solid) {
+    try {
+      root.traverse(function (o) {
+        if (!o || !o.isMesh) return;
+        if (o.userData && o.userData.lookCollider) return;
+        if (solid) {
+          o.userData.biomeSolid = true;
+          o.castShadow = true;
+          o.receiveShadow = true;
+        } else {
+          o.raycast = function () {};
+        }
       });
     } catch (e) {}
   }
 
   function buildTileEmblem(kind, color, accent) {
     var THREE = global.THREE;
-    var geo = emblemGeo(kind);
-    if (!THREE || !geo) return null;
+    if (!THREE) return null;
     var em = new THREE.Group();
     em.name = 'BiomeEmblem';
-    var mats = [];
-    function mat(c, extra) {
-      var m = new THREE.MeshStandardMaterial(Object.assign({
-        color: c, roughness: 0.92, metalness: 0.02
-      }, extra || {}));
-      mats.push(m);
-      return m;
-    }
-    function add(geometry, material, x, y, z) {
-      var mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(x || 0, y || 0, z || 0);
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      mesh.raycast = function () {};
-      em.add(mesh);
-      return mesh;
-    }
-    var base = (typeof color === 'number') ? color : 0x7d9a52;
-    var acc = (typeof accent === 'number') ? accent : 0x5f8a3f;
+    var sprite = null;
     if (kind === 'tree') {
-      add(geo.trunk, mat(0x5a3d24), 0, 0.55, 0);
-      add(geo.crown, mat(acc), 0, 1.75, 0);
-    } else if (kind === 'rock') {
-      add(geo.body, mat(acc, { roughness: 0.8 }), 0, 0.95, 0);
-    } else if (kind === 'cactus') {
-      add(geo.body, mat(acc), 0, 1.2, 0);
-      var arm = add(geo.arm, mat(acc), 0.42, 1.4, 0);
-      arm.rotation.z = -0.35;
-    } else if (kind === 'water') {
-      var plane = add(geo.body, mat(acc, { transparent: true, opacity: 0.6, side: THREE.DoubleSide, roughness: 0.25 }), 0, 0.03, 0);
-      plane.rotation.x = -Math.PI / 2;
-    } else if (kind === 'city') {
-      add(geo.body, mat(base, { roughness: 0.7 }), 0, 1.3, 0);
-      add(geo.roof, mat(acc), 0, 2.78, 0);
-    } else if (kind === 'snow') {
-      add(geo.body, mat(acc, { roughness: 0.5, emissive: acc, emissiveIntensity: 0.12 }), 0, 1.05, 0);
-    } else {
-      add(geo.body, mat(acc), 0, 0.75, 0);
+      sprite = catalogPropMesh('decor:tree', 1.35) || pixelPropMesh('treeFallback');
+      if (sprite && sprite.isMesh) { markEmblemSolids(sprite, true); em.add(sprite); return em; }
+      if (sprite) { markEmblemSolids(sprite, true); em.add(sprite); return em; }
+      return null;
     }
-    em.userData.mats = mats;
+    if (kind === 'rock') {
+      sprite = catalogPropMesh('decor:rock', 1.25);
+      if (!sprite) {
+        var rm = pixelPropMesh('rockSmall');
+        if (!rm) return null;
+        rm.scale.setScalar(1.7);
+        markEmblemSolids(rm, true);
+        em.add(rm);
+        return em;
+      }
+      markEmblemSolids(sprite, true);
+      em.add(sprite);
+      return em;
+    }
+    if (kind === 'cactus') {
+      var cm = pixelPropMesh('cactus');
+      if (!cm) return null;
+      markEmblemSolids(cm, true);
+      em.add(cm);
+      return em;
+    }
+    if (kind === 'water') {
+      var flat = pixelFlatMesh('puddle', 4.4);
+      if (!flat) return null;
+      flat.position.y = 0.02;
+      em.add(flat);
+      return em;
+    }
+    if (kind === 'city') {
+      sprite = catalogPropMesh('decor:house', 0.62);
+      if (!sprite) {
+        var hm = pixelPropMesh('bush');
+        if (!hm) return null;
+        hm.scale.setScalar(1.3);
+        markEmblemSolids(hm, true);
+        em.add(hm);
+        return em;
+      }
+      markEmblemSolids(sprite, true);
+      em.add(sprite);
+      return em;
+    }
+    if (kind === 'snow') {
+      var sm = pixelPropMesh('snowmound');
+      if (!sm) return null;
+      markEmblemSolids(sm, true);
+      em.add(sm);
+      return em;
+    }
+    // grass (default): tuft pixel grande
+    var tm = pixelPropMesh('tuft');
+    if (!tm) return null;
+    tm.scale.setScalar(2.6);
+    markEmblemSolids(tm, true);
+    em.add(tm);
     return em;
   }
 
@@ -201,19 +609,43 @@
     if (!group || !layout) return;
     for (var i = 0; i < 16; i++) {
       if (tileEmblems[i]) {
+        unregisterGroupColliders(tileEmblems[i]);
         try { group.remove(tileEmblems[i]); } catch (e) {}
         disposeEmblem(tileEmblems[i]);
         tileEmblems[i] = null;
       }
+      if (tileProps[i]) {
+        unregisterGroupColliders(tileProps[i]);
+        try { group.remove(tileProps[i]); } catch (e2) {}
+        disposeBiomeProps(tileProps[i]);
+        tileProps[i] = null;
+      }
       var t = tileTypes[i];
+      var bc = biomeCells[i];
+      if (bc) {
+        var bmat = (t && t.id) ? tilekitMaterial(t.id, tileVariantFor(i), t.color, t.accent) : null;
+        if (bmat) { bc.material = bmat; bc.visible = true; bc.userData.hasGrid = true; }
+        else { bc.visible = false; bc.userData.hasGrid = false; }
+      }
       if (!t || !t.emblem) continue;
-      var em = buildTileEmblem(t.emblem, t.color, t.accent);
-      if (!em) continue;
       var c = tileCenter(i);
-      em.position.set(c.x + layout.cell * 0.28, floorY, c.z + layout.cell * 0.28);
-      em.name = 'QuadrantTileBiome_' + i;
-      group.add(em);
-      tileEmblems[i] = em;
+      var em = buildTileEmblem(t.emblem, t.color, t.accent);
+      if (em) {
+        em.position.set(c.x + layout.cell * 0.28, floorY, c.z + layout.cell * 0.28);
+        em.name = 'QuadrantTileBiome_' + i;
+        group.add(em);
+        setGroupColliders(em, true, 'biomeSolid');
+        tileEmblems[i] = em;
+      }
+      var props = buildBiomeProps(t.id, t.color, t.accent,
+        String(ctx.quadrantId || '') + ':' + i + ':' + t.id);
+      if (props) {
+        props.position.set(c.x, floorY, c.z);
+        props.name = 'QuadrantTileProps_' + i;
+        group.add(props);
+        setGroupColliders(props, true, 'biomeSolid');
+        tileProps[i] = props;
+      }
     }
   }
 
@@ -246,7 +678,10 @@
     group = null;
     floorCells = [];
     markers = [];
+    tileOwners = [];
     tileEmblems = [];
+    tileProps = [];
+    biomeCells = [];
     highlight = null;
     builtKey = '';
     layout = null;
@@ -292,9 +727,21 @@
         roughness: 0.95,
         metalness: 0
       });
+      // Piso de bioma TileKit (opaco, textura 16x16 del tipo): va debajo del
+      // tinte de control para no perder la lectura de dueño del tile.
+      var biomeMesh = new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial({
+        color: NEUTRAL_FILL, roughness: 0.95, metalness: 0
+      }));
+      biomeMesh.rotation.x = -Math.PI / 2;
+      biomeMesh.position.set(c.x, floorY, c.z);
+      biomeMesh.name = 'QuadrantTileBiomeGround_' + i;
+      biomeMesh.raycast = function () {};
+      group.add(biomeMesh);
+      biomeCells.push(biomeMesh);
+
       var mesh = new THREE.Mesh(floorGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(c.x, floorY, c.z);
+      mesh.position.set(c.x, floorY + 0.012, c.z);
       mesh.name = 'QuadrantTileFloor_' + i;
       mesh.renderOrder = 1;
       mesh.raycast = function () {};
@@ -358,7 +805,7 @@
     });
     var hlFill = new THREE.Mesh(new THREE.PlaneGeometry(cell - gap, cell - gap), hlFillMat);
     hlFill.rotation.x = -Math.PI / 2;
-    hlFill.position.y = 0.012;
+    hlFill.position.y = 0.024;
     hlFill.renderOrder = 2;
     hlFill.raycast = function () {};
     highlight.add(hlFill);
@@ -381,7 +828,7 @@
     edges.forEach(function (e4) {
       var edge = new THREE.Mesh(new THREE.PlaneGeometry(e4.w, e4.d), hlMat.clone());
       edge.rotation.x = -Math.PI / 2;
-      edge.position.set(e4.x, 0.018, e4.z);
+      edge.position.set(e4.x, 0.03, e4.z);
       edge.renderOrder = 3;
       edge.raycast = function () {};
       highlight.add(edge);
@@ -479,17 +926,9 @@
       house.rotation.y = Math.atan2(-cIdx.x, -cIdx.z);
       marker.add(house);
       marker.userData.capitalHouse = house;
-      var fp = house.userData.footprint || { w: 6.4, d: 5.6, h: 4.4 };
-      var col = new THREE.Mesh(
-        new THREE.BoxGeometry(fp.w * 0.92, fp.h, fp.d * 0.92),
-        new THREE.MeshBasicMaterial({ visible: false, transparent: true, opacity: 0 }));
-      col.position.set(0, fp.h * 0.5, 0);
-      col.userData.lookCollider = true;
-      col.userData.solid = true;
-      house.add(col);
-      try {
-        if (typeof collidableObjects !== 'undefined') collidableObjects.push(col);
-      } catch (e) {}
+      // Colliders = partes visibles marcadas `collide` al construir la casa
+      // (mismo criterio que las casas-ancla; nada de caja de huella completa).
+      setGroupColliders(house, true, 'isCollider');
       return house;
     } catch (e2) { return null; }
   }
@@ -500,6 +939,7 @@
     for (var i = 0; i < 16; i++) {
       var land = tileInPerimeter(ctx.quadrantId, i);
       var owner = land ? tileOwnerAt(i) : null;
+      tileOwners[i] = owner;
       var cellMesh = floorCells[i];
       var ttype = tileTypes[i] || null;
       var biomeColor = (ttype && typeof ttype.color === 'number') ? ttype.color : NEUTRAL_FILL;
@@ -516,6 +956,10 @@
       }
       var emblem = tileEmblems[i];
       if (emblem) emblem.visible = !!land;
+      var propsG = tileProps[i];
+      if (propsG) propsG.visible = !!land;
+      var biomeCell = biomeCells[i];
+      if (biomeCell && biomeCell.userData.hasGrid) biomeCell.visible = !!land;
       var marker = markers[i];
       if (!marker) continue;
       marker.visible = land;
@@ -524,11 +968,15 @@
         var capHouse = marker.userData.capitalHouse || null;
         if (capOwner && land) {
           if (!capHouse) capHouse = buildCapitalTileHouse(marker, capOwner, i);
-          if (capHouse) capHouse.visible = true;
+          if (capHouse) {
+            capHouse.visible = true;
+            setGroupColliders(capHouse, true, 'isCollider');
+          }
           if (marker.userData.markerCrystal) marker.userData.markerCrystal.visible = false;
           if (marker.userData.markerPole) marker.userData.markerPole.visible = false;
           if (marker.userData.markerBase) marker.userData.markerBase.visible = false;
         } else if (capHouse) {
+          setGroupColliders(capHouse, false, 'isCollider');
           capHouse.visible = false;
           if (marker.userData.markerCrystal) marker.userData.markerCrystal.visible = true;
           if (marker.userData.markerPole) marker.userData.markerPole.visible = true;
@@ -617,6 +1065,7 @@
     setTileTypes: setTileTypes,
     setHighlightEnabled: setHighlightEnabled,
     getTileTypes: function () { return tileTypes.slice(); },
+    getTileOwners: function () { return tileOwners.slice(); },
     refresh: refresh,
     clear: clear,
     getInteractables: function () {

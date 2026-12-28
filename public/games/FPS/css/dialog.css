@@ -101,7 +101,17 @@
   color: #7ad4ff;
   letter-spacing: 0.12em;
 }
-#dialogRoot[data-mask="terminal"] .dlg-opt {
+#dialogRoot[data-mask="terminal"] .dlg-opt-head {
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0.65;
+  padding: 8px 4px 0;
+  pointer-events: none;
+  user-select: none;
+}
+.dlg-opt {
   border-color: #2a6a8a;
   background: rgba(20, 60, 80, 0.35);
 }

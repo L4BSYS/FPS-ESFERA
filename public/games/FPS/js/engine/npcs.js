@@ -373,6 +373,14 @@
               this.velocity.y = Math.max(this.velocity.y, -0.1);
           }
 
+          // Tentaculos de casa: controlador directo de la colmena (sin
+          // SoftBrain). Una sola autoridad por tick; civiles siguen SoftBrain.
+          try {
+              if (this.factionAnchorId != null && typeof hiveDirectStep === 'function') {
+                  if (hiveDirectStep(this, delta, { player: player, collidables: collidables })) return;
+              }
+          } catch (eDirect) {}
+
           // SoftBrain: profile dispatch → fallback (engine/ai/runtime.js)
           try {
               if (typeof FPSAI !== 'undefined' && FPSAI.runtime && typeof FPSAI.runtime.stepNpcAI === 'function') {
@@ -393,22 +401,203 @@
           this.container.rotation.y += THREE.MathUtils.clamp(diff, -step, step);
       }
 
-      moveTo(targetPosition) {
+      moveTo(targetPosition, opts) {
            if (!targetPosition) return;
            const tx = targetPosition.x;
            const tz = targetPosition.z;
            if (tx == null || tz == null || !isFinite(tx) || !isFinite(tz)) return;
-
-           // Snap yaw toward target (no clock.getDelta). forward=-1 walks that yaw.
-           const dx = tx - this.container.position.x;
-           const dz = tz - this.container.position.z;
-           if (dx * dx + dz * dz > 1e-6) {
-               this.container.rotation.y = Math.atan2(dx, dz);
+           // Directo (aproximacion final a un nodo): snap-yaw sin steering.
+           // El steering desviaria alrededor del propio nodo objetivo.
+           if (opts && opts.direct) {
+               const ddx = tx - this.container.position.x;
+               const ddz = tz - this.container.position.z;
+               if (ddx * ddx + ddz * ddz > 1e-6) {
+                   this.container.rotation.y = Math.atan2(ddx, ddz);
+               }
+               this.input.forward = -1;
+               return;
            }
 
-           // Set Character input based on direction relative to NPC's facing direction
-           // (Since Character.processMovement uses container rotation, just set forward)
+           const p = this.container.position;
+           const dx = tx - p.x;
+           const dz = tz - p.z;
+           const distT = Math.hypot(dx, dz);
+           if (distT < 1e-6) { this.input.forward = 0; return; }
+           const desiredYaw = Math.atan2(dx, dz);
+           const nowMs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+
+           // Decision de steering cada ~150ms (stagger por eid): sondear el
+           // paso libre. El snap-yaw viejo anulaba toda evasion y clavaba al
+           // NPC contra paredes/nodos en loop.
+           if (!this._steerUntil || nowMs >= this._steerUntil) {
+               this._steerUntil = nowMs + 150 + (((this.eid || 0) % 5) * 12);
+               // Waypoint de desvio: si el segmento al destino cruza un AABB
+               // grande (casa), rutear por su esquina mas cercana al camino.
+               try {
+                   var wp = this._steerWaypoint;
+                   if (wp) {
+                       var dWp = Math.hypot(wp.x - p.x, wp.z - p.z);
+                       var dFor = Math.hypot(wp.forX - tx, wp.forZ - tz);
+                       if (dWp < 1.3 || dFor > 4) { this._steerWaypoint = null; wp = null; }
+                   }
+                   if (!wp && distT > 3) {
+                       var det = this._computeDetourWaypoint(tx, tz);
+                       if (det) {
+                           this._steerWaypoint = { x: det.x, z: det.z, forX: tx, forZ: tz, box: det.box };
+                           wp = this._steerWaypoint;
+                       }
+                   }
+                   if (wp) {
+                       var wdx = wp.x - p.x, wdz = wp.z - p.z;
+                       var wDist = Math.hypot(wdx, wdz) || 1;
+                       this._steerYaw = this._steerYawFor(Math.atan2(wdx, wdz), wdx / wDist, wdz / wDist);
+                   } else {
+                       this._steerYaw = this._steerYawFor(desiredYaw, dx / distT, dz / distT);
+                   }
+               } catch (eWp) {
+                   this._steerYaw = this._steerYawFor(desiredYaw, dx / distT, dz / distT);
+               }
+               // Watchdog anti-atasco: si quiere ir lejos y no avanzo, desvio.
+               if (!this._steerSample) {
+                   this._steerSample = { x: p.x, z: p.z, t: nowMs };
+               } else if (nowMs - this._steerSample.t >= 1100) {
+                   var moved = Math.hypot(p.x - this._steerSample.x, p.z - this._steerSample.z);
+                   if (moved < 0.18 && distT > 2.2) {
+                       this._detourUntil = nowMs + 1100;
+                       if (this._steerWaypoint) {
+                           this._steerAvoidBox = this._steerWaypoint.box;
+                           this._steerAvoidUntil = nowMs + 6000;
+                           this._steerWaypoint = null;
+                       }
+                       // Alternar solo cada tanto: flip-flop por stall oscila en la esquina.
+                       if (!this._detourFlipAt || nowMs - this._detourFlipAt > 6000) {
+                           this._detourSide = (this._detourSide || 1) * -1;
+                           this._detourFlipAt = nowMs;
+                       }
+                       this._steerYaw = this._steerYawFor(desiredYaw, dx / distT, dz / distT);
+                   }
+                   this._steerSample = { x: p.x, z: p.z, t: nowMs };
+               }
+           }
+           let goalYaw = (this._steerYaw != null) ? this._steerYaw : desiredYaw;
+           if (this._detourUntil && nowMs < this._detourUntil) {
+               goalYaw = desiredYaw + (this._detourSide || 1) * 1.05;
+           }
+           let diff = goalYaw - this.container.rotation.y;
+           while (diff > Math.PI) diff -= Math.PI * 2;
+           while (diff < -Math.PI) diff += Math.PI * 2;
+           const step = 0.16;
+           this.container.rotation.y += Math.max(-step, Math.min(step, diff));
            this.input.forward = -1;
+      }
+
+      // Yaw con paso libre: directo si el paso esta libre; si no, el lado
+      // (+-0.85 rad) cuya sonda de 1.25m no toque ningun AABB inflado.
+      _steerYawFor(desiredYaw, dirX, dirZ) {
+           const list = (typeof collidableObjects !== 'undefined' && collidableObjects) ? collidableObjects : null;
+           if (!list || !list.length) return desiredYaw;
+           const px = this.container.position.x;
+           const pz = this.container.position.z;
+           const self = this;
+           function blockedAt(qx, qz) {
+               for (let i = 0; i < list.length; i++) {
+                   const obj = list[i];
+                   if (!obj || !obj.visible || obj === self.mesh || obj === self.collider) continue;
+                   if (obj.isBullet) continue;
+                   const ud = obj.userData;
+                   if (ud && (ud.noCollide || ud.parentCharacter)) continue;
+                   if (obj.position) {
+                       const odx = obj.position.x - qx, odz = obj.position.z - qz;
+                       const statik = !!(obj.isStatic || (ud && ud.worldBoundingBox));
+                       if (!statik && (odx * odx + odz * odz) > 16) continue;
+                   }
+                   let box = null;
+                   try { box = self.getObjectBoundingBox(obj); } catch (e) {}
+                   if (!box) continue;
+                   if (qx > box.min.x - 0.35 && qx < box.max.x + 0.35 &&
+                       qz > box.min.z - 0.35 && qz < box.max.z + 0.35) return true;
+               }
+               return false;
+           }
+           if (!blockedAt(px + dirX * 1.25, pz + dirZ * 1.25)) return desiredYaw;
+           const sides = [0.85, -0.85];
+           for (let s = 0; s < sides.length; s++) {
+               const yaw = desiredYaw + sides[s] * (this._detourSide || 1);
+               const sx = Math.sin(yaw), sz = Math.cos(yaw);
+               if (!blockedAt(px + sx * 1.25, pz + sz * 1.25)) return yaw;
+           }
+           return desiredYaw + 0.85 * (this._detourSide || 1);
+      }
+
+      // Esquina de desvio mas barata si el segmento NPC->destino cruza un
+      // AABB inflado. Devuelve {x,z,box} o null. Ignora cajas que contienen
+      // al destino (p.ej. el propio nodo en aproximacion final).
+      _computeDetourWaypoint(tx, tz) {
+           const list = (typeof collidableObjects !== 'undefined' && collidableObjects) ? collidableObjects : null;
+           if (!list || !list.length) return null;
+           const px = this.container.position.x;
+           const pz = this.container.position.z;
+           const pad = 0.8;
+           const minX = Math.min(px, tx) - 1.5, maxX = Math.max(px, tx) + 1.5;
+           const minZ = Math.min(pz, tz) - 1.5, maxZ = Math.max(pz, tz) + 1.5;
+           const self = this;
+           function segHitsBox(b) {
+               const loX = b.min.x - pad, hiX = b.max.x + pad;
+               const loZ = b.min.z - pad, hiZ = b.max.z + pad;
+               if (tx >= loX && tx <= hiX && tz >= loZ && tz <= hiZ) return false;
+               let tmin = 0, tmax = 1;
+               const dxs = tx - px, dzs = tz - pz;
+               const axes = [
+                   { o: px, d: dxs, lo: loX, hi: hiX },
+                   { o: pz, d: dzs, lo: loZ, hi: hiZ }
+               ];
+               for (let i = 0; i < axes.length; i++) {
+                   const ax = axes[i];
+                   if (Math.abs(ax.d) < 1e-9) {
+                       if (ax.o < ax.lo || ax.o > ax.hi) return false;
+                   } else {
+                       let t1 = (ax.lo - ax.o) / ax.d;
+                       let t2 = (ax.hi - ax.o) / ax.d;
+                       if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; }
+                       if (t1 > tmin) tmin = t1;
+                       if (t2 < tmax) tmax = t2;
+                       if (tmin > tmax) return false;
+                   }
+               }
+               return true;
+           }
+           let best = null;
+           let bestCost = Infinity;
+           for (let i = 0; i < list.length; i++) {
+               const obj = list[i];
+               if (!obj || !obj.visible || obj === self.mesh || obj === self.collider) continue;
+               if (obj.isBullet) continue;
+               const ud = obj.userData;
+               if (ud && (ud.noCollide || ud.parentCharacter)) continue;
+               if (this._steerAvoidBox === obj && this._steerAvoidUntil &&
+                   performance.now() < this._steerAvoidUntil) continue;
+               let box = null;
+               try { box = self.getObjectBoundingBox(obj); } catch (e) {}
+               if (!box || !box.min || !box.max) continue;
+               if (box.max.x < minX || box.min.x > maxX || box.max.z < minZ || box.min.z > maxZ) continue;
+               // Si el NPC ya esta dentro de la caja inflada, rutear alrededor
+               // de ella lo orbita para siempre: el steering local sale solo.
+               if (px > box.min.x - pad && px < box.max.x + pad &&
+                   pz > box.min.z - pad && pz < box.max.z + pad) continue;
+               if (!segHitsBox(box)) continue;
+               const corners = [
+                   { x: box.min.x - pad, z: box.min.z - pad },
+                   { x: box.max.x + pad, z: box.min.z - pad },
+                   { x: box.min.x - pad, z: box.max.z + pad },
+                   { x: box.max.x + pad, z: box.max.z + pad }
+               ];
+               for (let c = 0; c < corners.length; c++) {
+                   const cn = corners[c];
+                   const cost = Math.hypot(cn.x - px, cn.z - pz) * 2 + Math.hypot(cn.x - tx, cn.z - tz);
+                   if (cost < bestCost) { bestCost = cost; best = { x: cn.x, z: cn.z, box: obj }; }
+               }
+           }
+           return best;
       }
 
       faceTarget(targetPosition, dt) {
@@ -1387,6 +1576,9 @@
           } catch (e) {}
           this.velocity.set(0, 0, 0);
           this.isOnGround = false; // allow death knockup ballistic
+          try { detachNpcCarryVisual(this); } catch (eCarry) {}
+          try { detachNpcWorkTool(this); } catch (eToolDie) {}
+          this._carried = null;
 
           // Muerte aliada por rival: el cerebro de la faccion entra en guerra
           try {
@@ -1536,7 +1728,8 @@
 // ===== npcPresence (idle/emotes/gaze/workmime) =====
 // js/npcPresence.js — NPC idle presence (emotes + gaze) + alert holster/draw + WorkMime.
 // Idle life v2: no-repeat emotes, calm look-at, sit/stand polish, flavor social/sit bias.
-// WorkMime: visual verbs (seek node → use → swing) for future mini-AI; no harvest/loot.
+// WorkMime: seek node → use → swing. En nodos reales cosecha de verdad
+// (ver tryHarvestNodeForNpc) y carga un bulto hasta entregar en base.
 // From sketch-player createNpcAI subset. Classic script.
 // LOAD: after bodyRig.js + 04-character.js.
 // Contract: Character owns locomotion/combat AI.
@@ -1693,6 +1886,14 @@
     if (!a || !b || a === b) return false;
     if (b.health != null && b.health <= 0) return false;
     if (b.state === 'dead') return false;
+    // Modo amistoso de la casa: sus tentaculos no buscan pelea entre NPCs.
+    try {
+      if (a.factionAnchorId != null && typeof getFactionBrain === 'function') {
+        var brF = getFactionBrain(a.factionAnchorId);
+        var nowF = (typeof hiveNowMs === 'function') ? hiveNowMs() : performance.now();
+        if (brF && brF.memory && brF.memory.friendlyUntil && brF.memory.friendlyUntil > nowF) return false;
+      }
+    } catch (eFriendly) {}
     if (isFactionEnemy(a, b)) return true;
     try {
       if (typeof isCombatLabActive === 'function' && isCombatLabActive()) {
@@ -2053,6 +2254,16 @@
       else want = dist < ALERT_ON;
       st.alert = want;
     }
+    // Histeresis: el aware parpadea en bordes de cono/LOS y disparaba el
+    // loop enfundar/desenfundar cada 100ms. Dibujar exige sostenido (salvo
+    // combate), enfundar siempre espera confirmacion.
+    var rawWant = want;
+    var nowG = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    if (st._gunRaw !== rawWant) { st._gunRaw = rawWant; st._gunRawSince = nowG; }
+    var needMs = rawWant ? ((combat || forceAlert) ? 0 : 600) : 800;
+    want = (nowG - (st._gunRawSince || 0) >= needMs) ? rawWant : (st._gunWant || false);
+    st._gunWant = want;
+    st.alert = want;
     try {
       if (npc.body.gunWanted !== want || npc.body.gunDrawn !== want) {
         npc.body.setGun(want);
@@ -2197,6 +2408,8 @@
   function cancelNpcWorkMime(npc) {
     if (!npc) return;
     npc._workMime = null;
+    detachNpcCarryVisual(npc);
+    detachNpcWorkTool(npc);
   }
 
   /** Nearest harvestable resource node within maxDist (xz). */
@@ -2225,6 +2438,97 @@
    * Start work mime toward a node (or nearest). Returns true if started.
    * Future AI: call this when motive === WorkMime.
    */
+  // Cosecha real del obrero: golpea el nodo con eficiencia de herramienta,
+  // acumula carga por tipo y muestra un bulto (branch/pebble/scrap del catalogo).
+  function attachNpcCarryVisual(npc, type) {
+    if (!npc || npc._carryMesh || !npc.container || typeof THREE === 'undefined') return;
+    var id = type === 'wood' ? 'branch' : (type === 'stone' ? 'pebble' : 'scrap');
+    var g = null;
+    try {
+      if (typeof meshNearFromLook === 'function') g = meshNearFromLook(id);
+    } catch (e) { g = null; }
+    if (!g) return;
+    try { g.scale.multiplyScalar(1.15); } catch (eS) {}
+    g.position.set(0.38, -(npc.halfHeight || 0.8) + 0.55, 0.18);
+    g.rotation.y = 0.6;
+    npc.container.add(g);
+    npc._carryMesh = g;
+  }
+
+  function detachNpcCarryVisual(npc) {
+    if (!npc || !npc._carryMesh) return;
+    try {
+      if (npc._carryMesh.parent) npc._carryMesh.parent.remove(npc._carryMesh);
+    } catch (e) {}
+    npc._carryMesh = null;
+  }
+
+  function tryHarvestNodeForNpc(npc, node) {
+    if (!npc || !node || node.isStall) return false;
+    if (!node.isResourceNode || typeof node.harvest !== 'function') return false;
+    if (!node.type || (node.type !== 'wood' && node.type !== 'stone' && node.type !== 'metal')) return false;
+    // Tope de carga por viaje: 10 unidades (el nodo conserva su pool normal;
+    // las unidades salen del dano infligido, igual que para el jugador).
+    var carriedTotal = 0;
+    if (npc._carried) {
+      Object.keys(npc._carried).forEach(function (k) { carriedTotal += npc._carried[k] || 0; });
+    }
+    if (carriedTotal >= 10) return 'full';
+    var hpBefore = (typeof node.health === 'number') ? node.health : 0;
+    var gainedRaw = 0;
+    try { gainedRaw = node.harvest(4) || 0; } catch (e) { return false; }
+    if (!(gainedRaw > 0)) return false;
+    var hpAfter = (typeof node.health === 'number') ? node.health : 0;
+    var dmg = Math.max(1, hpBefore - Math.max(0, hpAfter));
+    var units = Math.max(1, Math.round(dmg / 2));
+    units = Math.min(units, 10 - carriedTotal);
+    npc._carried = npc._carried || {};
+    npc._carried[node.type] = (npc._carried[node.type] || 0) + units;
+    try {
+      if (typeof window !== 'undefined' && window.location &&
+          /[?&]debugWork=1\b/.test(window.location.search)) {
+        console.warn('[work] cosecha:', node.type, '+', units, 'carried:', JSON.stringify(npc._carried));
+      }
+    } catch (eDbgH) {}
+    if (npc._workMime) npc._workMime.gained = (npc._workMime.gained || 0) + units;
+    attachNpcCarryVisual(npc, node.type);
+    try {
+      if (typeof createHarvestEffect === 'function' && node.position) createHarvestEffect(node.position, node.type);
+    } catch (eFx) {}
+    try {
+      if (typeof playSoundAt === 'function' && node.position) {
+        playSoundAt('harvest', node.position, { surface: node.type, gain: 0.45, maxDist: 24 });
+      }
+    } catch (eSnd) {}
+    return (carriedTotal + units >= 10) ? 'full' : true;
+  }
+
+  // Herramienta visible del obrero (hacha/pica del catalogo LOOK en el
+  // toolMount): sin ella el swing lee como manos vacias contra el nodo.
+  function attachNpcWorkTool(npc, nodeType) {
+    detachNpcWorkTool(npc);
+    if (!npc || npc.holsters || !npc.body || !npc.body.toolMount) return;
+    if (typeof THREE === 'undefined') return;
+    var id = nodeType === 'wood' ? 'axe' : 'pickaxe';
+    var g = null;
+    try {
+      if (typeof meshNearFromLook === 'function') g = meshNearFromLook(id);
+    } catch (e) { g = null; }
+    if (!g) return;
+    g.position.set(0, 0, 0);
+    g.rotation.set(0, 0, 0);
+    npc.body.toolMount.add(g);
+    npc._workToolMesh = g;
+  }
+
+  function detachNpcWorkTool(npc) {
+    if (!npc || !npc._workToolMesh) return;
+    try {
+      if (npc._workToolMesh.parent) npc._workToolMesh.parent.remove(npc._workToolMesh);
+    } catch (e) {}
+    npc._workToolMesh = null;
+  }
+
   function startNpcWorkMime(npc, target) {
     if (!npc || !npc.body) return false;
     if (npc.state === 'dead' || npc.health <= 0) return false;
@@ -2235,13 +2539,16 @@
     try {
       if (typeof npc.body.cancelEmote === 'function') npc.body.cancelEmote();
     } catch (e) {}
+    if (!node.isStall && node.type) {
+      try { attachNpcWorkTool(npc, node.type); } catch (eTool) {}
+    }
     npc._workMime = {
       target: node,
       phase: 'seek',
-      swingsLeft: node.isStall ? (1 + Math.floor(Math.random() * 2)) : (2 + Math.floor(Math.random() * 2)),
+      swingsLeft: node.isStall ? (1 + Math.floor(Math.random() * 2)) : 5,
       didUse: false,
       swingCd: 0,
-      timeout: node.isStall ? 8 : 12
+      timeout: node.isStall ? 8 : 18
     };
     return true;
   }
@@ -2311,6 +2618,14 @@
     var st = ensurePresenceState(npc);
     w.timeout -= dt;
     if (w.timeout <= 0) {
+      try {
+        if (w.target && !w.target.isStall && w.phase === 'seek' && !(w.gained > 0)) {
+          npc._workFailed = {
+            node: w.target,
+            until: (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 25000
+          };
+        }
+      } catch (eFail) {}
       cancelNpcWorkMime(npc);
       st.workCd = WORK_CD_MIN + Math.random() * (WORK_CD_MAX - WORK_CD_MIN);
       return false;
@@ -2327,7 +2642,15 @@
       st.workCd = WORK_CD_MIN * 0.5;
       return false;
     }
-    if (presenceCombatBusy(npc)) {
+    // OJO: nuestro propio swing/use marca combatBusy() en el driver — sin
+    // esta excepcion el mime se autocancelaba tras el primer 'use' y jamas
+    // llegaba al golpe de cosecha. Solo bloquean amenazas ajenas al mime.
+    var busySelf = false;
+    try {
+      var drv = npc.body && npc.body.driver;
+      busySelf = !!(drv && ((drv.swingT || 0) > 0.05 || (drv.useT || 0) > 0.05));
+    } catch (eBusySelf) {}
+    if (!busySelf && presenceCombatBusy(npc)) {
       cancelNpcWorkMime(npc);
       return false;
     }
@@ -2338,9 +2661,46 @@
     workMimeGazeAt(npc, node.position);
 
     if (w.phase === 'seek') {
-      if (dist > WORK_REACH) {
+      // Llegada por borde del AABB del nodo: el centro es inalcanzable (el
+      // propio collider frena al obrero antes); el borde es donde se trabaja.
+      var reachDist = dist;
+      var approachPt = node.position;
+      try {
+        var bbN = node.userData && node.userData.worldBoundingBox;
+        if (bbN && bbN.min && !node.isStall) {
+          var edx = Math.max(bbN.min.x - nx, 0, nx - bbN.max.x);
+          var edz = Math.max(bbN.min.z - nz, 0, nz - bbN.max.z);
+          reachDist = Math.hypot(edx, edz);
+          approachPt = {
+            x: Math.max(bbN.min.x - 0.55, Math.min(bbN.max.x + 0.55, nx)),
+            z: Math.max(bbN.min.z - 0.55, Math.min(bbN.max.z + 0.55, nz))
+          };
+        }
+      } catch (eReach) {}
+      // Seek estancado (no acorta distancia en ~3.5s): cortar, blacklistear
+      // el nodo para este obrero y volver a casa en vez de empujar paredes.
+      try {
+        if (w._seekBest == null || reachDist < w._seekBest - 0.8) {
+          w._seekBest = reachDist;
+          w._seekStillT = 0;
+        } else {
+          w._seekStillT = (w._seekStillT || 0) + dt;
+          if (w._seekStillT > 3.5 && !node.isStall) {
+            npc._workFailed = {
+              node: node,
+              until: (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 25000
+            };
+            cancelNpcWorkMime(npc);
+            st.workCd = WORK_CD_MIN * 0.5;
+            return false;
+          }
+        }
+      } catch (eSeekStall) {}
+      if (reachDist > 1.15) {
         try {
-          if (typeof npc.moveTo === 'function') npc.moveTo(node.position);
+          if (typeof npc.moveTo === 'function') {
+            npc.moveTo(approachPt, reachDist <= 2.4 ? { direct: true } : null);
+          }
           else if (typeof npc.faceTarget === 'function') {
             npc.faceTarget(node.position);
             npc.input.forward = -1;
@@ -2376,10 +2736,16 @@
       if (w.swingsLeft > 0) {
         w.swingsLeft -= 1;
         workMimePlay(npc, 'swing');
-        w.swingCd = 0.55 + Math.random() * 0.15;
+        var harvestRes = null;
+        try { harvestRes = tryHarvestNodeForNpc(npc, node); } catch (eHarv) {}
+        if (harvestRes === 'full') w.swingsLeft = 0;
+        // Ritmo humano: ~5s para juntar las 10 unidades del viaje.
+        w.swingCd = (!node.isStall && node.isResourceNode)
+          ? (0.85 + Math.random() * 0.2)
+          : (0.55 + Math.random() * 0.15);
         return true;
       }
-      // done — visual only, never calls node.harvest
+      // done — el obrero vuelve a casa con la carga (tickNpcHiveOrder entrega)
       w.phase = 'done';
       cancelNpcWorkMime(npc);
       st.workCd = WORK_CD_MIN + Math.random() * (WORK_CD_MAX - WORK_CD_MIN);
@@ -2625,6 +2991,8 @@
   global.tickNpcWorkMime = tickNpcWorkMime;
   global.cancelNpcWorkMime = cancelNpcWorkMime;
   global.isNpcWorkMime = isNpcWorkMime;
+  global.detachNpcCarryVisual = detachNpcCarryVisual;
+  global.attachNpcCarryVisual = attachNpcCarryVisual;
   global.tickNpcLocoColor = tickNpcLocoColor;
   global.clearNpcLocoColor = clearNpcLocoColor;
 })(typeof window !== 'undefined' ? window : this);

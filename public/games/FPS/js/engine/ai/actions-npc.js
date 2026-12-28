@@ -838,6 +838,14 @@
     var sense = world.sense || {};
 
     if (intention === 'ReturnHome') {
+      // Con carga: entregar manda — Duty directo, sin recoil de alerta.
+      try {
+        if (npc._carried && Object.keys(npc._carried).length) {
+          runHiveDutyOrder(npc, delta, player);
+          npc.baseHunt = null;
+          return true;
+        }
+      } catch (eCarry) {}
       try {
         if (typeof hiveShouldReturnHomeWounded === 'function' && hiveShouldReturnHomeWounded(npc) &&
             typeof hiveForceReturnHomeWounded === 'function') {

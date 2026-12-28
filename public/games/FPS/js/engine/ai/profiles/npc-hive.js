@@ -134,7 +134,9 @@
     // Live overrides
     var intention = decision.intention;
     if (ctx.woundedHome) intention = 'ReturnHome';
-    else if (ctx.mayFight && ctx.threatInEngage && !ctx.inGrace) {
+    else if (ctx.mayFight && ctx.threatInEngage && !ctx.inGrace &&
+        focus && (focus.kind === 'player' || focus.kind === 'npc' ||
+          focus.kind === 'base' || focus.kind === 'anchor')) {
       intention = 'EngageThreat';
       // Paso D: authorized Combat commits — drop Alert watch/recoil
       try {
@@ -154,7 +156,8 @@
     // Paso B: calm tentacle (no fight authority) → shared Alert recoil to _home
     // Paso D: skip when mayFight (Combat owns the frame)
     try {
-      if (FPSAI.alert && !ctx.mayFight && !ctx.inGrace && !ctx.woundedHome) {
+      if (FPSAI.alert && !ctx.mayFight && !ctx.inGrace && !ctx.woundedHome &&
+          !(npc._carried && Object.keys(npc._carried).length)) {
         if (FPSAI.alert.isAlerting(npc)) {
           if (FPSAI.alert.stepAlert(npc, { player: player, collidables: collidables }, delta)) {
             syncLoco(npc, 'flee');

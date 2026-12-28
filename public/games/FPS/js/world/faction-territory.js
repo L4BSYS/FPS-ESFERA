@@ -4,6 +4,55 @@
 // T2: spawn keep-alive 2 melee + 1 ranged while anchor alive (generic for all factions).
 
 var factionAnchors = [];
+// Stock acopiado por faccion: sobrevive al recreado del ancla (la casa se
+// mueve al reclamar otro tile y vuelve a dibujarse; el botin queda).
+var _anchorStockByFaction = {};
+// Stock por CASA (quadrant+faccion), persistido en localStorage: la casa que
+// quedo en otro quadrant conserva lo suyo al volver; quadrant virgen = 0.
+try {
+  var savedStockRaw = (typeof localStorage !== 'undefined')
+    ? localStorage.getItem('lagrieta_hive_stock_v1') : null;
+  if (savedStockRaw) {
+    var parsedStock = JSON.parse(savedStockRaw);
+    if (parsedStock && typeof parsedStock === 'object') _anchorStockByFaction = parsedStock;
+  }
+} catch (eStockLoad) {}
+
+function hiveStockKeyFor(faction) {
+  var qid = 'local';
+  try {
+    if (typeof window !== 'undefined') {
+      if (window.__lagrietaQuadrantId) qid = String(window.__lagrietaQuadrantId);
+      else if (window.location) {
+        var qp = new URLSearchParams(window.location.search).get('quadrant');
+        if (qp) qid = qp;
+      }
+    }
+    if (qid === 'local' && typeof LEVEL !== 'undefined' && LEVEL && LEVEL.quadrantId) {
+      qid = String(LEVEL.quadrantId);
+    }
+  } catch (e) {}
+  return qid + ':' + faction;
+}
+
+function hivePersistStockSnapshot() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('lagrieta_hive_stock_v1', JSON.stringify(_anchorStockByFaction));
+    }
+  } catch (e) {}
+}
+// Luces de casa por faccion (mismo lenguaje que la capital: sodio/LED/fogata).
+var _anchorLights = [];
+var _anchorLightLoopOn = false;
+var _anchorLightLastTs = 0;
+/** Radio de la esfera de deposito alrededor de la caja (cualquier lado). */
+var HIVE_DEPOSIT_R = 5.0;
+var HIVE_DEBUG_WORK = false;
+try {
+  HIVE_DEBUG_WORK = (typeof window !== 'undefined' && window.location &&
+    /[?&]debugWork=1\b/.test(window.location.search));
+} catch (eDbgFlag) {}
 var _factionAnchorIdSeq = 1;
 
 var FACTION_ANCHOR_LABEL = {
@@ -134,6 +183,17 @@ function placeFactionAnchor(opts) {
         top: sign,
         house: true
       };
+      // Dialogo de la casa (stock de la colmena): sin esto la E no abria nada.
+      try {
+        if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog &&
+            typeof LaGrietaDialog.attachPropMesh === 'function' &&
+            !(houseMesh.userData && houseMesh.userData.dialogRef)) {
+          LaGrietaDialog.attachPropMesh(houseMesh, {
+            dialogId: 'house_visit',
+            prompt: '[E] Casa · stock'
+          });
+        }
+      } catch (eHouseDlg) {}
     }
   }
   if (!tb) {
@@ -163,6 +223,7 @@ function placeFactionAnchor(opts) {
     pos: tb.pos.clone ? tb.pos.clone() : new THREE.Vector3(x, 0, z),
     hp: maxHp,
     maxHp: maxHp,
+    stock: null, // se asigna abajo: objeto compartido por faccion (persiste)
     zoneId: opts.zoneId != null ? opts.zoneId : null,
     spawnZoneId: opts.spawnZoneId != null ? opts.spawnZoneId : null,
     bar: null,
@@ -191,7 +252,19 @@ function placeFactionAnchor(opts) {
     anchor.bar = bar;
   } catch (e) {}
 
+  if (!anchor.stock) {
+    var stockKey = hiveStockKeyFor(faction);
+    anchor.stock = _anchorStockByFaction[stockKey] || { wood: 0, stone: 0, metal: 0 };
+    _anchorStockByFaction[stockKey] = anchor.stock;
+  }
   factionAnchors.push(anchor);
+  if (kind === 'house') {
+    try {
+      buildAnchorDepositCrate(anchor);
+      refreshAnchorCrateVisual(anchor);
+    } catch (eCrate) {}
+    try { buildAnchorHouseLight(anchor); } catch (eLight) {}
+  }
   tintFactionAnchor(anchor);
   updateFactionAnchorBar(anchor);
   try {
@@ -254,6 +327,25 @@ function destroyFactionAnchor(anchor, quiet) {
       } catch (e2) {}
     }
   } catch (e) {}
+
+  try {
+    _anchorLights = _anchorLights.filter(function (e) { return e.anchor !== anchor; });
+  } catch (eLightUnreg) {}
+
+  try {
+    if (anchor.depositCrate && anchor.depositCrate.mesh) {
+      var crateG = anchor.depositCrate.mesh;
+      try { if (crateG.parent) crateG.parent.remove(crateG); } catch (eCr) {}
+      try { scene.remove(crateG); } catch (eCr2) {}
+      if (typeof collidableObjects !== 'undefined' && collidableObjects) {
+        crateG.traverse(function (o) {
+          if (!o.isMesh) return;
+          var j = collidableObjects.indexOf(o);
+          if (j > -1) collidableObjects.splice(j, 1);
+        });
+      }
+    }
+  } catch (eCrateRm) {}
 
   try {
     if (typeof totems !== 'undefined' && anchor.totem) {
@@ -522,6 +614,14 @@ function isPlayerFactionAlly(faction) {
 /** NPC treats player as combat threat? False for same band / allied band. */
 function npcTreatsPlayerAsEnemy(npc) {
   if (!npc) return true;
+  // Agresor activo contra esta colmena (dano concreto): se lo trata como
+  // enemigo hasta que la guerra expira, aunque sea de la misma faccion.
+  try {
+    if (npc.factionAnchorId != null && typeof getFactionBrain === 'function') {
+      var brW = getFactionBrain(npc.factionAnchorId);
+      if (brW && brW.memory && brW.memory.warPlayerAggressor) return true;
+    }
+  } catch (eW) {}
   // Tutorial dummies and Combat Lab sparring partners always fight.
   if (npc.ignoreFactionAlliance) return true;
   if (!npc.faction) return true;
@@ -543,6 +643,12 @@ function calmFactionNpcsTowardPlayer(faction) {
         n._sense.aware = false;
         n._sense.heard = false;
       }
+      try {
+        if (typeof getFactionBrain === 'function') {
+          var brC = getFactionBrain(faction);
+          if (brC && brC.memory) brC.memory.warPlayerAggressor = false;
+        }
+      } catch (eCalmW) {}
       // Hive tentacles: drop an active hunt order and ask the brain for civil work.
       if (n.order && n.order.type === 'hunt') {
         n.order = null;
@@ -941,6 +1047,7 @@ function spawnTerritoryNpc(spawnZone, role) {
       });
     }
   } catch (eHome) {}
+  hiveRetargetHomeToCrate(npc);
   // Wake-frame grace: no hunt/engage until settled on civil order (see HIVE_SPAWN_GRACE_MS)
   try {
     npc._hiveSpawnAt = (typeof hiveNowMs === 'function') ? hiveNowMs()
@@ -1185,7 +1292,7 @@ var FACTION_BRAIN_TICK = 0.75;
 /** Civil work / emergency leash ring around SoftBrain claim home (not totem worship). */
 var HIVE_HOME_RADIUS = 12;
 /** Must cover playground node offsets (yellow ≈11.3 m). */
-var HIVE_WORK_SEEK = 13;
+var HIVE_WORK_SEEK = 20;
 /** Visual engage for tentacles — inside home, not classic 18 m aggro bubble. */
 var HIVE_ENGAGE_R = 7;
 var HIVE_WORK_COOLDOWN_MS = 18000;
@@ -1197,6 +1304,92 @@ function npcIsHiveTentacle(npc) {
 }
 
 /** Tentacle asks ancla what to do (under current mood). */
+/**
+ * Controlador directo de tentaculos (sin SoftBrain): un solo arbitro por tick.
+ * Prioridad: herido a casa > orden de la colmena (tickNpcHiveOrder) >
+ * combate delegado solo con foco valido. Devuelve true si controlo al NPC.
+ * Los civiles de vida siguen con SoftBrain (perfil civilian), no son tentaculos.
+ */
+function hiveDirectStep(npc, dt, world) {
+  if (!npc || !npc.container || npc.health <= 0 || npc.state === 'dead') return false;
+  if (npc.factionAnchorId == null) return false;
+  var collidables = (world && world.collidables) || [];
+  var player = world ? world.player : null;
+  try {
+    if (typeof hiveShouldReturnHomeWounded === 'function' && hiveShouldReturnHomeWounded(npc) &&
+        typeof hiveForceReturnHomeWounded === 'function') {
+      hiveForceReturnHomeWounded(npc);
+    }
+  } catch (eW) {}
+  if (!npc.order || npc.order.type === 'idle' || npc.order.type === 'combat') {
+    try { brainRequestOrder(npc); } catch (eO) {}
+  }
+  try {
+    if (typeof hiveEnforceFightAuthority === 'function') hiveEnforceFightAuthority(npc);
+  } catch (eA) {}
+  var mayFight = false;
+  try {
+    mayFight = !!(typeof hiveTentacleMayFight === 'function' && hiveTentacleMayFight(npc));
+  } catch (eMF) {}
+  if (mayFight) {
+    var focus = null;
+    try { focus = npc.selectFocus(player); } catch (eF) {}
+    var validFocus = !!(focus && (focus.kind === 'player' || focus.kind === 'npc' ||
+      focus.kind === 'base' || focus.kind === 'anchor'));
+    if (validFocus) {
+      var focusDist = 999;
+      try { focusDist = npc.container.position.distanceTo(focus.pos); } catch (eD) {}
+      var sense = {};
+      try {
+        if (typeof npc.senseThreat === 'function') sense = npc.senseThreat(player, collidables, dt) || {};
+      } catch (eS) {}
+      var ctxE = {
+        focusDist: focusDist,
+        baseFocus: (focus.kind === 'base' || focus.kind === 'anchor'),
+        mayFight: true
+      };
+      try {
+        if (typeof FPSAI !== 'undefined' && FPSAI.actions && FPSAI.actions.npc &&
+            typeof FPSAI.actions.npc.runNpcHiveIntention === 'function') {
+          FPSAI.actions.npc.runNpcHiveIntention(npc, 'EngageThreat',
+            { player: player, collidables: collidables, focus: focus, context: ctxE, sense: sense }, dt);
+          try { hiveSyncCombatEdge(npc); } catch (eSE) {}
+          return true;
+        }
+      } catch (eEng) {}
+    }
+    // Sin foco valido: la caza camina por tickNpcHiveOrder (rama hunt), pero
+    // el estado quedo en 'chasing' desde la asignacion y el tick se inhibe en
+    // estados de combate -> congelado a mitad de camino. Liberar a wandering.
+    try {
+      if (hiveIsCombatState(npc.state)) npc.state = 'wandering';
+    } catch (eFree) {}
+  }
+  var out = null;
+  try { out = tickNpcHiveOrder(npc, dt); } catch (eT) {}
+  if (!out) return false;
+  if (out.hold && npc.order && npc.order.type === 'rest') {
+    var sitHold = false;
+    try {
+      if (typeof updateNpcPresence === 'function') sitHold = !!updateNpcPresence(npc, player, dt);
+    } catch (eP) {}
+    if (sitHold) npc.input.forward = 0;
+  }
+  if (out.moved && npc.state === 'idle') npc.state = 'wandering';
+  if (out.hold && npc.order && npc.order.type === 'rest') npc.state = 'idle';
+  if (out.work && npc.state === 'idle') npc.state = 'wandering';
+  try {
+    if (typeof syncNpcGunAlert === 'function') syncNpcGunAlert(npc, 999, mayFight, mayFight);
+  } catch (eG) {}
+  try {
+    if (typeof tickNpcLocoColor === 'function') {
+      tickNpcLocoColor(npc, dt, mayFight ? 'chase' : (out.moved ? 'wander' : 'idle'));
+    }
+  } catch (eL) {}
+  try { hiveSyncCombatEdge(npc); } catch (eSE2) {}
+  return true;
+}
+
 function brainWhatNow(npc) {
   return brainRequestOrder(npc);
 }
@@ -1298,6 +1491,400 @@ function hiveClaimHomePos(brain, npc) {
  * Clamp pos to a disk around SoftBrain claim home (keeps hunt/work inside barrio).
  * @returns {object|null}
  */
+/**
+ * Punto de entrega de la casa: frente a la puerta y FUERA de la huella.
+ * La puerta misma esta pegada a la pared: apuntar a ella desde atras/side
+ * clavaba al obrero contra el muro sin poder cerrar la distancia.
+ */
+/**
+ * Caja de acopio de la casa: prop fisica fuera de la puerta donde la colmena
+ * deposita lo cosechado. Punto de entrega preferido (accesible y visible);
+ * niveles visibles segun stock (base siempre, apiladas a 8 / 20).
+ */
+function anchorLightDarkness() {
+  try {
+    if (typeof AMB !== 'undefined' && AMB && AMB.current) {
+      var a = Number(AMB.current.ambient);
+      if (isFinite(a)) return Math.max(0, Math.min(1, 1 - (a - 0.10) / 0.52));
+    }
+  } catch (e) {}
+  return 0;
+}
+
+function ensureAnchorLightLoop() {
+  if (_anchorLightLoopOn) return;
+  _anchorLightLoopOn = true;
+  function frame(ts) {
+    try {
+      var dark = anchorLightDarkness();
+      var lampMul = 0.25 + 0.75 * dark;
+      var tt = ts / 1000;
+      _anchorLights.forEach(function (e) {
+        if (!e.light) return;
+        if (e.kind === 'fire') {
+          var n = 0.82 + 0.18 * Math.sin(tt * 11 + e.phase) +
+            0.1 * Math.sin(tt * 23 + e.phase * 2.7);
+          e.light.intensity = e.base * (0.35 + 0.85 * dark) * Math.max(0.4, n);
+          if (e.flame) {
+            var sc = 0.9 + 0.18 * Math.sin(tt * 9 + e.phase);
+            e.flame.scale.set(sc, 0.9 + 0.22 * Math.sin(tt * 13 + e.phase), sc);
+          }
+        } else {
+          e.light.intensity = e.base * lampMul;
+        }
+      });
+    } catch (e) {}
+    if (_anchorLights.length && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(frame);
+    } else {
+      _anchorLightLoopOn = false;
+      _anchorLightLastTs = 0;
+    }
+  }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(frame);
+}
+
+/**
+ * Luz de la casa de reclamo segun faccion (como en la capital):
+ * red/peronia = farol de sodio, blue/chetos = LED frio, yellow/franja = fogata.
+ * Cuelga del mesh de la casa: muere con el ancla.
+ */
+function buildAnchorHouseLight(anchor) {
+  if (!anchor || !anchor.mesh || typeof THREE === 'undefined') return null;
+  try {
+    var mesh = anchor.mesh;
+    var fp = mesh.userData.footprint || { w: 6.4, d: 5.6, h: 4.4 };
+    var door = mesh.userData.doorAnchor || { x: -0.7, z: (fp.d / 2) - 0.1 };
+    var band = String(anchor.faction || '').toLowerCase();
+    var g = new THREE.Group();
+    g.name = 'AnchorHouseLight';
+    var lx = (door.x || 0) + 1.35;
+    var lz = (typeof door.z === 'number' ? door.z : fp.d / 2) + 0.55;
+    g.position.set(lx, 0, lz);
+    mesh.add(g);
+    function std(col, rough, metal, emissive, ei) {
+      return new THREE.MeshStandardMaterial({
+        color: col, roughness: rough != null ? rough : 0.85,
+        metalness: metal || 0,
+        emissive: emissive || 0x000000, emissiveIntensity: ei || 0
+      });
+    }
+    var entry = { anchor: anchor, light: null, base: 0, kind: 'lamp', phase: Math.random() * 100, flame: null };
+    if (band === 'yellow') {
+      var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.8, 10), std(0x6e4a2f, 0.85, 0.35));
+      barrel.position.y = 0.4;
+      barrel.castShadow = true;
+      g.add(barrel);
+      var flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 0.7, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0xff7a26, emissive: 0xff7a26, emissiveIntensity: 2.2,
+          transparent: true, opacity: 0.85, roughness: 0.6
+        }));
+      flame.position.y = 1.05;
+      g.add(flame);
+      entry.kind = 'fire';
+      entry.flame = flame;
+      entry.base = 1.3;
+      var liF = new THREE.PointLight(0xff8c3a, entry.base, 15, 1.3);
+      liF.position.set(0, 1.25, 0);
+      g.add(liF);
+      entry.light = liF;
+    } else if (band === 'blue') {
+      var poleB = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 4.6, 8), std(0x9aa4ae, 0.35, 0.7));
+      poleB.position.y = 2.3;
+      poleB.castShadow = true;
+      g.add(poleB);
+      var armB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.9), std(0x9aa4ae, 0.35, 0.7));
+      armB.position.set(0, 4.55, 0.4);
+      g.add(armB);
+      var headB = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.62), std(0xd6ecff, 0.3, 0.2, 0xd6ecff, 2.6));
+      headB.position.set(0, 4.5, 0.72);
+      g.add(headB);
+      entry.base = 1.5;
+      var liB = new THREE.PointLight(0xbfe0ff, entry.base, 18, 1.2);
+      liB.position.set(0, 4.4, 0.72);
+      g.add(liB);
+      entry.light = liB;
+    } else {
+      // red (y default): sodio calido de barrio.
+      var poleR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.8, 8), std(0x3a3f3a, 0.6, 0.5));
+      poleR.position.y = 1.9;
+      poleR.castShadow = true;
+      g.add(poleR);
+      var armR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.0), std(0x3a3f3a, 0.6, 0.5));
+      armR.position.set(0, 3.75, 0.42);
+      g.add(armR);
+      var headR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.13, 0.55), std(0xffb84d, 0.4, 0.1, 0xffb84d, 2.4));
+      headR.position.set(0, 3.68, 0.85);
+      g.add(headR);
+      entry.base = 1.6;
+      var liR = new THREE.PointLight(0xffb84d, entry.base, 17, 1.2);
+      liR.position.set(0, 3.55, 0.85);
+      g.add(liR);
+      entry.light = liR;
+    }
+    g.traverse(function (o) { if (o && o.isMesh) o.raycast = function () {}; });
+    _anchorLights.push(entry);
+    anchor.houseLight = entry;
+    ensureAnchorLightLoop();
+    return entry;
+  } catch (e) { return null; }
+}
+
+function buildAnchorDepositCrate(anchor) {
+  if (!anchor || !anchor.pos || typeof THREE === 'undefined' ||
+      typeof scene === 'undefined' || !scene) return null;
+  try {
+    var grp = new THREE.Group();
+    grp.name = 'AnchorDepositCrate';
+    var tex = null;
+    try {
+      if (typeof makePixelTextureFromGrid === 'function') {
+        tex = makePixelTextureFromGrid(
+          ['11111111', '23322332', '22233222', '11111111', '32222332', '22332222', '11111111', '22233221'],
+          { '1': '#4a2e19', '2': '#7a4e2b', '3': '#9e6b3d' },
+          'anchor-crate-wood');
+      }
+    } catch (eTex) { tex = null; }
+    function crateMesh(w, h, d, y) {
+      var m = null;
+      try {
+        if (typeof makeTexBox === 'function') m = makeTexBox(w, h, d, tex, 0.85);
+      } catch (eM) { m = null; }
+      if (!m) {
+        m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color: 0x7a4e2b, roughness: 0.85, flatShading: true }));
+      }
+      m.position.y = y;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      grp.add(m);
+      return m;
+    }
+    var tiers = [
+      crateMesh(1.15, 0.62, 0.85, 0.31),
+      crateMesh(1.0, 0.55, 0.75, 0.9),
+      crateMesh(0.8, 0.45, 0.6, 1.4)
+    ];
+    tiers[1].visible = false;
+    tiers[2].visible = false;
+    // Frente a la puerta, corrido a la derecha: no bloquea el paso de salida.
+    var fwd = { x: 0, z: 1 };
+    try {
+      if (anchor.mesh && anchor.mesh.getWorldDirection) {
+        var v = new THREE.Vector3();
+        anchor.mesh.getWorldDirection(v);
+        var l = Math.hypot(v.x, v.z) || 1;
+        fwd = { x: v.x / l, z: v.z / l };
+      }
+    } catch (eF) {}
+    var fp = (anchor.mesh && anchor.mesh.userData && anchor.mesh.userData.footprint) ||
+      { w: 6.4, d: 5.6 };
+    var sc = (anchor.mesh && anchor.mesh.scale && anchor.mesh.scale.x) || 0.92;
+    var frontDist = (fp.d * sc) / 2 + 1.5;
+    var cx = anchor.pos.x + fwd.x * frontDist + fwd.z * 2.1;
+    var cz = anchor.pos.z + fwd.z * frontDist - fwd.x * 2.1;
+    try {
+      var pushed = territoryPushOutOfHouse(anchor, cx, cz, 0.9);
+      cx = pushed.x; cz = pushed.z;
+    } catch (ePush) {}
+    grp.position.set(cx, 0, cz);
+    grp.rotation.y = Math.atan2(fwd.x, fwd.z);
+    scene.add(grp);
+    // Esfera de deposito visible solo en debug (?debugWork=1): no colisiona.
+    try {
+      if (HIVE_DEBUG_WORK && typeof THREE !== 'undefined') {
+        var zone = new THREE.Mesh(
+          new THREE.SphereGeometry(HIVE_DEPOSIT_R, 18, 10),
+          new THREE.MeshBasicMaterial({
+            color: 0x7dff8a, wireframe: true, transparent: true, opacity: 0.22, depthWrite: false
+          }));
+        zone.position.set(0, 0.6, 0);
+        zone.userData.noCollide = true;
+        zone.raycast = function () {};
+        grp.add(zone);
+      }
+    } catch (eZone) {}
+    try {
+      grp.updateMatrixWorld(true);
+      var base = tiers[0];
+      base.userData.solid = true;
+      base.isStatic = true;
+      base.userData.worldBoundingBox = new THREE.Box3().setFromObject(base, true);
+      if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(base) === -1) {
+        collidableObjects.push(base);
+      }
+    } catch (eCol) {}
+    anchor.depositCrate = { mesh: grp, pos: { x: cx, z: cz }, front: { x: fwd.x, z: fwd.z }, tiers: tiers };
+    return anchor.depositCrate;
+  } catch (e) {
+    if (HIVE_DEBUG_WORK) { try { console.warn('[crate] fallo al construir:', e); } catch (eDbgC) {} }
+    return null;
+  }
+}
+
+function refreshAnchorCrateVisual(anchor) {
+  try {
+    var dc = anchor && anchor.depositCrate;
+    if (!dc || !dc.tiers) return;
+    var st = anchor.stock || { wood: 0, stone: 0, metal: 0 };
+    var tot = (st.wood || 0) + (st.stone || 0) + (st.metal || 0);
+    dc.tiers[0].visible = true;
+    if (dc.tiers[1]) dc.tiers[1].visible = tot >= 8;
+    if (dc.tiers[2]) dc.tiers[2].visible = tot >= 20;
+  } catch (e) {}
+}
+
+/**
+ * El _home de los tentaculos apunta a la caja, no a la puerta: todo el
+ * trafico de regreso (alerta, herido, guardia, leash) va a la caja, que
+ * esta fuera de la huella. Nada de empujar contra la pared de la casa.
+ */
+function hiveRetargetHomeToCrate(npc) {
+  try {
+    if (!npc || npc.factionAnchorId == null) return;
+    var a = territoryAnchorById(npc.factionAnchorId);
+    var dc = a && a.depositCrate;
+    if (!dc || !dc.pos) return;
+    if (npc._home && typeof npc._home === 'object') {
+      npc._home.x = dc.pos.x;
+      npc._home.z = dc.pos.z;
+    }
+    if (npc._plazaHome && typeof npc._plazaHome === 'object') {
+      npc._plazaHome.x = dc.pos.x;
+      npc._plazaHome.z = dc.pos.z;
+    }
+  } catch (e) {}
+}
+
+/** El segmento XZ (mundo) cruza la huella expandida de la casa-ancla? */
+function hiveSegmentHitsHouse(anchor, x1, z1, x2, z2, pad) {
+  if (!anchor || anchor.kind !== 'house' || !anchor.mesh || typeof THREE === 'undefined') return false;
+  try {
+    var m = anchor.mesh;
+    m.updateMatrixWorld(true);
+    var a = m.worldToLocal(new THREE.Vector3(x1, 0, z1));
+    var b = m.worldToLocal(new THREE.Vector3(x2, 0, z2));
+    var fp = m.userData.footprint || { w: 6.4, d: 5.6 };
+    var sc = (m.scale && m.scale.x) || 1;
+    var hw = (fp.w * sc) / 2 + (pad != null ? pad : 0.9);
+    var hd = (fp.d * sc) / 2 + (pad != null ? pad : 0.9);
+    // Slab method segmento vs AABB local.
+    var dx = b.x - a.x, dz = b.z - a.z;
+    var tmin = 0, tmax = 1;
+    var axes = [
+      { o: a.x, d: dx, lo: -hw, hi: hw },
+      { o: a.z, d: dz, lo: -hd, hi: hd }
+    ];
+    for (var i = 0; i < axes.length; i++) {
+      var ax = axes[i];
+      if (Math.abs(ax.d) < 1e-9) {
+        if (ax.o < ax.lo || ax.o > ax.hi) return false;
+      } else {
+        var t1 = (ax.lo - ax.o) / ax.d;
+        var t2 = (ax.hi - ax.o) / ax.d;
+        if (t1 > t2) { var tt = t1; t1 = t2; t2 = tt; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return false;
+      }
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+/** Punto abierto frente a la casa (patio): paso intermedio cuando el regreso cruza la huella. */
+function hiveYardPoint(brain) {
+  try {
+    var anchor = brain && brain.anchor;
+    var dc = anchor && anchor.depositCrate;
+    if (dc && dc.pos) {
+      var fr = dc.front || { x: 0, z: 1 };
+      var fl = Math.hypot(fr.x, fr.z) || 1;
+      var pt = { x: dc.pos.x + (fr.x / fl) * 3.2, z: dc.pos.z + (fr.z / fl) * 3.2 };
+      if (typeof territoryPushOutOfHouse === 'function') {
+        var pushed = territoryPushOutOfHouse(anchor, pt.x, pt.z, 1.2);
+        pt.x = pushed.x; pt.z = pushed.z;
+      }
+      return { x: pt.x, y: 0, z: pt.z };
+    }
+  } catch (e) {}
+  return null;
+}
+
+function hiveDeliveryPoint(brain, npc) {
+  var ap = hiveClaimHomePos(brain, npc);
+  if (!ap) return null;
+  try {
+    var dc0 = brain && brain.anchor && brain.anchor.depositCrate;
+    if (dc0 && dc0.pos) {
+      // Centro de la caja: el deposito es una esfera grande a su alrededor
+      // (ver HIVE_DEPOSIT_R) — se llega desde cualquier lado y se deposita
+      // al entrar, sin tocar nunca el asset.
+      return { x: dc0.pos.x, y: 0, z: dc0.pos.z };
+    }
+  } catch (eDc0) {}
+  var anchor = brain && brain.anchor;
+  if (anchor && anchor.kind === 'house' && anchor.mesh) {
+    try {
+      var fwd = null;
+      if (typeof THREE !== 'undefined' && anchor.mesh.getWorldDirection) {
+        fwd = new THREE.Vector3();
+        anchor.mesh.getWorldDirection(fwd);
+      }
+      if (fwd && isFinite(fwd.x) && isFinite(fwd.z) && (fwd.x !== 0 || fwd.z !== 0)) {
+        var len = Math.hypot(fwd.x, fwd.z) || 1;
+        var pt = { x: ap.x + (fwd.x / len) * 4.0, z: ap.z + (fwd.z / len) * 4.0 };
+        if (typeof territoryPushOutOfHouse === 'function') {
+          var pushed = territoryPushOutOfHouse(anchor, pt.x, pt.z, 1.2);
+          pt.x = pushed.x; pt.z = pushed.z;
+        }
+        return { x: pt.x, y: 0, z: pt.z };
+      }
+    } catch (e) {}
+  }
+  return ap;
+}
+
+function hiveDeliverCarried(npc, brain, apNear) {
+  if (!npc || !brain || !brain.anchor || !npc._carried) return false;
+  var anchorSt = brain.anchor;
+  if (!anchorSt.stock) anchorSt.stock = { wood: 0, stone: 0, metal: 0 };
+  var parts = [];
+  Object.keys(npc._carried).forEach(function (tp) {
+    var amt = npc._carried[tp] || 0;
+    if (amt > 0) {
+      anchorSt.stock[tp] = (anchorSt.stock[tp] || 0) + amt;
+      parts.push('+' + amt + ' ' + tp);
+    }
+  });
+  npc._carried = null;
+  try { hivePersistStockSnapshot(); } catch (ePersist) {}
+  // Entregado: la orden de regreso cumplio — soltarla para que el cerebro
+  // reasigne trabajo en el proximo tick en vez de orbitar la caja.
+  if (npc.order && npc.order.type === 'returnHome') npc.order = null;
+  try { if (typeof detachNpcCarryVisual === 'function') detachNpcCarryVisual(npc); } catch (e) {}
+  try { refreshAnchorCrateVisual(anchorSt); } catch (eCrateRef) {}
+  if (parts.length && HIVE_DEBUG_WORK) {
+    try { console.warn('[work] entrega:', parts.join(' · '), 'stock:', JSON.stringify(anchorSt.stock)); } catch (eDbg) {}
+  }
+  if (parts.length) {
+    var nearPlayer = false;
+    try {
+      if (typeof player !== 'undefined' && player && player.container && apNear) {
+        nearPlayer = Math.hypot(player.container.position.x - apNear.x,
+          player.container.position.z - apNear.z) < 32;
+      }
+    } catch (eNear) {}
+    if (nearPlayer && typeof lvToast === 'function') {
+      lvToast('La colmena acopia en la casa: ' + parts.join(' · '));
+    }
+    return true;
+  }
+  return false;
+}
+
 function hiveClampToHome(brain, pos, maxR, npc) {
   if (!pos) return null;
   var ap = hiveClaimHomePos(brain, npc) || (brain && brain.anchor && brain.anchor.pos);
@@ -1819,7 +2406,7 @@ function pushMoodOrders(brain) {
 }
 
 /** Nearest harvestable resource node to SoftBrain claim home (xz), within maxDist. */
-function _hiveFindWorkNodeNearAnchor(brain, maxDist) {
+function _hiveFindWorkNodeNearAnchor(brain, maxDist, npcFor) {
   if (!brain || !brain.anchor) return null;
   if (typeof resourceNodes === 'undefined' || !resourceNodes || !resourceNodes.length) return null;
   var center = hiveClaimHomePos(brain, null);
@@ -1827,18 +2414,61 @@ function _hiveFindWorkNodeNearAnchor(brain, maxDist) {
   var maxD = maxDist != null ? maxDist : HIVE_WORK_SEEK;
   var ax = center.x;
   var az = center.z;
+  // Tile propio y mapa de duenos para puntuar (el botin es del territorio).
+  var ownTile = -1;
+  var owners = null;
+  var ownKey = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' }[brain.faction] || null;
+  try {
+    if (typeof quadrantTileIndexAt === 'function' && brain.anchor.pos) {
+      ownTile = quadrantTileIndexAt(brain.anchor.pos.x, brain.anchor.pos.z);
+    }
+    var qt = (typeof window !== 'undefined') ? window.LaGrietaQuadrantTiles : null;
+    if (qt && typeof qt.getTileOwners === 'function') owners = qt.getTileOwners();
+  } catch (eTileInfo) {}
   var best = null;
-  var bestD = maxD;
+  var bestBlack = null;
+  var bestScore = Infinity;
   for (var i = 0; i < resourceNodes.length; i++) {
     var node = resourceNodes[i];
     if (!node || node.isHarvested || node.visible === false || !node.position) continue;
     var d = Math.hypot(node.position.x - ax, node.position.z - az);
-    if (d < bestD) {
-      bestD = d;
-      best = node;
-    }
+    if (d > maxD) continue;
+    var score = d;
+    try {
+      if (typeof quadrantTileIndexAt === 'function') {
+        var nTile = quadrantTileIndexAt(node.position.x, node.position.z);
+        if (ownTile >= 0 && nTile !== ownTile) score += 25;
+        if (owners && nTile >= 0 && owners[nTile] && ownKey && owners[nTile] !== ownKey) score += 40;
+      }
+    } catch (eScore) {}
+    // Que otro obrero ya este yendo a este nodo: repartir frentes.
+    try {
+      if (typeof npcs !== 'undefined' && npcs) {
+        for (var oi = 0; oi < npcs.length; oi++) {
+          var on = npcs[oi];
+          if (!on || on._workMime || (on.order && on.order.type === 'work' && on.order.target === node)) {
+            if (on && (on._workMime && on._workMime.target === node)) { score += 8; }
+            else if (on && on.order && on.order.type === 'work' && on.order.target === node) { score += 8; }
+          }
+        }
+      }
+    } catch (eBusy) {}
+    // Nodo que este obrero no logro alcanzar: fuera de su busqueda (fallback
+    // solo si no hay ninguno sano ni expandiendo el radio).
+    try {
+      if (npcFor && npcFor._workFailed && npcFor._workFailed.node === node &&
+          npcFor._workFailed.until > hiveNowMs()) {
+        if (!bestBlack) bestBlack = node;
+        continue;
+      }
+    } catch (eFailScore) {}
+    if (score < bestScore) { bestScore = score; best = node; }
   }
-  return best;
+  if (!best && maxD < 30) {
+    var expanded = _hiveFindWorkNodeNearAnchor(brain, 30, npcFor);
+    if (expanded) return expanded;
+  }
+  return best || bestBlack;
 }
 
 function _hiveCanAssignWork(brain, now) {
@@ -1851,12 +2481,46 @@ function _hiveCanAssignWork(brain, now) {
 /** Patrol ring around SoftBrain claim home (casa/puerta). force=true rebuilds. */
 function _hiveEnsurePatrolWaypoints(brain, force) {
   if (!brain || !brain.anchor) return;
-  if (!force && brain.patrolWaypoints && brain.patrolWaypoints.length >= 5) return;
+  // Waypoints sobre los tiles reclamados por esta faccion (centro + esquina
+  // alternada): la patrulla cubre la propiedad real, no un aro fijo.
+  var sig = 'ring';
+  try {
+    var qt = (typeof window !== 'undefined') ? window.LaGrietaQuadrantTiles : null;
+    var owners = (qt && typeof qt.getTileOwners === 'function') ? qt.getTileOwners() : null;
+    var bandKey = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' }[brain.faction] || null;
+    if (owners && bandKey) {
+      sig = owners.map(function (o) { return o === bandKey ? '1' : '0'; }).join('');
+      if (!force && brain.patrolWaypoints && brain.patrolWaypoints.length >= 2 &&
+          brain._patrolSig === sig) return;
+      var sizeP = 160;
+      try {
+        var dP = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || null;
+        if (dP && dP.size) sizeP = dP.size;
+      } catch (eSizeP) {}
+      var cellP = sizeP / 4;
+      var wps = [];
+      for (var ti2 = 0; ti2 < 16; ti2++) {
+        if (owners[ti2] !== bandKey) continue;
+        var colP = ti2 % 4, rowP = Math.floor(ti2 / 4);
+        var cxP = -sizeP / 2 + (colP + 0.5) * cellP;
+        var czP = -sizeP / 2 + (rowP + 0.5) * cellP;
+        wps.push({ x: cxP, y: 0, z: czP });
+        var sgn = (wps.length % 2 === 0) ? 1 : -1;
+        wps.push({ x: cxP + sgn * cellP * 0.32, y: 0, z: czP + sgn * cellP * 0.32 });
+      }
+      if (wps.length >= 2) {
+        brain.patrolWaypoints = wps;
+        brain._patrolSig = sig;
+        return;
+      }
+    }
+  } catch (ePatrolTiles) {}
+  if (!force && brain.patrolWaypoints && brain.patrolWaypoints.length >= 5 &&
+      brain._patrolSig === sig) return;
   var center = hiveClaimHomePos(brain, null);
   if (!center) return;
   var ax = center.x;
   var az = center.z;
-  // Stay inside home ring (leave margin for rest/work)
   var rMax = Math.max(4.5, HIVE_HOME_RADIUS * 0.65);
   var r = Math.min(rMax, 5.2 + Math.random() * 1.2);
   var n = 6;
@@ -1871,6 +2535,7 @@ function _hiveEnsurePatrolWaypoints(brain, force) {
       z: az + Math.cos(a) * rr
     });
   }
+  brain._patrolSig = sig;
 }
 
 function _hiveShuffleArray(arr) {
@@ -1897,29 +2562,21 @@ function _hiveIsRangedTentacle(npc) {
  */
 function hiveEnsureHardRole(npc, brain) {
   if (!npc) return 'rest';
+  try {
+    if (brain && brain.memory && brain.memory.posture === 'rest') {
+      npc._hiveHardRole = 'rest';
+      return 'rest';
+    }
+  } catch (ePosture) {}
   if (_hiveIsRangedTentacle(npc)) {
     npc._hiveHardRole = 'patrol';
     return 'patrol';
   }
-  // Sticky patrol/work/rest — but allow promoting rest→work if a node appears and no worker
-  if (npc._hiveHardRole === 'work' || npc._hiveHardRole === 'patrol') {
-    return npc._hiveHardRole;
-  }
+  // Melee = obrero: todos cosechan si hay nodos al alcance (el stock finito
+  // del territorio es el botin). Descanso solo cuando no queda nada por juntar.
+  if (npc._hiveHardRole === 'work') return 'work';
   var node = brain ? _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK) : null;
-  var hasWorker = false;
-  var others = brain ? _hiveListTentacles(brain) : [];
-  for (var i = 0; i < others.length; i++) {
-    var o = others[i];
-    if (!o || o === npc) continue;
-    if (o._hiveHardRole === 'work') { hasWorker = true; break; }
-  }
-  if (npc._hiveHardRole === 'rest') {
-    if (node && !hasWorker) npc._hiveHardRole = 'work';
-    return npc._hiveHardRole;
-  }
-  // First assign
-  if (node && !hasWorker) npc._hiveHardRole = 'work';
-  else npc._hiveHardRole = 'rest';
+  npc._hiveHardRole = node ? 'work' : 'rest';
   return npc._hiveHardRole;
 }
 
@@ -1931,7 +2588,7 @@ function hiveAssignHardRole(npc, brain) {
   if (hiveIsHuntOrder(npc.order)) return npc.order || null;
 
   var type = hiveEnsureHardRole(npc, brain);
-  var node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK);
+  var node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, npc);
   if (type === 'work' && !node) {
     // Keep sticky work for later; sit as filler without permanent demotion thrash
     type = 'rest';
@@ -2012,6 +2669,262 @@ function hiveAssignHardRosterRoles(brain) {
   try {
     if (brain.memory) brain.memory.lastShuffleAt = hiveNowMs();
   } catch (e) {}
+}
+
+/**
+ * Orden manual desde la puerta de la casa: todos los melee de la colmena
+ * salen a cosechar ya (limpia mime/presencia y el blacklist de fallos).
+ */
+try {
+  if (HIVE_DEBUG_WORK && typeof window !== 'undefined') {
+    window.__hiveDebug = function () {
+      return factionAnchors.map(function (a) {
+        var br = null;
+        try { br = getFactionBrain(a.id); } catch (e) {}
+        return {
+          id: a.id, faction: a.faction, kind: a.kind, stock: a.stock,
+          crate: !!(a.depositCrate && a.depositCrate.pos),
+          cratePos: a.depositCrate ? a.depositCrate.pos : null,
+          tentacles: br ? _hiveListTentacles(br).map(function (n) {
+            return {
+              role: n._hiveHardRole, order: n.order && n.order.type,
+              carried: n._carried || null,
+              pos: n.container ? [n.container.position.x.toFixed(1), n.container.position.z.toFixed(1)] : null
+            };
+          }) : []
+        };
+      });
+    };
+  }
+} catch (eDbgExp) {}
+
+/**
+ * Posturas de la colmena desde la puerta de la casa:
+ * work (cosechar) / recall (todos a la caja) / defend (guardia+patrulla) /
+ * attack (asalto al rival mas cercano) / friendly (no pelear) / rest (descanso).
+ */
+function setHivePosture(anchor, mode) {
+  var brain = null;
+  try {
+    if (anchor && typeof getFactionBrainForAnchor === 'function') brain = getFactionBrainForAnchor(anchor);
+  } catch (e) {}
+  if (!brain || !brain.anchor) return { ok: false, sent: 0, total: 0, reason: 'no-brain' };
+  if (!brain.memory) brain.memory = {};
+  var tents = _hiveListTentacles(brain);
+  var sent = 0;
+  function cancelCivil(n) {
+    try { if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(n); } catch (e1) {}
+    try { if (typeof cancelNpcPresence === 'function') cancelNpcPresence(n); } catch (e2) {}
+  }
+  function wake(n) {
+    if (n.state === 'idle') n.state = 'wandering';
+  }
+  if (mode === 'work') {
+    brain.memory.posture = 'work';
+    brain.memory.friendlyUntil = 0;
+    var rw = sendHiveWorkersToWork(anchor);
+    return { ok: rw.sent > 0, sent: rw.sent, total: tents.length, reason: rw.sent ? null : 'sin-nodos' };
+  }
+  if (mode === 'recall') {
+    calmHouseLife();
+    brain.memory.posture = null;
+    brain.memory.friendlyUntil = 0;
+    brain.memory.warTargetRef = null;
+    if (brain.memory.posture === 'attack') brain.memory.posture = null;
+    brain.memory.warPlayerAggressor = false;
+    brain.memory.warUntil = 0;
+    hiveSetMood(brain, 'peace', false);
+    var delR = hiveDeliveryPoint(brain, null) || hiveClaimHomePos(brain, null);
+    tents.forEach(function (n) {
+      if (hiveIsWoundedHome(n)) return;
+      cancelCivil(n);
+      n.target = null;
+      if (hiveIsCombatState(n.state)) n.state = 'wandering';
+      assignHiveOrder(n, 'returnHome', {
+        target: delR, source: 'manual', until: hiveNowMs() + 25000
+      });
+      wake(n);
+      sent++;
+    });
+    return { ok: true, sent: sent, total: tents.length };
+  }
+  if (mode === 'defend') {
+    brain.memory.posture = 'defend';
+    brain.memory.friendlyUntil = 0;
+    brain.mood = 'combat';
+    brain.memory.moodChangedAt = hiveNowMs();
+    var delG = hiveDeliveryPoint(brain, null) || hiveClaimHomePos(brain, null);
+    tents.forEach(function (n) {
+      if (hiveIsWoundedHome(n)) return;
+      cancelCivil(n);
+      if (_hiveIsRangedTentacle(n)) {
+        try { brainRequestOrder(n); } catch (eR) {}
+        if (!(n.order && n.order.type === 'patrol')) {
+          assignHiveOrder(n, 'patrol', { target: delG, source: 'manual', until: null });
+        }
+      } else {
+        assignHiveOrder(n, 'guard', { target: delG, source: 'manual', until: null });
+      }
+      if (hiveIsCombatState(n.state) && !hiveIsHuntOrder(n.order)) n.state = 'wandering';
+      wake(n);
+      sent++;
+    });
+    return { ok: true, sent: sent, total: tents.length };
+  }
+  if (mode === 'attack') {
+    brain.memory.posture = 'attack';
+    brain.memory.friendlyUntil = 0;
+    var target = null;
+    var tpos = null;
+    try {
+      var ap0 = brain.anchor.pos;
+      var bestD = 60;
+      var list = (typeof npcs !== 'undefined' && npcs) ? npcs : [];
+      for (var i = 0; i < list.length; i++) {
+        var en = list[i];
+        if (!en || en.health <= 0 || en.state === 'dead' || !en.container) continue;
+        if (!en.faction || en.faction === brain.faction) continue;
+        var dd = Math.hypot(en.container.position.x - ap0.x, en.container.position.z - ap0.z);
+        if (dd < bestD) { bestD = dd; target = en; }
+      }
+      if (!target && typeof factionAnchors !== 'undefined' && factionAnchors) {
+        var bestA2 = null;
+        var bestAd2 = Infinity;
+        for (var j = 0; j < factionAnchors.length; j++) {
+          var oa = factionAnchors[j];
+          if (!oa || !oa.alive || !(oa.hp > 0) || oa.faction === brain.faction || !oa.pos) continue;
+          var da = Math.hypot(oa.pos.x - ap0.x, oa.pos.z - ap0.z);
+          if (da < bestAd2) { bestAd2 = da; bestA2 = oa; }
+        }
+        if (bestA2) {
+          target = {
+            faction: bestA2.faction, health: bestA2.hp, state: 'alive',
+            container: { position: bestA2.pos }, _anchorRef: bestA2
+          };
+        }
+      }
+    } catch (eAT) {}
+    if (!target) {
+      // Sin ancla rival: marchar al tile enemigo mas cercano de este sector.
+      try {
+        var qtA = (typeof window !== 'undefined') ? window.LaGrietaQuadrantTiles : null;
+        var ownersA = (qtA && typeof qtA.getTileOwners === 'function') ? qtA.getTileOwners() : null;
+        var ownKeyA = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' }[brain.faction] || null;
+        if (ownersA && ownKeyA) {
+          var sizeA = 160;
+          try {
+            var dA = (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.defs && LEVEL.defs['mundo-1']) || null;
+            if (dA && dA.size) sizeA = dA.size;
+          } catch (eSizeA) {}
+          var cellA = sizeA / 4;
+          var bestTileD = Infinity;
+          for (var ti3 = 0; ti3 < 16; ti3++) {
+            if (!ownersA[ti3] || ownersA[ti3] === ownKeyA) continue;
+            var tcx = -sizeA / 2 + ((ti3 % 4) + 0.5) * cellA;
+            var tcz = -sizeA / 2 + (Math.floor(ti3 / 4) + 0.5) * cellA;
+            var ddt = Math.hypot(tcx - ap0.x, tcz - ap0.z);
+            if (ddt < bestTileD) {
+              bestTileD = ddt;
+              target = {
+                faction: ownersA[ti3], health: 100, state: 'alive',
+                container: { position: { x: tcx, y: 0, z: tcz } }
+              };
+            }
+          }
+        }
+      } catch (eTileTarget) {}
+    }
+    if (!target) {
+      brain.memory.posture = null;
+      return { ok: false, sent: 0, total: tents.length, reason: 'sin-objetivos' };
+    }
+    try { tpos = hiveCopyPos(target.container.position); } catch (eTP) {}
+    hiveMobilizeRoster(brain, target, tpos);
+    return { ok: true, sent: tents.length, total: tents.length };
+  }
+  if (mode === 'friendly') {
+    brain.memory.posture = 'friendly';
+    brain.memory.friendlyUntil = hiveNowMs() + 180000;
+    brain.memory.warTargetRef = null;
+    brain.memory.warPlayerAggressor = false;
+    brain.memory.warUntil = 0;
+    hiveSetMood(brain, 'peace', false);
+    tents.forEach(function (n) {
+      n.target = null;
+      if (n.order && n.order.type === 'hunt') {
+        n.order = null;
+        try { brainRequestOrder(n); } catch (eF) {}
+      }
+      sent++;
+    });
+    return { ok: true, sent: sent, total: tents.length };
+  }
+  function calmHouseLife() {
+    try {
+      if (typeof npcs === 'undefined' || !npcs) return;
+      npcs.forEach(function (ln) {
+        if (!ln || !ln.territoryLife) return;
+        var mine = (anchor.spawnZoneId != null && ln.zoneSpawnId === anchor.spawnZoneId) ||
+          (ln._home && ln._home.refId === anchor.id);
+        if (!mine) return;
+        try { if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(ln); } catch (eL1) {}
+        try { if (ln._presence) ln._presence.workCd = 30; } catch (eL2) {}
+      });
+    } catch (eCalmLife) {}
+  }
+  if (mode === 'rest') {
+    calmHouseLife();
+    brain.memory.posture = 'rest';
+    brain.memory.friendlyUntil = 0;
+    hiveSetMood(brain, 'peace', false);
+    var delRest = hiveDeliveryPoint(brain, null) || hiveClaimHomePos(brain, null);
+    tents.forEach(function (n) {
+      if (hiveIsWoundedHome(n)) return;
+      cancelCivil(n);
+      n._hiveHardRole = 'rest';
+      var ang = (((n.eid || 1) * 1.7) % (Math.PI * 2));
+      var rp = { x: delRest.x + Math.sin(ang) * 2.9, z: delRest.z + Math.cos(ang) * 2.9 };
+      try {
+        var pushed = territoryPushOutOfHouse(brain.anchor, rp.x, rp.z, 1.1);
+        rp.x = pushed.x; rp.z = pushed.z;
+      } catch (eRP) {}
+      assignHiveOrder(n, 'rest', { target: { x: rp.x, y: 0, z: rp.z }, source: 'manual', until: null });
+      wake(n);
+      sent++;
+    });
+    return { ok: true, sent: sent, total: tents.length };
+  }
+  return { ok: false, sent: 0, total: tents.length, reason: 'modo-desconocido' };
+}
+
+function sendHiveWorkersToWork(anchor) {
+  if (!anchor) return { sent: 0, total: 0, reason: 'no-anchor' };
+  var brain = null;
+  try {
+    if (typeof getFactionBrainForAnchor === 'function') brain = getFactionBrainForAnchor(anchor);
+    else if (typeof getFactionBrain === 'function') brain = getFactionBrain(anchor.id);
+  } catch (e) {}
+  if (!brain || !brain.anchor) return { sent: 0, total: 0, reason: 'no-brain' };
+  if (!brain.memory) brain.memory = {};
+  brain.memory.manualWorkUntil = hiveNowMs() + 120000;
+  var tents = _hiveListTentacles(brain);
+  var sent = 0;
+  for (var i = 0; i < tents.length; i++) {
+    var n = tents[i];
+    if (!n || _hiveIsRangedTentacle(n)) continue;
+    if (hiveIsWoundedHome(n) || hiveIsCombatState(n.state)) continue;
+    try { if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(n); } catch (e1) {}
+    try { if (typeof cancelNpcPresence === 'function') cancelNpcPresence(n); } catch (e2) {}
+    n._workFailed = null;
+    n._hiveHardRole = 'work';
+    var node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, n);
+    if (node) {
+      assignHiveOrder(n, 'work', { target: node, source: 'manual', until: null });
+      if (n.state === 'idle') n.state = 'wandering';
+      sent++;
+    }
+  }
+  return { sent: sent, total: tents.length };
 }
 
 /** @deprecated name kept for call sites — now hard kit roles */
@@ -2133,6 +3046,11 @@ function hiveMobilizeRoster(brain, targetRef, pos) {
     brain.memory.warUntil && brain.memory.warUntil > now;
   brain.memory.warTargetRef = targetRef;
   brain.memory.warUntil = now + HIVE_WAR_MS;
+  try {
+    if (typeof player !== 'undefined' && player && targetRef === player) {
+      brain.memory.warPlayerAggressor = true;
+    }
+  } catch (eWP) {}
   var wp = null;
   try { wp = hiveCopyPos(pos) || (targetRef.container ? hiveCopyPos(targetRef.container.position) : null); } catch (e) {}
   if (wp) brain.memory.warPos = wp;
@@ -2142,12 +3060,23 @@ function hiveMobilizeRoster(brain, targetRef, pos) {
   if (sameWar) return true; // el tick de refuerzo mantiene al roster entero en hunt
   var p0 = wp;
   try { if (targetRef.container) p0 = hiveCopyPos(targetRef.container.position) || wp; } catch (e2) {}
+  // Radio de guerra hasta el objetivo: fijo en 34m la caza frenaba en el
+  // anillo y jamas alcanzaba una casa rival a 80m+ (bug del modo ataque).
+  var warRadius = HIVE_WAR_RADIUS;
+  try {
+    var homeW2 = hiveClaimHomePos(brain, null);
+    if (homeW2 && p0) {
+      var distGoal = Math.hypot(p0.x - homeW2.x, p0.z - homeW2.z);
+      warRadius = Math.max(HIVE_WAR_RADIUS, Math.min(240, distGoal + 8));
+    }
+  } catch (eWR) {}
+  brain.memory.warRadius = warRadius;
   var tents = _hiveListTentacles(brain);
   for (var i = 0; i < tents.length; i++) {
     var n = tents[i];
     if (hiveIsWoundedHome(n)) continue;
     try {
-      hiveAssignHunt(n, brain, { pos: p0, targetRef: targetRef, engage: true, force: true, clampR: HIVE_WAR_RADIUS });
+      hiveAssignHunt(n, brain, { pos: p0, targetRef: targetRef, engage: true, force: true, clampR: warRadius });
     } catch (eH) {}
   }
   return true;
@@ -2160,6 +3089,9 @@ function hiveMobilizeRoster(brain, targetRef, pos) {
  */
 function hiveScanWarTriggers(brain) {
   if (!brain || !brain.anchor || typeof npcs === 'undefined' || !npcs) return false;
+  try {
+    if (brain.memory && brain.memory.friendlyUntil && brain.memory.friendlyUntil > hiveNowMs()) return false;
+  } catch (eFS) {}
   var home = hiveClaimHomePos(brain, null);
   if (!home) return false;
   var pf = hivePlayerFactionKey();
@@ -2200,13 +3132,17 @@ function brainNotify(event) {
 
   var now = hiveNowMs();
   if (event.type === 'anchorDamaged') {
+    brain.memory.friendlyUntil = 0;
+    if (brain.memory.posture === 'friendly') brain.memory.posture = null;
     brain.memory.lastAnchorDamageAt = now;
     hiveMarkAlert(brain, event.pos || null);
     // La casa es de la faccion: dano concreto -> todo el roster defiende.
     var aRef = event.targetRef || event.attackerRef || event.attacker || null;
+    var aIsPlayer = false;
+    try { aIsPlayer = !!(typeof player !== 'undefined' && player && aRef === player); } catch (eAP) {}
     if (aRef && hiveRefIsEnemyNpc(brain, aRef)) {
       hiveMobilizeRoster(brain, aRef, event.pos || (aRef.container ? aRef.container.position : null));
-    } else if (aRef && hiveRefIsEnemyPlayer(brain, aRef)) {
+    } else if (aRef && (hiveRefIsEnemyPlayer(brain, aRef) || aIsPlayer)) {
       hiveMobilizeRoster(brain, aRef, event.pos || (aRef.container ? aRef.container.position : null));
     } else if (!aRef && event.attackerRef === undefined) {
       // atacante desconocido: como minimo, mood combat con guardia en casa
@@ -2217,16 +3153,22 @@ function brainNotify(event) {
     if (event.enemyAnchorPos) brain.memory.enemyAnchorPos = hiveCopyPos(event.enemyAnchorPos);
     hiveMarkAlert(brain, event.pos || null);
     var dRef = event.targetRef || event.attackerRef || null;
-    if (dRef && (hiveRefIsEnemyNpc(brain, dRef) || hiveRefIsEnemyPlayer(brain, dRef))) {
+    var dIsPlayer = false;
+    try { dIsPlayer = !!(typeof player !== 'undefined' && player && dRef === player); } catch (eDP) {}
+    if (dRef && (hiveRefIsEnemyNpc(brain, dRef) || hiveRefIsEnemyPlayer(brain, dRef) || dIsPlayer)) {
       hiveMobilizeRoster(brain, dRef, event.pos || null);
     }
   } else if (event.type === 'enemySeen') {
+    // Modo amistoso: los avistamientos simples no cazan (el dano concreto, force, si).
+    if (!event.force && brain.memory.friendlyUntil && brain.memory.friendlyUntil > now) return;
     hiveMarkAlert(brain, event.pos || null);
     var eRef = event.targetRef || null;
     // Dano concreto de un rival (force desde takeDamage) -> guerra total.
     // Vista comun de jugador sin dano previo sigue siendo hunt individual.
     var warVsNpc = !!(event.force && eRef && hiveRefIsEnemyNpc(brain, eRef));
-    var warVsPlayer = !!(event.force && eRef && hiveRefIsEnemyPlayer(brain, eRef));
+    var refIsPlayer = false;
+    try { refIsPlayer = !!(typeof player !== 'undefined' && player && eRef === player); } catch (eRP) {}
+    var warVsPlayer = !!(event.force && eRef && (hiveRefIsEnemyPlayer(brain, eRef) || refIsPlayer));
     if (event.npc && event.npc.factionAnchorId != null) {
       hiveAssignHunt(event.npc, brain, {
         pos: event.pos || null,
@@ -2277,7 +3219,23 @@ function hiveTickAlertDecay(brain) {
     var wtAlive = !!(wt && wt.health > 0 && wt.state !== 'dead');
     if (wtAlive && brain.memory.warUntil && brain.memory.warUntil > hiveNowMs()) return false;
     if (!wtAlive && brain.memory.warUntil && brain.memory.warUntil > hiveNowMs() && brain.memory.warTargetRef) return false;
+    // Objetivo-ancla pseudo: reflejar salud real del ancla rival.
+    try {
+      if (wt && wt._anchorRef) {
+        wt.health = wt._anchorRef.hp;
+        if (!(wt._anchorRef.alive && wt._anchorRef.hp > 0)) wt.state = 'dead';
+      }
+    } catch (eSyncW) {}
+    // Postura ataque sostenida: si el objetivo cayo/expiro, re-movilizar
+    // contra el siguiente rival en vez de volver a paz.
+    try {
+      if (brain.memory.posture === 'attack' && brain.anchor && typeof setHivePosture === 'function') {
+        var reAtk = setHivePosture(brain.anchor, 'attack');
+        if (reAtk && reAtk.ok) return false;
+      }
+    } catch (eReAtk) {}
     brain.memory.warTargetRef = null;
+    brain.memory.warPlayerAggressor = false;
     brain.memory.warUntil = 0;
     brain.memory.warPos = null;
     var tents = _hiveListTentacles(brain);
@@ -2395,6 +3353,14 @@ function tickNpcHiveOrder(npc, dt) {
   var px = npc.container.position.x;
   var pz = npc.container.position.z;
   var distA = Math.hypot(px - ap.x, pz - ap.z);
+  var deliveryPt = hiveDeliveryPoint(brain, npc) || ap;
+  var distDel = Math.hypot(px - deliveryPt.x, pz - deliveryPt.z);
+
+  // Entrega garantizada: pasar en radio del punto de entrega deposita la
+  // carga sin importar la orden vigente.
+  try {
+    if (distDel <= HIVE_DEPOSIT_R && npc._carried) hiveDeliverCarried(npc, brain, ap);
+  } catch (eDeliver) {}
 
   // Hunt — walk toward clamped lastThreat (never raw player pos past walls)
   if (o.type === 'hunt') {
@@ -2403,7 +3369,9 @@ function tickNpcHiveOrder(npc, dt) {
     var huntR = HIVE_HOME_RADIUS;
     try {
       if (brain.memory && brain.memory.warTargetRef &&
-          brain.memory.warUntil && brain.memory.warUntil > now) huntR = 34;
+          brain.memory.warUntil && brain.memory.warUntil > now) {
+        huntR = brain.memory.warRadius || 34;
+      }
     } catch (eWR) {}
     tp = hiveClampToHome(brain, tp, huntR, npc);
     if (!tp) {
@@ -2436,7 +3404,7 @@ function tickNpcHiveOrder(npc, dt) {
     out.work = true;
     var node = o.target;
     if (!node || node.isHarvested || node.visible === false) {
-      node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK);
+      node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, npc);
       o.target = node;
     }
     if (!node) {
@@ -2453,7 +3421,13 @@ function tickNpcHiveOrder(npc, dt) {
       } catch (e) { started = false; }
       o._mimeStarted = true;
       if (!started) {
-        assignHiveOrder(npc, 'rest', { target: ap, source: 'brain', until: null });
+        var restPt = null;
+        try { restPt = hiveYardPoint(brain); } catch (eRestPt) {}
+        if (!restPt && brain.anchor && typeof territoryPushOutOfHouse === 'function') {
+          var pushedRest = territoryPushOutOfHouse(brain.anchor, ap.x, ap.z, 1.2);
+          restPt = { x: pushedRest.x, y: 0, z: pushedRest.z };
+        }
+        assignHiveOrder(npc, 'rest', { target: restPt || ap, source: 'brain', until: null });
         out.hold = true;
         return out;
       }
@@ -2482,9 +3456,23 @@ function tickNpcHiveOrder(npc, dt) {
   }
 
   if (o.type === 'returnHome') {
-    if (distA > 3.0) {
+    if (distDel > HIVE_DEPOSIT_R) {
       _hiveStandBeforeMove();
-      if (typeof npc.moveTo === 'function') npc.moveTo(ap);
+      if (typeof npc.moveTo === 'function') {
+        // Si la casa esta en el medio: patio con steering (el directo empuja
+        // la esquina en loop). Sin obstaculo y cerca: directo a la caja.
+        var blockedByHouse = false;
+        try {
+          blockedByHouse = hiveSegmentHitsHouse(brain.anchor, px, pz, deliveryPt.x, deliveryPt.z, 0.9);
+        } catch (eSeg) {}
+        if (blockedByHouse) {
+          var yardPt = hiveYardPoint(brain);
+          if (yardPt) npc.moveTo(yardPt);
+          else npc.moveTo(deliveryPt);
+        } else {
+          npc.moveTo(deliveryPt, distDel <= 9 ? { direct: true } : null);
+        }
+      }
       out.moved = true;
       o._homeHoldT = 0;
     } else {
@@ -2513,18 +3501,20 @@ function tickNpcHiveOrder(npc, dt) {
   }
 
   if (o.type === 'guard') {
+    var gp = deliveryPt || ap;
+    var distG = Math.hypot(px - gp.x, pz - gp.z);
     var inner = 4.0;
     var outer = 8.0;
     var mid = (inner + outer) * 0.5;
-    if (distA > outer) {
+    if (distG > outer) {
       _hiveStandBeforeMove();
-      if (typeof npc.moveTo === 'function') npc.moveTo(ap);
+      if (typeof npc.moveTo === 'function') npc.moveTo(gp);
       out.moved = true;
-    } else if (distA < inner * 0.8) {
+    } else if (distG < inner * 0.8) {
       _hiveStandBeforeMove();
-      var ang = Math.atan2(px - ap.x, pz - ap.z);
+      var ang = Math.atan2(px - gp.x, pz - gp.z);
       if (typeof npc.moveTo === 'function') {
-        npc.moveTo({ x: ap.x + Math.sin(ang) * mid, y: 0, z: ap.z + Math.cos(ang) * mid });
+        npc.moveTo({ x: gp.x + Math.sin(ang) * mid, y: 0, z: gp.z + Math.cos(ang) * mid });
       }
       out.moved = true;
     } else {
@@ -2536,7 +3526,7 @@ function tickNpcHiveOrder(npc, dt) {
         npc.input.right = 0;
       } catch (e) {}
       try {
-        var faceOut = Math.atan2(px - ap.x, pz - ap.z);
+        var faceOut = Math.atan2(px - gp.x, pz - gp.z);
         var cur = npc.container.rotation.y;
         var diff = faceOut - cur;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -2615,6 +3605,25 @@ function updateFactionBrains(delta) {
       hiveForceReturnHomeWounded(wnpc);
     }
 
+    // Barrido de entrega: deposita aunque el perfil este en alerta lejos del tick Hive.
+    try {
+      var delPtAll = hiveDeliveryPoint(brain, null);
+      if (delPtAll) {
+        for (var dv = 0; dv < tentacles.length; dv++) {
+          var dn = tentacles[dv];
+          if (!dn || !dn._carried || !dn.container) continue;
+          var ddx = dn.container.position.x - delPtAll.x;
+          var ddz = dn.container.position.z - delPtAll.z;
+          hiveRetargetHomeToCrate(dn);
+          var distSweep = Math.sqrt(ddx * ddx + ddz * ddz);
+          if (HIVE_DEBUG_WORK) {
+            try { console.warn('[work] sweep dist:', distSweep.toFixed(2), 'carried:', JSON.stringify(dn._carried)); } catch (eDbgS) {}
+          }
+          if (distSweep <= HIVE_DEPOSIT_R) hiveDeliverCarried(dn, brain, delPtAll);
+        }
+      }
+    } catch (eSweep) {}
+
     // Paso C: rare emergency yank past SoftBrain home (not continuous 12 m leash)
     for (var lh = 0; lh < tentacles.length; lh++) {
       hiveLeashIfPeaceOutside(tentacles[lh]);
@@ -2643,7 +3652,8 @@ function updateFactionBrains(delta) {
             try { rp = rn.container ? hiveCopyPos(wt2.container.position) : null; } catch (eRP) {}
             hiveAssignHunt(rn, brain, {
               pos: rp || brain.memory.warPos || null,
-              targetRef: wt2, engage: true, force: true, clampR: HIVE_WAR_RADIUS
+              targetRef: wt2, engage: true, force: true,
+              clampR: brain.memory.warRadius || HIVE_WAR_RADIUS
             });
           }
           brain.memory.warUntil = hiveNowMs() + HIVE_WAR_MS;
@@ -2668,12 +3678,13 @@ function updateFactionBrains(delta) {
         continue;
       }
       var want = hiveEnsureHardRole(npc, brain);
-      // Sticky work sitting as rest filler is OK — not a mismatch thrash
-      if (npc._hiveHardRole === 'work' && o && o.type === 'rest' &&
-          !_hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK)) {
-        continue;
+      // Sticky work sentado = descanso: solo tolerable SIN nodo disponible.
+      // Con nodo, reasignar (el mime puede haber fallado al arrancar una vez
+      // y la orden de descanso no expira nunca -> quedaba varado).
+      if (npc._hiveHardRole === 'work' && o && o.type === 'rest') {
+        if (!_hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, npc)) continue;
       }
-      if (!o || (o.type !== want && !(npc._hiveHardRole === 'work' && o.type === 'rest'))) {
+      if (!o || o.type !== want) {
         needsAssign = true;
       }
     }

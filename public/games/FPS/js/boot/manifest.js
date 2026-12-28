@@ -6,18 +6,18 @@
   var V = {
     config: 6, identity: 18, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, icons: 4,
     systems: 47, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
-    characterBase: 3, player: 6, npcs: 2,
-    inventory: 22, entities: 29, build: 39, containers: 14, zones: 11, tech: 14,
-    menu: 26, wallet: 3, dialog: 31, controls: 24, loop: 36, audio: 12,
+    characterBase: 3, player: 6, npcs: 15,
+    inventory: 22, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
+    menu: 26, wallet: 3, dialog: 37, controls: 24, loop: 36, audio: 12,
     serialize: 7, ui: 30, marketUi: 3, hud: 5, ambience: 8, levels: 52, cloudSave: 4, boot: 11,
-    gov: 22, market: 3, house: 9, office: 4, lore: 8, territory: 17,
+    gov: 23, market: 3, house: 9, office: 4, lore: 8, territory: 37,
     leaderPortraits: 1,
     playground: 35, tutorial: 10, lab: 31,
     net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 10, map: 20,
-    aiSoft: 10, aiAlert: 1, aiCombat: 1, aiPerception: 1, aiContext: 18, aiMotives: 7, aiIntentions: 9, aiFeedback: 3, aiPois: 4, aiRuntime: 1,
-    aiFaunaActions: 1, aiFaunaProfile: 2, aiNpcActions: 19, aiNpcLabProfile: 5, aiNpcHostileProfile: 5, aiNpcHiveProfile: 4, aiNpcCivilianProfile: 12,
-    places: 1, territoryClient: 6, tiles: 7, host: 77, authoring: 3, quadrantPresence: 2, capitalDressing: 1
+    aiSoft: 10, aiAlert: 1, aiCombat: 1, aiPerception: 1, aiContext: 18, aiMotives: 7, aiIntentions: 10, aiFeedback: 3, aiPois: 4, aiRuntime: 1,
+    aiFaunaActions: 1, aiFaunaProfile: 2, aiNpcActions: 20, aiNpcLabProfile: 5, aiNpcHostileProfile: 5, aiNpcHiveProfile: 6, aiNpcCivilianProfile: 12,
+    places: 1, territoryClient: 6, tiles: 11, host: 79, authoring: 3, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }

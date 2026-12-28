@@ -2911,6 +2911,15 @@
             z: (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3,
             quadrantId: state.quadrantId
           });
+          // Lugar canonico = punto estrategico: garantiza los 3 recursos cerca
+          // (en capitales no: sin recursos, solo naturaleza/decoracion).
+          try {
+            if (typeof ensureStrategicResourceRing === 'function' && !isCapitalSector) {
+              ensureStrategicResourceRing(
+                (typeof hubX === 'number' && isFinite(hubX) ? hubX : cx) + 9,
+                (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3);
+            }
+          } catch (eRing) {}
         }
       }
     } catch (eMonument) {}

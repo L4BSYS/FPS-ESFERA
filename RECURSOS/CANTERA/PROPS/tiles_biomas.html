@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiles de biomas — La Grieta</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1a2028;color:#e8e4d8;font:13px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+button{background:#101610;color:inherit;border:1px solid #567;padding:6px 10px;cursor:pointer}
+button:focus-visible{outline:2px solid #d9b45a}
+#info{position:fixed;top:10px;left:12px;line-height:1.5;text-shadow:0 1px 2px #000}
+</style>
+</head>
+<body>
+<div id="info">Arrastrá para mover, rueda para zoom</div>
+<div id="ui"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+// ====== TileKit: copiar este bloque al juego ======
+var TileKit = (function () {
+  var RES = 16, VARIANTS = 4;
+
+  // color y accent salen de TILE_TYPES
+  var T = {
+    pampa:     {label:'Pampa',     biome:'pastizal',  color:0x7d9a52, accent:0x5f8a3f, step:'dirt',  layers:[['tuft',150],['flower',5]]},
+    litoral:   {label:'Litoral',   biome:'humedal',   color:0x4f8f6a, accent:0x2f7a55, step:'mud',   layers:[['puddle',3],['tuft',100],['leaf',20]]},
+    monte:     {label:'Monte',     biome:'espinal',   color:0x9a8b52, accent:0x7a6a32, step:'dirt',  layers:[['pebble',20],['tuft',45],['twig',14]]},
+    sierras:   {label:'Sierras',   biome:'sierra',    color:0x7c7f86, accent:0xb0b4ba, step:'stone'},
+    patagonia: {label:'Patagonia', biome:'estepa',    color:0x8a8f7a, accent:0xc9c1a0, step:'gravel',layers:[['pebble',60],['tuft',35]]},
+    puna:      {label:'Puna',      biome:'altiplano', color:0xa8794f, accent:0xd1a36a, step:'gravel',layers:[['crack',9],['pebble',25]]},
+    delta:     {label:'Delta',     biome:'humedal',   color:0x3f7f86, accent:0x6fb7bd, step:'water'},
+    conurbano: {label:'Conurbano', biome:'urbano',    color:0x6f6f73, accent:0x9a9aa0, step:'stone'},
+    capital:   {label:'Capital',   biome:'urbano',    color:0x8a7a5f, accent:0xd9b45a, step:'stone'},
+    selva:     {label:'Selva',     biome:'selva',     color:0x2f6b35, accent:0x4f9a55, step:'dirt',  layers:[['leaf',110],['twig',8]]},
+    chaco:     {label:'Chaco',     biome:'chaqueno',  color:0x8a7a45, accent:0x6b5f33, step:'dirt',  layers:[['crack',7],['twig',28],['tuft',25]]},
+    andes:     {label:'Cordillera',biome:'cordillera',color:0x7c7f86, accent:0xe8ecf2, step:'snow',  layers:[['snow',7],['pebble',25],['crack',3]]},
+    malvinas:  {label:'Malvinas',  biome:'oceanica',  color:0x6b7a5e, accent:0x8a9a7a, step:'dirt',  layers:[['tuft',110],['pebble',18],['puddle',2]]}
+  };
+
+  function css(c,f){
+    var v=[c>>16&255,c>>8&255,c&255].map(function(n){return Math.round(f<0?n*(1+f):n+(255-n)*f);});
+    return 'rgb('+v.join(',')+')';
+  }
+  // ====== Mismo formato que los props: grid + palette ======
+  // - base  1 sombra  3 luz  k contorno  a/A acento  w/W agua  s/S nieve  y flor
+  var GRIDS = {
+    pampa:['--1-----------1-','-3----a-----3---','-3a---a-----3a--','-1a--1------1---','-----------a----','--------3--aA---','---1----3a-1----','-----------------','a-------1-------','aA---3-------1--','-1---3a---------','------1----3----','----------a3----','--3-------a1----','--3a---1--------','--1---------a---'],
+    litoral:['11------------11','1--a--------3---','---a--1-----3a--','---1-------11---','------kkk-------','--3--kwwwk---a--','--3a-kwWwwk--a--','--1--kkwwwk--1--','------1kkk1-----','-a----111-------','-a-------3---a--','-1--11---3a--aA-','----1----1----1-','--------------11','--3----a--------','11a----1------11'],
+    monte:['----------------','--kk-------1----','-k33k-----a-----','-k11k----a------','--kk----a-------','-------1--------','--------------a-','a-1-------1--a--','-a----------a---','--a-----kk------','---a---k3-k-----','--------kk1--1--','----1-----------','-3--------------','-3a----a----3---','-1-----1----1---'],
+    sierras:['333k-------k3333','3--1k-----k3----','----1k----k-----','-----1kkkk1-----','------k333k-----','1----k3---1k----','k1---k----11k---','3kkkk1---111kkkk','33--k111111k33--','----k11111k3----','-----kkkkk3-----','-----k3333k-----','----k3----1k----','kkkk3------1kkkk','333k1------k1333','11k11------k1111'],
+    patagonia:['----------------','-kk-------aa----','k3Ak-----a------','k11k--------kk--','-kk--------k3-k-','-----aA----k11k-','----a-------kk--','--------1-------','---kk-----------','--k3Ak-------a--','--k11k------aa--','---kk----1------','----------kk----','-a-------k3-k---','aa--------kk----','-------A--------'],
+    puna:['----1k------3---','----1k----------','-----1k---------','-----1kk------33','------1-kk------','kk---1----kkk---','11kkk1-------kkk','----1k-------111','----1k----------','---1k-----aa----','---1k----aAAa---','--1k------aa----','kk1k------------','11-1kk-------kkk','------kk---kk111','-------1kkk1----'],
+    delta:['----------------','--333-----------','-3---3----------','--------11------','----------------','---------333----','11------3---3---','----------------','----aa----------','---aAAa------11-','----aa----------','----------------','-------333------','------3---3-----','-11-------------','-------------333'],
+    conurbano:['----1-----------','-3---------1----','--------3-------','------1-------3-','aaaa--------aaaa','---------1------','--1-------------','-------3----1---','-----------k----','---1------k-----','---------k------','-3-------k-1----','--------k-----3-','----1---k-------','-------k--------','----------3---1-'],
+    capital:['kkkkkkkkkkkkkkkk','k333333kk333333k','k3----1kk3----1k','k3----1kk3----1k','k3----1kk3----1k','k111111kk111111k','kkkkkkkkkkkkkkkk','kkkkkkkkkkkkkkkk','333kk333333kk333','--1kk3----1kk3--','--1kk3----1kk3--','--1kk3----1kk3--','111kk111111kk111','kkkkkkkkkkkkkkkk','k-1k-1k-1k-1k-1k','kkkkkkkkkkkkkkkk'],
+    selva:['11aa----11---aa-','1aAAa--kk1--aAAa','-aaAa-1aak---aaa','--kk1-aAAak-----','----k-1aaak--11-','-aa----kkk--aa--','aAAa--------aAa-','1aaak--11----aak','-kkk--aa1-----k-','-----aAAa--kk---','11----aaak-aak--','1aa----kk1aAAak-','aAAa------1aaak-','1aaak-------kk--','-kkk---aa-------','------aAAa---11-'],
+    chaco:['------k---------','------k-----a---','-----k-----a----','----k-----a-----','kkkk----aaa-----','----kk----------','------k------kkk','------k---kkk---','------kkkk------','-----k----------','a----k------a---','-a--k-------a---','--kkk------a----','kk---kk---------','-------k-----kkk','------k---------'],
+    andes:['SSSs-------sSSSS','SSs----------sSS','s------kk------s','------k33k------','-----k3311k-----','------kkkk------','----------------','--ss------------','-sSSss-------kk-','sSSSSSs-----k3-k','-ssSSs-------kk-','---ss-----------','----------------','--kk------ss---s','s-------sSSSs-sS','SSs------sSSsSSS'],
+    malvinas:['-3---1----3-----','-3a--a----3a--1-','-1a--------1----','-----kk---------','----k33k----3---','-3--k11k----3a--','-3a--kk-----1---','-1----------a---','-------3--------','--1----3a----kk-','-------1----k3-k','---a---------kk-','--aA------------','---1----3-------','--------3a---a--','-kk-----1----a--']
+  };
+  var STAMPS = {
+    roca:['.kkk..','k33-k.','k--11k','.kkkk.'],
+    mata:['a...a.','.a.aA.','.aAa..','..1...'],
+    flor:['.y....','yay...','.y..y.','.1..a.'],
+    charco:['.kkkk.','kwWwwk','kwwwWk','.kkkk.'],
+    grieta:['k.....','.kk...','...k..','....kk'],
+    hoja:['..aA..','.aAak.','aaak..','kkk...'],
+    nieve:['.sSS..','sSSSS.','sSSSss','.sss..'],
+    rama:['.....a','a..aa.','.aa...','...a..']
+  };
+  // Sellos que distinguen las variantes 1, 2 y 3
+  var EXTRA = {
+    pampa:['flor','mata','roca'], litoral:['hoja','charco','mata'], monte:['roca','rama','mata'],
+    sierras:['roca','grieta','mata'], patagonia:['roca','mata','grieta'], puna:['roca','grieta','mata'],
+    delta:['hoja','hoja','mata'], conurbano:['grieta','roca','charco'], capital:['grieta','mata','hoja'],
+    selva:['flor','hoja','rama'], chaco:['rama','mata','roca'], andes:['nieve','roca','nieve'],
+    malvinas:['charco','roca','flor']
+  };
+
+  function palette(d){
+    return {'-':css(d.color,0),'1':css(d.color,-0.18),'3':css(d.color,0.18),k:css(d.color,-0.45),
+      a:css(d.accent,0),A:css(d.accent,0.3),w:'#3d6f7a',W:'#8fc4c8',s:'#c3ccd8',S:'#f2f5f8',y:'#f0c430'};
+  }
+
+  function paint(type,variant){
+    var grid=GRIDS[type].slice(0,16).map(function(r){return (r+'----------------').slice(0,16).split('');});
+    if(variant){
+      var stamp=STAMPS[EXTRA[type][variant-1]], ox=[3,7,5][variant-1], oy=[8,3,6][variant-1];
+      // siempre lejos del borde: las 4 variantes empalman entre sí
+      stamp.forEach(function(r,y){r.split('').forEach(function(ch,x){if(ch!=='.')grid[oy+y][ox+x]=ch;});});
+    }
+    var c=document.createElement('canvas');c.width=c.height=RES;
+    var ctx=c.getContext('2d'),pal=palette(T[type]);
+    grid.forEach(function(r,y){r.forEach(function(ch,x){ctx.fillStyle=pal[ch];ctx.fillRect(x,y,1,1);});});
+    return c;
+  }
+
+  var cache={};
+  function texture(type,variant){
+    var key=type+variant;
+    if(cache[key])return cache[key];
+    var t=new THREE.CanvasTexture(paint(type,variant));
+    t.magFilter=THREE.NearestFilter;                 // pixel art de cerca
+    t.minFilter=THREE.NearestMipmapLinearFilter;     // nítido, con poco parpadeo
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=4;
+    return (cache[key]=t);
+  }
+
+  var mats={};
+  function material(type,variant){
+    var key=type+variant;
+    if(mats[key])return mats[key];
+    var m=new THREE.MeshStandardMaterial({map:texture(type,variant),roughness:type==='delta'?0.5:0.9,metalness:0});
+    // Manchas grandes en coordenadas de mundo para disimular la repetición
+    m.onBeforeCompile=function(s){
+      s.vertexShader='varying vec2 vW;\n'+s.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nvec4 wp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nvW=(modelMatrix*wp).xz;');
+      s.fragmentShader='varying vec2 vW;\n'+s.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb*=1.0+0.07*sin(vW.x*0.31+sin(vW.y*0.17)*2.0)*sin(vW.y*0.27);');
+    };
+    return (mats[key]=m);
+  }
+
+  // Terreno: un InstancedMesh por variante (máx. 4 draw calls por bioma usado)
+  // map[z][x] = id de tipo
+  function createTerrain(map,size){
+    size=size||2;
+    var group=new THREE.Group(),buckets={};
+    var geo=new THREE.PlaneGeometry(size,size);geo.rotateX(-Math.PI/2);
+    map.forEach(function(row,z){row.forEach(function(type,x){
+      if(!T[type])type='pampa';
+      var h=(Math.imul(x,73856093)^Math.imul(z,19349663))>>>0;
+      var v=(h>>>7)%VARIANTS,k=type+'|'+v;
+      (buckets[k]=buckets[k]||[]).push([(x+0.5)*size,(z+0.5)*size]);
+    });});
+    var mx=new THREE.Matrix4();
+    Object.keys(buckets).forEach(function(k){
+      var p=k.split('|'),list=buckets[k];
+      var mesh=new THREE.InstancedMesh(geo,material(p[0],+p[1]),list.length);
+      list.forEach(function(q,i){mesh.setMatrixAt(i,mx.makeTranslation(q[0],0,q[1]));});
+      mesh.userData={tileType:p[0],biome:T[p[0]].biome,footstepSurface:T[p[0]].step};
+      group.add(mesh);
+    });
+    return group;
+  }
+
+  return {TYPES:T,texture:texture,material:material,createTerrain:createTerrain};
+})();
+
+// ====== Visor (no hace falta en el juego) ======
+var renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(renderer.domElement);
+var scene=new THREE.Scene();scene.background=new THREE.Color(0x1a2028);
+var camera=new THREE.PerspectiveCamera(50,1,0.1,400);
+scene.add(new THREE.HemisphereLight(0xddeeff,0x554433,0.85));
+var sun=new THREE.DirectionalLight(0xfff2dd,0.45);sun.position.set(5,10,4);scene.add(sun);
+
+var ids=Object.keys(TileKit.TYPES),world=null,target=new THREE.Vector3(),dist=40;
+var info=document.getElementById('info');
+function show(id){
+  if(world){scene.remove(world);world.children.forEach(function(m){m.dispose();});world.children[0].geometry.dispose();}
+  var map=[],N=id?10:20;
+  for(var z=0;z<N;z++){map.push([]);for(var x=0;x<N;x++){
+    // mapa completo: bandas de biomas con bordes irregulares
+    var col=Math.max(0,Math.min(3,Math.floor((x+Math.sin(z*0.9))/5)));
+    var row=Math.max(0,Math.min(3,Math.floor((z+Math.sin(x*0.7))/5)));
+    map[z].push(id||ids[(row*4+col)%ids.length]);
+  }}
+  world=TileKit.createTerrain(map,2);scene.add(world);
+  target.set(N,0,N);dist=id?18:46;
+  var d=id&&TileKit.TYPES[id];
+  info.textContent=d?d.label+' · bioma '+d.biome+' · pisada: '+d.step:'Mapa con los 13 tipos. Arrastrá para mover, rueda para zoom';
+}
+[''].concat(ids).forEach(function(id){
+  var b=document.createElement('button');b.textContent=id?TileKit.TYPES[id].label:'Mapa completo';
+  b.onclick=function(){show(id);};document.getElementById('ui').appendChild(b);
+});
+var drag=null,el=renderer.domElement;
+el.onpointerdown=function(e){drag=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId);};
+el.onpointerup=el.onpointercancel=function(){drag=null;};
+el.onpointermove=function(e){if(!drag)return;var k=dist/700;target.x-=(e.clientX-drag[0])*k;target.z-=(e.clientY-drag[1])*k;drag=[e.clientX,e.clientY];};
+el.onwheel=function(e){dist=Math.max(5,Math.min(90,dist*(e.deltaY>0?1.1:0.9)));};
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();show('');
+(function loop(){
+  requestAnimationFrame(loop);
+  camera.position.set(target.x,dist*0.8,target.z+dist*0.65);camera.lookAt(target);
+  renderer.render(scene,camera);
+})();
+</script>
+</body>
+</html>

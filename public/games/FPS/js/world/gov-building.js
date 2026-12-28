@@ -662,6 +662,7 @@
     var hops = 0;
     while (node && hops < 12) {
       var ud = node.userData || {};
+      if (ud.strategicResource) return true;
       if (ud.govPlazaShowcase || ud.govCapitalDecor || ud.govCapitalFloor || ud.isFloorPatch) return true;
       if (ud.urbanMarket || ud.kind === 'urbanMarket') return true;
       if (ud.urbanHouse || ud.kind === 'urbanHouse') return true;

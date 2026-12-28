@@ -542,6 +542,132 @@
   function runAction(action) {
     if (!action) return;
     try {
+      if (String(action).indexOf('housePosture:') === 0) {
+        var modeP = String(action).split(':')[1];
+        try {
+          if (typeof player !== 'undefined' && player && player.container &&
+              typeof factionAnchors !== 'undefined' && factionAnchors &&
+              typeof setHivePosture === 'function') {
+            var px3 = player.container.position.x, pz3 = player.container.position.z;
+            var bestAP = null, bestAdp = 7;
+            for (var aip = 0; aip < factionAnchors.length; aip++) {
+              var ancp = factionAnchors[aip];
+              if (!ancp || !ancp.alive || !ancp.pos) continue;
+              var ddp = Math.hypot(ancp.pos.x - px3, ancp.pos.z - pz3);
+              if (ddp < bestAdp) { bestAdp = ddp; bestAP = ancp; }
+            }
+            if (!bestAP) {
+              if (typeof lvToast === 'function') lvToast('No hay casa cerca');
+            } else {
+              var pBandP = null;
+              try { pBandP = player.faction || null; } catch (ePp) {}
+              var bandToKeyP = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' };
+              var aKeyP = bandToKeyP[String(bestAP.faction || '').toLowerCase()] || bestAP.faction;
+              var pKeyP = bandToKeyP[String(pBandP || '').toLowerCase()] || pBandP;
+              if (pKeyP && aKeyP && pKeyP !== aKeyP) {
+                if (typeof lvToast === 'function') lvToast('Esa casa es de otra facción');
+              } else {
+                var resP = setHivePosture(bestAP, modeP);
+                if (resP && resP.ok) {
+                  var namesP = {
+                    work: 'La colmena sale a cosechar', defend: 'Defensa activa: guardia y patrulla',
+                    attack: '¡A atacar al rival!', friendly: 'Modo amistoso: sin peleas',
+                    rest: 'La colmena descansa en la casa', recall: 'Todos a la caja'
+                  };
+                  if (typeof lvToast === 'function') {
+                    lvToast((namesP[modeP] || 'Orden recibida') + ' (' + (resP.sent || 0) + ')');
+                  }
+                } else if (typeof lvToast === 'function') {
+                  lvToast(resP && resP.reason === 'sin-objetivos' ? 'Sin objetivos al alcance' :
+                    (modeP === 'work' ? 'Sin nodos al alcance de la casa' : 'La colmena no responde'));
+                }
+              }
+            }
+          }
+        } catch (ePosture) {}
+        return;
+      }
+      if (action === 'houseSendWorkers') {
+        try {
+          if (typeof player !== 'undefined' && player && player.container &&
+              typeof factionAnchors !== 'undefined' && factionAnchors &&
+              typeof sendHiveWorkersToWork === 'function') {
+            var px2 = player.container.position.x, pz2 = player.container.position.z;
+            var bestAw = null, bestAdw = 7;
+            for (var aiw = 0; aiw < factionAnchors.length; aiw++) {
+              var ancw = factionAnchors[aiw];
+              if (!ancw || !ancw.alive || !ancw.pos) continue;
+              var ddw = Math.hypot(ancw.pos.x - px2, ancw.pos.z - pz2);
+              if (ddw < bestAdw) { bestAdw = ddw; bestAw = ancw; }
+            }
+            if (!bestAw) {
+              if (typeof lvToast === 'function') lvToast('No hay casa cerca');
+            } else {
+              var pBandW = null;
+              try { pBandW = player.faction || null; } catch (ePw) {}
+              var bandToKeyW = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' };
+              var aKeyW = bandToKeyW[String(bestAw.faction || '').toLowerCase()] || bestAw.faction;
+              var pKeyW = bandToKeyW[String(pBandW || '').toLowerCase()] || pBandW;
+              if (pKeyW && aKeyW && pKeyW !== aKeyW) {
+                if (typeof lvToast === 'function') lvToast('Esa casa es de otra facción');
+              } else {
+                var resW = sendHiveWorkersToWork(bestAw);
+                if (resW && resW.sent > 0) {
+                  if (typeof lvToast === 'function') lvToast('La colmena sale a cosechar (' + resW.sent + ' obreros)');
+                } else if (typeof lvToast === 'function') {
+                  lvToast('Sin nodos al alcance de la casa');
+                }
+              }
+            }
+          }
+        } catch (eSend) {}
+        return;
+      }
+      if (String(action).indexOf('houseWithdraw:') === 0) {
+        var wt = String(action).split(':')[1];
+        try {
+          if (typeof player !== 'undefined' && player && player.container &&
+              player.inventory && typeof factionAnchors !== 'undefined' && factionAnchors) {
+            var px = player.container.position.x, pz = player.container.position.z;
+            var bestA = null, bestAd = 7;
+            for (var ai = 0; ai < factionAnchors.length; ai++) {
+              var anc = factionAnchors[ai];
+              if (!anc || !anc.alive || !anc.pos) continue;
+              var dd = Math.hypot(anc.pos.x - px, anc.pos.z - pz);
+              if (dd < bestAd) { bestAd = dd; bestA = anc; }
+            }
+            if (!bestA) {
+              if (typeof lvToast === 'function') lvToast('No hay casa cerca');
+            } else {
+              var pBand = null;
+              try { pBand = player.faction || null; } catch (ePf) {}
+              var bandToKey = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' };
+              var aKey = bandToKey[String(bestA.faction || '').toLowerCase()] || bestA.faction;
+              var pKey = bandToKey[String(pBand || '').toLowerCase()] || pBand;
+              if (pKey && aKey && pKey !== aKey) {
+                if (typeof lvToast === 'function') lvToast('Esa casa es de otra facción');
+              } else if (!bestA.stock || !(bestA.stock[wt] > 0)) {
+                if (typeof lvToast === 'function') lvToast('Sin stock: los tuyos todavía no juntaron');
+              } else {
+                var want = bestA.stock[wt];
+                bestA.stock[wt] = 0;
+                var addedW = 0;
+                try { addedW = player.inventory.addResource(wt, want) || 0; } catch (eAdd) { addedW = 0; }
+                if (addedW < want) bestA.stock[wt] = want - addedW;
+                if (addedW > 0) {
+                  try { if (typeof hivePersistStockSnapshot === 'function') hivePersistStockSnapshot(); } catch (ePersistW) {}
+                  try { if (typeof refreshAnchorCrateVisual === 'function') refreshAnchorCrateVisual(bestA); } catch (eCrateW) {}
+                  try { if (typeof updateResourceHUD === 'function') updateResourceHUD(); } catch (eHud) {}
+                  if (typeof lvToast === 'function') lvToast('+' + addedW + ' de la casa ' + (wt === 'wood' ? 'madera' : wt === 'stone' ? 'piedra' : 'metal'));
+                } else if (typeof lvToast === 'function') {
+                  lvToast('Mochila llena — quedó en la casa');
+                }
+              }
+            }
+          }
+        } catch (eWithdraw) {}
+        return;
+      }
       if (action === 'openWallet' || action === 'openDni') {
         if (typeof LaGrietaWallet !== 'undefined') {
           if (LaGrietaWallet.open) LaGrietaWallet.open();
@@ -872,15 +998,55 @@
   }
 
   function messageLines(step) {
-    if (!step) return [];
+    var out = [];
+    if (!step) return out;
     if (Array.isArray(step.message)) {
-      return step.message.map(function (l) { return String(l == null ? '' : l); });
+      out = step.message.map(function (l) { return String(l == null ? '' : l); });
+    } else if (step.message != null) {
+      out = [String(step.message)];
+    } else if (Array.isArray(step.lines)) {
+      out = step.lines.map(function (l) { return String(l == null ? '' : l); });
     }
-    if (step.message != null) return [String(step.message)];
-    if (Array.isArray(step.lines)) {
-      return step.lines.map(function (l) { return String(l == null ? '' : l); });
-    }
-    return [];
+    // Casa faccional: mostrar el stock acopiado por la colmena de este ancla.
+    try {
+      if (currentScriptId === 'house_visit') {
+        var anc = null;
+        if (currentProp && currentProp.mesh && currentProp.mesh.userData &&
+            currentProp.mesh.userData.factionAnchorRef) {
+          anc = currentProp.mesh.userData.factionAnchorRef;
+        }
+        if (!anc && typeof factionAnchors !== 'undefined' && factionAnchors &&
+            typeof player !== 'undefined' && player && player.container) {
+          var px = player.container.position.x, pz = player.container.position.z;
+          var bd = 7;
+          for (var ai2 = 0; ai2 < factionAnchors.length; ai2++) {
+            var aa = factionAnchors[ai2];
+            if (!aa || !aa.alive || !aa.pos) continue;
+            var dd2 = Math.hypot(aa.pos.x - px, aa.pos.z - pz);
+            if (dd2 < bd) { bd = dd2; anc = aa; }
+          }
+        }
+        if (anc) {
+          var st = anc.stock || { wood: 0, stone: 0, metal: 0 };
+          var postureName = 'Libre (según tarea)';
+          try {
+            var brP = (typeof getFactionBrain === 'function')
+              ? (getFactionBrain(anc.id) || getFactionBrain(anc.faction)) : null;
+            var postMap = {
+              work: 'Trabajar', defend: 'Defensa', attack: 'Ataque',
+              friendly: 'Amistoso', rest: 'Descanso'
+            };
+            if (brP && brP.memory && brP.memory.posture && postMap[brP.memory.posture]) {
+              postureName = postMap[brP.memory.posture];
+            }
+          } catch (ePost) {}
+          out.push('Postura de la colmena: ' + postureName);
+          out.push('Acopiado en la casa: ' + (st.wood || 0) + ' madera · ' +
+            (st.stone || 0) + ' piedra · ' + (st.metal || 0) + ' metal.');
+        }
+      }
+    } catch (eStockLine) {}
+    return out;
   }
 
   function renderStep(stepId) {
@@ -954,6 +1120,13 @@
       } else {
         opts.forEach(function (opt, idx) {
           if (!opt) return;
+          if (opt.header) {
+            var hd = document.createElement('div');
+            hd.className = 'dlg-opt-head';
+            hd.textContent = String(opt.label != null ? opt.label : '');
+            optionsEl.appendChild(hd);
+            return;
+          }
           var btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'dlg-opt';
@@ -2174,11 +2347,22 @@
       steps: {
         door: {
           message: [
-            'Timbre · nadie atiende (v1).',
-            'La puerta queda para más adelante — hoy solo el skin de la casa.'
+            'Los tuyos cosechan el sector reclamado y acopian acá.',
+            'Lo reclamado no se renueva: ese stock es el botín de la facción.'
           ],
           options: [
-            { label: '[tocar de nuevo]', next: 'door', feedback: { toast: 'Nadie' } },
+            { header: true, label: '── Colmena ──' },
+            { label: '⛏️ Enviar a trabajar', next: null, action: 'housePosture:work' },
+            { label: '📦 Llamar a todos a la caja', next: null, action: 'housePosture:recall' },
+            { label: '🛡️ Defensa: guardia y patrulla', next: null, action: 'housePosture:defend' },
+            { label: '⚔️ Ataque al rival cercano', next: null, action: 'housePosture:attack' },
+            { label: '🕊️ Amistoso: no pelear', next: null, action: 'housePosture:friendly' },
+            { label: '😴 Descanso en la casa', next: null, action: 'housePosture:rest' },
+            { header: true, label: '── Recursos de la casa ──' },
+            { label: '🪵 Retirar madera acopiada', next: null, action: 'houseWithdraw:wood' },
+            { label: '🪨 Retirar piedra acopiada', next: null, action: 'houseWithdraw:stone' },
+            { label: '🔩 Retirar metal acopiado', next: null, action: 'houseWithdraw:metal' },
+            { label: '[tocar de nuevo]', next: 'door', feedback: { toast: 'Nadie de la casa' } },
             { label: '[irse]', next: null }
           ]
         }
