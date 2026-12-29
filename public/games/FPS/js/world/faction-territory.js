@@ -1310,7 +1310,23 @@ function npcIsHiveTentacle(npc) {
  * combate delegado solo con foco valido. Devuelve true si controlo al NPC.
  * Los civiles de vida siguen con SoftBrain (perfil civilian), no son tentaculos.
  */
+/**
+ * Phase 1: tentacles now run through the shared AI agent (core/agent.js) with
+ * the hiveOrders brain + registry tasks (core/hiveOrders.js). This wrapper
+ * keeps the classic global for engine/npcs.js; the legacy body stays as the
+ * fallback when the profile is not loaded (e.g. lab phase).
+ */
 function hiveDirectStep(npc, dt, world) {
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.profiles && FPSAI.profiles.npcHive &&
+        typeof FPSAI.profiles.npcHive.step === 'function') {
+      if (FPSAI.profiles.npcHive.step(npc, dt, world || {})) return true;
+    }
+  } catch (eStep) {}
+  return hiveDirectStepLegacy(npc, dt, world);
+}
+
+function hiveDirectStepLegacy(npc, dt, world) {
   if (!npc || !npc.container || npc.health <= 0 || npc.state === 'dead') return false;
   if (npc.factionAnchorId == null) return false;
   var collidables = (world && world.collidables) || [];
@@ -1940,6 +1956,9 @@ function createFactionBrain(anchor) {
     existing.anchorId = anchor.id;
     existing.faction = anchor.faction;
     existing.anchor = anchor;
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup) FPSAI.hiveGroup.ensure(existing);
+    } catch (eGrpEx) {}
     return existing;
   }
   var brain = {
@@ -1963,6 +1982,9 @@ function createFactionBrain(anchor) {
     alive: true
   };
   factionBrains.push(brain);
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup) FPSAI.hiveGroup.ensure(brain);
+  } catch (eGrpNew) {}
   _hiveEnsurePatrolWaypoints(brain);
   return brain;
 }
@@ -1975,13 +1997,23 @@ function destroyFactionBrain(anchorOrId) {
     if (!b || b.anchorId !== id) continue;
     b.alive = false;
     b.anchor = null;
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup) FPSAI.hiveGroup.drop(b);
+    } catch (eGrpDrop) {}
+    b.group = null;
     factionBrains.splice(i, 1);
   }
 }
 
 function clearFactionBrains() {
+  for (var cb = 0; cb < factionBrains.length; cb++) {
+    if (factionBrains[cb]) factionBrains[cb].group = null;
+  }
   factionBrains.length = 0;
   _factionBrainTickAcc = 0;
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup) FPSAI.hiveGroup.dropAll();
+  } catch (eGrpClear) {}
 }
 
 function hiveIsCivilOrder(order) {
@@ -2310,6 +2342,15 @@ function assignHiveOrder(npc, type, opts) {
     _woundedHome: !!opts.woundedHome,
     _leashHome: !!opts.leashHome
   };
+  if (npc.order.type !== 'guard') npc._hiveFormationSlot = null;
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+        typeof FPSAI.hiveGroup.onOrder === 'function') {
+      var brainOrd = (npc.factionAnchorId != null && typeof getFactionBrain === 'function')
+        ? getFactionBrain(npc.factionAnchorId) : null;
+      FPSAI.hiveGroup.onOrder(brainOrd, npc, npc.order);
+    }
+  } catch (eOrdGroup) {}
   return npc.order;
 }
 
@@ -2344,6 +2385,14 @@ function hiveAssignHunt(npc, brain, opts) {
   } catch (e) {}
   npc._hivePresenceCleared = true;
   var pos = hiveCopyPos(opts.pos) || hiveCopyPos(brain.memory && brain.memory.lastThreatPos);
+  if (!pos) {
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+          typeof FPSAI.hiveGroup.latestThreat === 'function') {
+        pos = hiveCopyPos(FPSAI.hiveGroup.latestThreat(brain));
+      }
+    } catch (eAlertPos) {}
+  }
   if (!pos) pos = hiveClaimHomePos(brain, npc);
   // Never point hunt through arena walls / past SoftBrain home ring
   // (war mobilization passes a wider ring so defenders reach the invader)
@@ -2371,6 +2420,15 @@ function hiveMarkAlert(brain, pos) {
   var now = hiveNowMs();
   brain.memory.lastThreatAt = now;
   if (pos) brain.memory.lastThreatPos = hiveCopyPos(pos);
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+        typeof FPSAI.hiveGroup.raiseAlert === 'function') {
+      FPSAI.hiveGroup.raiseAlert(brain, brain.memory.lastThreatPos || pos || null, {
+        ttl: HIVE_ALERT_TIMEOUT_MS,
+        source: 'hiveMarkAlert'
+      });
+    }
+  } catch (eGroupAlert) {}
   if (brain.mood === 'peace') {
     brain.mood = 'alert';
     brain.memory.moodChangedAt = now;
@@ -2453,6 +2511,14 @@ function _hiveFindWorkNodeNearAnchor(brain, maxDist, npcFor) {
         }
       }
     } catch (eBusy) {}
+    // Group layer: another worker owns this node reservation.
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+          typeof FPSAI.hiveGroup.isWorkReservedByOther === 'function' &&
+          FPSAI.hiveGroup.isWorkReservedByOther(brain, npcFor, node)) {
+        score += 12;
+      }
+    } catch (eGroupRes) {}
     // Nodo que este obrero no logro alcanzar: fuera de su busqueda (fallback
     // solo si no hay ninguno sano ni expandiendo el radio).
     try {
@@ -2560,24 +2626,32 @@ function _hiveIsRangedTentacle(npc) {
  * Sticky kit role: ranged→patrol, one melee→work (if node), other melee→rest.
  * Stored on npc._hiveHardRole so combat doesn't reshuffle identities.
  */
+function hiveRecordHardRole(brain, npc, role) {
+  if (npc) npc._hiveHardRole = role;
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+        typeof FPSAI.hiveGroup.setRole === 'function') {
+      FPSAI.hiveGroup.setRole(brain, npc, role);
+    }
+  } catch (eRoleGroup) {}
+  return role;
+}
+
 function hiveEnsureHardRole(npc, brain) {
   if (!npc) return 'rest';
   try {
     if (brain && brain.memory && brain.memory.posture === 'rest') {
-      npc._hiveHardRole = 'rest';
-      return 'rest';
+      return hiveRecordHardRole(brain, npc, 'rest');
     }
   } catch (ePosture) {}
   if (_hiveIsRangedTentacle(npc)) {
-    npc._hiveHardRole = 'patrol';
-    return 'patrol';
+    return hiveRecordHardRole(brain, npc, 'patrol');
   }
   // Melee = obrero: todos cosechan si hay nodos al alcance (el stock finito
   // del territorio es el botin). Descanso solo cuando no queda nada por juntar.
   if (npc._hiveHardRole === 'work') return 'work';
-  var node = brain ? _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK) : null;
-  npc._hiveHardRole = node ? 'work' : 'rest';
-  return npc._hiveHardRole;
+  var node = brain ? _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, npc) : null;
+  return hiveRecordHardRole(brain, npc, node ? 'work' : 'rest');
 }
 
 /** Apply one NPC's sticky hard role (civil). */
@@ -2596,7 +2670,15 @@ function hiveAssignHardRole(npc, brain) {
 
   // Already on matching civil order — do not cancel sit
   if (npc.order && npc.order.type === type && npc.order.source === 'brain') {
-    if (type === 'work' && node) npc.order.target = node;
+    if (type === 'work' && node) {
+      npc.order.target = node;
+      try {
+        if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+            typeof FPSAI.hiveGroup.reserveWork === 'function') {
+          FPSAI.hiveGroup.reserveWork(brain, npc, node, 45000);
+        }
+      } catch (eResUpd) {}
+    }
     return npc.order;
   }
   // Sticky work temporarily resting: leave rest alone until node exists
@@ -2711,6 +2793,17 @@ function setHivePosture(anchor, mode) {
   if (!brain || !brain.anchor) return { ok: false, sent: 0, total: 0, reason: 'no-brain' };
   if (!brain.memory) brain.memory = {};
   var tents = _hiveListTentacles(brain);
+  if (mode !== 'defend') {
+    for (var dfi = 0; dfi < tents.length; dfi++) {
+      if (tents[dfi]) tents[dfi]._hiveFormationSlot = null;
+    }
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+          typeof FPSAI.hiveGroup.clearDefendFormation === 'function') {
+        FPSAI.hiveGroup.clearDefendFormation(brain);
+      }
+    } catch (eClrDefForm) {}
+  }
   var sent = 0;
   function cancelCivil(n) {
     try { if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(n); } catch (e1) {}
@@ -2754,6 +2847,7 @@ function setHivePosture(anchor, mode) {
     brain.mood = 'combat';
     brain.memory.moodChangedAt = hiveNowMs();
     var delG = hiveDeliveryPoint(brain, null) || hiveClaimHomePos(brain, null);
+    var guardTents = [];
     tents.forEach(function (n) {
       if (hiveIsWoundedHome(n)) return;
       cancelCivil(n);
@@ -2762,13 +2856,22 @@ function setHivePosture(anchor, mode) {
         if (!(n.order && n.order.type === 'patrol')) {
           assignHiveOrder(n, 'patrol', { target: delG, source: 'manual', until: null });
         }
+        hiveRecordHardRole(brain, n, 'patrol');
       } else {
         assignHiveOrder(n, 'guard', { target: delG, source: 'manual', until: null });
+        hiveRecordHardRole(brain, n, 'guard');
+        guardTents.push(n);
       }
       if (hiveIsCombatState(n.state) && !hiveIsHuntOrder(n.order)) n.state = 'wandering';
       wake(n);
       sent++;
     });
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+          typeof FPSAI.hiveGroup.applyDefendFormation === 'function') {
+        FPSAI.hiveGroup.applyDefendFormation(brain, delG, guardTents);
+      }
+    } catch (eDefForm) {}
     return { ok: true, sent: sent, total: tents.length };
   }
   if (mode === 'attack') {
@@ -2881,7 +2984,7 @@ function setHivePosture(anchor, mode) {
     tents.forEach(function (n) {
       if (hiveIsWoundedHome(n)) return;
       cancelCivil(n);
-      n._hiveHardRole = 'rest';
+      hiveRecordHardRole(brain, n, 'rest');
       var ang = (((n.eid || 1) * 1.7) % (Math.PI * 2));
       var rp = { x: delRest.x + Math.sin(ang) * 2.9, z: delRest.z + Math.cos(ang) * 2.9 };
       try {
@@ -2916,10 +3019,16 @@ function sendHiveWorkersToWork(anchor) {
     try { if (typeof cancelNpcWorkMime === 'function') cancelNpcWorkMime(n); } catch (e1) {}
     try { if (typeof cancelNpcPresence === 'function') cancelNpcPresence(n); } catch (e2) {}
     n._workFailed = null;
-    n._hiveHardRole = 'work';
+    hiveRecordHardRole(brain, n, 'work');
     var node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, n);
     if (node) {
       assignHiveOrder(n, 'work', { target: node, source: 'manual', until: null });
+      try {
+        if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+            typeof FPSAI.hiveGroup.reserveWork === 'function') {
+          FPSAI.hiveGroup.reserveWork(brain, n, node, 45000);
+        }
+      } catch (eResManual) {}
       if (n.state === 'idle') n.state = 'wandering';
       sent++;
     }
@@ -2933,6 +3042,12 @@ function hiveShuffleRosterRoles(brain) {
 }
 
 function _hiveListTentacles(brain) {
+  try {
+    if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+        typeof FPSAI.hiveGroup.members === 'function') {
+      return FPSAI.hiveGroup.members(brain);
+    }
+  } catch (eGroupMembers) {}
   var list = [];
   if (!brain || typeof npcs === 'undefined' || !npcs) return list;
   for (var i = 0; i < npcs.length; i++) {
@@ -3406,6 +3521,14 @@ function tickNpcHiveOrder(npc, dt) {
     if (!node || node.isHarvested || node.visible === false) {
       node = _hiveFindWorkNodeNearAnchor(brain, HIVE_WORK_SEEK, npc);
       o.target = node;
+      if (node) {
+        try {
+          if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup &&
+              typeof FPSAI.hiveGroup.reserveWork === 'function') {
+            FPSAI.hiveGroup.reserveWork(brain, npc, node, 45000);
+          }
+        } catch (eResTick) {}
+      }
     }
     if (!node) {
       assignHiveOrder(npc, 'rest', { target: ap, source: 'brain' });
@@ -3501,7 +3624,7 @@ function tickNpcHiveOrder(npc, dt) {
   }
 
   if (o.type === 'guard') {
-    var gp = deliveryPt || ap;
+    var gp = npc._hiveFormationSlot || deliveryPt || ap;
     var distG = Math.hypot(px - gp.x, pz - gp.z);
     var inner = 4.0;
     var outer = 8.0;
@@ -3594,6 +3717,11 @@ function updateFactionBrains(delta) {
     var brain = factionBrains[i];
     if (!brain || !brain.alive || !brain.anchor || !brain.anchor.alive) continue;
     _hiveEnsurePatrolWaypoints(brain, false);
+    try {
+      if (typeof FPSAI !== 'undefined' && FPSAI.hiveGroup && FPSAI.hiveGroup.tick) {
+        FPSAI.hiveGroup.tick(brain, delta);
+      }
+    } catch (eGrpTick) {}
     var tentacles = _hiveListTentacles(brain);
     var force = !!brain.rebalance;
     brain.rebalance = false;

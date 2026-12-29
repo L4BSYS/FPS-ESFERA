@@ -10,13 +10,15 @@
     inventory: 22, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
     menu: 26, wallet: 3, dialog: 48, controls: 24, loop: 36, audio: 12,
     serialize: 7, ui: 30, marketUi: 3, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,
-    gov: 27, market: 4, house: 9, office: 4, infoBooth: 10, lore: 9, territory: 37,
+    gov: 27, market: 4, house: 9, office: 4, infoBooth: 10, lore: 9, territory: 39,
     leaderPortraits: 1, tutorPortraits: 1,
     playground: 35, tutorial: 10, lab: 31,
     net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 10, map: 20,
     aiSoft: 10, aiAlert: 1, aiCombat: 1, aiPerception: 1, aiContext: 18, aiMotives: 7, aiIntentions: 10, aiFeedback: 3, aiPois: 5, aiRuntime: 1,
-    aiFaunaActions: 1, aiFaunaProfile: 2, aiNpcActions: 20, aiNpcLabProfile: 5, aiNpcHostileProfile: 5, aiNpcHiveProfile: 6, aiNpcCivilianProfile: 12,
+    aiCoreActuators: 1, aiCoreTasks: 1, aiCoreLod: 1, aiCoreGroup: 1, aiCoreAgent: 2,
+    aiCoreHeuristic: 1, aiCoreHiveOrders: 1, aiCoreHiveGroup: 1, aiCoreNeural: 1,
+    aiFaunaActions: 1, aiFaunaProfile: 3, aiNpcActions: 21, aiNpcLabProfile: 6, aiNpcHostileProfile: 6, aiNpcHiveProfile: 7, aiNpcCivilianProfile: 13,
     places: 1, territoryClient: 6, tiles: 11, host: 80, authoring: 3, quadrantPresence: 2, capitalDressing: 1
   };
 
@@ -56,6 +58,15 @@
         q('js/engine/ai/intentions.js', V.aiIntentions),
         q('js/engine/ai/feedback.js', V.aiFeedback),
         q('js/engine/ai/actions-npc.js', V.aiNpcActions),
+        q('js/engine/ai/core/actuators.js', V.aiCoreActuators),
+        q('js/engine/ai/core/tasks.js', V.aiCoreTasks),
+        q('js/engine/ai/core/lod.js', V.aiCoreLod),
+        q('js/engine/ai/core/group.js', V.aiCoreGroup),
+        q('js/engine/ai/core/agent.js', V.aiCoreAgent),
+        q('js/engine/ai/core/heuristic.js', V.aiCoreHeuristic),
+        q('js/engine/ai/core/hiveOrders.js', V.aiCoreHiveOrders),
+        q('js/engine/ai/core/hiveGroup.js', V.aiCoreHiveGroup),
+        q('js/engine/ai/core/neural.js', V.aiCoreNeural),
         q('js/engine/ai/runtime.js', V.aiRuntime),
         q('js/engine/ai/profiles/npc-hostile.js', V.aiNpcHostileProfile),
         q('js/engine/ai/profiles/npc-civilian.js', V.aiNpcCivilianProfile),
@@ -114,6 +125,7 @@
       scripts: [
         // Casas faccionales para bases 4v4v4 (si entrás por menú sin campaign).
         q('js/world/faction-territory.js', V.territory),
+        q('js/engine/ai/profiles/npc-hive.js', V.aiNpcHiveProfile),
         q('js/world/house-building.js', V.house),
         q('js/modes/combat-lab.js', V.lab),
         q('js/engine/ai/profiles/npc-lab.js', V.aiNpcLabProfile),

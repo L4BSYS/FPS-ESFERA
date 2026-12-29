@@ -685,9 +685,39 @@
     } catch (e) { return String(ts); }
   }
 
-  function teleporterMachineState(qid, cb) {
+  // Caché de habilitación del teletransportador por cuadrante. La máquina
+  // (diálogo hablar) lee el estado sincrónico y refresca en segundo plano;
+  // la ventanilla 3 actualiza la caché al renovar.
+  var teleporterMachineCache = Object.create(null);
+
+  function teleporterMachineState(qid, cb, force) {
+    var cbFn = typeof cb === 'function' ? cb : function () {};
+    if (!qid) { cbFn({ validUntil: 0, error: true, fetchedAt: Date.now() }); return; }
+    var entry = teleporterMachineCache[qid];
+    if (!entry) entry = teleporterMachineCache[qid] = { state: null, loadedAt: 0, pending: null };
+    if (!force && entry.state && entry.loadedAt && (Date.now() - entry.loadedAt) < 15000) {
+      cbFn(entry.state);
+      return;
+    }
+    if (entry.pending) { entry.pending.push(cbFn); return; }
+    entry.pending = [cbFn];
     var done = false;
-    function finish(v) { if (!done) { done = true; cb(v); } }
+    function finish(v) {
+      if (done) return;
+      done = true;
+      var st = {
+        validUntil: Number(v && v.validUntil) || 0,
+        error: !!(v && v.error),
+        fetchedAt: Date.now()
+      };
+      entry.state = st;
+      entry.loadedAt = st.fetchedAt;
+      var list = entry.pending || [];
+      entry.pending = null;
+      for (var i = 0; i < list.length; i++) {
+        try { list[i](st); } catch (eCb) {}
+      }
+    }
     try {
       if (typeof firebase !== 'undefined' && firebase.firestore) {
         firebase.firestore().collection('quadrants').doc(qid).get()
@@ -701,6 +731,15 @@
       }
     } catch (e) {}
     finish({ validUntil: 0, error: true });
+  }
+
+  function teleporterMachineStateSync(qid) {
+    var entry = teleporterMachineCache[qid];
+    return (entry && entry.state) ? entry.state : null;
+  }
+
+  function refreshTeleporterMachineState(qid, cb) {
+    return teleporterMachineState(qid, cb, true);
   }
 
   function renewTeleporterCF(qid) {
@@ -842,6 +881,14 @@
       var payDone = pay;
       return renewTeleporterCF(capQid).then(function (result) {
         if (result && result.ok) {
+          try {
+            var nowRenew = Date.now();
+            teleporterMachineCache[capQid] = {
+              state: { validUntil: Number(result.validUntil) || 0, error: false, fetchedAt: nowRenew },
+              loadedAt: nowRenew,
+              pending: null
+            };
+          } catch (eCacheRenew) {}
           cloudFlush();
           return {
             ok: true,
@@ -889,17 +936,24 @@
   }
 
   function teleportMission(placeId) {
+    function fail(title, line1, line2) {
+      toast(title + (line1 ? ': ' + line1 : ''));
+      return { ok: false, title: title, lines: [line1 || '', line2 || ''] };
+    }
     var place = missionPlaceById(placeId);
     var cfg = place && place.teleporterMission;
-    if (!cfg) { toast('Este teletransportador no está configurado.'); return; }
+    if (!cfg) return fail('Teletransportador inactivo', 'Este teletransportador no está configurado.', '');
     var inv = tramiteInv();
     var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
     var fare = Math.max(0, Math.floor(Number(cfg.fare) || 0));
     var pay = null;
     if (fare > 0) {
-      if (!inv) { toast('Sin mochila activa.'); return; }
+      if (!inv) return fail('Sin mochila activa', 'No tenés mochila activa para pagar la tarifa.', 'No se hizo ningún cargo.');
       pay = inv.payTramite(playerF, fare);
-      if (!pay.ok) { toast('Tarifa impaga: ' + pay.error + '.'); return; }
+      if (!pay.ok) {
+        return fail('Tarifa impaga', 'Tarifa de ' + fare + ': ' + pay.error + '.',
+          'Vendé recursos en el mercado o emití crédito en la ventanilla 3.');
+      }
     }
     var caps = null;
     try { caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS; } catch (e) {}
@@ -922,11 +976,19 @@
     } catch (e) { okTravel = false; }
     if (!okTravel) {
       if (fare > 0 && inv && pay) inv.refundTramite(playerF, pay);
-      toast('El teletransporte de misión falló; te devolvieron la tarifa.');
-      return;
+      return fail('Teletransporte falló', 'El teletransporte de misión falló; te devolvieron la tarifa.',
+        'Probá de nuevo en unos segundos.');
     }
     cloudFlush();
     toast('Teletransporte de misión: tu equipaje quedó en custodia acá y recibiste el equipo de misión.');
+    return {
+      ok: true,
+      title: 'Teletransporte de misión',
+      lines: [
+        'Viajás a ' + cfg.destQuadrantId + '. Tu equipaje quedó en custodia acá.',
+        'Recibís el equipo de misión (' + cfg.loadoutPreset + ').'
+      ]
+    };
   }
 
   // Coloca la prop del teletransportador de misión en los cuadrantes cuyo
@@ -951,6 +1013,8 @@
         title: 'Teletransportador de misión · ' + pl.name,
         face: ['TELEPORTE', pl.name, 'E · misión'],
         start: 'boot',
+        pendingStep: 'procesando',
+        resultStep: 'resultado',
         steps: {
           boot: {
             message: [
@@ -961,8 +1025,19 @@
                 'Tarifa: ' + cfg.fare + ' de tu moneda.' : 'Sin tarifa.'
             ],
             options: [
-              { label: 'Iniciar misión', next: null, action: 'teleportMission:' + pl.id },
+              { label: 'Iniciar misión', next: null, action: 'teleportMission:' + pl.id, stayOpen: true },
               { label: 'Cancelar', next: null }
+            ]
+          },
+          procesando: {
+            message: ['Calibrando el teletransportador de misión…'],
+            options: [{ header: true, label: 'Esperá un momento…' }]
+          },
+          resultado: {
+            message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+            options: [
+              { label: 'Volver a la cabina', next: 'boot' },
+              { label: 'Salir', next: null }
             ]
           }
         }
@@ -979,59 +1054,110 @@
     });
   }
 
+  // Viaje entre capitales: Promise<{ ok, title, lines[2] }> para el resultado
+  // persistente del diálogo de la máquina (además de toast + telemetría).
   function teleportToCapital(targetFaction) {
-    var inv = tramiteInv();
-    if (!inv) { toast('No tenés mochila activa para viajar.'); return; }
-    var caps = null;
-    try { caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS; } catch (e) {}
-    var dest = caps && caps[targetFaction];
-    if (!dest) { toast('Destino de teletransporte inválido.'); return; }
-    var curQid = state.quadrantId;
-    var curFaction = capitalOwnerOf(curQid);
-    if (!curFaction) { toast('El teletransportador solo opera desde una capital.'); return; }
-    if (targetFaction === curFaction) { toast('Ya estás en esta capital.'); return; }
-    var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
-    if (!inv.hasPasaporte(playerF)) {
-      toast('Necesitás pasaporte: emitilo en la ventanilla de tu municipalidad.');
-      return;
-    }
-    if (!inv.hasMapaPapel()) {
-      toast('Necesitás el mapa papel: emitilo en la ventanilla de tu municipalidad.');
-      return;
-    }
-    teleporterMachineState(curQid, function (machine) {
-      if (!machine || !machine.validUntil || machine.validUntil <= Date.now()) {
-        toast('Teletransportador sin habilitación vigente. Renovación en la ventanilla de esta capital.');
+    return new Promise(function (resolve) {
+      function fail(title, line1, line2) {
+        toast(title + (line1 ? ': ' + line1 : ''));
+        resolve({ ok: false, title: title, lines: [line1 || '', line2 || ''] });
+      }
+      var inv = tramiteInv();
+      if (!inv) {
+        fail('Sin mochila activa', 'No tenés mochila activa para viajar.', 'No se hizo ningún cargo.');
         return;
       }
-      var fare = (typeof invTeleportFare === 'function') ?
-        invTeleportFare(curQid, dest.quadrant) : 0;
-      var pay = inv.payTramite(curFaction, fare);
-      if (!pay.ok) {
-        toast('Tarifa impaga: ' + pay.error + '. Vendé recursos acá o emití crédito.');
+      var caps = null;
+      try { caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS; } catch (e) {}
+      var dest = caps && caps[targetFaction];
+      if (!dest) {
+        fail('Destino inválido', 'Destino de teletransporte inválido.', 'Elegí otra cabina de destino.');
         return;
       }
-      var okTravel = false;
-      try {
-        okTravel = !!(window.__lagrietaTravelQuadrant && window.__lagrietaTravelQuadrant({
-          quadrantId: dest.quadrant,
-          tile: dest.tile,
-          owner: targetFaction,
-          tileOwner: targetFaction,
-          place: dest.place,
-          region: dest.region,
-          inventoryMode: 'keep'
-        }));
-      } catch (e) { okTravel = false; }
-      if (!okTravel) {
-        inv.refundTramite(curFaction, pay);
-        toast('El teletransporte falló; te devolvieron la tarifa.');
+      var curQid = state.quadrantId;
+      var curFaction = capitalOwnerOf(curQid);
+      if (!curFaction) {
+        fail('Fuera de capital', 'El teletransportador solo opera desde una capital.',
+          'Viajá a una capital para usar la máquina.');
         return;
       }
-      try { if (inv.recordTeleport) inv.recordTeleport(); } catch (e) {}
-      cloudFlush();
-      toast('Teletransportando a ' + (dest.name || dest.quadrant) +
-        '… tu mochila viaja con vos.');
+      var destF = normalizeFactionKey(targetFaction);
+      if (destF === curFaction) {
+        fail('Ya estás acá', 'Ya estás en esta capital.',
+          'Elegí otro destino en la cabina.');
+        return;
+      }
+      var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
+      if (!inv.hasPasaporte(playerF)) {
+        fail('Falta pasaporte',
+          'Necesitás pasaporte: emitilo en la ventanilla 2 de tu municipalidad.',
+          'No se hizo ningún cargo.');
+        return;
+      }
+      if (!inv.hasMapaPapel()) {
+        fail('Falta mapa papel',
+          'Necesitás el mapa papel: emitilo en la ventanilla 2 de tu municipalidad.',
+          'No se hizo ningún cargo.');
+        return;
+      }
+      teleporterMachineState(curQid, function (machine) {
+        var now = Date.now();
+        if (!machine || !machine.validUntil || machine.validUntil <= now) {
+          if (machine && machine.error) {
+            fail('Habilitación desconocida',
+              'No pude leer la habilitación de la máquina (registro sin conexión).',
+              'Reintentá o renová la habilitación en la ventanilla 3.');
+          } else {
+            fail('Máquina sin habilitación',
+              'Teletransportador sin habilitación vigente.',
+              'Renovación en la ventanilla 3 de esta capital.');
+          }
+          return;
+        }
+        var fare = (typeof invTeleportFare === 'function') ?
+          invTeleportFare(curQid, dest.quadrant) : 0;
+        var pay = inv.payTramite(curFaction, fare);
+        if (!pay.ok) {
+          fail('Tarifa impaga',
+            'Tarifa de ' + fare + ': ' + pay.error + '.',
+            'Vendé recursos en el puesto de mercado de tu capital o emití crédito en la ventanilla 3.');
+          return;
+        }
+        var okTravel = false;
+        try {
+          okTravel = !!(window.__lagrietaTravelQuadrant && window.__lagrietaTravelQuadrant({
+            quadrantId: dest.quadrant,
+            tile: dest.tile,
+            owner: targetFaction,
+            tileOwner: targetFaction,
+            place: dest.place,
+            region: dest.region,
+            inventoryMode: 'keep'
+          }));
+        } catch (e) { okTravel = false; }
+        if (!okTravel) {
+          inv.refundTramite(curFaction, pay);
+          fail('Teletransporte falló',
+            'El teletransporte falló; te devolvieron la tarifa.',
+            'Probá de nuevo en unos segundos.');
+          return;
+        }
+        try { if (inv.recordTeleport) inv.recordTeleport(); } catch (e) {}
+        cloudFlush();
+        var destName = dest.name || dest.quadrant;
+        toast('Teletransportando a ' + destName + '… tu mochila viaja con vos.');
+        var payLine = pay.fromCredit > 0
+          ? 'Pagaste ' + fare + ' con saldo y crédito (deuda +' + pay.fromCredit + ').'
+          : 'Pagaste ' + fare + ' de moneda local.';
+        resolve({
+          ok: true,
+          title: 'Teletransporte iniciado',
+          lines: [
+            'Destino: ' + destName + '. ' + payLine,
+            'Tu mochila viaja con vos.'
+          ]
+        });
+      }, true);
     });
   }
 
@@ -1043,15 +1169,16 @@
           return runTramite(parts[1], parts[2]);
         }
         if (parts[0] === 'teleportMission' && parts[1]) {
-          teleportMission(parts[1]);
-          return;
+          return teleportMission(parts[1]);
         }
         if (parts[0] === 'teleport' && parts[1]) {
-          teleportToCapital(parts[1]);
+          return teleportToCapital(parts[1]);
         }
       },
       runTramite: runTramite,
-      teleportToCapital: teleportToCapital
+      teleportToCapital: teleportToCapital,
+      machineState: teleporterMachineStateSync,
+      refreshMachineState: refreshTeleporterMachineState
     };
   } catch (eTramites) {}
 

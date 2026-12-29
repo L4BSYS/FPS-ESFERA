@@ -155,6 +155,34 @@
       colorToken: ['metal-prop', 'wood-prop', 'faction-yellow-world', 'paper-sign'],
       aliases: ['info_booth_franja']
     },
+    // Máquinas de teletransporte capital (CANTERA prop cabina Argentek) — mesh: teleporter-building.js
+    'urban:teleporter_peronia': {
+      id: 'urban:teleporter_peronia',
+      nameES: 'Cabina Argentek Peronia',
+      class: 'prop-base',
+      glyph: '🌀',
+      glyphFuture: null,
+      colorToken: ['wood-haft', 'faction-red-world', 'paper-cream', 'claim-amber'],
+      aliases: ['teleporter_peronia']
+    },
+    'urban:teleporter_chetos': {
+      id: 'urban:teleporter_chetos',
+      nameES: 'Cabina Argentek Chetos',
+      class: 'prop-base',
+      glyph: '🌀',
+      glyphFuture: null,
+      colorToken: ['paper-white', 'struct-neutral', 'faction-blue-world', 'metal-prop'],
+      aliases: ['teleporter_chetos']
+    },
+    'urban:teleporter_franja': {
+      id: 'urban:teleporter_franja',
+      nameES: 'Cabina Argentek Franja',
+      class: 'prop-base',
+      glyph: '🌀',
+      glyphFuture: null,
+      colorToken: ['res-stone', 'metal-prop', 'faction-yellow-world', 'claim-amber'],
+      aliases: ['teleporter_franja']
+    },
     'enemy:spawn': { id: 'enemy:spawn', nameES: 'Spawn enemigo', class: 'ui-meta', glyph: '👾', glyphFuture: null, colorToken: 'zone-spawn' },
     'erase:erase': { id: 'erase:erase', nameES: 'Sacar', class: 'ui-meta', glyph: '❌', glyphFuture: null, colorToken: 'zone-damage' },
 

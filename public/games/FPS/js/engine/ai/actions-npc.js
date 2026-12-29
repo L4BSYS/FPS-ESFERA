@@ -4,6 +4,18 @@
 
   var FPSAI = global.FPSAI || (global.FPSAI = {});
 
+  /** Route waypoint walks through the shared movement actuator (core/actuators.js). */
+  function actuatorGoTo(npc, target, opts) {
+    if (FPSAI.actuators && typeof FPSAI.actuators.goTo === 'function') {
+      return FPSAI.actuators.goTo(npc, target, opts);
+    }
+    if (typeof npc.moveTo === 'function') {
+      npc.moveTo(target, opts);
+      return true;
+    }
+    return false;
+  }
+
   function faceAway(npc, fromPos, delta) {
     if (!fromPos || !npc.container) return;
     var dir = new THREE.Vector3().subVectors(npc.container.position, fromPos);
@@ -382,8 +394,8 @@
     }
 
     try {
-      if (typeof npc.moveTo === 'function') {
-        npc.moveTo({ x: bag.tx, y: npc.container.position.y, z: bag.tz });
+      if (actuatorGoTo(npc, { x: bag.tx, y: npc.container.position.y, z: bag.tz })) {
+        // moved by the shared actuator
       } else {
         npc.turnTowards({ x: bag.tx, y: 0, z: bag.tz }, delta, 2.2);
         npc.input.forward = -1;
@@ -733,7 +745,7 @@
     }
 
     try {
-      if (typeof npc.moveTo === 'function') npc.moveTo(lk);
+      if (actuatorGoTo(npc, lk)) { /* moved by actuator */ }
       else {
         if (typeof npc.faceTarget === 'function') npc.faceTarget(lk);
         npc.input.forward = -1;
@@ -1053,7 +1065,7 @@
     // Walk to symbol
     npc.state = 'wandering';
     try {
-      if (typeof npc.moveTo === 'function') npc.moveTo(poiPos);
+      if (actuatorGoTo(npc, poiPos)) { /* moved by actuator */ }
       else if (typeof npc.turnTowards === 'function') {
         npc.turnTowards(poiPos, delta, 2.4);
         npc.input.forward = -1;

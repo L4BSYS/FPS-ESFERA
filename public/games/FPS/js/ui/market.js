@@ -840,6 +840,76 @@
     return true;
   }
 
+  // Lectura en vivo para el diálogo del mercader (hablar): saldo, nivel,
+  // recursos de la mochila, tarifas de venta y estado de cada oferta.
+  function marketSummary(factionKey) {
+    var key = normalizeFactionKey(factionKey);
+    var def = key ? MARKET_DEFS[key] : null;
+    var inv = playerInv();
+    if (!def || !inv) return null;
+    var prog = marketLevelInfo(def, inv, key);
+    var resources = {};
+    ['wood', 'stone', 'metal'].forEach(function (rk) {
+      resources[rk] = (typeof inv.countResource === 'function') ? inv.countResource(rk) : 0;
+    });
+    var used = null;
+    var cap = null;
+    try { if (typeof inv.usedBagSlots === 'function') used = inv.usedBagSlots(); } catch (eU) {}
+    try { if (typeof inv.capacity === 'function') cap = inv.capacity(); } catch (eC) {}
+    return {
+      key: key,
+      name: def.name,
+      capital: def.capital,
+      currency: inv.getCurrency(key),
+      currencyName: curName(key, true),
+      currencyGlyph: curGlyph(key),
+      level: prog.level,
+      levelName: prog.name,
+      xp: prog.xp,
+      nextXp: prog.nextXp,
+      pct: prog.pct,
+      maxed: prog.maxed,
+      trades: prog.trades,
+      resources: resources,
+      sellPrices: Object.assign({}, def.sellPrices || {}),
+      bagUsed: used,
+      bagCapacity: cap
+    };
+  }
+
+  function marketOfferList(factionKey) {
+    var key = normalizeFactionKey(factionKey);
+    var def = key ? MARKET_DEFS[key] : null;
+    var inv = playerInv();
+    if (!def || !inv) return [];
+    return (def.offers || []).map(function (offer) {
+      var st = offerState(offer, def, inv, key);
+      var info = st.info;
+      var status = st.lockedLevel ? ('nivel ' + st.unlockLevel)
+        : (st.owned ? 'ya lo tenés'
+          : (st.requiresPrev ? ('requiere ' + st.requiresPrev)
+            : (st.canAfford ? 'disponible' : 'sin saldo')));
+      return {
+        id: offer.id,
+        name: info.name,
+        typeLabel: info.typeLabel,
+        desc: info.desc,
+        kind: offer.kind || 'item',
+        price: st.price,
+        currency: st.currency,
+        currencyGlyph: curGlyph(key),
+        priceTxt: st.price + ' ' + curGlyph(key),
+        unlockLevel: st.unlockLevel,
+        lockedLevel: st.lockedLevel,
+        owned: st.owned,
+        requiresPrev: st.requiresPrev,
+        canAfford: st.canAfford,
+        purchasable: st.purchasable,
+        status: status
+      };
+    });
+  }
+
   global.LaGrietaMarket = {
     CURRENCIES: CURRENCY_META,
     MARKETS: MARKET_DEFS,
@@ -852,7 +922,9 @@
     isOpen: function () { return !!global.marketOpen; },
     refresh: refreshMarketModal,
     buy: buyOffer,
-    sell: sellResource
+    sell: sellResource,
+    summary: marketSummary,
+    offers: marketOfferList
   };
 
   global.toggleMarket = toggleMarket;

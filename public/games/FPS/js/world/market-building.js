@@ -12,6 +12,10 @@
       lookId: 'urban:market_franja',
       footprint: { w: 4.2, d: 3.0, h: 3.2, front: '+z' },
       interactAnchor: { x: 0, y: 0.9, z: 2.0, rotY: 0 },
+      vendor: {
+        id: 'franja', name: 'Tito',
+        spot: { x: 0.15, y: 0.14, z: -0.25, rotY: 0 }
+      },
       paletteTokens: {
         frame: 'wood-prop', blocks: 'res-stone', roofSheet: 'metal-prop', counter: 'wood-prop',
         signBoard: 'paper-sign', tarpAccent: 'faction-yellow-world', plinth: 'ground'
@@ -25,6 +29,10 @@
       lookId: 'urban:market_peronia',
       footprint: { w: 4.2, d: 3.0, h: 3.2, front: '+z' },
       interactAnchor: { x: 0, y: 0.9, z: 2.0, rotY: 0 },
+      vendor: {
+        id: 'peronia', name: 'Doña Rosa',
+        spot: { x: -0.15, y: 0.16, z: -0.2, rotY: 0 }
+      },
       paletteTokens: {
         frame: 'wood-haft', deck: 'wood-prop', awningA: 'faction-red-world', awningB: 'paper-cream',
         signBoard: 'paper-sign', goods: 'food', plinth: 'wood-prop'
@@ -38,6 +46,11 @@
       lookId: 'urban:market_chetos',
       footprint: { w: 4.2, d: 3.0, h: 3.2, front: '+z' },
       interactAnchor: { x: 0, y: 0.9, z: 2.0, rotY: 0 },
+      vendor: {
+        id: 'chetos', name: 'Valeria',
+        // Delante del módulo (la repisa del kiosco ocupa z≈1.25).
+        spot: { x: -1.28, y: 0.0, z: 1.76, rotY: 0 }
+      },
       paletteTokens: {
         shell: 'struct-neutral', trim: 'paper-white', metal: 'metal-prop',
         ledAccent: 'faction-blue-world', screen: 'paper-white', plinth: 'metal-prop'
@@ -130,6 +143,118 @@
     m.castShadow = false;
     m.receiveShadow = false;
     return m;
+  }
+
+  // Mercader de puesto (NPC de plaza): busto blocky faccional + hit proxy
+  // invisible para que E hable con la persona (no con una terminal).
+  function createMarketVendor(variantKey, spec) {
+    spec = spec || MARKET_SPECS[variantKey];
+    if (!spec || !spec.vendor) return null;
+    var v = spec.vendor;
+    var g = new THREE.Group();
+    g.name = 'marketVendor_' + variantKey;
+    g.userData = {
+      kind: 'marketVendor',
+      marketVendor: true,
+      vendorId: v.id,
+      vendorName: v.name,
+      variant: variantKey,
+      factionKey: spec.factionKey
+    };
+
+    var skinMat = matFromToken('skin');
+    var pantsMat = matFromToken(variantKey === 'chetos' ? 'paper-white' : 'metal-gun');
+    var shoeMat = matFromToken('metal-gun');
+    var accentMat = matFromToken(
+      variantKey === 'peronia' ? 'faction-red-world' :
+        (variantKey === 'chetos' ? 'faction-blue-world' : 'faction-yellow-world'));
+    var clothMat = matFromToken(variantKey === 'franja' ? 'wood-prop' : 'metal-prop');
+    var creamMat = matFromToken('paper-cream');
+    var whiteMat = matFromToken('paper-white');
+
+    // Piernas y zapatos.
+    g.add(makeBoxMesh(0.17, 0.62, 0.19, -0.13, 0.31, 0, pantsMat));
+    g.add(makeBoxMesh(0.17, 0.62, 0.19, 0.13, 0.31, 0, pantsMat));
+    g.add(makeBoxMesh(0.19, 0.1, 0.28, -0.13, 0.05, 0.03, shoeMat));
+    g.add(makeBoxMesh(0.19, 0.1, 0.28, 0.13, 0.05, 0.03, shoeMat));
+
+    // Torso + delantal/chaleco.
+    g.add(makeBoxMesh(0.5, 0.62, 0.27, 0, 0.95, 0, clothMat));
+    if (variantKey === 'peronia') {
+      g.add(makeBoxMesh(0.42, 0.5, 0.05, 0, 0.9, 0.15, creamMat));
+      g.add(makeBoxMesh(0.18, 0.16, 0.05, -0.15, 1.2, 0.15, accentMat));
+      g.add(makeBoxMesh(0.18, 0.16, 0.05, 0.15, 1.2, 0.15, accentMat));
+    } else if (variantKey === 'chetos') {
+      g.add(makeBoxMesh(0.14, 0.56, 0.05, 0, 0.98, 0.15, whiteMat));
+      g.add(makeBoxMesh(0.08, 0.5, 0.06, 0, 0.98, 0.16, accentMat));
+      g.add(makeBoxMesh(0.18, 0.22, 0.06, 0.24, 0.98, 0.17, creamMat));
+      g.add(makeBoxMesh(0.13, 0.17, 0.03, 0.24, 0.98, 0.2, accentMat));
+    } else {
+      g.add(makeBoxMesh(0.3, 0.58, 0.05, 0, 0.94, 0.15, accentMat));
+      g.add(makeBoxMesh(0.3, 0.2, 0.06, 0, 0.76, 0.16, woodMatSafe()));
+      g.add(makeBoxMesh(0.16, 0.08, 0.06, 0, 1.06, 0.16, creamMat));
+    }
+
+    // Brazos y manos.
+    g.add(makeBoxMesh(0.14, 0.5, 0.16, -0.33, 0.97, 0, clothMat));
+    g.add(makeBoxMesh(0.14, 0.5, 0.16, 0.33, 0.97, 0, clothMat));
+    g.add(makeBoxMesh(0.13, 0.13, 0.15, -0.33, 0.68, 0.02, skinMat));
+    g.add(makeBoxMesh(0.13, 0.13, 0.15, 0.33, 0.68, 0.02, skinMat));
+
+    // Cabeza + ojos + boca.
+    g.add(makeBoxMesh(0.34, 0.34, 0.32, 0, 1.5, 0, skinMat));
+    g.add(makeBoxMesh(0.05, 0.04, 0.02, -0.08, 1.55, 0.17, shoeMat));
+    g.add(makeBoxMesh(0.05, 0.04, 0.02, 0.08, 1.55, 0.17, shoeMat));
+    g.add(makeBoxMesh(0.1, 0.03, 0.02, 0, 1.41, 0.17, shoeMat));
+
+    if (variantKey === 'peronia') {
+      // Pañuelo claro, pelo gris y rodete.
+      g.add(makeBoxMesh(0.42, 0.16, 0.38, 0, 1.68, 0, creamMat));
+      g.add(makeBoxMesh(0.08, 0.3, 0.34, -0.2, 1.5, 0, matFromToken('paper-sign')));
+      g.add(makeBoxMesh(0.08, 0.3, 0.34, 0.2, 1.5, 0, matFromToken('paper-sign')));
+      g.add(makeBoxMesh(0.12, 0.12, 0.12, 0.24, 1.66, -0.02, accentMat));
+      g.add(makeBoxMesh(0.1, 0.08, 0.06, 0, 1.74, 0.16, accentMat));
+    } else if (variantKey === 'chetos') {
+      // Pelo rubio + vincha + auricular.
+      g.add(makeBoxMesh(0.4, 0.14, 0.36, 0, 1.68, -0.01, matFromToken('claim-amber')));
+      g.add(makeBoxMesh(0.08, 0.28, 0.34, -0.2, 1.5, -0.02, matFromToken('claim-amber')));
+      g.add(makeBoxMesh(0.08, 0.28, 0.34, 0.2, 1.5, -0.02, matFromToken('claim-amber')));
+      g.add(makeBoxMesh(0.06, 0.14, 0.1, 0.2, 1.52, 0.02, shoeMat));
+      g.add(makeBoxMesh(0.02, 0.03, 0.16, 0.16, 1.42, 0.12, shoeMat));
+    } else {
+      // Gorra amarilla con visera y pelo despeinado.
+      g.add(makeBoxMesh(0.4, 0.16, 0.36, 0, 1.69, 0, accentMat));
+      g.add(makeBoxMesh(0.44, 0.05, 0.2, 0, 1.63, 0.24, matFromToken('faction-yellow-world')));
+      g.add(makeBoxMesh(0.07, 0.22, 0.3, -0.2, 1.52, -0.04, matFromToken('wood-prop')));
+      g.add(makeBoxMesh(0.07, 0.22, 0.3, 0.2, 1.52, -0.04, matFromToken('wood-prop')));
+    }
+
+    // Hit proxy: el raycast de diálogo lo encuentra y abre hub.puesto.<fk>.
+    var hitMat = new THREE.MeshBasicMaterial({
+      visible: true, transparent: true, opacity: 0, depthWrite: false
+    });
+    if (typeof hitMat.colorWrite !== 'undefined') hitMat.colorWrite = false;
+    var hitGeo = (typeof THREE.CapsuleGeometry === 'function')
+      ? new THREE.CapsuleGeometry(0.34, 1.0, 4, 10)
+      : new THREE.CylinderGeometry(0.34, 0.36, 1.7, 10);
+    var hit = new THREE.Mesh(hitGeo, hitMat);
+    hit.name = 'marketVendorHit';
+    hit.position.y = 0.9;
+    hit.userData.marketNpcHit = true;
+    hit.userData.solid = false;
+    hit.userData.vendorId = v.id;
+    hit.userData.factionKey = spec.factionKey;
+    g.add(hit);
+    g.userData.hitMesh = hit;
+
+    var spot = v.spot || { x: 0, y: 0, z: 0, rotY: 0 };
+    g.position.set(spot.x || 0, spot.y || 0, spot.z || 0);
+    g.rotation.y = spot.rotY || 0;
+    return g;
+  }
+
+  function woodMatSafe() {
+    return matFromToken('wood-prop');
   }
 
   function createMarketBuilding(variantKey) {
@@ -468,6 +593,15 @@
       group.add(makeBoxMesh(3.92, 0.34, 0.08, 0, 2.86, 1.25, fasciaMat));
       // Tira LED perimetral inferior del techo
       group.add(makeBoxMesh(4.16, 0.07, 2.56, 0, 2.63, -0.02, ledMat));
+    }
+
+    // Mercader del puesto: figura + hit proxy invisible (raycast → grupo con dialogRef).
+    var vendor = createMarketVendor(variantKey, spec);
+    if (vendor) {
+      group.add(vendor);
+      group.userData.marketVendor = vendor;
+      group.userData.vendorId = spec.vendor.id;
+      group.userData.vendorName = spec.vendor.name;
     }
 
     return group;

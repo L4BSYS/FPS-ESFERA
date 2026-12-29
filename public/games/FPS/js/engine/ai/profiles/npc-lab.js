@@ -1,24 +1,21 @@
 // engine/ai/profiles/npc-lab.js — Combat Lab NPC profile (motive matrix).
+// Declarative spec on the shared AI agent with the flee latch kept as a
+// chooser override.
 (function (global) {
   'use strict';
 
   var FPSAI = global.FPSAI || (global.FPSAI = {});
 
-  function syncLoco(npc, loco) {
+  function usesNpcLabProfile(npc) {
+    if (!npc || !npc.labEnemy) return false;
     try {
-      if (typeof tickNpcLocoColor === 'function') tickNpcLocoColor(npc, 0, loco || 'wander');
+      if (typeof isCombatLabActive === 'function' && !isCombatLabActive()) return false;
     } catch (e) {}
+    return !!(FPSAI.intentions && FPSAI.intentions.decideNpcLab &&
+      FPSAI.actions && FPSAI.actions.npc && FPSAI.actions.npc.runNpcLabIntention);
   }
 
-  /**
-   * Full frame for labEnemy NPCs.
-   * @returns {boolean} true if AI handled this frame
-   */
-  function stepNpcLab(npc, delta, world) {
-    if (!npc || !world || !world.player) return false;
-    if (!FPSAI.intentions || !FPSAI.intentions.decideNpcLab) return false;
-    if (!FPSAI.actions || !FPSAI.actions.npc || !FPSAI.actions.npc.runNpcLabIntention) return false;
-
+  function buildFrame(npc, delta, world) {
     var player = world.player;
     var collidables = world.collidables || [];
 
@@ -31,7 +28,7 @@
     var focusDist = 999;
     try {
       focus = npc.selectFocus(player);
-      if (!focus || !focus.pos) return false;
+      if (!focus || !focus.pos) return null;
       // Engage a superficie exterior de base lab (no centro del volumen)
       try {
         if (typeof combatLabRemapFocusSurface === 'function') {
@@ -47,7 +44,7 @@
       npc._combatAimPos = focus.pos.clone ? focus.pos.clone() : focus.pos;
       if (focus.kind === 'npc' || focus.kind === 'player') npc.target = focus.ref;
     } catch (e) {
-      return false;
+      return null;
     }
 
     // Lab cage: distance awareness is enough (MOTIVE-BIBLE — no LOS gate).
@@ -64,21 +61,23 @@
       if (sense.hasLos == null) sense.hasLos = true;
     }
 
-    var decideWorld = {
+    return {
       player: player,
       collidables: collidables,
       focus: focus,
       focusDist: focusDist,
       sense: sense
     };
+  }
 
-    npc._aiTickAcc = (npc._aiTickAcc || 0) + (delta || 0);
-    var due = npc._aiTickAcc >= 0.15 || !npc._aiDecision;
-    var decision = npc._aiDecision;
-    if (due) {
-      npc._aiTickAcc = 0;
-      decision = FPSAI.intentions.decideNpcLab(npc, decideWorld, {});
-      npc._aiDecision = decision;
+  var spec = {
+    id: 'npc.lab',
+    uses: usesNpcLabProfile,
+    brain: 'heuristic',
+    brainProfile: 'npc.lab',
+    cadence: 0.15,
+    frame: buildFrame,
+    afterDecide: function (npc, decision, frame, delta) {
       // SoftBrain wander steer
       try {
         if (FPSAI.softBrain && FPSAI.softBrain.sampleFaunaSteer) {
@@ -88,64 +87,49 @@
       if (FPSAI.feedback && FPSAI.feedback.attachAiDebug) {
         FPSAI.feedback.attachAiDebug(npc, decision, npc.state);
       }
-    }
-    if (!decision) return false;
-
-    // Re-bind fresh context distances each frame for strike band
-    var ctx = FPSAI.context.buildNpcLabContext(npc, decideWorld);
-    decision.context = ctx;
-
-    // If Engage but context says out of detect, fall through motives next tick;
-    // still run current intention with fresh ctx.
-    var intention = decision.intention;
-    // Flee hysteresis: once latched, keep fleeing until HP recovers past threshold+margin
-    // or a short min flee time elapsed with distance opened. Stops flip-flop chase limbo.
-    var fleeTh = ctx.fleeThreshold != null ? ctx.fleeThreshold : 0.25;
-    if (ctx.hpFrac <= fleeTh && ctx.inDetect) {
-      npc._labFleeLatch = true;
-    }
-    if (npc._labFleeLatch) {
-      var fleeT = npc._labFleeT || 0;
-      var recovered = ctx.hpFrac > fleeTh + 0.14;
-      var escaped = fleeT > 1.2 && focusDist > Math.max(8, (npc.detectionRange || 22) * 0.45);
-      var timedOut = fleeT > 4.5 && ctx.hpFrac > fleeTh;
-      if (recovered || escaped || timedOut) {
-        npc._labFleeLatch = false;
-        npc._labFleeT = 0;
-      } else {
-        intention = 'FleeThreat';
+    },
+    buildContext: function (npc, frame) {
+      return FPSAI.context.buildNpcLabContext(npc, frame);
+    },
+    choose: function (npc, ctx, decision, frame) {
+      var intention = decision.intention;
+      // Flee hysteresis: once latched, keep fleeing until HP recovers past threshold+margin
+      // or a short min flee time elapsed with distance opened. Stops flip-flop chase limbo.
+      var fleeTh = ctx.fleeThreshold != null ? ctx.fleeThreshold : 0.25;
+      if (ctx.hpFrac <= fleeTh && ctx.inDetect) {
+        npc._labFleeLatch = true;
       }
+      if (npc._labFleeLatch) {
+        var fleeT = npc._labFleeT || 0;
+        var recovered = ctx.hpFrac > fleeTh + 0.14;
+        var escaped = fleeT > 1.2 && frame.focusDist > Math.max(8, (npc.detectionRange || 22) * 0.45);
+        var timedOut = fleeT > 4.5 && ctx.hpFrac > fleeTh;
+        if (recovered || escaped || timedOut) {
+          npc._labFleeLatch = false;
+          npc._labFleeT = 0;
+        } else {
+          intention = 'FleeThreat';
+        }
+      }
+      return intention;
+    },
+    intentions: ['FleeThreat', 'EngageThreat', 'Wander'],
+    runner: function (npc, intention, frame, delta, extra) {
+      return FPSAI.actions.npc.runNpcLabIntention(npc, intention, {
+        player: frame.player,
+        collidables: frame.collidables,
+        focus: frame.focus,
+        context: extra.context,
+        sense: frame.sense
+      }, delta);
+    },
+    loco: function (intention, npc, frame, ctx, decision) {
+      var loco = (decision && decision.feedback && decision.feedback.loco) || 'wander';
+      if (intention === 'FleeThreat') loco = 'flee';
+      else if (intention === 'EngageThreat') loco = npc.state === 'attacking' ? 'attack' : 'chase';
+      return loco;
     }
-
-    var ok = FPSAI.actions.npc.runNpcLabIntention(npc, intention, {
-      player: player,
-      collidables: collidables,
-      focus: focus,
-      context: ctx,
-      sense: sense
-    }, delta);
-
-    var loco = (decision.feedback && decision.feedback.loco) || 'wander';
-    if (intention === 'FleeThreat') loco = 'flee';
-    else if (intention === 'EngageThreat') loco = npc.state === 'attacking' ? 'attack' : 'chase';
-    syncLoco(npc, loco);
-
-    npc._aiIntention = intention;
-    return !!ok;
-  }
-
-  function usesNpcLabProfile(npc) {
-    if (!npc || !npc.labEnemy) return false;
-    try {
-      if (typeof isCombatLabActive === 'function' && !isCombatLabActive()) return false;
-    } catch (e) {}
-    return !!(FPSAI.profiles && FPSAI.profiles.npcLab);
-  }
-
-  FPSAI.profiles = FPSAI.profiles || {};
-  FPSAI.profiles.npcLab = {
-    id: 'npc.lab',
-    step: stepNpcLab,
-    uses: usesNpcLabProfile
   };
+
+  FPSAI.agent.defineProfile('npcLab', spec);
 })(typeof window !== 'undefined' ? window : this);

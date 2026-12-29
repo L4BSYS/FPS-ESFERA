@@ -115,22 +115,11 @@
     var explicit = npc.isHostile === false || npc.civilian === true;
     if (!(explicit || allied)) return false;
     // If still hostile-tagged but allied (same faction capital), treat as civilian
-    return !!(FPSAI.profiles && FPSAI.profiles.npcCivilian &&
-      FPSAI.intentions && FPSAI.intentions.decideNpcCivilian &&
+    return !!(FPSAI.intentions && FPSAI.intentions.decideNpcCivilian &&
       FPSAI.actions && FPSAI.actions.npc && FPSAI.actions.npc.runNpcCivilianIntention);
   }
 
-  function syncLoco(npc, loco) {
-    try {
-      if (typeof tickNpcLocoColor === 'function') tickNpcLocoColor(npc, 0, loco || 'idle');
-    } catch (e) {}
-  }
-
-  function stepNpcCivilian(npc, delta, world) {
-    if (!usesNpcCivilianProfile(npc)) return false;
-    if (!world || !world.player) return false;
-    if (npc.state === 'dead' || npc._deadCounted || !(npc.health > 0)) return false;
-
+  function buildCivilianFrame(npc, delta, world) {
     var player = world.player;
     var collidables = world.collidables || [];
     var playerDist = 999;
@@ -144,13 +133,6 @@
           );
       }
     } catch (e) {}
-
-    var decideWorld = {
-      player: player,
-      collidables: collidables,
-      playerDist: playerDist,
-      nowMs: (typeof performance !== 'undefined') ? performance.now() : 0
-    };
 
     // Per-NPC plaza browse cooldown (heat ticks once per frame in loop)
     try {
@@ -172,14 +154,25 @@
       }
     } catch (eW) {}
 
-    npc._aiTickAcc = (npc._aiTickAcc || 0) + (delta || 0);
-    var due = npc._aiTickAcc >= 0.2 || !npc._aiDecision;
-    var decision = npc._aiDecision;
-    if (due) {
-      npc._aiTickAcc = 0;
+    return {
+      player: player,
+      collidables: collidables,
+      playerDist: playerDist,
+      nowMs: (typeof performance !== 'undefined') ? performance.now() : 0
+    };
+  }
+
+  var civSpec = {
+    id: 'npc.civilian',
+    uses: usesNpcCivilianProfile,
+    brain: 'heuristic',
+    brainProfile: 'npc.civilian',
+    cadence: 0.2,
+    frame: buildCivilianFrame,
+    beforeDecide: function (npc) {
       if (npc.curiosityBias == null) npc.curiosityBias = 0.7 + Math.random() * 0.7;
-      decision = FPSAI.intentions.decideNpcCivilian(npc, decideWorld, {});
-      npc._aiDecision = decision;
+    },
+    afterDecide: function (npc, decision, frame, delta) {
       try {
         if (FPSAI.softBrain && FPSAI.softBrain.sampleFaunaSteer) {
           var edge = plazaHomeEdge(npc);
@@ -192,64 +185,67 @@
       if (FPSAI.feedback && FPSAI.feedback.attachAiDebug) {
         FPSAI.feedback.attachAiDebug(npc, decision, npc.state);
       }
+    },
+    buildContext: function (npc, frame) {
+      return FPSAI.context.buildNpcCivilianContext(npc, frame);
+    },
+    choose: function (npc, ctx, decision, frame, delta) {
+      var intention = decision.intention;
+
+      // Sticky WorkMime while active (unless browsing / threat)
+      try {
+        if (intention !== 'BrowsePoi' && !ctx.threatNear &&
+            typeof isNpcWorkMime === 'function' && isNpcWorkMime(npc)) {
+          intention = 'Work';
+        }
+      } catch (e3) {}
+
+      // Mid-step threat → shared Alert (Paso B)
+      if (ctx.threatNear && intention !== 'Alert') {
+        intention = 'Alert';
+      }
+      try {
+        if (FPSAI.alert && FPSAI.alert.isAlerting(npc) && !ctx.threatNear) {
+          // Finish active alert step even if threat cleared this tick
+          if (intention === 'Wander' || intention === 'BrowsePoi') intention = 'Alert';
+        }
+      } catch (eAl) {}
+
+      // Outside SoftBrain home: drop browse/work and walk back (soft leash)
+      try {
+        var hasHome = !!(npc._home || npc._plazaHome);
+        if (hasHome && plazaHomeEdge(npc) < 0.12 &&
+            intention !== 'Emote' && intention !== 'Sit') {
+          intention = 'Wander';
+        }
+      } catch (eHome) {}
+
+      return intention;
+    },
+    intentions: ['Alert', 'Emote', 'Sit', 'Work', 'BrowsePoi', 'Wander'],
+    runner: function (npc, intention, frame, delta, extra) {
+      return FPSAI.actions.npc.runNpcCivilianIntention(npc, intention, {
+        player: frame.player,
+        collidables: frame.collidables,
+        context: extra.context
+      }, delta);
+    },
+    loco: function (intention, npc) {
+      if (intention === 'Alert') return 'flee';
+      if (intention === 'Work') return 'work';
+      if (intention === 'Sit' || intention === 'Emote') return 'idle';
+      if (intention === 'BrowsePoi' && npc._plaza && npc._plaza.lookT > 0) return 'idle';
+      return 'wander';
+    },
+    afterStep: function (npc, intention, frame, ctx, delta, ok) {
+      try {
+        if (typeof syncNpcGunAlert === 'function') {
+          syncNpcGunAlert(npc, frame.playerDist, false, false);
+        }
+      } catch (e4) {}
+      npc.baseHunt = null;
     }
-    if (!decision) return false;
-
-    var ctx = FPSAI.context.buildNpcCivilianContext(npc, decideWorld);
-    decision.context = ctx;
-    var intention = decision.intention;
-
-    // Sticky WorkMime while active (unless browsing / threat)
-    try {
-      if (intention !== 'BrowsePoi' && !ctx.threatNear &&
-          typeof isNpcWorkMime === 'function' && isNpcWorkMime(npc)) {
-        intention = 'Work';
-      }
-    } catch (e3) {}
-
-    // Mid-step threat → shared Alert (Paso B)
-    if (ctx.threatNear && intention !== 'Alert') {
-      intention = 'Alert';
-    }
-    try {
-      if (FPSAI.alert && FPSAI.alert.isAlerting(npc) && !ctx.threatNear) {
-        // Finish active alert step even if threat cleared this tick
-        if (intention === 'Wander' || intention === 'BrowsePoi') intention = 'Alert';
-      }
-    } catch (eAl) {}
-
-    // Outside SoftBrain home: drop browse/work and walk back (soft leash)
-    try {
-      var hasHome = !!(npc._home || npc._plazaHome);
-      if (hasHome && plazaHomeEdge(npc) < 0.12 &&
-          intention !== 'Emote' && intention !== 'Sit') {
-        intention = 'Wander';
-      }
-    } catch (eHome) {}
-
-    var ok = FPSAI.actions.npc.runNpcCivilianIntention(npc, intention, {
-      player: player,
-      collidables: collidables,
-      context: ctx
-    }, delta);
-
-    var loco = 'wander';
-    if (intention === 'Alert') loco = 'flee';
-    else if (intention === 'Work') loco = 'work';
-    else if (intention === 'Sit' || intention === 'Emote') loco = 'idle';
-    else if (intention === 'BrowsePoi' && npc._plaza && npc._plaza.lookT > 0) loco = 'idle';
-    syncLoco(npc, loco);
-
-    try {
-      if (typeof syncNpcGunAlert === 'function') {
-        syncNpcGunAlert(npc, playerDist, false, false);
-      }
-    } catch (e4) {}
-
-    npc.baseHunt = null;
-    npc._aiIntention = intention;
-    return !!ok;
-  }
+  };
 
   /**
    * Spawn 2–3 plaza townies near a market (no hive anchor) so BrowsePoi is visible.
@@ -380,18 +376,14 @@
   }
 
   FPSAI.profiles = FPSAI.profiles || {};
-  FPSAI.profiles.npcCivilian = {
-    id: 'npc.civilian',
-    step: stepNpcCivilian,
-    uses: usesNpcCivilianProfile,
-    makeCivilian: makeNpcCivilian,
-    attachPlazaHome: attachPlazaHome,
-    plazaHomeEdge: plazaHomeEdge,
-    spawnPlazaTowniesNearMarket: spawnPlazaTowniesNearMarket,
-    onCapitalHubPlaced: onCapitalHubPlaced
-  };
-  // Paso E: migration alias — same Life SoftBrain engine (plaza + tile house)
-  FPSAI.profiles.npcLife = FPSAI.profiles.npcCivilian;
+  var civProfile = FPSAI.agent.defineProfile('npcCivilian', civSpec);
+  civProfile.makeCivilian = makeNpcCivilian;
+  civProfile.attachPlazaHome = attachPlazaHome;
+  civProfile.plazaHomeEdge = plazaHomeEdge;
+  civProfile.spawnPlazaTowniesNearMarket = spawnPlazaTowniesNearMarket;
+  civProfile.onCapitalHubPlaced = onCapitalHubPlaced;
+  // Paso E: migration alias — same Life engine (plaza + tile house)
+  FPSAI.profiles.npcLife = civProfile;
 
   FPSAI.capital = FPSAI.capital || {};
   FPSAI.capital.onHubPlaced = onCapitalHubPlaced;

@@ -1,4 +1,6 @@
 // engine/ai/profiles/npc-hostile.js — playground / lone hostile NPC profile.
+// Declarative spec on the shared AI agent: frame -> heuristic brain ->
+// context -> alert preTask -> safety choose -> registered task -> loco.
 (function (global) {
   'use strict';
 
@@ -9,12 +11,6 @@
       if (typeof npcIsHiveTentacle === 'function') return !!npcIsHiveTentacle(npc);
     } catch (e) {}
     return !!(npc && npc.factionAnchorId != null);
-  }
-
-  function syncLoco(npc, loco) {
-    try {
-      if (typeof tickNpcLocoColor === 'function') tickNpcLocoColor(npc, 0, loco || 'wander');
-    } catch (e) {}
   }
 
   function focusDistOf(npc, focus) {
@@ -28,31 +24,35 @@
     if (!npc || !npc.isHostile) return false;
     if (npc.labEnemy) return false;
     if (isHiveTentacle(npc)) return false;
-    return !!(FPSAI.profiles && FPSAI.profiles.npcHostile &&
-      FPSAI.intentions && FPSAI.intentions.decideNpcHostile &&
+    return !!(FPSAI.intentions && FPSAI.intentions.decideNpcHostile &&
       FPSAI.actions && FPSAI.actions.npc && FPSAI.actions.npc.runNpcHostileIntention);
   }
 
-  /**
-   * @returns {boolean} true if handled
-   */
-  function stepNpcHostile(npc, delta, world) {
-    if (!usesNpcHostileProfile(npc)) return false;
-    if (!world || !world.player) return false;
+  function refocus(npc, player, frame) {
+    try {
+      var focus = npc.selectFocus(player);
+      if (focus && focus.pos) {
+        frame.focus = focus;
+        frame.focusDist = focusDistOf(npc, focus);
+        npc._combatAimPos = focus.pos.clone ? focus.pos.clone() : focus.pos;
+        if (focus.kind === 'npc' || focus.kind === 'player') npc.target = focus.ref;
+      }
+    } catch (e) {}
+  }
 
+  function buildFrame(npc, delta, world) {
     var player = world.player;
     var collidables = world.collidables || [];
-
     var focus = null;
     var focusDist = 999;
     try {
       focus = npc.selectFocus(player);
-      if (!focus || !focus.pos) return false;
+      if (!focus || !focus.pos) return null;
       focusDist = focusDistOf(npc, focus);
       npc._combatAimPos = focus.pos.clone ? focus.pos.clone() : focus.pos;
       if (focus.kind === 'npc' || focus.kind === 'player') npc.target = focus.ref;
     } catch (e) {
-      return false;
+      return null;
     }
 
     var sense = { aware: false, seen: false, hasLos: false, dist: focusDist };
@@ -71,39 +71,39 @@
       }
     } catch (e3) {}
 
-    var decideWorld = {
+    return {
       player: player,
       collidables: collidables,
       focus: focus,
       focusDist: focusDist,
       sense: sense
     };
+  }
 
-    npc._aiTickAcc = (npc._aiTickAcc || 0) + (delta || 0);
-    var due = npc._aiTickAcc >= 0.15 || !npc._aiDecision;
-    var decision = npc._aiDecision;
-    if (due) {
-      npc._aiTickAcc = 0;
+  function resetSearch(npc) {
+    if (npc.state !== 'searching') {
+      npc._searchTimeout = 10 + Math.random() * 4;
+      npc._searchLookT = 0;
+    }
+  }
+
+  var spec = {
+    id: 'npc.hostile',
+    uses: usesNpcHostileProfile,
+    brain: 'heuristic',
+    brainProfile: 'npc.hostile',
+    cadence: 0.15,
+    frame: buildFrame,
+    beforeDecide: function (npc, frame, delta) {
       // SoftBrain baseHunt before decide so selectFocus / aggression see the structure
       try {
         if (FPSAI.softBrain && FPSAI.softBrain.tickBaseHunt) {
-          FPSAI.softBrain.tickBaseHunt(npc, { playerDist: focusDist, preset: 'npcHostile' });
+          FPSAI.softBrain.tickBaseHunt(npc, { playerDist: frame.focusDist, preset: 'npcHostile' });
         }
       } catch (eHunt) {}
-      if (npc.baseHunt) {
-        try {
-          focus = npc.selectFocus(player);
-          if (focus && focus.pos) {
-            focusDist = focusDistOf(npc, focus);
-            decideWorld.focus = focus;
-            decideWorld.focusDist = focusDist;
-            npc._combatAimPos = focus.pos.clone ? focus.pos.clone() : focus.pos;
-            if (focus.kind === 'npc' || focus.kind === 'player') npc.target = focus.ref;
-          }
-        } catch (eRefocus) {}
-      }
-      decision = FPSAI.intentions.decideNpcHostile(npc, decideWorld, {});
-      npc._aiDecision = decision;
+      if (npc.baseHunt) refocus(npc, frame.player, frame);
+    },
+    afterDecide: function (npc, decision, frame, delta, st) {
       try {
         if (FPSAI.softBrain && FPSAI.softBrain.sampleFaunaSteer) {
           FPSAI.softBrain.sampleFaunaSteer(npc, decision.context || {}, { blend: 0.35 });
@@ -113,28 +113,25 @@
       if (FPSAI.feedback && FPSAI.feedback.attachAiDebug) {
         FPSAI.feedback.attachAiDebug(npc, decision, npc.state);
       }
-      // Entering Investigate: reset search budget
-      if (decision.intention === 'Investigate' && npc.state !== 'searching') {
-        npc._searchTimeout = 10 + Math.random() * 4;
-        npc._searchLookT = 0;
-      }
-    }
-    if (!decision) return false;
-
-    var ctx = FPSAI.context.buildNpcHostileContext(npc, decideWorld);
-    decision.context = ctx;
-
-    // Paso B: shared Alert before Combat (watch far / recoil low-HP+home)
-    try {
-      if (FPSAI.alert) {
+      if (decision.intention === 'Investigate') resetSearch(npc);
+    },
+    buildContext: function (npc, frame) {
+      return FPSAI.context.buildNpcHostileContext(npc, frame);
+    },
+    preTask: function (npc, ctx, decision, frame, delta) {
+      if (!FPSAI.alert) return null;
+      var player = frame.player;
+      var collidables = frame.collidables;
+      var focus = frame.focus;
+      var focusDist = frame.focusDist;
+      var sense = frame.sense;
+      try {
         if (FPSAI.alert.isAlerting(npc)) {
           if (FPSAI.alert.stepAlert(npc, {
             player: player,
             collidables: collidables
           }, delta)) {
-            syncLoco(npc, 'flee');
-            npc._aiIntention = 'Alert';
-            return true;
+            return { handled: true, intention: 'Alert', loco: 'flee', ok: true };
           }
         }
         var threatHint = {
@@ -167,56 +164,55 @@
             duration: mode === 'watch' ? 0.5 : 2.2
           });
           if (FPSAI.alert.stepAlert(npc, { player: player, collidables: collidables }, delta)) {
-            syncLoco(npc, mode === 'watch' ? 'idle' : 'flee');
-            npc._aiIntention = 'Alert';
-            return true;
+            return {
+              handled: true,
+              intention: 'Alert',
+              loco: mode === 'watch' ? 'idle' : 'flee',
+              ok: true
+            };
           }
         }
+      } catch (eAlert) {}
+      return null;
+    },
+    choose: function (npc, ctx, decision, frame) {
+      var intention = decision.intention;
+      // Live safety override
+      if (ctx.hpFrac <= ctx.fleeThreshold && (ctx.aware || ctx.inDetect || ctx.baseFocus)) {
+        intention = 'FleeThreat';
       }
-    } catch (eAlert) {}
-
-    var intention = decision.intention;
-    // Live safety override
-    if (ctx.hpFrac <= ctx.fleeThreshold && (ctx.aware || ctx.inDetect || ctx.baseFocus)) {
-      intention = 'FleeThreat';
-    }
-    // Lost awareness mid-engage with lastKnown → Investigate
-    if (intention === 'EngageThreat' && focus.kind === 'player' && !ctx.aware && ctx.hasLastKnown) {
-      intention = 'Investigate';
-      if (npc.state !== 'searching') {
-        npc._searchTimeout = 10 + Math.random() * 4;
-        npc._searchLookT = 0;
+      // Lost awareness mid-engage with lastKnown → Investigate
+      if (intention === 'EngageThreat' && frame.focus && frame.focus.kind === 'player' &&
+          !ctx.aware && ctx.hasLastKnown) {
+        intention = 'Investigate';
+        resetSearch(npc);
       }
+      // Clear baseHunt if dead
+      if (npc.baseHunt && (npc.baseHunt.hp <= 0 || npc.baseHunt.alive === false)) {
+        npc.baseHunt = null;
+      }
+      return intention;
+    },
+    intentions: ['FleeThreat', 'EngageThreat', 'Investigate', 'Wander'],
+    runner: function (npc, intention, frame, delta, extra) {
+      return FPSAI.actions.npc.runNpcHostileIntention(npc, intention, {
+        player: frame.player,
+        collidables: frame.collidables,
+        focus: frame.focus,
+        context: extra.context,
+        sense: frame.sense
+      }, delta);
+    },
+    loco: function (intention, npc) {
+      if (intention === 'FleeThreat') return 'flee';
+      if (intention === 'Investigate') return 'chase';
+      if (intention === 'EngageThreat') return npc.state === 'attacking' ? 'attack' : 'chase';
+      return 'wander';
     }
-    // Clear baseHunt if dead
-    if (npc.baseHunt && (npc.baseHunt.hp <= 0 || npc.baseHunt.alive === false)) {
-      npc.baseHunt = null;
-    }
-
-    var ok = FPSAI.actions.npc.runNpcHostileIntention(npc, intention, {
-      player: player,
-      collidables: collidables,
-      focus: focus,
-      context: ctx,
-      sense: sense
-    }, delta);
-
-    var loco = 'wander';
-    if (intention === 'FleeThreat') loco = 'flee';
-    else if (intention === 'Investigate') loco = 'chase';
-    else if (intention === 'EngageThreat') loco = npc.state === 'attacking' ? 'attack' : 'chase';
-    syncLoco(npc, loco);
-
-    npc._aiIntention = intention;
-    return !!ok;
-  }
-
-  FPSAI.profiles = FPSAI.profiles || {};
-  FPSAI.profiles.npcHostile = {
-    id: 'npc.hostile',
-    step: stepNpcHostile,
-    uses: usesNpcHostileProfile
   };
+
+  var profile = FPSAI.agent.defineProfile('npcHostile', spec);
+  FPSAI.profiles = FPSAI.profiles || {};
   // Paso D: migration alias — same Combat engine
-  FPSAI.profiles.npcCombat = FPSAI.profiles.npcHostile;
+  FPSAI.profiles.npcCombat = profile;
 })(typeof window !== 'undefined' ? window : this);

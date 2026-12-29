@@ -459,6 +459,8 @@
   var currentPortraitId = null; // líder: media en Lectura
   var currentTutorId = null; // cabina hablar: marito|alexander|braian
   var currentTutorMood = 'neutral';
+  var currentSpeaker = null; // { kind:'tutor'|'machine'|'vendor', id, mood }
+  var currentResolvedStep = null; // { id, step, options, ctx } — pasos dinámicos
   // Hablar cabina: 1ª visita a un step de respuesta = mood del step;
   // 2ª pregunta (otra u otra vez la misma) en la misma apertura → hartado.
   var tutorAnswerCount = 0;
