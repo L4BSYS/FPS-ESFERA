@@ -408,7 +408,9 @@
           dx: GOV_CAPITAL_LAYOUT.infoBoothOuter,
           dz: GOV_CAPITAL_LAYOUT.anchorGap,
           rotY: -Math.PI / 2
-        }
+        },
+        // Máquina de teletransporte: entre la casa y el eje de la puerta.
+        teleporter: { dx: -3.6, dz: 6.8, rotY: 0 }
       },
       // Casa faccional: oeste de la plaza, visible al acercarse desde el sur.
       // Más cerca que -14 para no quedar “fuera de cámara” en el approach.

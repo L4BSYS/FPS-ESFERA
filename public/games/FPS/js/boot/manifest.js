@@ -4,14 +4,14 @@
   'use strict';
 
   var V = {
-    config: 6, identity: 19, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, lookUrbanInfo: 1, icons: 4,
+    config: 6, identity: 20, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, lookUrbanInfo: 1, lookUrbanTeleporter: 1, icons: 4,
     systems: 47, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 4, player: 6, npcs: 15,
     inventory: 22, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
-    menu: 26, wallet: 3, dialog: 48, controls: 24, loop: 36, audio: 12,
-    serialize: 7, ui: 30, marketUi: 3, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,
-    gov: 27, market: 4, house: 9, office: 4, infoBooth: 10, lore: 9, territory: 39,
-    leaderPortraits: 1, tutorPortraits: 1,
+    menu: 26, wallet: 3, dialog: 49, controls: 24, loop: 36, audio: 12,
+    serialize: 7, ui: 30, marketUi: 4, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,
+    gov: 28, market: 5, teleporter: 1, house: 9, office: 4, infoBooth: 10, lore: 9, territory: 39,
+    leaderPortraits: 1, tutorPortraits: 1, plazaPortraits: 1,
     playground: 35, tutorial: 10, lab: 31,
     net: 6, onlineCore: 1, onlineBuild: 1, onlineCombat: 1, onlineLoot: 1, onlineWorld: 1,
     neural: 6, fauna: 10, map: 20,
@@ -19,7 +19,7 @@
     aiCoreActuators: 1, aiCoreTasks: 1, aiCoreLod: 1, aiCoreGroup: 1, aiCoreAgent: 2,
     aiCoreHeuristic: 1, aiCoreHiveOrders: 1, aiCoreHiveGroup: 1, aiCoreNeural: 1,
     aiFaunaActions: 1, aiFaunaProfile: 3, aiNpcActions: 21, aiNpcLabProfile: 6, aiNpcHostileProfile: 6, aiNpcHiveProfile: 7, aiNpcCivilianProfile: 13,
-    places: 1, territoryClient: 6, tiles: 11, host: 80, authoring: 3, quadrantPresence: 2, capitalDressing: 1
+    places: 1, territoryClient: 6, tiles: 11, host: 81, authoring: 3, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -38,6 +38,7 @@
         q('js/assets/look-urban.js', V.lookUrban),
         q('js/assets/look-urban-houses.js', V.lookUrbanHouses),
         q('js/assets/look-urban-info.js', V.lookUrbanInfo),
+        q('js/assets/look-urban-teleporter.js', V.lookUrbanTeleporter),
         q('js/assets/icons.js', V.icons),
         q('js/engine/systems.js', V.systems),
         q('js/engine/worlddata.js', V.worlddata),
@@ -98,11 +99,13 @@
       scripts: [
         q('js/assets/leader-portraits.js', V.leaderPortraits),
         q('js/assets/tutor-portraits.js', V.tutorPortraits),
+        q('js/assets/plaza-portraits.js', V.plazaPortraits),
         q('js/ui/lore.js', V.lore),
         q('js/world/faction-territory.js', V.territory),
         q('js/engine/ai/profiles/npc-hive.js', V.aiNpcHiveProfile),
         q('js/world/gov-building.js', V.gov),
         q('js/world/market-building.js', V.market),
+        q('js/world/teleporter-building.js', V.teleporter),
         q('js/world/house-building.js', V.house),
         q('js/world/info-booth-building.js', V.infoBooth),
         q('js/world/office-building.js', V.office),

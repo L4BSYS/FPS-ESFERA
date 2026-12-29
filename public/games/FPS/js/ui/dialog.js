@@ -457,10 +457,7 @@
   var ownedByLore = false;
   var closingGuard = false;
   var currentPortraitId = null; // líder: media en Lectura
-  var currentTutorId = null; // cabina hablar: marito|alexander|braian
-  var currentTutorMood = 'neutral';
-  var currentSpeaker = null; // { kind:'tutor'|'machine'|'vendor', id, mood }
-  var currentResolvedStep = null; // { id, step, options, ctx } — pasos dinámicos
+  var currentResolvedStep = null; // paso visible; los steps función se evalúan al renderizar
   // Hablar cabina: 1ª visita a un step de respuesta = mood del step;
   // 2ª pregunta (otra u otra vez la misma) en la misma apertura → hartado.
   var tutorAnswerCount = 0;
@@ -592,16 +589,36 @@
     return { tutorId: tutorId, mood: mood };
   }
 
-  function paintHablarBust(tutorId, mood) {
+  // Interlocutor de Hablar: { kind:'tutor'|'machine'|'vendor', id, mood }.
+  // Máquina y mercader usan el mood del step; el hartazgo por insistir es del tutor.
+  function resolveSpeaker(script, step, stepId, prevStepId) {
+    if (script && script.speaker) {
+      return {
+        kind: script.speaker,
+        id: script.factionKey,
+        mood: (step && step.mood) || script.mood || 'neutral'
+      };
+    }
+    var tutorRef = resolveTutorForScript(script, step, stepId, prevStepId);
+    return { kind: 'tutor', id: tutorRef.tutorId, mood: tutorRef.mood };
+  }
+
+  function portraitsFor(kind) {
+    if (kind === 'machine') return global.LaGrietaMachinePortraits;
+    if (kind === 'vendor') return global.LaGrietaVendorPortraits;
+    return global.LaGrietaTutorPortraits;
+  }
+
+  function paintHablarBust(speaker) {
     if (!hablarBustEl) return;
     hablarBustEl.innerHTML = '';
-    if (!tutorId || typeof LaGrietaTutorPortraits === 'undefined' ||
-        !LaGrietaTutorPortraits.makePortraitCanvas) {
+    var portraits = portraitsFor(speaker.kind);
+    if (!speaker.id || !portraits || !portraits.makePortraitCanvas) {
       hablarBustEl.hidden = true;
       return;
     }
     try {
-      var canvas = LaGrietaTutorPortraits.makePortraitCanvas(tutorId, mood, 5);
+      var canvas = portraits.makePortraitCanvas(speaker.id, speaker.mood, 5);
       if (!canvas) {
         hablarBustEl.hidden = true;
         return;
@@ -719,9 +736,20 @@
 
   // Resultado de trámite persistente en el diálogo (éxito/fracaso legible
   // hasta elegir salir, sin depender de la duración del toast).
-  function showTramiteResult(action, res) {
+  function showTramiteResult(action, res, originId) {
     if (!res || !res.lines) return;
     var parts = String(action).split(':');
+    // Viajes (máquina): el resultado vuelve al mismo diálogo. Si el jugador ya
+    // lo cerró, alcanza con el toast del host.
+    if (parts[0] !== 'tramite') {
+      if (!open || !originId || currentScriptId !== originId) return;
+      if (res.ok || !currentScript.resultStep) { closeDialog(); return; }
+      setValue('res_title', res.title || 'Viaje rechazado');
+      setValue('res_line1', res.lines[0] || '');
+      setValue('res_line2', res.lines[1] || '');
+      renderStep(currentScript.resultStep);
+      return;
+    }
     var winByKind = {
       territorio: 1, pasaporte: 2, mapaPapel: 2, credito: 3, teleporterRenew: 3
     };
@@ -735,7 +763,7 @@
     });
   }
 
-  function runAction(action) {
+  function runAction(action, originId) {
     if (!action) return;
     try {
       if (String(action).indexOf('housePosture:') === 0) {
@@ -956,18 +984,29 @@
       // vive en el host de cuadrante (LaGrietaTramites), que está cargado
       // siempre que existe una plaza de capital.
       if (String(action).indexOf('tramite:') === 0 ||
-          String(action).indexOf('teleport:') === 0) {
+          String(action).indexOf('teleport:') === 0 ||
+          String(action).indexOf('teleportMission:') === 0) {
+        var tramiteAction = String(action);
+        var tramiteDown = {
+          ok: false,
+          title: 'Sin respuesta',
+          lines: ['No se pudo completar la operación.', 'Probá de nuevo en unos segundos.']
+        };
         if (typeof LaGrietaTramites !== 'undefined' && LaGrietaTramites.runAction) {
-          var tramiteAction = String(action);
           var tramiteResult = null;
           try { tramiteResult = LaGrietaTramites.runAction(tramiteAction); } catch (e) {}
           if (tramiteResult && typeof tramiteResult.then === 'function') {
-            tramiteResult.then(function (res) { showTramiteResult(tramiteAction, res); });
-          } else if (tramiteResult) {
-            showTramiteResult(tramiteAction, tramiteResult);
+            tramiteResult.then(function (res) {
+              showTramiteResult(tramiteAction, res, originId);
+            }, function () {
+              showTramiteResult(tramiteAction, tramiteDown, originId);
+            });
+          } else {
+            showTramiteResult(tramiteAction, tramiteResult || tramiteDown, originId);
           }
         } else {
           toast('Los trámites no están disponibles en este modo.');
+          if (originId) showTramiteResult(tramiteAction, tramiteDown, originId);
         }
         return;
       }
@@ -1248,10 +1287,17 @@
   function renderStep(stepId) {
     if (!ensureDom() || !currentScript) return;
     var step = currentScript.steps[stepId];
+    if (typeof step === 'function') {
+      try { step = step(); } catch (eStep) {
+        try { console.warn('[dialog] step', stepId, eStep); } catch (e) {}
+        step = null;
+      }
+    }
     if (!step) {
       closeDialog();
       return;
     }
+    currentResolvedStep = step;
     var prevStepId = currentStepId;
     currentStepId = stepId;
     currentMask = normalizeMask(step.mask || currentScript.mask || currentMask);
@@ -1267,13 +1313,8 @@
     if (maskTagEl) maskTagEl.textContent = MASK_LABEL[currentMask] || currentMask;
 
     if (currentMask === 'hablar') {
-      var tutorRef = resolveTutorForScript(currentScript, step, stepId, prevStepId);
-      currentTutorId = tutorRef.tutorId;
-      currentTutorMood = tutorRef.mood;
-      paintHablarBust(currentTutorId, currentTutorMood);
+      paintHablarBust(resolveSpeaker(currentScript, step, stepId, prevStepId));
     } else {
-      currentTutorId = null;
-      currentTutorMood = 'neutral';
       if (hablarBustEl) {
         hablarBustEl.innerHTML = '';
         hablarBustEl.hidden = true;
@@ -1444,12 +1485,11 @@
     currentScriptId = null;
     currentScript = null;
     currentStepId = null;
+    currentResolvedStep = null;
     currentProp = null;
     currentCartelRef = null;
     currentTotemRef = null;
     currentPortraitId = null;
-    currentTutorId = null;
-    currentTutorMood = 'neutral';
     tutorAnswerCount = 0;
     tutorVisitedSteps = Object.create(null);
     stopTypewriter();
@@ -1620,7 +1660,7 @@
       finishTypewriter();
       return false;
     }
-    var step = currentScript.steps[currentStepId];
+    var step = currentResolvedStep;
     if (!step) return false;
     var opts = Array.isArray(step.options) ? step.options : [];
     var opt = opts[index];
@@ -1644,6 +1684,12 @@
 
     var action = opt.action || (opt.feedback && opt.feedback.action) || null;
     var next = opt.next;
+    if (opt.stayOpen && action) {
+      var originId = currentScriptId;
+      if (currentScript.pendingStep) renderStep(currentScript.pendingStep);
+      runAction(action, originId);
+      return true;
+    }
     if (next == null || next === '' || next === 'end' || next === 'fin' || next === false) {
       applyFeedback(opt.feedbackClose || null);
       closeDialog();
@@ -1927,7 +1973,7 @@
     ventanilla: { dx: -5.2, dz: 3.2, rotY: 0 },
     npc: { dx: 2.6, dz: 3.2, rotY: 0 },
     puesto: { dx: 9.5, dz: 14, rotY: -Math.PI / 2 },
-    teleporter: { dx: -2.6, dz: 6.8, rotY: 0 }
+    teleporter: { dx: -3.6, dz: 6.8, rotY: 0 }
   };
 
   var HUB_PACKS = {
@@ -1959,10 +2005,16 @@
       },
       puesto: {
         face: ['Feria Peronia', 'Peronios', 'E · mercado'],
-        title: 'Mercado · Feria Peronia',
-        prompt: '[E] Mercado',
-        boot: ['> Feria Peronia (Conurbano)', '> moneda local: Peronio (₱)', '> comprá, vendé recursos y mejorá tu equipo'],
-        toast: 'Mercado Peronia'
+        title: 'Doña Rosa · Feria Peronia',
+        prompt: '[E] Hablar con Doña Rosa',
+        hola: 'Pasá, corazón, que acá no se le niega nada a nadie. Bueno, fiado sí.',
+        quienSos: 'Doña Rosa. Este puesto lo armó mi vieja con dos cajones y una sombrilla. Compro recursos y vendo de todo un poco.',
+        toast: 'Chau, Doña Rosa'
+      },
+      maquina: {
+        prompt: '[E] Hablar con la máquina',
+        hola: 'Bzzt… hola, compañero. Cabina Argentek, atada con alambre pero andando. ¿A dónde te mando?',
+        estado: 'Mantenimiento: parcheada. Tengo cinta en el tablero, un cable pelado y una caja de madera que hace de repuesto. Nunca perdí a nadie. Que yo sepa.'
       }
     },
     chetoslovakia: {
@@ -1993,10 +2045,16 @@
       },
       puesto: {
         face: ['Boutique', 'Chetodólares', 'E · mercado'],
-        title: 'Mercado · Boutique Cheto Hills',
-        prompt: '[E] Mercado',
-        boot: ['> Boutique Cheto Hills', '> moneda local: Chetodólar (C$)', '> stock premium, mejoras y trueque de recursos'],
-        toast: 'Mercado Chetoslovakia'
+        title: 'Valeria · Boutique Cheto Hills',
+        prompt: '[E] Hablar con Valeria',
+        hola: 'Bienvenido a la boutique. Todo lo que ves es selección premium. ¿Qué estás buscando?',
+        quienSos: 'Valeria, atención personalizada. Tomamos recursos en parte de pago y ofrecemos equipo de primera línea.',
+        toast: 'Gracias por su visita'
+      },
+      maquina: {
+        prompt: '[E] Hablar con la máquina',
+        hola: 'Buenos días. Cabina Argentek, servicio ejecutivo. Seleccione su destino.',
+        estado: 'Mantenimiento: impecable. Service al día, vidrios sin una marca y LED calibrados esta mañana. Le agradezco no apoyar los dedos.'
       }
     },
     franjaDegrassa: {
@@ -2027,10 +2085,16 @@
       },
       puesto: {
         face: ['Trueque', 'Grassos', 'E · mercado'],
-        title: 'Mercado · Trueque Villa Esperanza',
-        prompt: '[E] Mercado',
-        boot: ['> Trueque Villa Esperanza', '> moneda local: Grasso (G$)', '> traé recursos del afuera y canjeá por mejoras'],
-        toast: 'Mercado Franja'
+        title: 'Tito · Trueque Villa Esperanza',
+        prompt: '[E] Hablar con Tito',
+        hola: 'Qué hacés, fiera. Traé lo que juntaste afuera y algo arreglamos.',
+        quienSos: 'Tito, el del trueque. Lo que a vos te sobra a otro le falta: yo estoy en el medio y me quedo con un vuelto.',
+        toast: 'Nos vemos, Tito'
+      },
+      maquina: {
+        prompt: '[E] Hablar con la máquina',
+        hola: 'Ey… krrk… ¿me escuchás? Cabina Argentek. Si la antena aguanta, te llevo.',
+        estado: 'Mantenimiento: improvisada. Chapa de un techo, nylon por si llueve y una antena que enderezan a los golpes. Mientras parpadee en ámbar, ando.'
       }
     }
   };
@@ -2065,12 +2129,234 @@
     return normalizeHubFaction(found);
   }
 
+  // —— Mercader de puesto (hablar) ——
+  // Saldo, nivel, tarifas y ofertas se leen de LaGrietaMarket en cada step.
+  function marketVendorScript(fk, pack) {
+    var p = pack.puesto;
+    var RES_LABEL = { wood: 'Madera', stone: 'Piedra', metal: 'Metal' };
+    var openOpt = {
+      label: 'Comprar o vender',
+      next: null,
+      action: 'openMarket:' + fk,
+      feedback: { flag: 'hub_puesto_ok_' + fk }
+    };
+    var backOpt = { label: 'Volver', next: 'hola' };
+    function market() { return global.LaGrietaMarket || null; }
+    function summary() {
+      var m = market();
+      return m && m.summary ? m.summary(fk) : null;
+    }
+    function closedStep() {
+      return {
+        mood: 'hartado',
+        message: ['Ahora no puedo atenderte. Volvé en un rato.'],
+        options: [{ label: 'Chau.', next: null }]
+      };
+    }
+    return {
+      mask: 'hablar',
+      speaker: 'vendor',
+      factionKey: fk,
+      title: p.title,
+      face: p.face,
+      start: 'hola',
+      steps: {
+        hola: function () {
+          var s = summary();
+          if (!s) return closedStep();
+          return {
+            mood: 'amable',
+            message: [
+              p.hola,
+              'Tenés ' + s.currency + ' ' + s.currencyGlyph + ' (' + s.currencyName +
+                '). Mercado nivel ' + s.level + ' · ' + s.levelName + '.'
+            ],
+            options: [
+              openOpt,
+              { label: '¿Qué vendés?', next: 'ofertas' },
+              { label: '¿Qué me comprás?', next: 'compra' },
+              { label: '¿Cómo sube el mercado?', next: 'nivel' },
+              { label: '¿Quién sos?', next: 'quienSos' },
+              { label: 'Chau.', next: null, feedback: { toast: p.toast } }
+            ]
+          };
+        },
+        ofertas: function () {
+          var m = market();
+          var list = m && m.offers ? m.offers(fk) : [];
+          if (!list.length) return closedStep();
+          return {
+            mood: 'neutral',
+            message: ['Esto es lo que hay hoy:'].concat(list.map(function (o) {
+              return '· ' + o.name + ' — ' + o.priceTxt + ' (' + o.status + ')';
+            })),
+            options: [openOpt, backOpt]
+          };
+        },
+        compra: function () {
+          var s = summary();
+          if (!s) return closedStep();
+          var total = 0;
+          var lines = Object.keys(RES_LABEL).map(function (rk) {
+            var have = s.resources[rk] || 0;
+            var price = s.sellPrices[rk] || 0;
+            total += have * price;
+            return '· ' + RES_LABEL[rk] + ': pago ' + price + ' ' + s.currencyGlyph +
+              ' por unidad. Tenés ' + have + '.';
+          });
+          return {
+            mood: total > 0 ? 'amable' : 'neutral',
+            message: ['Te compro recursos:'].concat(lines, total > 0 ?
+              'Por todo lo que traés te doy ' + total + ' ' + s.currencyGlyph + '.' :
+              'Hoy no traés nada para vender. Juntá afuera de ' + pack.capital + ' y volvé.'),
+            options: [openOpt, backOpt]
+          };
+        },
+        nivel: function () {
+          var s = summary();
+          if (!s) return closedStep();
+          return {
+            mood: 'neutral',
+            message: [
+              'Nivel ' + s.level + ' · ' + s.levelName + '. Operaciones: ' + s.trades + '.',
+              s.maxed ?
+                'El mercado está al máximo: ya tenés todo desbloqueado.' :
+                'Cada compra y cada venta suma. Vas ' + s.xp + ' de ' + s.nextXp +
+                  ' para desbloquear más ofertas.'
+            ],
+            options: [openOpt, backOpt]
+          };
+        },
+        quienSos: {
+          mood: 'amable',
+          message: [p.quienSos],
+          options: [openOpt, backOpt]
+        }
+      }
+    };
+  }
+
+  // —— Máquina de teletransporte (hablar) ——
+  // La validación y el cobro ocurren en LaGrietaTramites.teleportToCapital;
+  // acá solo se muestra el estado actual y se elige destino.
+  function teleporterMachineScript(fk, pack) {
+    var q = pack.maquina;
+    var glyph = pack.ventanilla.currencyGlyph || '';
+    var scriptId = 'hub.teleporter.' + fk;
+    var caps = (global.LaGrietaFactions && global.LaGrietaFactions.FACTION_CAPITALS) || {};
+    var qid = caps[fk] && caps[fk].quadrant;
+    var backOpt = { label: 'Volver', next: 'hola' };
+
+    function permit() {
+      var api = global.LaGrietaTramites;
+      if (!api || !api.machineState) return { ok: false, text: 'sin conexión con el registro' };
+      var st = api.machineState(qid);
+      if (!st) return { ok: false, pending: true, text: 'consultando el registro…' };
+      if (st.error) return { ok: false, text: 'sin conexión con el registro' };
+      if (st.validUntil > Date.now()) {
+        return { ok: true, text: 'vigente hasta ' + new Date(st.validUntil).toLocaleString('es-AR') };
+      }
+      return { ok: false, text: st.validUntil ? 'vencida' : 'nunca emitida' };
+    }
+
+    // Refresca en segundo plano y redibuja solo si el texto visible cambió.
+    function refreshPermit() {
+      var api = global.LaGrietaTramites;
+      if (!api || !api.refreshMachineState) return;
+      var before = permit().text;
+      api.refreshMachineState(qid, function () {
+        if (!open || currentScriptId !== scriptId || permit().text === before) return;
+        if (currentStepId === 'hola' || currentStepId === 'requisitos' ||
+            currentStepId === 'estado') renderStep(currentStepId);
+      });
+    }
+
+    function travelOptions() {
+      return Object.keys(HUB_PACKS).filter(function (k) { return k !== fk; }).map(function (k) {
+        var fare = (typeof invTeleportFare === 'function' && caps[k]) ?
+          invTeleportFare(qid, caps[k].quadrant) : 0;
+        return {
+          label: 'Viajar a ' + HUB_PACKS[k].capital + (fare ? ' · ' + fare + ' ' + glyph : ''),
+          next: null,
+          action: 'teleport:' + k,
+          stayOpen: true
+        };
+      });
+    }
+
+    return {
+      mask: 'hablar',
+      speaker: 'machine',
+      factionKey: fk,
+      title: 'Cabina Argentek · ' + pack.capital,
+      face: ['TELEPORTE', pack.capital, 'E · viajar'],
+      pendingStep: 'procesando',
+      resultStep: 'resultado',
+      start: function () { refreshPermit(); return 'hola'; },
+      steps: {
+        hola: function () {
+          var pm = permit();
+          return {
+            mood: pm.ok ? 'amable' : (pm.pending ? 'neutral' : 'hartado'),
+            message: [q.hola, 'Habilitación: ' + pm.text + '.'],
+            options: travelOptions().concat([
+              { label: '¿Qué necesito para viajar?', next: 'requisitos' },
+              { label: '¿En qué estado estás?', next: 'estado' },
+              { label: 'Chau.', next: null }
+            ])
+          };
+        },
+        requisitos: function () {
+          var inv = null;
+          try { inv = typeof getPlayerInv === 'function' ? getPlayerInv() : null; } catch (e) {}
+          var pf = null;
+          try { pf = normalizeHubFaction(player.faction); } catch (e2) {}
+          var pasaporte = !!(inv && inv.hasPasaporte(pf));
+          var mapa = !!(inv && inv.hasMapaPapel());
+          var credito = inv ? inv.getCredito() : null;
+          var pm = permit();
+          function mark(ok) { return ok ? '✓ ' : '✗ '; }
+          return {
+            mood: pasaporte && mapa && pm.ok ? 'amable' : 'neutral',
+            message: [
+              mark(pasaporte) + 'Pasaporte de tu facción (ventanilla 2 de tu municipalidad).',
+              mark(mapa) + 'Mapa papel (ventanilla 2 de tu municipalidad).',
+              mark(pm.ok) + 'Habilitación de la máquina: ' + pm.text +
+                (pm.ok ? '.' : ' (se renueva en la ventanilla 3 de esta capital).'),
+              'Saldo: ' + (inv ? inv.getCurrency(fk) : 0) + ' ' + glyph +
+                (credito ? ' · crédito disponible: ' + Math.max(0, credito.limit - credito.debt) : '') +
+                '. La tarifa depende de la distancia.'
+            ],
+            options: [backOpt, { label: 'Chau.', next: null }]
+          };
+        },
+        estado: function () {
+          var pm = permit();
+          return {
+            mood: pm.ok ? 'amable' : 'neutral',
+            message: [q.estado, 'Habilitación: ' + pm.text + '.'],
+            options: [backOpt, { label: 'Chau.', next: null }]
+          };
+        },
+        procesando: {
+          mood: 'neutral',
+          message: ['Calibrando destino…'],
+          options: [{ header: true, label: 'Esperá un momento…' }]
+        },
+        resultado: {
+          mood: 'hartado',
+          message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+          options: [backOpt, { label: 'Chau.', next: null }]
+        }
+      }
+    };
+  }
+
   function registerHubScriptsFor(factionKey) {
     var pack = HUB_PACKS[factionKey];
     if (!pack) return false;
     var v = pack.ventanilla;
     var n = pack.npc;
-    var p = pack.puesto;
     var fk = pack.key;
 
     var okFlag = 'hub_ventanilla_ok_' + fk;
@@ -2512,63 +2798,8 @@
       }
     });
 
-    register('hub.puesto.' + fk, {
-      mask: 'terminal',
-      title: p.title,
-      face: p.face,
-      start: 'boot',
-      steps: {
-        boot: {
-          message: p.boot,
-          options: [
-            {
-              label: '[1] abrir mercado',
-              next: null,
-              action: 'openMarket:' + fk,
-              feedback: { flag: 'hub_puesto_ok_' + fk, toast: p.toast }
-            },
-            { label: '[2] salir', next: null, feedback: { toast: p.toast } }
-          ]
-        }
-      }
-    });
-
-    // Teletransportador de capital (2026-12-25): destinos = las otras dos
-    // capitales, con tarifa por distancia. La validación completa (pasaporte,
-    // mapa papel, habilitación de la máquina y pago) ocurre al elegir destino
-    // en LaGrietaTramites.teleport; este texto es solo la cartelera.
-    var capsAll = (global.LaGrietaFactions && global.LaGrietaFactions.FACTION_CAPITALS) || {};
-    var myCap = capsAll[fk] || {};
-    var teleOpts = [];
-    Object.keys(HUB_PACKS).forEach(function (destKey) {
-      if (destKey === fk) return;
-      var destCap = capsAll[destKey] || {};
-      var fare = (typeof invTeleportFare === 'function') ?
-        invTeleportFare(myCap.quadrant, destCap.quadrant) : 0;
-      var fareTxt = fare ? ' · ' + fare + ' ' + (v.currencyGlyph || '') : '';
-      teleOpts.push({
-        label: 'A ' + (HUB_PACKS[destKey].capital || destKey) + fareTxt,
-        next: null,
-        action: 'teleport:' + destKey
-      });
-    });
-    teleOpts.push({ label: 'Cancelar', next: null });
-    register('hub.teleporter.' + fk, {
-      mask: 'terminal',
-      title: 'Teletransportador · ' + pack.capital,
-      face: ['TELEPORTE', pack.capital, 'E · viajar'],
-      start: 'boot',
-      steps: {
-        boot: {
-          message: [
-            'Máquina de teletransporte de ' + pack.capital + '.',
-            'Requiere pasaporte, mapa papel y habilitación vigente de la máquina.',
-            'Tarifa según distancia, en moneda de esta capital (o crédito).'
-          ],
-          options: teleOpts
-        }
-      }
-    });
+    register('hub.puesto.' + fk, marketVendorScript(fk, pack));
+    register('hub.teleporter.' + fk, teleporterMachineScript(fk, pack));
     return true;
   }
 
@@ -2817,14 +3048,42 @@
     }
     placed.props.push(puestoRef);
 
-    // Teletransportador: prop de diálogo en su slot (la máquina 3D dedicada
-    // es trabajo futuro; el cartel terminal ya opera el viaje).
-    placed.props.push(slot(
-      'teleporter',
-      'hub.teleporter.' + faction,
-      ['TELEPORTE', pack.capital, 'E · viajar'],
-      '[E] Teletransportador'
-    ));
+    // Teletransportador = máquina Argentek faccional; fallback cartel terminal.
+    var teleSlot = slotMap.teleporter;
+    var teleDialogId = 'hub.teleporter.' + faction;
+    var teleRef = null;
+    if (teleSlot && typeof placeTeleporterMachine === 'function') {
+      try {
+        var machine = placeTeleporterMachine({
+          faction: faction,
+          x: cx + teleSlot.dx,
+          z: cz + teleSlot.dz,
+          rotY: teleSlot.rotY || 0,
+          dialogId: teleDialogId
+        });
+        if (machine) {
+          teleRef = attachPropMesh(machine, {
+            dialogId: teleDialogId,
+            prompt: pack.maquina.prompt,
+            factionKey: faction
+          });
+        }
+      } catch (eTele) {
+        try { console.warn('[dialog] teleporter', eTele); } catch (e) {}
+        teleRef = null;
+      }
+    }
+    if (!teleRef && teleSlot) {
+      teleRef = placeProp({
+        dialogId: teleDialogId,
+        x: cx + teleSlot.dx,
+        z: cz + teleSlot.dz,
+        rotY: teleSlot.rotY,
+        prompt: pack.maquina.prompt,
+        mask: 'terminal'
+      });
+    }
+    placed.props.push(teleRef);
 
     try { console.log('[dialog] capital hub', pack.capital, faction); } catch (e) {}
     return placed;

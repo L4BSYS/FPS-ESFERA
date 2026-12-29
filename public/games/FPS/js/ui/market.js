@@ -852,10 +852,6 @@
     ['wood', 'stone', 'metal'].forEach(function (rk) {
       resources[rk] = (typeof inv.countResource === 'function') ? inv.countResource(rk) : 0;
     });
-    var used = null;
-    var cap = null;
-    try { if (typeof inv.usedBagSlots === 'function') used = inv.usedBagSlots(); } catch (eU) {}
-    try { if (typeof inv.capacity === 'function') cap = inv.capacity(); } catch (eC) {}
     return {
       key: key,
       name: def.name,
@@ -872,8 +868,8 @@
       trades: prog.trades,
       resources: resources,
       sellPrices: Object.assign({}, def.sellPrices || {}),
-      bagUsed: used,
-      bagCapacity: cap
+      bagUsed: inv.usedBagSlots,
+      bagCapacity: inv.capacity
     };
   }
 

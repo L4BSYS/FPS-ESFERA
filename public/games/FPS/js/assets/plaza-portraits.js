@@ -199,7 +199,8 @@
   };
 
   function drawVendorFace(ctx, s, v, mood) {
-    // Rostro base.
+    // Cuello (une el rostro con el torso) y rostro base.
+    px(ctx, s, 21, 28, 6, 7, v.skinShade);
     px(ctx, s, 17, 14, 14, 14, v.skin);
     px(ctx, s, 16, 18, 1, 7, v.skin);
     px(ctx, s, 31, 18, 1, 7, v.skin);
