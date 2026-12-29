@@ -5,8 +5,8 @@
 
   var V = {
     config: 6, identity: 20, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, lookUrbanInfo: 1, lookUrbanTeleporter: 1, icons: 4,
-    systems: 47, worlddata: 15, vfx: 3, bodyRig: 19, melee: 9,
-    characterBase: 4, player: 6, npcs: 15,
+    systems: 47, worlddata: 16, vfx: 3, bodyRig: 19, melee: 9,
+    characterBase: 4, player: 6, npcs: 16,
     inventory: 22, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
     menu: 26, wallet: 3, dialog: 49, controls: 24, loop: 36, audio: 12,
     serialize: 7, ui: 30, marketUi: 4, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,

@@ -2512,11 +2512,24 @@
     var id = nodeType === 'wood' ? 'axe' : 'pickaxe';
     var g = null;
     try {
-      if (typeof meshNearFromLook === 'function') g = meshNearFromLook(id);
+      var def = (typeof ITEM_DEFINITIONS !== 'undefined') ? ITEM_DEFINITIONS[id] : null;
+      if (def && def.createModel) g = def.createModel();
+      if (!g && typeof meshNearFromLook === 'function') g = meshNearFromLook(id);
     } catch (e) { g = null; }
     if (!g) return;
-    g.position.set(0, 0, 0);
+    // Modelo normalizado (mango centrado): el grip del BODY_DEF va a la palma
+    // y la escala es de mundo (≈0,7 m de herramienta), no de viewmodel.
+    var grip = (typeof BODY_DEF !== 'undefined' && BODY_DEF.grips && BODY_DEF.grips[id]) || null;
+    var gl = (grip && grip.local) || [0, -0.22, 0];
+    var palm = (grip && grip.palm) || [0.022, 0.018, 0.016];
+    var sc = 0.78;
+    g.scale.setScalar(sc);
     g.rotation.set(0, 0, 0);
+    g.position.set(
+      palm[0] - gl[0] * sc,
+      palm[1] - gl[1] * sc,
+      palm[2] - gl[2] * sc
+    );
     npc.body.toolMount.add(g);
     npc._workToolMesh = g;
   }

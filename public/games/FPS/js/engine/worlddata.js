@@ -103,21 +103,54 @@ const MELEE_FISTS = {
     softCooldownMult: 1.4,
     note: 'S1: earlier start wins clash; punch/guard spend stamina; low = soft/tired chip.'
 };
+// Los modelos LOOK se dibujan como sprite: la pistola crece en +X (grip a la
+// izquierda) y las herramientas en +Y desde y=0. El cuerpo (BODY_DEF.grips)
+// espera el contrato legacy: pistola con cañón −Z y grip en (0,-0.2,0.16),
+// herramientas con mango centrado y grip en y≈-0.2. Sin esta normalización
+// la pistola se ve de perfil y el agarre cae fuera de la geometría.
+var HELD_LOOK_IDS = { pistol: 1, hammer: 1, axe: 1, pickaxe: 1, torch: 1 };
+function normalizeHeldModel(id, m) {
+  if (!m || !HELD_LOOK_IDS[id]) return m;
+  var def = (typeof lookGet === 'function') ? lookGet(id) : null;
+  var grid = def && def.layers && def.layers[0] && def.layers[0].grid;
+  var ps = (def && def.pixelSize) || 0.065;
+  var h = grid ? grid.length * ps : 0.9;
+  m.scale.setScalar(1);
+  if (id === 'pistol') {
+    // Grip LOOK ≈ (-0.26, 0.20, 0) → (0, -0.20, 0.16); cañón +X → −Z.
+    m.rotation.y = Math.PI / 2;
+    m.position.set(0, -0.40, -0.10);
+  } else {
+    // Mango +Y con la cabeza arriba: centrar como el modelo legacy.
+    m.position.y = -h / 2;
+  }
+  var wrap = new THREE.Group();
+  wrap.name = 'Held_' + id;
+  wrap.userData.lookId = id;
+  wrap.userData.heldNormalized = true;
+  if (m.userData) {
+    if (m.userData.lookMode) wrap.userData.lookMode = m.userData.lookMode;
+    if (m.userData.kind) wrap.userData.kind = m.userData.kind;
+  }
+  wrap.add(m);
+  return wrap;
+}
 function itemModelFromLook(id, legacyFn) {
   try {
     if (typeof createModelFromLook === 'function') {
       var m = createModelFromLook(id);
       if (m) {
+        m = normalizeHeldModel(id, m);
         if (id === 'pistol' && !m.getObjectByName('muzzlePoint')) {
           var mz = new THREE.Object3D();
           mz.name = 'muzzlePoint';
-          mz.position.set(0, 0.05, -0.45);
+          mz.position.set(0, 0.09, -0.55);
           m.add(mz);
         }
         if (id === 'torch' && typeof THREE !== 'undefined') {
           try {
             var pl = new THREE.PointLight(0xff9933, 0.85, 6);
-            pl.position.set(0, 0.35, 0);
+            pl.position.set(0, 0.42, 0);
             m.add(pl);
           } catch (eL) {}
         }
