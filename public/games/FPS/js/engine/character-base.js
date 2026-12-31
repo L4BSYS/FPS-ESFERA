@@ -1042,8 +1042,22 @@
               }
           }
 
-          // Resolve all collisions
-          this.resolveCollisions(collidables, moveDelta);
+          // Resolve all collisions — substeps cortos anti-tunneling:
+          // a 60fps el sprint ya avanza ~0.19m/frame y las paredes finas
+          // miden 0.15–0.25m; sin substeps el resolver sólo ve el final
+          // del paso y puede saltear el muro entero. Tope de 0.12m/substep.
+          const _moveLen = Math.hypot(moveDelta.x, moveDelta.z);
+          const _steps = Math.max(1, Math.min(6, Math.ceil(_moveLen / 0.12)));
+          if (_steps === 1) {
+              this.resolveCollisions(collidables, moveDelta);
+          } else {
+              if (!this._subDelta) this._subDelta = new THREE.Vector3();
+              this._subDelta.copy(moveDelta).multiplyScalar(1 / _steps);
+              for (let _si = 0; _si < _steps; _si++) {
+                  this.resolveCollisions(collidables, this._subDelta);
+                  if (isGamePaused) break;
+              }
+          }
       }
 
       resolveCollisions(collidables, moveDelta) {
@@ -1152,6 +1166,58 @@
               continue;
             }
 
+            // — oriented box (OBB): SAT contra la caja del jugador —
+            // La AABB mundo de un prop rotado se infla (esquinas vacías que
+            // frenan al jugador en el aire). Con ejes orientados guardados
+            // en userData (obbCenter/obbAxes/obbHalf) se resuelve por el eje
+            // de penetración mínima real prop↔jugador: el sólido sigue la
+            // dirección/forma del prop. La AABB cacheada queda sólo como
+            // broadphase (intersectsBox de arriba).
+            if (obj.userData && obj.userData.obb && obj.userData.obbCenter &&
+                obj.userData.obbAxes && obj.userData.obbHalf) {
+              if (!this._obbX) {
+                this._obbX = new THREE.Vector3(1, 0, 0);
+                this._obbY = new THREE.Vector3(0, 1, 0);
+                this._obbZ = new THREE.Vector3(0, 0, 1);
+                this._obbP = new THREE.Vector3();
+                this._obbD = new THREE.Vector3();
+                this._obbHalfP = new THREE.Vector3();
+              }
+              const _ax = obj.userData.obbAxes;
+              const _hf = obj.userData.obbHalf;
+              this.colliderBox.getCenter(this._obbP);
+              this.colliderBox.getSize(this._obbHalfP).multiplyScalar(0.5);
+              this._obbD.copy(this._obbP).sub(obj.userData.obbCenter);
+              let _minOv = Infinity, _minAxis = null, _minSign = 1, _separated = false;
+              const _testAxis = (a) => {
+                const d = this._obbD.dot(a);
+                const rP = this._obbHalfP.x * Math.abs(a.x) +
+                           this._obbHalfP.y * Math.abs(a.y) +
+                           this._obbHalfP.z * Math.abs(a.z);
+                const rO = _hf[0] * Math.abs(_ax[0].dot(a)) +
+                           _hf[1] * Math.abs(_ax[1].dot(a)) +
+                           _hf[2] * Math.abs(_ax[2].dot(a));
+                const ov = rP + rO - Math.abs(d);
+                if (ov <= 0) { _separated = true; return; }
+                if (ov < _minOv) { _minOv = ov; _minAxis = a; _minSign = d >= 0 ? 1 : -1; }
+              };
+              _testAxis(this._obbX); _testAxis(this._obbY); _testAxis(this._obbZ);
+              _testAxis(_ax[0]); _testAxis(_ax[1]); _testAxis(_ax[2]);
+              if (_separated) continue;
+              penetration.copy(_minAxis).multiplyScalar((_minOv + this.config.collisionEpsilon) * _minSign);
+              this.container.position.add(penetration);
+              normal.copy(penetration).normalize();
+              const velAlongNormal = this.velocity.dot(normal);
+              if (velAlongNormal < 0) {
+                this.velocity.addScaledVector(normal, -velAlongNormal * 1.01);
+              }
+              this.updateColliderBox();
+              collided = true;
+              anyCorrection = true;
+              penetration.set(0, 0, 0);
+              continue;
+            }
+
             // — compute axis overlaps —
             const overlapX =
               Math.min(this.colliderBox.max.x, objBox.max.x) -
@@ -1171,11 +1237,39 @@
             if (overlapY < minOverlap) { axis = 'y'; minOverlap = overlapY; }
             if (overlapZ < minOverlap) { axis = 'z'; minOverlap = overlapZ; }
 
+            // Preferencia por eje de entrada (posición previa, pre-move):
+            // si antes del paso ya estaba separado en un eje, la colisión
+            // entró por ese eje. Sin esto, el MTV puro en esquinas/canjes
+            // de overlap mínimo empuja por el eje equivocado (subir a un
+            // muro/pared lateral, o bajar a través del piso de un bloque).
+            {
+              const _r = this.radius || 0.4;
+              const _hh = this.halfHeight || 0.9;
+              const _pe = this.config.collisionEpsilon || 0.01;
+              const _poX = Math.min(originalPos.x + _r + _pe, objBox.max.x) - Math.max(originalPos.x - _r - _pe, objBox.min.x);
+              const _poY = Math.min(originalPos.y + _hh + _pe, objBox.max.y) - Math.max(originalPos.y - _hh - _pe, objBox.min.y);
+              const _poZ = Math.min(originalPos.z + _r + _pe, objBox.max.z) - Math.max(originalPos.z - _r - _pe, objBox.min.z);
+              let _bestPrev = -Infinity; // sólo ejes separados antes (_po <= 0)
+              let _entryAxis = null;
+              if (_poX <= 0 && _poX > _bestPrev) { _bestPrev = _poX; _entryAxis = 'x'; }
+              if (_poY <= 0 && (_entryAxis === null || _poY > _bestPrev)) { _bestPrev = _poY; _entryAxis = 'y'; }
+              if (_poZ <= 0 && (_entryAxis === null || _poZ > _bestPrev)) { _bestPrev = _poZ; _entryAxis = 'z'; }
+              if (_entryAxis) {
+                axis = _entryAxis;
+                minOverlap = _entryAxis === 'x' ? overlapX : (_entryAxis === 'y' ? overlapY : overlapZ);
+              }
+            }
+
             // — special‐case ground (& buildable‐top) collisions —
+            // (antes: `_lastPenetrationDepth` — variable jamás asignada en
+            // todo el código, la rama nunca corría). Ahora: sólo si los
+            // pies venían por encima del tope (caída / apoyo), no de costado.
+            const _prevFeetY = originalPos.y - (this.halfHeight || 0.9);
+            const _wasAboveTop = _prevFeetY >= objBox.max.y - this.config.maxStepHeight - this.config.collisionEpsilon;
             if (
               axis === 'y' &&
               (obj === groundMesh || obj.userData?.allowBuildingOnTop) &&
-              this._lastPenetrationDepth > this.config.maxStepHeight + this.config.collisionEpsilon
+              _wasAboveTop
             ) {
               const penetrationDepth = this.colliderBox.min.y - objBox.max.y;
               if (penetrationDepth < 0) {

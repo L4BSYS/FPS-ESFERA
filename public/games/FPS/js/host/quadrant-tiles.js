@@ -913,6 +913,13 @@
 
   // Capital: el mini-tótem inactivo de cada tile pasa a ser una casita de la
   // facción (sin spawn ni interacción). Se crea una sola vez por marcador.
+  //
+  // Collider OBB (2026-12-31): la casa rota por tile (atan2 al centro) y su
+  // AABB mundo se inflaba a un cuadrado con esquinas vacías — el jugador
+  // chocaba con aire en las esquinas y el frente no coincidía con la hoja.
+  // Ahora hay UN proxy invisible clon del cuerpo principal, hijo de la casa
+  // (hereda rotación/escala), con ejes orientados guardados: el resolver
+  // hace SAT contra él y el volumen sólido sigue la dirección del prop.
   function buildCapitalTileHouse(marker, factionKey, idx) {
     try {
       if (typeof createFactionHouse !== 'function') return null;
@@ -926,11 +933,58 @@
       house.rotation.y = Math.atan2(-cIdx.x, -cIdx.z);
       marker.add(house);
       marker.userData.capitalHouse = house;
-      // Colliders = partes visibles marcadas `collide` al construir la casa
-      // (mismo criterio que las casas-ancla; nada de caja de huella completa).
-      setGroupColliders(house, true, 'isCollider');
+      // Cuerpo principal = mesh isCollider de mayor volumen (mismo criterio
+      // que placeFactionHouse para elegir mainCol).
+      var body = null, bodyVol = -1;
+      house.traverse(function (o) {
+        if (!o || !o.isMesh || !(o.userData && o.userData.isCollider)) return;
+        var p = o.geometry && o.geometry.parameters;
+        if (!p || !p.width) return;
+        var v = p.width * p.height * p.depth;
+        if (v > bodyVol) { bodyVol = v; body = o; }
+      });
+      if (!body) return house;
+      var bp = body.geometry.parameters;
+      var proxy = new THREE.Mesh(
+        new THREE.BoxGeometry(bp.width, bp.height, bp.depth),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      proxy.name = 'CapitalTileHouseOBB';
+      proxy.position.copy(body.position);
+      proxy.rotation.copy(body.rotation);
+      proxy.userData.solid = true;
+      proxy.userData.obb = true;
+      proxy.isStatic = true;
+      house.add(proxy);
+      try {
+        proxy.updateWorldMatrix(true, true);
+        var m = proxy.matrixWorld.elements;
+        var ax = new THREE.Vector3(m[0], m[1], m[2]);
+        var ay = new THREE.Vector3(m[4], m[5], m[6]);
+        var az = new THREE.Vector3(m[8], m[9], m[10]);
+        var sx = ax.length(), sy = ay.length(), sz = az.length();
+        proxy.userData.obbCenter = new THREE.Vector3(m[12], m[13], m[14]);
+        proxy.userData.obbAxes = [ax.normalize(), ay.normalize(), az.normalize()];
+        proxy.userData.obbHalf = [bp.width * sx / 2, bp.height * sy / 2, bp.depth * sz / 2];
+        proxy.userData.worldBoundingBox = new THREE.Box3().setFromObject(proxy, true);
+      } catch (eObb) { return house; }
+      marker.userData.capitalHouseProxy = proxy;
       return house;
     } catch (e2) { return null; }
+  }
+
+  // Registra/quita el proxy OBB de la casa del tile según visibilidad capital.
+  function setCapitalTileHouseCollider(marker, on) {
+    var proxy = marker.userData.capitalHouseProxy;
+    if (!proxy || typeof collidableObjects === 'undefined' || !collidableObjects) return;
+    var ci = collidableObjects.indexOf(proxy);
+    if (on) {
+      proxy.visible = true;
+      if (ci === -1) collidableObjects.push(proxy);
+    } else {
+      proxy.visible = false;
+      if (ci > -1) collidableObjects.splice(ci, 1);
+    }
   }
 
   function applyControl() {
@@ -970,13 +1024,13 @@
           if (!capHouse) capHouse = buildCapitalTileHouse(marker, capOwner, i);
           if (capHouse) {
             capHouse.visible = true;
-            setGroupColliders(capHouse, true, 'isCollider');
+            setCapitalTileHouseCollider(marker, true);
           }
           if (marker.userData.markerCrystal) marker.userData.markerCrystal.visible = false;
           if (marker.userData.markerPole) marker.userData.markerPole.visible = false;
           if (marker.userData.markerBase) marker.userData.markerBase.visible = false;
         } else if (capHouse) {
-          setGroupColliders(capHouse, false, 'isCollider');
+          setCapitalTileHouseCollider(marker, false);
           capHouse.visible = false;
           if (marker.userData.markerCrystal) marker.userData.markerCrystal.visible = true;
           if (marker.userData.markerPole) marker.userData.markerPole.visible = true;

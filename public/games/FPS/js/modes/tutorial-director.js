@@ -109,6 +109,10 @@ function buildTutorialStep0(def) {
   door.scale.set(gap / 2, wallHeight / 4, wallThickness / 0.2);
   door.updateMatrixWorld(true);
   door.rotation.y = 0;
+  if (typeof refreshDoorColliderBox === 'function') refreshDoorColliderBox(door);
+  if (typeof setPortalColliderSize === 'function') {
+    setPortalColliderSize(door, gap + 0.6, wallHeight, wallThickness + 0.4);
+  }
   door.userData.portal = false;
   door.userData.locked = true;
   door.userData.requiredKey = 'golden_key';

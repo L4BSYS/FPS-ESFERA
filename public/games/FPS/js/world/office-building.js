@@ -822,7 +822,8 @@ function createOfficeInterior(opts) {
   // Dintel de salida + cartel SALIDA (exitDoorAnchor)
   addBox(root, 3.0, 0.6, 0.3, 0, 2.6, 2.15, 'struct-neutral');
   addTextPlane(root, 0.8, 0.2, 0, 2.9, 1.99, 'ok-green', 'paper-white', ['#SALIDA'], { rotY: Math.PI });
-  addBox(root, 2.8, 2.55, 0.12, 0, 0, 2.25, 'metal-tool', {
+  // Hoja de salida: es EL trigger E (ver _placeExitPortal) y el tapón sólido del vano.
+  var exitPanel = addBox(root, 2.8, 2.55, 0.12, 0, 0, 2.25, 'metal-tool', {
     matOpts: { basic: true, transparent: true, opacity: 0.35 }
   });
   placedReadables.push({
@@ -877,6 +878,7 @@ function createOfficeInterior(opts) {
     footprint: OFFICE_SPEC.footprint,
     spawn: OFFICE_SPEC.spawn,
     exitDoorAnchor: OFFICE_SPEC.exitDoorAnchor,
+    exitDoorMesh: exitPanel,
     factionBand: factionBand,
     props: OFFICE_SPEC.props,
     readables: placedReadables
@@ -1029,6 +1031,12 @@ function createOfficeInterior(opts) {
     var sz = 3.2 / 0.2;
     door.scale.set(sx, sy, sz);
     door.updateMatrixWorld(true);
+    if (typeof refreshDoorColliderBox === 'function') refreshDoorColliderBox(door);
+    if (typeof setPortalColliderSize === 'function') {
+      setPortalColliderSize(door,
+        Math.max(3.4, (anch.width || 3) * 1.3),
+        Math.max(2.6, (anch.height || 2.6) * 1.1), 1.2);
+    }
     door.userData.portal = true;
     door.userData.locked = false;
     door.userData.requiredKey = null;
@@ -1036,6 +1044,35 @@ function createOfficeInterior(opts) {
     door.userData.targetName = 'Plaza';
     door.userData.govOfficeExit = true;
     door.name = 'GovOfficeExitDoor';
+    // Reconversión espejo de la entrada al municipio (2026-12-31): el portal
+    // deja de ser una caja invisible sólida 1.4m adentro de la sala (tropezaba
+    // la navegación del pocket). El grupo portal queda sólo como destino/
+    // viaje (doorRoot, noCollide); el trigger E/prompt pasa a la hoja visual
+    // del vano (panel translúcido SALIDA), que sigue siendo sólida como
+    // puerta cerrada — se camina hasta ella y se presiona E.
+    if (door.userData.collideMesh && typeof collidableObjects !== 'undefined' && collidableObjects) {
+      var _eci = collidableObjects.indexOf(door.userData.collideMesh);
+      if (_eci > -1) collidableObjects.splice(_eci, 1);
+      door.userData.collideMesh.userData.noCollide = true;
+    }
+    var exitPanelMesh = root.userData.exitDoorMesh;
+    if (exitPanelMesh) {
+      exitPanelMesh.userData.isDoor = true;
+      exitPanelMesh.userData.isInteractable = true;
+      exitPanelMesh.isInteractable = true;
+      exitPanelMesh.userData.portal = true;
+      exitPanelMesh.userData.locked = false;
+      exitPanelMesh.userData.target = { to: 'gov_office_exit' };
+      exitPanelMesh.userData.targetName = 'Plaza';
+      exitPanelMesh.userData.doorRoot = door;
+      exitPanelMesh.userData.govOfficeExit = true;
+      try {
+        if (typeof collidableObjects !== 'undefined' && collidableObjects &&
+            collidableObjects.indexOf(exitPanelMesh) === -1) {
+          _pushCollider(exitPanelMesh);
+        }
+      } catch (eEp) {}
+    }
     try {
       door.traverse(function (o) {
         if (!o.isMesh || !o.material) return;

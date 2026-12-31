@@ -1585,6 +1585,50 @@ function ensureStrategicResourceRing(cx, cz) {
 
 // --- World Building Methods
 
+  // Refresca la AABB cacheada de los proxies de una puerta. OBLIGATORIO tras
+  // rotar/escalar el root: todos los callers (portal de arena, tutorial,
+  // gov, oficina, colocables) escalan 2×4×0.2 → gap y rotan DESPUÉS de que
+  // createLockedDoor cacheó la caja; sin refresh el collider quedaba chico
+  // y sin rotar (se cruzaba el muro por los costados de la hoja).
+  function refreshDoorColliderBox(door) {
+    if (!door) return;
+    try {
+      door.updateMatrixWorld(true);
+      [door.userData && door.userData.collideMesh,
+       door.userData && door.userData.doorLeaf].forEach(function (o) {
+        if (!o) return;
+        try {
+          o.updateMatrixWorld(true);
+          o.userData.worldBoundingBox = new THREE.Box3().setFromObject(o);
+          o.userData.solid = true;
+          o.isStatic = true;
+        } catch (eRb) {}
+      });
+    } catch (eRd) {}
+  }
+
+  // Fija el tamaño MUNDO del collideMesh portal compensando la escala del
+  // grupo. Necesario porque los callers escalan el grupo asumiendo la hoja
+  // 2×4×0.2 (sz hasta 17.5), pero el collideMesh base es otra caja
+  // (1.6×1.8×1.2): sin compensar, el portal gov quedaba un túnel de ~21m
+  // que bloqueaba la plaza y disparaba el prompt E desde cualquier lado.
+  function setPortalColliderSize(door, w, h, d) {
+    if (!door || !door.userData) return;
+    var m = door.userData.collideMesh;
+    if (!m || !m.geometry || !m.geometry.parameters) return;
+    var p = m.geometry.parameters;
+    if (!p.width || !p.height || !p.depth) return;
+    m.scale.set(
+      w / (p.width * (door.scale.x || 1)),
+      h / (p.height * (door.scale.y || 1)),
+      d / (p.depth * (door.scale.z || 1))
+    );
+    try {
+      door.updateMatrixWorld(true);
+      m.userData.worldBoundingBox = new THREE.Box3().setFromObject(m);
+    } catch (ePs) {}
+  }
+
   function createLockedDoor(position) {
       let door = null;
       let leaf = null;
@@ -1735,18 +1779,10 @@ function ensureStrategicResourceRing(cx, cz) {
                 });
                 collidableObjects.push(step);
               });
-              if (stairsGroup.userData.collideMesh) {
-                try {
-                  stairsGroup.userData.collideMesh.updateMatrixWorld(true);
-                  stairsGroup.userData.collideMesh.userData.worldBoundingBox =
-                    new THREE.Box3().setFromObject(stairsGroup.userData.collideMesh);
-                  stairsGroup.userData.collideMesh.userData.solid = true;
-                  stairsGroup.userData.collideMesh.isStatic = true;
-                } catch (eColS) {}
-                if (collidableObjects.indexOf(stairsGroup.userData.collideMesh) === -1) {
-                  collidableObjects.push(stairsGroup.userData.collideMesh);
-                }
-              }
+              // NOTA colliders: el collideMesh LOOK de la escalera es UNA caja
+              // envolvente de toda la escalera. Registrarla junto a cada step
+              // la volvía un bloque sólido in-inclinable (no se podía subir).
+              // Colisionan sólo los steps individuales.
               stairsGroup.updateMatrixWorld(true);
               return stairsGroup;
             }

@@ -171,15 +171,8 @@ function placeCartel(lines, opts) {
   g.userData.isCartel = true;
   scene.add(g);
   if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(g) === -1) collidableObjects.push(g);
-  if (g.userData.collideMesh && collidableObjects.indexOf(g.userData.collideMesh) === -1) {
-    try {
-      g.userData.collideMesh.updateMatrixWorld(true);
-      g.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(g.userData.collideMesh);
-      g.userData.collideMesh.userData.solid = true;
-      g.userData.collideMesh.isStatic = true;
-    } catch (eCol) {}
-    collidableObjects.push(g.userData.collideMesh);
-  }
+  // NOTA colliders: no registrar también el collideMesh hijo — el grupo ya
+  // está registrado con su AABB completa; doble registro = doble push-out.
   carteles.push(ref);
   return ref;
 }
@@ -500,15 +493,8 @@ function placeTotem(lines, x, z, opts) {
   try { g.updateMatrixWorld(true); g.userData.worldBoundingBox = new THREE.Box3().setFromObject(g, true); } catch (e) {}
   scene.add(g);
   if (typeof collidableObjects !== 'undefined' && collidableObjects.indexOf(g) === -1) collidableObjects.push(g);
-  if (g.userData.collideMesh && collidableObjects.indexOf(g.userData.collideMesh) === -1) {
-    try {
-      g.userData.collideMesh.updateMatrixWorld(true);
-      g.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(g.userData.collideMesh);
-      g.userData.collideMesh.userData.solid = true;
-      g.userData.collideMesh.isStatic = true;
-    } catch (eColT) {}
-    collidableObjects.push(g.userData.collideMesh);
-  }
+  // NOTA colliders: grupo registrado con AABB completa; el collideMesh hijo
+  // no se registra aparte (doble push-out en la base del tótem).
   totems.push(tb);
   tintTotemByRole(tb);
   return tb;
@@ -912,15 +898,9 @@ function placeWorkbench(pos, opts) {
   // Register only solid meshes: the Group/Sprite/Ring break raycasts and physics
   // that assume Mesh entries (sprite raycast throws without raycaster.camera)
   wb.solids.forEach(m => { if (!collidableObjects.includes(m)) collidableObjects.push(m); });
-  if (g.userData.collideMesh && !collidableObjects.includes(g.userData.collideMesh)) {
-    try {
-      g.userData.collideMesh.updateMatrixWorld(true);
-      g.userData.collideMesh.userData.worldBoundingBox = new THREE.Box3().setFromObject(g.userData.collideMesh);
-      g.userData.collideMesh.userData.solid = true;
-      g.userData.collideMesh.isStatic = true;
-    } catch (eCol) {}
-    collidableObjects.push(g.userData.collideMesh);
-  }
+  // NOTA colliders: sólo sólidos individuales (ver comentario arriba). El
+  // collideMesh envolvente de la mesa tapaba el espacio bajo el tablero
+  // y duplicaba contacto con las patas/sup.
   if (!workbenches.includes(wb)) workbenches.push(wb);
   updateBenchBar(wb);
   // En coop la mesa pertenece a quien la colocó: así el HP de una base no
@@ -1444,6 +1424,7 @@ function placeStairs(pos, rotY) {
 function placeDoor(pos, rotY) {
   const door = createLockedDoor(new THREE.Vector3(pos.x, 2, pos.z));
   door.rotation.y = rotY || 0;
+  if (typeof refreshDoorColliderBox === 'function') refreshDoorColliderBox(door);
   placedDoors.push(door);
   try { if (typeof ensureDoorStableId === 'function') ensureDoorStableId(door); } catch (e) {}
   try {

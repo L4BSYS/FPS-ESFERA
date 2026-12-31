@@ -294,7 +294,8 @@
     // Puerta visual
     var doorZ = D / 2 + 0.08;
     B(g, col('trim'), cfg.doorW + 0.6, cfg.doorH + 0.4, 0.32, 0, baseY + (cfg.doorH + 0.4) / 2, doorZ, R);
-    B(g, col('door'), cfg.doorW, cfg.doorH, 0.3, 0, baseY + cfg.doorH / 2, doorZ + 0.08, R);
+    // Hoja visual: es EL trigger de interacción (ver portal en placeGovBuilding).
+    g.userData.doorMesh = B(g, col('door'), cfg.doorW, cfg.doorH, 0.3, 0, baseY + cfg.doorH / 2, doorZ + 0.08, R);
     if (cfg.damage >= 1) {
       B(g, 0x050505, cfg.doorW * 0.94, cfg.doorH * 0.9, 0.34, 0, baseY + cfg.doorH * 0.45, doorZ + 0.14, R);
     }
@@ -455,6 +456,7 @@
     var srcMeta = (mesh.userData && mesh.userData.near) ? mesh.userData.near : mesh;
     if (srcMeta && srcMeta.userData) {
       if (srcMeta.userData.doorAnchor) mesh.userData.doorAnchor = srcMeta.userData.doorAnchor;
+      if (srcMeta.userData.doorMesh) mesh.userData.doorMesh = srcMeta.userData.doorMesh;
       if (srcMeta.userData.footprint) mesh.userData.footprint = srcMeta.userData.footprint;
       if (srcMeta.userData.variant) mesh.userData.variant = srcMeta.userData.variant;
       if (srcMeta.userData.label) mesh.userData.label = srcMeta.userData.label;
@@ -552,6 +554,13 @@
       var sz = 3.5 / 0.2;
       door.scale.set(sx, sy, sz);
       door.updateMatrixWorld(true);
+      if (typeof refreshDoorColliderBox === 'function') refreshDoorColliderBox(door);
+      // Acotar el túnel: la escala asume hoja 0.2 pero el collideMesh base
+      // tiene 1.2 de profundidad → ~21m de collider en la plaza. Mundo real:
+      // ancho puerta+1.2, alto puerta, 2m de fondo centrado en el portal.
+      if (typeof setPortalColliderSize === 'function') {
+        setPortalColliderSize(door, (cfgDoor.doorW || 2.6) + 1.2, cfgDoor.doorH || 3.2, 2.0);
+      }
       door.userData.portal = true;
       door.userData.locked = false;
       door.userData.requiredKey = null;
@@ -559,6 +568,33 @@
       door.userData.targetName = doorTo === 'gov_office' ? 'Oficina' : doorTo;
       door.userData.govBuilding = true;
       door.name = 'GovPortalDoor';
+      // Reconversión (2026-12-31): el portal ya NO es una caja invisible
+      // sólida en la plaza. Su collideMesh sale de collidableObjects (y
+      // queda noCollide por si tryOpenDoor lo re-agrega al cerrar): el grupo
+      // portal sigue siendo el destino/viaje (doorRoot), pero el trigger de
+      // prompt/E es la hoja visual de la fachada — el jugador camina hasta
+      // la puerta y le da E, sin chocar con aire ni ver el prompt de lejos.
+      if (door.userData.collideMesh && typeof collidableObjects !== 'undefined' && collidableObjects) {
+        var _pci = collidableObjects.indexOf(door.userData.collideMesh);
+        if (_pci > -1) collidableObjects.splice(_pci, 1);
+        door.userData.collideMesh.userData.noCollide = true;
+      }
+      var facadeDoor = mesh.userData.doorMesh;
+      if (facadeDoor) {
+        facadeDoor.userData.isDoor = true;
+        facadeDoor.userData.isInteractable = true;
+        facadeDoor.isInteractable = true;
+        facadeDoor.userData.portal = true;
+        facadeDoor.userData.locked = false;
+        facadeDoor.userData.target = { to: doorTo };
+        facadeDoor.userData.targetName = door.userData.targetName;
+        facadeDoor.userData.doorRoot = door;
+        facadeDoor.userData.noCollide = true;
+        if (typeof collidableObjects !== 'undefined' && collidableObjects &&
+            collidableObjects.indexOf(facadeDoor) === -1) {
+          collidableObjects.push(facadeDoor);
+        }
+      }
       if (invisiblePortal) {
         try {
           var hideMats = [];

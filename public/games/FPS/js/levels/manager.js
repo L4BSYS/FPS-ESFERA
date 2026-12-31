@@ -189,6 +189,11 @@ function addPortalDoor(side, x, z, rotY, spec) {
   door.scale.set(2, 1.5, 5);
   door.updateMatrixWorld(true);
   door.rotation.y = rotY || 0;
+  // La caja cacheada era pre-scale/pre-rotación: refrescar tras mover el root.
+  if (typeof refreshDoorColliderBox === 'function') refreshDoorColliderBox(door);
+  // Mundo real del sello: gap 4 + solape, alto de muro, espesor de muro.
+  // (Con la escala sola el collideMesh 1.2×5 quedaba un túnel de 6m.)
+  if (typeof setPortalColliderSize === 'function') setPortalColliderSize(door, 4.4, 6, 1.2);
   door.userData.portal = true;
   door.userData.doorSide = side;
   const target = {

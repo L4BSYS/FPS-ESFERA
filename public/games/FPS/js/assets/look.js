@@ -667,6 +667,23 @@
       } else if (wasFar) {
         root.rotation.y = yaw;
       }
+      // NOTA colliders: el resolver usa la AABB cacheada al colocar el prop.
+      // Rotar el root sin refrescarla dejaba el collider en la pose inicial
+      // (pared invisible corrida / hueco donde el mesh ya estaba). Refrescar
+      // sólo cuando el yaw realmente cambia.
+      if ((useFar || wasFar) && root.userData._lodYaw !== yaw) {
+        root.userData._lodYaw = yaw;
+        var _col = root.userData.collideMesh;
+        if (_col) {
+          try {
+            _col.updateMatrixWorld(true);
+            _col.userData.worldBoundingBox = new THREE.Box3().setFromObject(_col, true);
+            if (root.userData.worldBoundingBox) {
+              root.userData.worldBoundingBox = new THREE.Box3().setFromObject(root, true);
+            }
+          } catch (eColLod) {}
+        }
+      }
       root.userData._lodUseFar = useFar;
     }
   }
