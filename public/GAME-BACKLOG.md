@@ -50,6 +50,8 @@ Tratar como hecho salvo regresión:
 - Tutores cabina `hablar` (2026-12-28): Marito / Alexander / Braian × neutral|amable|hartado → `tutor-portraits.js`; layout centrado 3 bloques + typewriter; árbol ¿Quién sos?/¿Dónde estoy?/¿Qué hago? (sin demo); reclamo corto → cartel D `capital-tramites-*`
 - IA Fase 1+2 (2026-12-28): capa `engine/ai/core/` (`actuators` · `tasks` registro · `agent` árbitro único · `heuristic` estrategia · `hiveOrders` cerebro de colmena); perfiles `npc-civilian`/`npc-hostile`/`npc-lab`/`fauna-ambient` declarativos sobre el agente; tentáculos de casa salen de `hiveDirectStep` (wrapper + fallback legacy) y corren por cerebro de órdenes + tareas `hive.order`/`hive.engage`; API global y perfiles preservados
 - IA Fase 3+4 (2026-12-28): capa de grupo con pizarra compartida (`core/group.js`: miembros · roles con cupos · reservas con TTL · alertas compartidas · formaciones anillo/línea/cuña/grilla) + adaptador de colmena (`core/hiveGroup.js`: `FactionBrain` ↔ grupo `hive:<anchorId>`, roles, reservas de nodos, alertas de `hiveMarkAlert`, formación de guardias en `defend`); `core/lod.js` (LOD por distancia: cadencia ×2.5/×6 y caché de frame lejano, combate cercano a full) integrado en `agent`; `core/neural.js` (MLP opcional determinista que sólo emite intenciones de alto nivel y cae al cerebro heurístico si no está configurado); hooks con fallback legacy en `faction-territory.js`; manifest 105 scripts, `index.html?v=65`
+- Lugares canónicos con servicios (2026-12-30): cada lugar no-capital monta cabina de informes con su personaje (grupo de poder), mercado local de la facción del jugador y cabina de la red de teletransportadores; acceso por destino configurable (sobrecargo + pasaporte/mapa/crédito) en `worldPlaces` vía admin Mundo. Nuevo lugar **Base Argentek** en las Malvinas (Isla Soledad, qc16r38): poder militar, acceso duro (pasaporte + mapa + crédito activo + tarifa alta). Bóveda municipal y puntaje por cosecha siguen en G1/G2.
+- Cuenta de crédito y bóveda (2026-12-30): la línea de crédito ahora es cuenta en la ventanilla 3 — depositar moneda local salda deuda y deja saldo a favor usable en esa moneda; retirar devuelve a la billetera. Cada movimiento reporta a `factionVault/{facción}` (callable `reportVaultMovement`, espejado en `influence/current` como `vault_<facción>`). La Guarida del Gato cambia monedas entre facciones con cotización según influencia del sector (la moneda del bando predominante rinde hasta +25%).
 - Máquina Argentek + mercaderes (2026-12-29): `world/teleporter-building.js` (misma cabina, 3 estados: parcheada · impecable · improvisada) en la plaza; máquina y mercado pasan a `hablar` con retratos (`assets/plaza-portraits.js`) y datos en vivo (habilitación, requisitos, saldo, ofertas); vendedores Doña Rosa · Valeria · Tito
 - Limpieza de huérfanos (2026-12-28): 56 archivos sin referencias borrados (`public/AssetBundles/*`, `public/css/timeline.css`, `public/_admin/configuration.html`, `.xcf`/flechas activas de `games/intro/images`, 41 imágenes viejas de `public/images`); 0 referencias colgantes; se conservan las pantallas legacy aparcadas (`historia.html`, `juegos.html`, `mecenas.html`, `modules/mercadopago_subscripcion.html`)
 
@@ -115,7 +117,6 @@ Cada ítem: **mantener** · **aparcar** · **matar**. Por defecto: *mantener*.
 | ID | Pendiente | Notas |
 |----|------|--------|
 | **G1** | Cobertura server-side de pagos | Moneda/documentos aún cliente; falta billetera validada por CFs. |
-| **G2** | Saldar deuda de crédito | Deuda solo crece; falta repago (mercado o ventanilla). |
 | **G4** | Semilla de habilitación | Primera renovación la paga un miembro de la facción. |
 
 ---
@@ -125,7 +126,7 @@ Cada ítem: **mantener** · **aparcar** · **matar**. Por defecto: *mantener*.
 1. **Rotar la clave de servicio en GCP** (urgente): estuvo en historial git; archivo local aún puede existir. Ya fuera de repo/deploy zip; falta revocar/rotar en Google Cloud.
 2. **Deploy + playtest** oleada persistencia/territorio: `firebase deploy --only firestore:rules,functions` · expediente → reclamo + cooldowns · docs + teleporter · `players/{uid}` · reset admin ± Reinicio total · presencia + chat T · muerte pausada · móvil (toque acción / HUD).
 3. **A1** Chip Demo vs Territorio.
-4. **Billetera verificable por servidor** (G1) + saldar deuda (G2).
+4. **Billetera verificable por servidor** (G1, para que la bóveda no dependa de reportes del cliente).
 5. **B3 + B4** Laburo + rutinas de plaza.
 6. Supervivencia real (drenaje energía/hambre) o quitar el chip ⚡.
 7. Coop: mercado / teletransporte / cuerpos remotos (`onlineBody`) en superficies hoy locales.

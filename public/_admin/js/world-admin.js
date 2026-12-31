@@ -703,6 +703,12 @@
       var flags = [];
       flags.push(row.isDefault ? 'default' : 'nuevo');
       if (p.capital) flags.push('capital');
+      if (p.powerGroup) flags.push(p.powerGroup.label);
+      if (p.services) {
+        if (p.services.npc) flags.push('npc');
+        if (p.services.market) flags.push('mercado');
+        if (p.services.teleporter) flags.push('teletransportador');
+      }
       if (row.override && row.isDefault) flags.push('override');
       if (row.hidden) flags.push('oculto');
       var game = p.game ? p.game : '—';
@@ -828,6 +834,13 @@
     };
     var hidden = row ? row.hidden : false;
     var tmPlace = p.teleporterMission || {};
+    var npcP = p.npc || {};
+    var svcP = p.services || {};
+    var accP = p.teleporterAccess || {};
+    var groupP = p.powerGroup || {};
+    var groupOptions = [['politico', 'Poder político'], ['religioso', 'La Fe'], ['comercial', 'El Comercio'], ['deportivo', 'El Deporte'], ['jubilados', 'Los Jubilados'], ['frontera', 'La Frontera'], ['picardia', 'La Picardía'], ['libertario', 'El Libertario'], ['militar', 'La Fuerza Militar'], ['capital', 'Capital de facción']].map(function (go) {
+      return '<option value="' + go[0] + '"' + (groupP.id === go[0] ? ' selected' : '') + '>' + go[1] + '</option>';
+    }).join('') + (!groupP.id ? '<option value="" selected>Sin grupo</option>' : '');
     var regionOptions = [1, 2, 3].map(function (reg) {
       var labels = {1: 'Peronia', 2: 'Franja Degrassa', 3: 'Chetoslovaquia'};
       return '<option value="' + reg + '"' + (Number(p.reg) === reg ? ' selected' : '') + '>' +
@@ -873,6 +886,24 @@
       '<label class="aw-field"><span>Tarifa misión (moneda del jugador)</span>' +
       '<input type="number" id="aw-place-tm-fare" class="form-control form-control-sm" ' +
       'min="0" step="1" value="' + escapeHtmlAdmin(tmPlace.fare || 0) + '"></label>' +
+      '<label class="aw-field"><span>Grupo de poder</span>' +
+      '<select id="aw-place-group" class="form-control form-control-sm">' + groupOptions + '</select></label>' +
+      '<label class="aw-field"><span>NPC de informes · nombre</span>' +
+      '<input type="text" id="aw-place-npc-name" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.name || '') + '" maxlength="60" ' +
+      'placeholder="Sinodio, el acomodador eterno"></label>' +
+      '<label class="aw-field"><span>NPC · rol</span>' +
+      '<input type="text" id="aw-place-npc-role" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.role || '') + '" maxlength="100"></label>' +
+      '<label class="aw-field"><span>NPC · saludo</span>' +
+      '<input type="text" id="aw-place-npc-greeting" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.greeting || '') + '" maxlength="300"></label>' +
+      '<label class="aw-field"><span>NPC · dato del lugar</span>' +
+      '<input type="text" id="aw-place-npc-topic" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.topic || '') + '" maxlength="400"></label>' +
+      '<label class="aw-field"><span>Teletransportador · sobrecargo de tarifa</span>' +
+      '<input type="number" id="aw-place-acc-fare" class="form-control form-control-sm" ' +
+      'min="0" step="1" value="' + escapeHtmlAdmin(accP.fare || 0) + '"></label>' +
       '</div>' +
       '<label class="aw-field"><span>Cuadrante resultante</span>' +
       '<span id="aw-place-preview" class="aw-muted">—</span></label>' +
@@ -880,6 +911,18 @@
       '<textarea id="aw-place-desc" class="form-control form-control-sm" ' +
       'rows="2" maxlength="600">' + escapeHtmlAdmin(p.desc || '') + '</textarea></label>' +
       '<div class="aw-bulk-row">' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="aw-place-svc-npc"' + (svcP.npc ? ' checked' : '') + '> Cabina NPC</label>' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="aw-place-svc-market"' + (svcP.market ? ' checked' : '') + '> Mercado local</label>' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="aw-place-svc-teleporter"' + (svcP.teleporter ? ' checked' : '') + '> Teletransportador</label>' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="aw-place-acc-passport"' + (accP.requiresPassport !== false ? ' checked' : '') + '> Acceso: pasaporte</label>' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="aw-place-acc-map"' + (accP.requiresMap !== false ? ' checked' : '') + '> Acceso: mapa papel</label>' +
+      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      'id="aw-place-acc-credit"' + (accP.requiresCredit ? ' checked' : '') + '> Acceso: línea de crédito</label>' +
       '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
       'id="aw-place-locked"' + (p.locked ? ' checked' : '') + '> Bloqueado</label>' +
       '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
@@ -978,6 +1021,24 @@
         destTile: 0,
         loadoutPreset: val('aw-place-tm-preset'),
         fare: val('aw-place-tm-fare')
+      },
+      powerGroupId: val('aw-place-group'),
+      npc: {
+        name: val('aw-place-npc-name'),
+        role: val('aw-place-npc-role'),
+        greeting: val('aw-place-npc-greeting'),
+        topic: val('aw-place-npc-topic')
+      },
+      services: {
+        npc: checked('aw-place-svc-npc'),
+        market: checked('aw-place-svc-market'),
+        teleporter: checked('aw-place-svc-teleporter')
+      },
+      teleporterAccess: {
+        fare: val('aw-place-acc-fare'),
+        requiresPassport: checked('aw-place-acc-passport'),
+        requiresMap: checked('aw-place-acc-map'),
+        requiresCredit: checked('aw-place-acc-credit')
       }
     };
     var normalized = wm.normalizePlaceInput(raw, id);

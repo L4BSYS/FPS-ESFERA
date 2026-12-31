@@ -7,8 +7,8 @@
     config: 6, identity: 20, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, lookUrbanInfo: 1, lookUrbanTeleporter: 1, icons: 4,
     systems: 47, worlddata: 16, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 4, player: 6, npcs: 16,
-    inventory: 22, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
-    menu: 26, wallet: 3, dialog: 49, controls: 24, loop: 36, audio: 12,
+    inventory: 23, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
+    menu: 26, wallet: 4, dialog: 52, controls: 24, loop: 36, audio: 12,
     serialize: 7, ui: 30, marketUi: 4, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,
     gov: 28, market: 5, teleporter: 1, house: 9, office: 4, infoBooth: 10, lore: 9, territory: 39,
     leaderPortraits: 1, tutorPortraits: 1, plazaPortraits: 1,
@@ -19,7 +19,7 @@
     aiCoreActuators: 1, aiCoreTasks: 1, aiCoreLod: 1, aiCoreGroup: 1, aiCoreAgent: 2,
     aiCoreHeuristic: 1, aiCoreHiveOrders: 1, aiCoreHiveGroup: 1, aiCoreNeural: 1,
     aiFaunaActions: 1, aiFaunaProfile: 3, aiNpcActions: 21, aiNpcLabProfile: 6, aiNpcHostileProfile: 6, aiNpcHiveProfile: 7, aiNpcCivilianProfile: 13,
-    places: 1, territoryClient: 6, tiles: 11, host: 81, authoring: 3, quadrantPresence: 2, capitalDressing: 1
+    places: 2, territoryClient: 6, tiles: 11, host: 83, authoring: 3, quadrantPresence: 2, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }
@@ -176,6 +176,7 @@
         q('js/world/places/base.js', V.places),
         q('js/world/places/lujania.js', V.places),
         q('js/world/places/capitolio.js', V.places),
+        q('js/world/places/base-argentek.js', V.places),
         q('js/world/places/feria-pandora.js', V.places),
         q('js/world/places/guarida-del-gato.js', V.places),
         q('js/world/places/monte-libertador.js', V.places),

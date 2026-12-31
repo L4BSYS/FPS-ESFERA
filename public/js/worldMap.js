@@ -554,17 +554,18 @@
     // lugares nuevos sin necesidad de redeploy. CANONICAL_PLACES es la lista
     // activa que leen el mapa y el FPS.
     var DEFAULT_PLACES = [
-        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.481928, tAbsolute: true, z: 2.5, script: 'capitolio.js', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.' },
-        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.301205, tAbsolute: true, z: 2.5, script: 'lujania.js', desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.' },
-        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, capital: true, desc: 'La base inicial. Acá se gesta la rebelión.' },
-        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.566265, tAbsolute: true, z: 2.5, locked: true, script: 'monte-libertador.js', desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.' },
-        { id: 'conurbano', name: 'Conurbano Profundo', icon: '\uD83C\uDF2D', lat: -36, reg: 1, t: 0.4, z: 1, capital: true, desc: 'Fervor político, choripán y lealtad al líder carismático.' },
-        { id: 'chetohills', name: 'Cheto Hills', icon: '\uD83E\uDD42', lat: -30, reg: 3, t: 0.5, z: 1, capital: true, desc: 'Barrio cerrado de Chetoslovacos orgullosos de su privilegio.' },
-        { id: 'pandora', name: 'Feria de Pandora', icon: '\uD83D\uDCB0', lat: -37.5, reg: 2, t: 0.481928, tAbsolute: true, z: 3, script: 'feria-pandora.js', desc: 'Pandora, la astuta comerciante, tiene todo… a un precio.' },
-        { id: 'jubilado', name: 'Plaza del Jubilado Justiciero', icon: '\uD83D\uDC74', lat: -28.5, reg: 1, t: 0.301205, tAbsolute: true, z: 5, script: 'plaza-jubilado.js', desc: 'Sabiduría de barrio. Siempre tiene algo para decirte.' },
-        { id: 'gato', name: 'Guarida de El Gato', icon: '\uD83D\uDC08\u200D\u2B1B', lat: -33.5, reg: 3, t: 0.674699, tAbsolute: true, z: 5, locked: true, script: 'guarida-del-gato.js', desc: 'El Chetoslovako más hábil en el arte del engaño.' },
-        { id: 'libertino', name: 'Cueva del Libertino', icon: '\uD83E\uDD85', lat: -47, reg: 2, t: 0.228916, tAbsolute: true, z: 7, locked: true, script: 'cueva-libertino.js', desc: 'Temperamental y libertario. Mejor no despertarlo.' },
-        { id: 'figuritas', name: 'Kiosco de Figuritas', icon: '\u26BD', lat: -38.5, reg: 1, t: 0.277108, tAbsolute: true, z: 9, script: 'kiosco-figuritas.js', desc: 'Ídolos del fútbol argentino y el legendario Libro Gordo de Petete.' }
+        { id: 'capitolio', name: 'El Capitolio', icon: '\uD83C\uDFDB\uFE0F', lat: -34.2, reg: 2, t: 0.481928, tAbsolute: true, z: 2.5, script: 'capitolio.js', desc: 'Sede del gobierno y epicentro del poder político. Todos mandan, nadie responde.', powerGroupId: 'politico', npc: { name: 'Sinodio, el acomodador eterno', role: 'Acomodador del Congreso · en el puesto desde que había fila con número', greeting: 'Pase, pase. Acá se debate todo: menos quién paga el café.', topic: 'Cada tile que tu facción reclame en este sector suma influencia política. El expediente se saca en la municipalidad de tu capital: ventanilla 1, sin atajos.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'lujania', name: 'Lujania', icon: '\u26EA', lat: -31, reg: 1, t: 0.301205, tAbsolute: true, z: 2.5, script: 'lujania.js', desc: 'Capital de La Fe, con su imponente Basílica y sus devotos fanáticos.', powerGroupId: 'religioso', npc: { name: 'Hermana Prudencia', role: 'Organizadora de peregrinos y de milagros con turno', greeting: 'Bienvenido, hijo. Milagros hay; la fila, también.', topic: 'La influencia acá se mide en tiles reclamados y promesas cumplidas. Traé el expediente territorial: la fe no reemplaza el papel.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'esperanza', name: 'Villa Esperanza', icon: '\uD83C\uDFDA\uFE0F', lat: -43, reg: 2, t: 0.5, z: 1, capital: true, desc: 'La base inicial. Acá se gesta la rebelión.', powerGroupId: 'capital' },
+        { id: 'monte', name: 'Monte Libertador', icon: '\u26F0\uFE0F', lat: -27.5, reg: 2, t: 0.566265, tAbsolute: true, z: 2.5, locked: true, script: 'monte-libertador.js', desc: 'Montaña mitológica cargada de leyendas y secretos ocultos.', powerGroupId: 'frontera', npc: { name: 'Don José, el Centinela del Cruce', role: 'Guardián del paso · lee el viento mejor que el diario', greeting: 'Acá el viento opina más que un congreso entero.', topic: 'Reclamá tiles para tu facción y el paso queda bajo tu bandera. Eso sí: arriba, el frío no perdona ni a los próceres.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'conurbano', name: 'Conurbano Profundo', icon: '\uD83C\uDF2D', lat: -36, reg: 1, t: 0.4, z: 1, capital: true, desc: 'Fervor político, choripán y lealtad al líder carismático.', powerGroupId: 'capital' },
+        { id: 'chetohills', name: 'Cheto Hills', icon: '\uD83E\uDD42', lat: -30, reg: 3, t: 0.5, z: 1, capital: true, desc: 'Barrio cerrado de Chetoslovacos orgullosos de su privilegio.', powerGroupId: 'capital' },
+        { id: 'pandora', name: 'Feria de Pandora', icon: '\uD83D\uDCB0', lat: -37.5, reg: 2, t: 0.481928, tAbsolute: true, z: 3, script: 'feria-pandora.js', desc: 'Pandora, la astuta comerciante, tiene todo… a un precio.', powerGroupId: 'comercial', npc: { name: 'Pandora', role: 'La Reina del Trueque · todo tiene precio, hasta esto', greeting: 'Entrá, mirá, regateá. Es el deporte nacional de la feria.', topic: 'El mercado local de este lugar carga la feria de tu facción. Vendé lo cosechado y la influencia comercial sube.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'jubilado', name: 'Plaza del Jubilado Justiciero', icon: '\uD83D\uDC74', lat: -28.5, reg: 1, t: 0.301205, tAbsolute: true, z: 5, script: 'plaza-jubilado.js', desc: 'Sabiduría de barrio. Siempre tiene algo para decirte.', powerGroupId: 'jubilados', npc: { name: 'Don Ramón, el Jubilado Justiciero', role: 'Vecino que todo lo sabe · cronista no oficial de la plaza', greeting: 'Sentate, pibe. Antes esto era todo campo... y estaba mejor.', topic: 'Los tiles de esta plaza guardan memoria de barrio: reclamalos para tu facción y contale a Ramón quién manda ahora.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'gato', name: 'Guarida de El Gato', icon: '\uD83D\uDC08\u200D\u2B1B', lat: -33.5, reg: 3, t: 0.674699, tAbsolute: true, z: 5, locked: true, script: 'guarida-del-gato.js', desc: 'El Chetoslovako más hábil en el arte del engaño.', powerGroupId: 'picardia', npc: { name: 'El Gato', role: 'Especialista en atajos · peaje según la cara', greeting: '¿Apurado? Tengo un atajo bárbaro. Con peaje, obvio.', topic: 'Acá la influencia se gana con picardía: tiles reclamados, bolsillo lleno y cero testigos.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'libertino', name: 'Cueva del Libertino', icon: '\uD83E\uDD85', lat: -47, reg: 2, t: 0.228916, tAbsolute: true, z: 7, locked: true, script: 'cueva-libertino.js', desc: 'Temperamental y libertario. Mejor no despertarlo.', powerGroupId: 'libertario', npc: { name: 'El Libertino', role: 'Voz de la cueva · enemigo declarado de la fila', greeting: 'Bienvenido. Afuera hay impuestos; adentro, mate y viento.', topic: 'Reclamá tiles sin pedir permiso a nadie más que a tu expediente. La cueva no cobra peaje... todavía.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'figuritas', name: 'Kiosco de Figuritas', icon: '\u26BD', lat: -38.5, reg: 1, t: 0.277108, tAbsolute: true, z: 9, script: 'kiosco-figuritas.js', desc: 'Ídolos del fútbol argentino y el legendario Libro Gordo de Petete.', powerGroupId: 'deportivo', npc: { name: 'El Kiosquero del Álbum', role: 'Custodio del álbum · memoriza faltantes ajenos', greeting: '¿Te falta la difícil? Todos buscan la difícil.', topic: 'Completar el álbum es sagrado; reclamar tiles, también. Tu facción suma influencia deportiva tile a tile.' }, services: { npc: true, market: true, teleporter: true } },
+        { id: 'base-argentek', name: 'Base Argentek', icon: '\uD83E\uDE96', lat: -51.8, reg: 3, t: 0.8133, tAbsolute: true, z: 2.5, script: 'base-argentek.js', desc: 'La fuerza militar de Argenlandia, en la Isla Soledad de las Malvinas: hangares, radar y burocracia con uniforme. Sin sello, no hay destino.', powerGroupId: 'militar', npc: { name: 'Sargento Primero Argentek', role: 'Encargado de la guarnición · sin sello no hay destino', greeting: '¡Alto ahí! Identifíquese: pasaporte, mapa papel y línea de crédito. En ese orden.', topic: 'La Base Argentek es el poder militar de Argenlandia. Llegar cuesta: documentos, tarifa alta y crédito activo. Adentro, el teletransportador queda a tu disposición.' }, services: { npc: true, market: true, teleporter: true }, teleporterAccess: { fare: 400, requiresPassport: true, requiresMap: true, requiresCredit: true } }
     ];
 
     var CANONICAL_PLACES = DEFAULT_PLACES.map(clonePlace);
@@ -583,7 +584,12 @@
             game: place.game || null,
             script: place.script || null,
             tAbsolute: place.tAbsolute === true,
-            desc: place.desc || ''
+            desc: place.desc || '',
+            powerGroup: place.powerGroup ? { id: place.powerGroup.id, label: place.powerGroup.label } : null,
+            npc: place.npc ? Object.assign({}, place.npc) : null,
+            services: place.services ? Object.assign({}, place.services) : null,
+            teleporterAccess: place.teleporterAccess ? Object.assign({}, place.teleporterAccess) : null,
+            teleporterMission: place.teleporterMission ? Object.assign({}, place.teleporterMission) : null
         };
     }
 
@@ -618,6 +624,76 @@
             destTile: Math.max(0, Math.min(15, destTile)),
             loadoutPreset: preset,
             fare: Math.max(0, Math.min(100000, Math.floor(Number(tm.fare) || 0)))
+        };
+    }
+
+    // Grupo de poder que representa el lugar (influencia por tiles reclamados).
+    var POWER_GROUP_LABELS = {
+        politico: 'Poder político', religioso: 'La Fe', comercial: 'El Comercio',
+        deportivo: 'El Deporte', jubilados: 'Los Jubilados', frontera: 'La Frontera',
+        picardia: 'La Picardía', libertario: 'El Libertario', militar: 'La Fuerza Militar',
+        capital: 'Capital de facción'
+    };
+    function normalizePowerGroup(raw) {
+        var id = '', label = '';
+        if (raw && typeof raw === 'object' && raw.powerGroup && typeof raw.powerGroup === 'object') {
+            id = String(raw.powerGroup.id || '').trim().toLowerCase();
+            label = String(raw.powerGroup.label || '').trim().slice(0, 60);
+        }
+        if (!id && raw) id = String(raw.powerGroupId || '').trim().toLowerCase();
+        if (!id) return null;
+        if (!/^[a-z0-9][a-z0-9_-]{0,24}$/.test(id)) return null;
+        if (!label && raw) label = String(raw.powerGroupLabel || '').trim().slice(0, 60);
+        return { id: id, label: label || POWER_GROUP_LABELS[id] || id };
+    }
+
+    // NPC de informes del lugar (cabina + diálogo). Null = sin personaje.
+    function normalizePlaceNpc(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        var src = (raw.npc && typeof raw.npc === 'object') ? raw.npc : null;
+        function field(objKey, flatKey, max) {
+            var v = src && src[objKey] != null ? src[objKey] : (raw[flatKey] != null ? raw[flatKey] : '');
+            return String(v == null ? '' : v).trim().slice(0, max);
+        }
+        var name = field('name', 'npcName', 60);
+        if (!name) return null;
+        return {
+            name: name,
+            role: field('role', 'npcRole', 100),
+            greeting: field('greeting', 'npcGreeting', 300),
+            topic: field('topic', 'npcTopic', 400)
+        };
+    }
+
+    // Servicios del lugar: cabina de informes, mercado local y teletransportador
+    // de la red. Las capitales ya tienen su hub: default apagado ahí.
+    function normalizePlaceServices(raw) {
+        var isCapital = !!(raw && raw.capital === true);
+        var src = (raw && raw.services && typeof raw.services === 'object') ? raw.services : null;
+        function flag(key, dflt) {
+            if (src && typeof src[key] === 'boolean') return src[key];
+            if (src && (src[key] === 'true' || src[key] === 'false')) return src[key] === 'true';
+            return dflt;
+        }
+        var dflt = !isCapital;
+        return {
+            npc: flag('npc', dflt),
+            market: flag('market', dflt),
+            teleporter: flag('teleporter', dflt)
+        };
+    }
+
+    // Acceso al teletransportador de este lugar como DESTINO: sobrecargo de
+    // tarifa + requisitos (documentos = burocracia, crédito = solvencia).
+    function normalizeTeleporterAccess(raw) {
+        var src = (raw && typeof raw === 'object' && raw.teleporterAccess && typeof raw.teleporterAccess === 'object')
+            ? raw.teleporterAccess : (raw && typeof raw === 'object' ? raw : null);
+        if (!src) return { fare: 0, requiresPassport: true, requiresMap: true, requiresCredit: false };
+        return {
+            fare: Math.max(0, Math.min(100000, Math.floor(Number(src.fare) || 0))),
+            requiresPassport: src.requiresPassport !== false,
+            requiresMap: src.requiresMap !== false,
+            requiresCredit: src.requiresCredit === true
         };
     }
 
@@ -662,6 +738,10 @@
             script: normalizePlaceScript(raw.script),
             tAbsolute: raw.tAbsolute === true,
             desc: desc,
+            powerGroup: normalizePowerGroup(raw),
+            npc: normalizePlaceNpc(raw),
+            services: normalizePlaceServices(raw),
+            teleporterAccess: normalizeTeleporterAccess(raw),
             teleporterMission: normalizeTeleporterMission(raw.teleporterMission)
         };
     }

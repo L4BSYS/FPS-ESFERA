@@ -319,6 +319,8 @@ class Inventory {
         if (this.docs.credito) {
             this.docs.credito.limit = Math.max(0, Math.floor(Number(this.docs.credito.limit) || 0));
             this.docs.credito.debt = Math.max(0, Math.floor(Number(this.docs.credito.debt) || 0));
+            this.docs.credito.balance = Math.max(0, Math.floor(Number(this.docs.credito.balance) || 0));
+            if (!INV_CURRENCY_KEYS.includes(this.docs.credito.faction)) this.docs.credito.faction = '';
         }
         const t = data && data.tramiteTerritorial && typeof data.tramiteTerritorial === 'object' ?
             data.tramiteTerritorial : null;
@@ -405,12 +407,74 @@ class Inventory {
         return {
             limit: Math.max(0, Math.floor(Number(c.limit) || 0)),
             debt: Math.max(0, Math.floor(Number(c.debt) || 0)),
+            balance: Math.max(0, Math.floor(Number(c.balance) || 0)),
+            faction: INV_CURRENCY_KEYS.includes(c.faction) ? c.faction : '',
             issuedAt: Math.floor(Number(c.issuedAt) || 0)
         };
     }
 
-    // Paga un trámite con saldo de la moneda indicada; si falta, usa la línea
-    // de crédito (deuda) hasta su límite. Devuelve el desglose para reembolsar.
+    // Cuenta de crédito en la municipalidad propia: depositar pasa moneda de
+    // la billetera a la cuenta (bóveda de la facción). Primero salda la
+    // deuda; el resto queda como saldo a favor usable en esa misma moneda.
+    depositCredit(factionKey, amount) {
+        const cr = this.getCredito();
+        if (!cr) return { ok: false, error: 'Sin línea de crédito: emitila en la ventanilla 3' };
+        if (cr.faction && cr.faction !== factionKey) {
+            return { ok: false, error: 'Tu cuenta es de ' + cr.faction + ': depositá en tu municipalidad' };
+        }
+        const wallet = this.getCurrency(factionKey);
+        let amt = amount === 'all' ? wallet : Math.floor(Number(amount) || 0);
+        amt = Math.max(0, Math.min(wallet, amt));
+        if (amt <= 0) return { ok: false, error: wallet > 0 ? 'Monto inválido' : 'No tenés ' + factionKey + ' en tu billetera' };
+        if (!this.spendCurrency(factionKey, amt)) return { ok: false, error: 'Saldo insuficiente en tu billetera' };
+        const repaid = Math.min(cr.debt, amt);
+        this.docs.credito.debt = cr.debt - repaid;
+        this.docs.credito.balance = cr.balance + (amt - repaid);
+        if (!this.docs.credito.faction) this.docs.credito.faction = factionKey;
+        this._changed();
+        return {
+            ok: true, amount: amt, repaid: repaid, toBalance: amt - repaid,
+            debt: this.docs.credito.debt, balance: this.docs.credito.balance
+        };
+    }
+
+    withdrawCredit(factionKey, amount) {
+        const cr = this.getCredito();
+        if (!cr) return { ok: false, error: 'Sin línea de crédito activa' };
+        if (cr.faction && cr.faction !== factionKey) {
+            return { ok: false, error: 'Tu cuenta es de ' + cr.faction + ': retirá en tu municipalidad' };
+        }
+        let amt = amount === 'all' ? cr.balance : Math.floor(Number(amount) || 0);
+        amt = Math.max(0, Math.min(cr.balance, amt));
+        if (amt <= 0) return { ok: false, error: 'Sin saldo a favor en tu cuenta' };
+        this.docs.credito.balance = cr.balance - amt;
+        if (!this.docs.credito.faction) this.docs.credito.faction = factionKey;
+        this.addCurrency(factionKey, amt);
+        return {
+            ok: true, amount: amt,
+            debt: this.docs.credito.debt, balance: this.docs.credito.balance
+        };
+    }
+
+    // Cambio de moneda (Guarida del Gato): la cotización la calcula el host
+    // según la influencia del cuadrante; acá solo se mueven los saldos.
+    exchangeCurrency(fromKey, toKey, amountFrom, amountTo) {
+        if (!INV_CURRENCY_KEYS.includes(fromKey) || !INV_CURRENCY_KEYS.includes(toKey) || fromKey === toKey) {
+            return { ok: false, error: 'Par de monedas inválido' };
+        }
+        const fromAmt = Math.max(0, Math.floor(Number(amountFrom) || 0));
+        const toAmt = Math.max(0, Math.floor(Number(amountTo) || 0));
+        if (fromAmt <= 0 || toAmt <= 0) return { ok: false, error: 'Monto inválido' };
+        if (this.getCurrency(fromKey) < fromAmt) return { ok: false, error: 'Saldo insuficiente' };
+        if (!this.spendCurrency(fromKey, fromAmt)) return { ok: false, error: 'Saldo insuficiente' };
+        this.addCurrency(toKey, toAmt);
+        this._changed();
+        return { ok: true, fromAmount: fromAmt, toAmount: toAmt };
+    }
+
+    // Paga un trámite con saldo de la moneda indicada; si falta, usa primero
+    // el saldo a favor de la cuenta (solo en su moneda) y después la deuda de
+    // la línea hasta su límite. Devuelve el desglose para reembolsar.
     payTramite(factionKey, amount) {
         const cost = Math.max(0, Math.floor(Number(amount) || 0));
         if (!INV_CURRENCY_KEYS.includes(factionKey)) {
@@ -419,27 +483,42 @@ class Inventory {
         const balance = this.getCurrency(factionKey);
         if (balance >= cost) {
             if (cost > 0) this.spendCurrency(factionKey, cost);
-            return { ok: true, fromBalance: cost, fromCredit: 0 };
+            return { ok: true, fromBalance: cost, fromCredit: 0, fromDeposit: 0 };
         }
         const credito = this.getCredito();
         if (!credito) return { ok: false, error: 'Saldo insuficiente y sin crédito' };
-        const deficit = cost - balance;
+        let deficit = cost - balance;
+        let fromDeposit = 0;
+        if (credito.faction === factionKey && credito.balance > 0) {
+            fromDeposit = Math.min(credito.balance, deficit);
+            deficit -= fromDeposit;
+        }
         if (deficit > credito.limit - credito.debt) {
             return { ok: false, error: 'Saldo insuficiente y crédito agotado' };
         }
         if (balance > 0) this.spendCurrency(factionKey, balance);
+        if (fromDeposit > 0) this.docs.credito.balance = credito.balance - fromDeposit;
         this.docs.credito.debt = credito.debt + deficit;
         this._changed();
-        return { ok: true, fromBalance: balance, fromCredit: deficit };
+        return { ok: true, fromBalance: balance, fromCredit: deficit, fromDeposit: fromDeposit };
     }
 
     refundTramite(factionKey, payment) {
         if (!payment) return;
         if (payment.fromBalance > 0) this.addCurrency(factionKey, payment.fromBalance);
-        if (payment.fromCredit > 0 && this.docs && this.docs.credito) {
-            const debt = Math.max(0, Math.floor(Number(this.docs.credito.debt) || 0));
-            this.docs.credito.debt = Math.max(0, debt - payment.fromCredit);
-            this._changed();
+        if (this.docs && this.docs.credito) {
+            let touched = false;
+            if (payment.fromCredit > 0) {
+                const debt = Math.max(0, Math.floor(Number(this.docs.credito.debt) || 0));
+                this.docs.credito.debt = Math.max(0, debt - payment.fromCredit);
+                touched = true;
+            }
+            if (payment.fromDeposit > 0) {
+                const bal = Math.max(0, Math.floor(Number(this.docs.credito.balance) || 0));
+                this.docs.credito.balance = bal + payment.fromDeposit;
+                touched = true;
+            }
+            if (touched) this._changed();
         }
     }
 
@@ -451,7 +530,7 @@ class Inventory {
         } else if (kind === 'mapaPapel') {
             this.docs.mapaPapel = { issuedAt: now };
         } else if (kind === 'credito') {
-            this.docs.credito = { limit: INV_TRAMITE_DEFS.credito.limit, debt: 0, issuedAt: now };
+            this.docs.credito = { limit: INV_TRAMITE_DEFS.credito.limit, debt: 0, balance: 0, faction: factionKey, issuedAt: now };
         } else {
             return false;
         }

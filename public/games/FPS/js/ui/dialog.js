@@ -743,7 +743,7 @@
     // lo cerró, alcanza con el toast del host.
     if (parts[0] !== 'tramite') {
       if (!open || !originId || currentScriptId !== originId) return;
-      if (res.ok || !currentScript.resultStep) { closeDialog(); return; }
+      if ((res.ok && parts[0] !== 'fx') || !currentScript.resultStep) { closeDialog(); return; }
       setValue('res_title', res.title || 'Viaje rechazado');
       setValue('res_line1', res.lines[0] || '');
       setValue('res_line2', res.lines[1] || '');
@@ -753,7 +753,7 @@
     var winByKind = {
       territorio: 1, pasaporte: 2, mapaPapel: 2, credito: 3, teleporterRenew: 3
     };
-    var winNum = winByKind[parts[1]] || 1;
+    var winNum = winByKind[parts[1]] || (String(parts[1]).indexOf('credito') === 0 ? 3 : 1);
     setValue('res_title', res.title || (res.ok ? 'Trámite emitido' : 'Trámite rechazado'));
     setValue('res_line1', res.lines[0] || '');
     setValue('res_line2', res.lines[1] || '');
@@ -985,7 +985,9 @@
       // siempre que existe una plaza de capital.
       if (String(action).indexOf('tramite:') === 0 ||
           String(action).indexOf('teleport:') === 0 ||
-          String(action).indexOf('teleportMission:') === 0) {
+          String(action).indexOf('teleportMission:') === 0 ||
+          String(action).indexOf('placeTeleport:') === 0 ||
+          String(action).indexOf('fx:') === 0) {
         var tramiteAction = String(action);
         var tramiteDown = {
           ok: false,
@@ -2584,15 +2586,37 @@
             { label: 'Salir', next: null }
           ]
         },
-        credito: {
-          message: [
-            'Línea de crédito: emisión ' + feeTxt(TD.credito.fee) + '.',
-            'Límite de ' + TD.credito.limit + '. Cubre faltantes al pagar trámites y teletransportes.'
-          ],
-          options: [
-            { label: 'Pagar y emitir crédito', next: null, action: 'tramite:credito:' + fk },
-            { label: 'Volver', next: 'menu' }
-          ]
+        credito: function () {
+          var inv = null;
+          try { inv = (typeof getPlayerInv === 'function') ? getPlayerInv() : null; } catch (e) {}
+          var cr = inv && inv.getCredito ? inv.getCredito() : null;
+          if (!cr) {
+            return {
+              message: [
+                'Línea de crédito: emisión ' + feeTxt(TD.credito.fee) + '.',
+                'Límite de ' + TD.credito.limit + '. Cubre faltantes al pagar trámites y teletransportes.'
+              ],
+              options: [
+                { label: 'Pagar y emitir crédito', next: null, action: 'tramite:credito:' + fk },
+                { label: 'Volver', next: 'menu' }
+              ]
+            };
+          }
+          var saldo = inv ? inv.getCurrency(fk) : 0;
+          return {
+            message: [
+              'Cuenta de crédito activa: deuda ' + cr.debt + ' · saldo a favor ' + cr.balance + ' ' + (v.currencyGlyph || '') + '.',
+              'Depositar pasa tu moneda a la bóveda de tu facción: primero salda tu deuda y el resto queda a favor para pagar trámites. Retirar lo devuelve a tu billetera.',
+              'Tenés ' + saldo + ' ' + (v.currencyGlyph || '') + ' en la billetera.'
+            ],
+            options: [
+              { label: 'Depositar 100', next: null, action: 'tramite:creditoDepositar100:' + fk },
+              { label: 'Depositar todo (' + saldo + ')', next: null, action: 'tramite:creditoDepositarTodo:' + fk },
+              { label: 'Retirar 100 de la cuenta', next: null, action: 'tramite:creditoRetirar100:' + fk },
+              { label: 'Retirar todo el saldo', next: null, action: 'tramite:creditoRetirarTodo:' + fk },
+              { label: 'Volver', next: 'menu' }
+            ]
+          };
         },
         tele: {
           message: [

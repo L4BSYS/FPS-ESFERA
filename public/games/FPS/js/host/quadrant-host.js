@@ -742,6 +742,18 @@
     return teleporterMachineState(qid, cb, true);
   }
 
+  // Bóveda municipal (server): el depósito/retiro en la cuenta de crédito
+  // suma/resta al total de la moneda de la facción en factionVault/{faccion}.
+  // Best-effort: si no hay sesión, el movimiento queda solo en tu perfil local.
+  function reportVaultMovement(factionKey, delta) {
+    try {
+      if (typeof firebase === 'undefined' || !firebase.functions ||
+          typeof firebase.functions().httpsCallable !== 'function') return;
+      firebase.functions().httpsCallable('reportVaultMovement')({ currency: factionKey, delta: delta })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
   function renewTeleporterCF(qid) {
     return new Promise(function (resolve) {
       try {
@@ -792,6 +804,39 @@
         'Esa ventanilla es de otra facción. Tramitalo en la de tu propio bando.',
         'No se hizo ningún cargo.');
     }
+    if (kind.indexOf('creditoDepositar') === 0 || kind.indexOf('creditoRetirar') === 0) {
+      var isDep = kind.indexOf('creditoDepositar') === 0;
+      var amtArg = kind.indexOf('Todo') > 0 ? 'all' : 100;
+      var glyph0 = '';
+      try { if (window.LaGrietaMarket && window.LaGrietaMarket.currencyGlyph) glyph0 = window.LaGrietaMarket.currencyGlyph(factionKey); } catch (e) {}
+      var mv = isDep ? inv.depositCredit(factionKey, amtArg) : inv.withdrawCredit(factionKey, amtArg);
+      if (!mv.ok) {
+        return fail(isDep ? 'Depósito rechazado' : 'Retiro rechazado',
+          mv.error + '.',
+          'No se movió dinero de tu cuenta. Emití la línea en la ventanilla 3 si todavía no la tenés.');
+      }
+      cloudFlush();
+      reportVaultMovement(factionKey, isDep ? mv.amount : -mv.amount);
+      if (isDep) {
+        return {
+          ok: true,
+          title: 'Depósito en tu cuenta',
+          lines: [
+            'Depositaste ' + mv.amount + ' ' + glyph0 + ' en tu cuenta de crédito.',
+            (mv.repaid > 0 ? 'Saldaste ' + mv.repaid + ' de deuda (restan ' + mv.debt + '). ' : '') +
+              'Saldo a favor: ' + mv.balance + '. Suma a la bóveda de tu facción.'
+          ]
+        };
+      }
+      return {
+        ok: true,
+        title: 'Retiro de tu cuenta',
+        lines: [
+          'Retiraste ' + mv.amount + ' ' + glyph0 + ' a tu billetera.',
+          'Saldo a favor restante: ' + mv.balance + '.'
+        ]
+      };
+    }
     var defs = (typeof INV_TRAMITE_DEFS !== 'undefined' && INV_TRAMITE_DEFS) || {};
     var def = defs[kind];
     if (!def) return fail('Trámite desconocido', 'Este trámite no existe en la municipalidad.', '');
@@ -838,7 +883,7 @@
       var cr = inv.getCredito();
       if (cr) {
         return fail('Crédito',
-          'Tu línea ya está activa: límite ' + cr.limit + ', deuda ' + cr.debt + '.',
+          'Tu línea ya está activa: límite ' + cr.limit + ', deuda ' + cr.debt + ', saldo a favor ' + cr.balance + '. Depositá moneda local acá para saldar deuda y dejar saldo.',
           'No se hizo ningún cargo.');
       }
       pay = inv.payTramite(factionKey, def.fee);
@@ -850,7 +895,7 @@
         title: 'Crédito emitido',
         lines: [
           payOkLine(pay, def.fee),
-          'Línea activa con límite de ' + def.limit + ': cubre faltantes al pagar trámites y teletransportes.'
+          'Línea activa con límite de ' + def.limit + ': cubre faltantes al pagar trámites y teletransportes. Depositá en esta ventanilla para saldar deuda y dejar saldo a favor.'
         ]
       };
     }
@@ -935,6 +980,62 @@
     return null;
   }
 
+  // —— Casa de cambio de la Guarida del Gato ——
+  // Cotización según influencia del cuadrante: la moneda de la facción que
+  // domina el sector rinde hasta +25% contra las demás (ventaja decreciente
+  // con la diferencia de tiles). Sin dominador claro, cambio a la par.
+  var FX_FACTION_KEYS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
+  function fxGlyph(f) {
+    try { if (window.LaGrietaMarket && window.LaGrietaMarket.currencyGlyph) return window.LaGrietaMarket.currencyGlyph(f); } catch (e) {}
+    return ({ peronia: '₱', chetoslovakia: 'C$', franjaDegrassa: 'G$' })[f] || f;
+  }
+  function fxSnapshot() {
+    var counts = placeTileCounts();
+    var sorted = FX_FACTION_KEYS.slice().sort(function (a, b) {
+      return (counts[b] || 0) - (counts[a] || 0);
+    });
+    var leader = sorted[0];
+    var leadTiles = counts[leader] || 0;
+    var secondTiles = counts[sorted[1]] || 0;
+    var bonus = leadTiles > secondTiles ? Math.min(0.25, ((leadTiles - secondTiles) / 16) * 0.5) : 0;
+    var values = {};
+    FX_FACTION_KEYS.forEach(function (f) { values[f] = f === leader && leadTiles > 0 ? 1 + bonus : 1; });
+    return { counts: counts, leader: leadTiles > 0 ? leader : null, bonus: bonus, values: values };
+  }
+  function fxRate(fromKey, toKey, snap) {
+    snap = snap || fxSnapshot();
+    return (snap.values[fromKey] || 1) / (snap.values[toKey] || 1);
+  }
+  function fxConvert(fromKey, toKey, amountKey) {
+    function fail(title, line1, line2) {
+      toast(title + (line1 ? ': ' + line1 : ''));
+      return { ok: false, title: title, lines: [line1 || '', line2 || ''] };
+    }
+    var inv = tramiteInv();
+    if (!inv) return fail('Sin mochila activa', 'No tenés mochila activa para cambiar moneda.', 'No se hizo ningún cargo.');
+    if (FX_FACTION_KEYS.indexOf(fromKey) < 0 || FX_FACTION_KEYS.indexOf(toKey) < 0 || fromKey === toKey) {
+      return fail('Cambio inválido', 'Par de monedas inválido.', '');
+    }
+    var amt = amountKey === 'todo' ? inv.getCurrency(fromKey) : Math.floor(Number(amountKey) || 0);
+    if (!(amt > 0)) return fail('Sin saldo', 'No tenés ' + fxGlyph(fromKey) + ' para cambiar en tu billetera.', 'No se hizo ningún cargo.');
+    var snap = fxSnapshot();
+    var rate = fxRate(fromKey, toKey, snap);
+    var toAmt = Math.max(1, Math.floor(amt * rate));
+    var ex = inv.exchangeCurrency(fromKey, toKey, amt, toAmt);
+    if (!ex.ok) return fail('Cambio rechazado', ex.error + '.', 'No se movió dinero.');
+    cloudFlush();
+    return {
+      ok: true,
+      title: 'Cambio aplicado',
+      lines: [
+        'Cambiaste ' + amt + ' ' + fxGlyph(fromKey) + ' → ' + toAmt + ' ' + fxGlyph(toKey) + ' (cotización ' + rate.toFixed(2) + ').',
+        snap.leader && snap.bonus > 0
+          ? 'La Guarida rinde para ' + snap.leader + ': su moneda vale +' + Math.round(snap.bonus * 100) + '% acá.'
+          : 'Ninguna facción domina este sector: cambio a la par.'
+      ]
+    };
+  }
+
   function teleportMission(placeId) {
     function fail(title, line1, line2) {
       toast(title + (line1 ? ': ' + line1 : ''));
@@ -989,6 +1090,351 @@
         'Recibís el equipo de misión (' + cfg.loadoutPreset + ').'
       ]
     };
+  }
+
+  // —— Lugares canónicos: servicios (cabina NPC, mercado local, teletransportador) ——
+  // Cada lugar no-capital con services activo monta, frente a su monumento:
+  // cabina de informes con su personaje (grupo de poder), el mercado de la
+  // facción del jugador y una cabina Argentek de la red de lugares. El acceso
+  // a cada destino lo manda su teleporterAccess (admin): sobrecargo de tarifa
+  // y requisitos de pasaporte / mapa papel / línea de crédito.
+  function placeQuadrantIdOf(pl) {
+    if (!pl) return null;
+    try {
+      var wm = window.LaGrietaWorldMap;
+      if (!wm) return null;
+      var q = wm.quadrantForPlace && wm.quadrantForPlace(pl);
+      if (q) return q.id;
+      var caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS;
+      if (caps) {
+        for (var k in caps) {
+          if (caps[k] && caps[k].place === pl.id) return caps[k].quadrant;
+        }
+      }
+      var row = wm.rowOf(pl.lat);
+      var col = null;
+      if (pl.tAbsolute) {
+        col = Math.floor((pl.t != null ? pl.t : 0.5) * wm.COLS);
+      } else {
+        var terrain = wm.getTerrain && wm.getTerrain();
+        var band = terrain && terrain.band ? terrain.band(pl.reg, row) : [0, wm.COLS];
+        col = Math.floor(band[0] + (band[1] - band[0]) * (pl.t != null ? pl.t : 0.5));
+      }
+      var qq = wm.quadrantForCell(col, row);
+      return qq ? qq.id : null;
+    } catch (e) { return null; }
+  }
+
+  function placeTeleportFare(fromQid, destPlace) {
+    var dq = placeQuadrantIdOf(destPlace);
+    var base = (typeof invTeleportFare === 'function' && dq) ? invTeleportFare(fromQid, dq) : 60;
+    var extra = destPlace && destPlace.teleporterAccess ? (Number(destPlace.teleporterAccess.fare) || 0) : 0;
+    return base + extra;
+  }
+
+  // Viaje entre lugares canónicos (red de teletransportadores): Promise resultado.
+  function teleportToPlace(destPlaceId) {
+    return new Promise(function (resolve) {
+      function fail(title, line1, line2) {
+        toast(title + (line1 ? ': ' + line1 : ''));
+        resolve({ ok: false, title: title, lines: [line1 || '', line2 || ''] });
+      }
+      var inv = tramiteInv();
+      if (!inv) { fail('Sin mochila activa', 'No tenés mochila activa para viajar.', 'No se hizo ningún cargo.'); return; }
+      var dest = missionPlaceById(destPlaceId);
+      var dq = dest && placeQuadrantIdOf(dest);
+      if (!dest || !dq) { fail('Destino inválido', 'Destino de teletransporte inválido.', 'Elegí otro destino en la cabina.'); return; }
+      if (dq === state.quadrantId) { fail('Ya estás acá', 'Ya estás en ' + dest.name + '.', 'Elegí otro destino en la cabina.'); return; }
+      var pf = normalizeFactionKey(playerFactionKey() || state.playerFaction);
+      var acc = dest.teleporterAccess || {};
+      if (acc.requiresPassport !== false && !inv.hasPasaporte(pf)) {
+        fail('Falta pasaporte', 'Necesitás pasaporte: emitilo en la ventanilla 2 de tu municipalidad.', 'No se hizo ningún cargo.'); return;
+      }
+      if (acc.requiresMap !== false && !inv.hasMapaPapel()) {
+        fail('Falta mapa papel', 'Necesitás el mapa papel: emitilo en la ventanilla 2 de tu municipalidad.', 'No se hizo ningún cargo.'); return;
+      }
+      if (acc.requiresCredit === true && !inv.getCredito()) {
+        fail('Falta línea de crédito', dest.name + ' exige crédito activo: emitilo en la ventanilla 3 de tu municipalidad.', 'No se hizo ningún cargo.'); return;
+      }
+      var fare = placeTeleportFare(state.quadrantId, dest);
+      var pay = inv.payTramite(pf, fare);
+      if (!pay.ok) {
+        fail('Tarifa impaga', 'Tarifa de ' + fare + ': ' + pay.error + '.', 'Vendé recursos en el mercado local o emití crédito en la ventanilla 3.'); return;
+      }
+      var caps = null;
+      try { caps = window.LaGrietaFactions && window.LaGrietaFactions.FACTION_CAPITALS; } catch (e) {}
+      var destOwner = null;
+      if (caps) {
+        Object.keys(caps).forEach(function (k) { if (caps[k].quadrant === dq) destOwner = k; });
+      }
+      var okTravel = false;
+      try {
+        okTravel = !!(window.__lagrietaTravelQuadrant && window.__lagrietaTravelQuadrant({
+          quadrantId: dq,
+          tile: 0,
+          owner: destOwner,
+          tileOwner: destOwner,
+          place: dest.id,
+          inventoryMode: 'keep'
+        }));
+      } catch (e) { okTravel = false; }
+      if (!okTravel) {
+        inv.refundTramite(pf, pay);
+        fail('Teletransporte falló', 'El teletransporte falló; te devolvieron la tarifa.', 'Probá de nuevo en unos segundos.');
+        return;
+      }
+      try { if (inv.recordTeleport) inv.recordTeleport(); } catch (e) {}
+      cloudFlush();
+      toast('Teletransportando a ' + dest.name + '… tu mochila viaja con vos.');
+      resolve({
+        ok: true,
+        title: 'Teletransporte iniciado',
+        lines: [
+          'Destino: ' + dest.name + '. ' + (pay.fromCredit > 0 ? 'Pagaste ' + fare + ' con saldo y crédito.' : 'Pagaste ' + fare + ' de moneda local.'),
+          'Tu mochila viaja con vos.'
+        ]
+      });
+    });
+  }
+
+  function placeTileCounts() {
+    var counts = {};
+    try {
+      var tiles = state.control && state.control.tiles;
+      if (tiles) {
+        for (var i = 0; i < tiles.length; i++) {
+          var f = tiles[i] && tiles[i].f;
+          if (f) counts[f] = (counts[f] || 0) + 1;
+        }
+      }
+    } catch (e) {}
+    return counts;
+  }
+
+  function placeCanonicalServices(pl, mx, mz) {
+    var D = (typeof LaGrietaDialog !== 'undefined') ? LaGrietaDialog : null;
+    var wm = window.LaGrietaWorldMap;
+    if (!D || !pl || pl.capital || !D.register || !D.attachPropMesh) return;
+    var svc = pl.services || {};
+    var pf = normalizeFactionKey(playerFactionKey() || state.playerFaction) || 'peronia';
+    var npc = pl.npc || null;
+    var rotY = Math.atan2(-mx, -mz);
+    var fx = Math.sin(rotY), fz = Math.cos(rotY);
+    var rx = Math.cos(rotY), rz = -Math.sin(rotY);
+    function pt(dist, lat) {
+      return { x: mx + fx * dist + rx * lat, z: mz + fz * dist + rz * lat };
+    }
+    var groupLabel = pl.powerGroup ? pl.powerGroup.label : null;
+
+    // —— Cabina de informes con el personaje del lugar ——
+    if (svc.npc && npc && npc.name && typeof placeInfoBooth === 'function') {
+      var npcId = 'place.npc.' + pl.id;
+      var isGato = pl.id === 'gato';
+      function fxFromStep(fromKey) {
+        return function () {
+          var inv2 = null;
+          try { inv2 = tramiteInv(); } catch (e) {}
+          var snap = fxSnapshot();
+          var bal = inv2 ? inv2.getCurrency(fromKey) : 0;
+          var opts = [];
+          FX_FACTION_KEYS.forEach(function (toKey) {
+            if (toKey === fromKey) return;
+            var rate = fxRate(fromKey, toKey, snap);
+            opts.push({
+              label: '100 ' + fxGlyph(fromKey) + ' → ' + Math.max(1, Math.floor(100 * rate)) + ' ' + fxGlyph(toKey),
+              next: null, action: 'fx:' + fromKey + ':' + toKey + ':100', stayOpen: true
+            });
+            opts.push({
+              label: 'Todo (' + bal + ' ' + fxGlyph(fromKey) + ') → ' + toKey,
+              next: null, action: 'fx:' + fromKey + ':' + toKey + ':todo', stayOpen: true
+            });
+          });
+          opts.push({ label: 'Volver', next: 'cambio' });
+          return { mood: 'neutral', message: ['Cambio desde ' + fromKey + '. Cotización según la influencia de este sector.'], options: opts };
+        };
+      }
+      D.register(npcId, {
+        mask: 'hablar',
+        title: npc.name,
+        face: [pl.name, groupLabel || '', 'E · hablar'],
+        start: 'hola',
+        pendingStep: 'procesando',
+        resultStep: 'resultado',
+        steps: {
+          hola: function () {
+            var counts = placeTileCounts();
+            var mine = counts[pf] || 0;
+            var lines = [];
+            if (npc.greeting) lines.push(npc.greeting);
+            lines.push('Acá manda ' + (groupLabel || 'nadie en particular') + '. Tiles de tu facción en este sector: ' + mine + '/16.');
+            var opts = [
+              { label: '¿Qué es este lugar?', next: 'lugar' },
+              { label: '¿Cómo gano influencia acá?', next: 'influencia' }
+            ];
+            if (pl.id === 'gato') opts.push({ label: 'Cotización y cambio de moneda', next: 'cambio' });
+            if (svc.market) opts.push({ label: 'Comprar o vender', next: null, action: 'openMarket:' + pf });
+            opts.push({ label: 'Chau.', next: null });
+            return { mood: 'amable', message: lines, options: opts };
+          },
+          lugar: function () {
+            var lines = [];
+            if (pl.desc) lines.push(pl.desc);
+            if (npc.topic) lines.push(npc.topic);
+            if (npc.role) lines.push('Soy ' + npc.name + ' · ' + npc.role + '.');
+            return { mood: 'neutral', message: lines, options: [{ label: 'Volver', next: 'hola' }, { label: 'Chau.', next: null }] };
+          },
+          influencia: function () {
+            var counts = placeTileCounts();
+            var parts = Object.keys(counts).map(function (f) { return f + ' ' + counts[f]; });
+            return {
+              mood: 'neutral',
+              message: [
+                'Reclamá tiles de este sector para tu facción con el expediente territorial (ventanilla 1 de tu municipalidad).',
+                'Cada tile reclamado suma influencia sobre ' + (groupLabel || 'este lugar') + ' y para tu facción en todo Argenlandia.',
+                parts.length ? ('Conteo de este sector: ' + parts.join(' · ') + '.') : 'Este sector todavía no tiene dueños.'
+              ],
+              options: [{ label: 'Volver', next: 'hola' }, { label: 'Chau.', next: null }]
+            };
+          },
+          cambio: function () {
+            var snap = fxSnapshot();
+            var inv2 = null;
+            try { inv2 = tramiteInv(); } catch (e) {}
+            var lines = [snap.leader && snap.bonus > 0
+              ? 'Hoy domina ' + snap.leader + ' en este sector (' + (snap.counts[snap.leader] || 0) + ' tiles): su moneda rinde +' + Math.round(snap.bonus * 100) + '% contra las demás.'
+              : 'Ninguna facción domina este sector: todo se cambia a la par.'];
+            FX_FACTION_KEYS.forEach(function (f) {
+              lines.push(f + ': tenés ' + (inv2 ? inv2.getCurrency(f) : 0) + ' ' + fxGlyph(f) + ' · valor ' + snap.values[f].toFixed(2) + '.');
+            });
+            var opts = FX_FACTION_KEYS.map(function (f) {
+              return { label: 'Cambiar desde ' + f, next: 'fx_' + f };
+            });
+            opts.push({ label: 'Volver', next: 'hola' });
+            return { mood: 'amable', message: lines, options: opts };
+          },
+          fx_peronia: fxFromStep('peronia'),
+          fx_chetoslovakia: fxFromStep('chetoslovakia'),
+          fx_franjaDegrassa: fxFromStep('franjaDegrassa'),
+          procesando: {
+            mood: 'neutral',
+            message: ['Contando billetes…'],
+            options: [{ header: true, label: 'Esperá un momento…' }]
+          },
+          resultado: {
+            mood: 'hartado',
+            message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+            options: [
+              { label: 'Volver al cambio', next: isGato ? 'cambio' : 'hola' },
+              { label: 'Chau.', next: null }
+            ]
+          }
+        }
+      });
+      var bp = pt(12, -8.5);
+      var booth = placeInfoBooth({ faction: pf, x: bp.x, z: bp.z, rotY: rotY });
+      if (booth) {
+        var meshB = booth.userData && booth.userData._hotspotMeshB;
+        var refB = null;
+        if (meshB) {
+          meshB.userData.infoBoothHotspot = 'B';
+          meshB.userData.solid = false;
+          refB = D.attachPropMesh(meshB, {
+            dialogId: npcId,
+            prompt: '[E] Hablar con ' + npc.name.split(',')[0],
+            factionKey: pf
+          });
+          if (refB) meshB.userData.solid = false;
+        }
+        if (!refB) {
+          D.attachPropMesh(booth, { dialogId: npcId, prompt: '[E] Hablar con ' + npc.name.split(',')[0], factionKey: pf });
+        }
+      }
+    }
+
+    // —— Mercado local (puesto de la facción del jugador) ——
+    if (svc.market && typeof placeMarketBuilding === 'function') {
+      try { if (D.registerHubScriptsFor) D.registerHubScriptsFor(pf); } catch (e) {}
+      var mp = pt(12, 8.5);
+      var mkt = placeMarketBuilding({ faction: pf, x: mp.x, z: mp.z, rotY: rotY, scale: 0.88 });
+      if (mkt) {
+        D.attachPropMesh(mkt, { dialogId: 'hub.puesto.' + pf, prompt: '[E] Mercado local', factionKey: pf });
+      }
+    }
+
+    // —— Teletransportador de la red de lugares ——
+    if (svc.teleporter) {
+      var glyph = '';
+      try { if (window.LaGrietaMarket && window.LaGrietaMarket.currencyGlyph) glyph = window.LaGrietaMarket.currencyGlyph(pf); } catch (e) {}
+      var destOpts = [];
+      var restrictedLines = [];
+      try {
+        (wm.clonePlaces() || []).forEach(function (d) {
+          if (!d || d.id === pl.id) return;
+          if (!(d.capital || (d.services && d.services.teleporter))) return;
+          var dq = placeQuadrantIdOf(d);
+          if (!dq) return;
+          var fare = placeTeleportFare(state.quadrantId, d);
+          destOpts.push({
+            label: 'A ' + d.name + (fare ? ' · ' + fare + ' ' + glyph : ''),
+            next: null,
+            action: 'placeTeleport:' + d.id,
+            stayOpen: true
+          });
+          var acc = d.teleporterAccess || {};
+          if (acc.requiresCredit || acc.fare > 0) {
+            var reqs = [];
+            if (acc.requiresPassport !== false) reqs.push('pasaporte');
+            if (acc.requiresMap !== false) reqs.push('mapa papel');
+            if (acc.requiresCredit) reqs.push('línea de crédito activa');
+            restrictedLines.push(d.name + ': tarifa ' + fare + ' ' + glyph + (reqs.length ? ' · requiere ' + reqs.join(', ') : '') + '.');
+          }
+        });
+      } catch (e) {}
+      destOpts.push({ label: '¿Qué necesito?', next: 'requisitos' });
+      destOpts.push({ label: 'Cancelar', next: null });
+      var teleId = 'place.teleporter.' + pl.id;
+      D.register(teleId, {
+        mask: 'terminal',
+        title: 'Teletransportador · ' + pl.name,
+        face: ['TELEPORTE', pl.name, 'E · viajar'],
+        start: 'boot',
+        pendingStep: 'procesando',
+        resultStep: 'resultado',
+        steps: {
+          boot: {
+            message: ['Cabina de la red de lugares, en ' + pl.name + '.'],
+            options: destOpts
+          },
+          requisitos: {
+            message: ['En general: pasaporte y mapa papel de tu facción (ventanilla 2). La tarifa sigue la distancia, en tu moneda local o con crédito.']
+              .concat(restrictedLines.length ? restrictedLines : ['Ningún destino pide requisitos extra hoy.']),
+            options: [{ label: 'Volver', next: 'boot' }, { label: 'Cancelar', next: null }]
+          },
+          procesando: {
+            message: ['Calibrando destino…'],
+            options: [{ header: true, label: 'Esperá un momento…' }]
+          },
+          resultado: {
+            message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
+            options: [{ label: 'Volver a la cabina', next: 'boot' }, { label: 'Salir', next: null }]
+          }
+        }
+      });
+      var tp = pt(15.5, 0);
+      var machine = null;
+      if (typeof placeTeleporterMachine === 'function') {
+        machine = placeTeleporterMachine({ faction: pf, x: tp.x, z: tp.z, rotY: rotY, dialogId: teleId });
+      }
+      if (machine) {
+        D.attachPropMesh(machine, { dialogId: teleId, prompt: '[E] Teletransportador', factionKey: pf });
+      } else if (D.placeProp) {
+        D.placeProp({
+          dialogId: teleId, x: tp.x, z: tp.z, rotY: rotY,
+          face: ['TELEPORTE', pl.name, 'E · viajar'],
+          prompt: '[E] Teletransportador', mask: 'terminal'
+        });
+      }
+    }
   }
 
   // Coloca la prop del teletransportador de misión en los cuadrantes cuyo
@@ -1173,6 +1619,12 @@
         }
         if (parts[0] === 'teleport' && parts[1]) {
           return teleportToCapital(parts[1]);
+        }
+        if (parts[0] === 'placeTeleport' && parts[1]) {
+          return teleportToPlace(parts[1]);
+        }
+        if (parts[0] === 'fx' && parts[1] && parts[2]) {
+          return fxConvert(parts[1], parts[2], parts[3]);
         }
       },
       runTramite: runTramite,
@@ -3050,11 +3502,14 @@
           }
         } catch (ePl2) {}
         if (placeObj2 && placeObj2.script) {
+          var monX = (typeof hubX === 'number' && isFinite(hubX) ? hubX : cx) + 9;
+          var monZ = (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3;
           LaGrietaPlaceMonuments.mountForPlace(placeObj2, {
-            x: (typeof hubX === 'number' && isFinite(hubX) ? hubX : cx) + 9,
-            z: (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3,
+            x: monX,
+            z: monZ,
             quadrantId: state.quadrantId
           });
+          try { placeCanonicalServices(placeObj2, monX, monZ); } catch (eSvc) { try { console.warn('[places] services', eSvc); } catch (e2) {} }
           // Lugar canonico = punto estrategico: garantiza los 3 recursos cerca
           // (en capitales no: sin recursos, solo naturaleza/decoracion).
           try {

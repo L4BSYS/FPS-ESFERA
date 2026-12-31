@@ -217,7 +217,7 @@
       !docs.pasaporte);
     var cr = inv.getCredito ? inv.getCredito() : null;
     setSub('credito',
-      cr ? ('Límite ' + cr.limit + ' · deuda ' + cr.debt) : 'Sin emitir · ventanilla',
+      cr ? ('Límite ' + cr.limit + ' · deuda ' + cr.debt + ' · a favor ' + cr.balance) : 'Sin emitir · ventanilla',
       !cr);
     setSub('mapa',
       docs.mapaPapel ? 'Emitido' : 'Sin emitir · ventanilla',
@@ -235,7 +235,7 @@
         : 'Sin pasaporte. Emitilo en la ventanilla de tu municipalidad.';
     } else if (kind === 'credito') {
       var c = inv.getCredito();
-      msg = c ? ('Crédito activo: límite ' + c.limit + ', deuda ' + c.debt + '. Cubre faltantes al pagar.')
+      msg = c ? ('Crédito activo: límite ' + c.limit + ', deuda ' + c.debt + ', saldo a favor ' + c.balance + '. Depositá en la ventanilla 3 de tu municipalidad: salda deuda y suma a la bóveda de tu facción.')
         : 'Sin línea de crédito. Emitila en la ventanilla de tu municipalidad.';
     } else {
       msg = inv.hasMapaPapel() ? 'Mapa papel emitido. Requisito del teletransportador.'
