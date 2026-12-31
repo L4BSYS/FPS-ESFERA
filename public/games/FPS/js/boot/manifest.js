@@ -5,11 +5,11 @@
 
   var V = {
     config: 6, identity: 21, floors: 6, look: 8, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, lookUrbanInfo: 1, lookUrbanTeleporter: 1, icons: 4,
-    systems: 47, worlddata: 16, vfx: 3, bodyRig: 19, melee: 9,
+    systems: 50, worlddata: 16, vfx: 3, bodyRig: 19, melee: 9,
     characterBase: 4, player: 6, npcs: 16,
-    inventory: 23, entities: 29, build: 42, containers: 14, zones: 11, tech: 14,
-    menu: 26, wallet: 4, dialog: 53, controls: 24, loop: 37, audio: 12,
-    serialize: 7, ui: 30, marketUi: 5, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,
+    inventory: 24, entities: 29, build: 42, containers: 17, zones: 11, tech: 17,
+    menu: 26, wallet: 4, dialog: 53, controls: 25, loop: 37, audio: 12,
+    serialize: 7, ui: 32, marketUi: 5, hud: 5, ambience: 8, levels: 53, cloudSave: 4, boot: 11,
     gov: 28, market: 5, teleporter: 1, sanctuary: 2, house: 9, office: 4, infoBooth: 10, lore: 9, territory: 40,
     leaderPortraits: 1, tutorPortraits: 1, plazaPortraits: 1,
     playground: 35, tutorial: 10, lab: 31,
@@ -19,7 +19,7 @@
     aiCoreActuators: 1, aiCoreTasks: 1, aiCoreLod: 1, aiCoreGroup: 1, aiCoreAgent: 2,
     aiCoreHeuristic: 1, aiCoreHiveOrders: 1, aiCoreHiveGroup: 1, aiCoreNeural: 1,
     aiFaunaActions: 1, aiFaunaProfile: 3, aiNpcActions: 21, aiNpcLabProfile: 6, aiNpcHostileProfile: 6, aiNpcHiveProfile: 7, aiNpcCivilianProfile: 13,
-    places: 2, territoryClient: 7, tiles: 11, host: 85, authoring: 3, quadrantPresence: 7, capitalDressing: 1
+    places: 2, territoryClient: 7, tiles: 11, host: 86, authoring: 3, quadrantPresence: 7, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }

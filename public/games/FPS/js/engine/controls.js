@@ -43,7 +43,8 @@
               document.addEventListener('mousemove', onMouseMove, false);
               // Optional: Hide cursor explicitly
               // canvas.style.cursor = 'none';
-              if (isGamePaused) { // If lock is gained while paused (e.g. clicking resume), unpause
+              if (isGamePaused &&
+                  !(typeof shouldSuppressUnlockPause === 'function' && shouldSuppressUnlockPause())) { // If lock is gained while paused (e.g. clicking resume), unpause
                   togglePause();
               }
           } else {

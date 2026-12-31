@@ -186,6 +186,7 @@ function setContainerStatus(msg) {
 }
 
 var containerSelected = null;
+var containerMoveQty = 0;
 
 function containerSlotEl(area, idx, item, ref) {
   return makeItemSlot(item, {
@@ -233,12 +234,48 @@ function renderContainerDetail(ref) {
   desc.textContent = invItemDesc(item, getPlayerInv());
   detail.appendChild(desc);
 
+  var qtyAll = item.quantity || item.amount || 1;
+  var canQty = qtyAll > 1 &&
+    (item.type === 'resource' || item.type === 'ammo' || item.stackable);
+  if (canQty) {
+    if (!containerMoveQty || containerMoveQty > qtyAll) containerMoveQty = qtyAll;
+    var qRow = document.createElement('div');
+    qRow.style.cssText = 'margin:8px 0 2px;display:block;';
+    qRow.innerHTML = '<label>Cantidad <span id="containerQtyVal">' + containerMoveQty + '</span> / ' + qtyAll + '</label>';
+    var slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '1';
+    slider.max = String(qtyAll);
+    slider.value = String(containerMoveQty);
+    slider.style.width = '100%';
+    slider.id = 'containerQtySlider';
+    slider.addEventListener('input', function () {
+      containerMoveQty = Number(slider.value) || 1;
+      var lbl = document.getElementById('containerQtyVal');
+      if (lbl) lbl.textContent = String(containerMoveQty);
+      document.querySelectorAll('[data-qty-label]').forEach(function (b) {
+        b.textContent = (b.getAttribute('data-qty-label') || '')
+          .replace('{q}', String(containerMoveQty));
+      });
+    });
+    qRow.appendChild(slider);
+    detail.appendChild(qRow);
+  } else {
+    containerMoveQty = qtyAll;
+  }
+  function containerQtyNow() {
+    return Math.max(1, Math.min(qtyAll, containerMoveQty || qtyAll));
+  }
+
   if (sel.area === 'chest') {
-    actions.appendChild(invDetailBtn('Pasar a la mochila', 'rg-btn-primary', () => {
-      containerWithdrawSlot(sel.idx);
+    var wBtn = invDetailBtn('Pasar a la mochila × {q}', 'rg-btn-primary', () => {
+      containerWithdrawSlot(sel.idx, containerQtyNow());
       containerSelected = null;
       refreshContainerModal();
-    }));
+    });
+    wBtn.setAttribute('data-qty-label', 'Pasar a la mochila × {q}');
+    wBtn.textContent = wBtn.textContent.replace('{q}', String(containerQtyNow()));
+    actions.appendChild(wBtn);
     return;
   }
 
@@ -271,12 +308,15 @@ function renderContainerDetail(ref) {
     }));
   }
   const equipped = !!(inv && inv.equippedItem === item);
-  actions.appendChild(invDetailBtn('Guardar en cofre', 'rg-btn-primary', () => {
+  var dBtn = invDetailBtn('Guardar en cofre × {q}', 'rg-btn-primary', () => {
     if (equipped) { setContainerStatus('Desequipá el ítem antes de guardarlo'); return; }
-    containerDepositInv(sel.area, sel.idx);
+    containerDepositInv(sel.area, sel.idx, containerQtyNow());
     containerSelected = null;
     refreshContainerModal();
-  }));
+  });
+  dBtn.setAttribute('data-qty-label', 'Guardar en cofre × {q}');
+  dBtn.textContent = dBtn.textContent.replace('{q}', String(containerQtyNow()));
+  actions.appendChild(dBtn);
   if (invCanDrop(item)) {
     actions.appendChild(invDetailBtn('Soltar', 'rg-btn-warn', () => {
       invDropSlot(sel.area, sel.idx);
@@ -301,12 +341,47 @@ function refreshContainerModal() {
   const inv = getPlayerInv();
   body.innerHTML = '';
 
-  // ---- Columna izquierda: cofre o dispenser ----
+  // ---- Izquierda: cinturón + mochila (misma plantilla que mochila/mesa) ----
   const left = document.createElement('section');
-  left.className = 'rg-item-col';
+  left.className = 'rg-inv-left';
+  if (inv) {
+    const beltLabel = document.createElement('div');
+    beltLabel.className = 'rg-inv-label';
+    beltLabel.innerHTML = 'CINTURÓN <span>teclas 1-5 · almacenamiento rápido</span>';
+    left.appendChild(beltLabel);
+    const belt = document.createElement('div');
+    belt.className = 'rg-item-grid rg-belt-grid';
+    for (let i = 0; i < inv.quickSlots.length; i++) belt.appendChild(containerSlotEl('belt', i, inv.quickSlots[i], ref));
+    left.appendChild(belt);
+    const bagLabel = document.createElement('div');
+    bagLabel.className = 'rg-inv-label';
+    bagLabel.innerHTML = 'MOCHILA <span>' + inv.usedBagSlots + '/' + inv.capacity + '</span>';
+    left.appendChild(bagLabel);
+    const bag = document.createElement('div');
+    bag.className = 'rg-item-grid';
+    for (let i = 0; i < inv.capacity; i++) bag.appendChild(containerSlotEl('bag', i, inv.slots[i], ref));
+    left.appendChild(bag);
+  }
+  body.appendChild(left);
+
+  // ---- Derecha: detalle (descripción + slider) y contenido de la caja ----
+  const side = document.createElement('section');
+  side.className = 'rg-inv-right';
+  side.style.cssText = 'overflow-y:auto;padding-right:4px;';
+  const detail = document.createElement('div');
+  detail.id = 'containerDetail';
+  detail.className = 'rg-inv-detail';
+  side.appendChild(detail);
+  const actions = document.createElement('div');
+  actions.id = 'containerActions';
+  actions.className = 'rg-item-actions';
+  side.appendChild(actions);
+
   if (ref.mode === 'dispenser') {
-    const takeN = Math.max(1, ref.takeAmount || 1);
-    left.innerHTML = '<div class="rg-inv-label">DISPENSER <span>saca de a ' + takeN + '</span></div>';
+    const dispLabel = document.createElement('div');
+    dispLabel.className = 'rg-inv-label';
+    dispLabel.innerHTML = 'DISPENSER <span>saca de a ' + Math.max(1, ref.takeAmount || 1) + '</span>';
+    side.appendChild(dispLabel);
     const box = document.createElement('div');
     box.className = 'rg-inv-detail';
     const s = ref.stock || { name: 'Balas', amount: 0 };
@@ -319,13 +394,13 @@ function refreshContainerModal() {
     box.appendChild(h);
     const d = document.createElement('div');
     d.className = 'inv-detail-desc';
-    d.textContent = 'Stock: ' + stock + ' balas.\nTomá ' + takeN + ' por vez; con una mesa asociada podés producir lotes usando el almacén.';
+    d.textContent = 'Stock: ' + stock + ' balas.\nTomá ' + Math.max(1, ref.takeAmount || 1) + ' por vez; con una mesa asociada podés producir lotes usando el almacén.';
     box.appendChild(d);
 
     const takeBtn = document.createElement('button');
     takeBtn.className = 'rg-btn rg-btn-primary';
     takeBtn.disabled = stock <= 0 || wait > 0.05;
-    takeBtn.textContent = stock <= 0 ? 'Vacío' : (wait > 0.05 ? ('Esperá ' + wait.toFixed(1) + 's') : ('Tomar ' + takeN));
+    takeBtn.textContent = stock <= 0 ? 'Vacío' : (wait > 0.05 ? ('Esperá ' + wait.toFixed(1) + 's') : ('Tomar ' + Math.max(1, ref.takeAmount || 1)));
     takeBtn.addEventListener('click', () => containerDispenseOne());
     box.appendChild(takeBtn);
 
@@ -352,50 +427,17 @@ function refreshContainerModal() {
       hint.textContent = 'Colocá este dispenser dentro del área de una mesa para producir munición con recursos del almacén.';
       box.appendChild(hint);
     }
-    left.appendChild(box);
+    side.appendChild(box);
   } else {
-    left.innerHTML = '<div class="rg-inv-label">COFRE <span>' + ref.slots.length + ' espacios</span></div>';
+    const chestLabel = document.createElement('div');
+    chestLabel.className = 'rg-inv-label';
+    chestLabel.innerHTML = 'COFRE <span>' + ref.slots.length + ' espacios</span>';
+    side.appendChild(chestLabel);
     const grid = document.createElement('div');
     grid.className = 'rg-item-grid';
     ref.slots.forEach((slot, idx) => grid.appendChild(containerSlotEl('chest', idx, slot, ref)));
-    left.appendChild(grid);
+    side.appendChild(grid);
   }
-  body.appendChild(left);
-
-  // ---- Columna central: cinturón + mochila ----
-  const mid = document.createElement('section');
-  mid.className = 'rg-item-col';
-  if (inv) {
-    const beltLabel = document.createElement('div');
-    beltLabel.className = 'rg-inv-label';
-    beltLabel.innerHTML = 'CINTURÓN <span>teclas 1-5</span>';
-    mid.appendChild(beltLabel);
-    const belt = document.createElement('div');
-    belt.className = 'rg-item-grid rg-belt-grid';
-    for (let i = 0; i < inv.quickSlots.length; i++) belt.appendChild(containerSlotEl('belt', i, inv.quickSlots[i], ref));
-    mid.appendChild(belt);
-    const bagLabel = document.createElement('div');
-    bagLabel.className = 'rg-inv-label';
-    bagLabel.innerHTML = 'MOCHILA <span>' + inv.usedBagSlots + '/' + inv.capacity + '</span>';
-    mid.appendChild(bagLabel);
-    const bag = document.createElement('div');
-    bag.className = 'rg-item-grid';
-    for (let i = 0; i < inv.capacity; i++) bag.appendChild(containerSlotEl('bag', i, inv.slots[i], ref));
-    mid.appendChild(bag);
-  }
-  body.appendChild(mid);
-
-  // ---- Columna derecha: detalle ----
-  const side = document.createElement('aside');
-  side.className = 'rg-item-side';
-  const detail = document.createElement('div');
-  detail.id = 'containerDetail';
-  detail.className = 'rg-inv-detail';
-  side.appendChild(detail);
-  const actions = document.createElement('div');
-  actions.id = 'containerActions';
-  actions.className = 'rg-item-actions';
-  side.appendChild(actions);
   body.appendChild(side);
 
   renderContainerDetail(ref);
@@ -404,6 +446,7 @@ function refreshContainerModal() {
     const idx = parseInt(el.dataset.idx, 10);
     el.addEventListener('click', () => {
       containerSelected = { area: area, idx: idx };
+      containerMoveQty = 0;
       refreshContainerModal();
     });
     el.addEventListener('dblclick', () => {
@@ -533,7 +576,7 @@ function findFreeOrStackSlot(ref, entry) {
   return -1;
 }
 
-function containerDepositInv(area, idx) {
+function containerDepositInv(area, idx, qty) {
   const ref = currentContainer;
   const inv = player && player.inventory;
   if (!ref || ref.mode !== 'storage' || !inv) return;
@@ -547,7 +590,9 @@ function containerDepositInv(area, idx) {
     id: item.id,
     name: item.name,
     type: item.type,
-    quantity: item.stackable ? (item.quantity || 1) : 1,
+    quantity: item.stackable
+      ? Math.max(1, Math.min(item.quantity || 1, Math.floor(Number(qty) || (item.quantity || 1))))
+      : 1,
     toolType: item.toolType,
     ammoType: item.ammoType,
     magazineSize: item.magazineSize,
@@ -560,7 +605,7 @@ function containerDepositInv(area, idx) {
       typeof ONLINE !== 'undefined' && !ONLINE.isHost);
   if (guestChest) {
     if (!ref.cid) { setContainerStatus('Cofre sin id de red'); return; }
-    inv.removeItem(item, item.stackable ? (item.quantity || 1) : 1);
+    inv.removeItem(item, entry.quantity);
     try { playSound('pickup'); } catch (e) {}
     setContainerStatus('Guardando…');
     try { inv.updateInventoryUI(); inv.updateQuickSlotUI(); } catch (e) {}
@@ -579,7 +624,7 @@ function containerDepositInv(area, idx) {
   } else {
     ref.slots[slot] = entry;
   }
-  inv.removeItem(item, item.stackable ? (item.quantity || 1) : 1);
+  inv.removeItem(item, entry.quantity);
   try { playSound('pickup'); } catch (e) {}
   setContainerStatus('Guardado: ' + entry.name);
   refreshContainerModal();
@@ -697,7 +742,7 @@ function containerDepositAmmo(ammoType) {
   } catch (e) {}
 }
 
-function containerWithdrawSlot(idx) {
+function containerWithdrawSlot(idx, wantQty) {
   const ref = currentContainer;
   const inv = player && player.inventory;
   if (!ref || ref.mode !== 'storage' || !inv) return;
@@ -711,7 +756,8 @@ function containerWithdrawSlot(idx) {
     setContainerStatus('Sacando…');
     try {
       onlineSendChestIntent({
-        cid: ref.cid, op: 'take', slot: idx, id: slot.id, q: slot.quantity || 1
+        cid: ref.cid, op: 'take', slot: idx, id: slot.id,
+        q: wantQty != null ? Math.max(1, Math.min(slot.quantity || 1, Math.floor(Number(wantQty) || 1))) : (slot.quantity || 1)
       });
     } catch (e) {}
     return;
@@ -730,8 +776,12 @@ function containerWithdrawSlot(idx) {
     } catch (e) {}
   }
 
+  const haveAll = slot.quantity || slot.amount || 1;
+  const want = wantQty != null
+    ? Math.max(1, Math.min(haveAll, Math.floor(Number(wantQty) || haveAll)))
+    : haveAll;
   if (slot.type === 'resource') {
-    const moved = inv.addResource(slot.id, slot.quantity || 1);
+    const moved = inv.addResource(slot.id, want);
     if (moved <= 0) { setContainerStatus('Mochila llena'); return; }
     slot.quantity = (slot.quantity || 1) - moved;
     const left = slot.quantity;
@@ -744,7 +794,7 @@ function containerWithdrawSlot(idx) {
   }
 
   if (slot.type === 'ammo') {
-    const amt = slot.quantity || slot.amount || 1;
+    const amt = want;
     const moved = inv.addAmmoAmount ? inv.addAmmoAmount(slot.ammoType || 'pistol', amt) : (inv.addAmmo(slot.ammoType || 'pistol', amt) ? amt : 0);
     if (moved <= 0) { setContainerStatus('Mochila llena'); return; }
     slot.quantity = amt - moved;
@@ -764,7 +814,7 @@ function containerWithdrawSlot(idx) {
     id: slot.id,
     name: slot.name,
     type: slot.type,
-    quantity: slot.quantity || 1,
+    quantity: want,
     toolType: slot.toolType,
     ammoType: slot.ammoType,
     magazineSize: slot.magazineSize,
@@ -934,9 +984,25 @@ function containerProduceAmmo() {
   refreshContainerModal();
 }
 
+function bindContainerCloseBtn() {
+  const btn = document.getElementById('containerCloseBtn');
+  if (!btn || btn.dataset.closeBound) return;
+  btn.dataset.closeBound = '1';
+  // Cerrar ya en pointerdown (capture): si el pointer lock vuelve a
+  // engancharse o un handler suprime el click, el botón igual responde.
+  const closeNow = (e) => {
+    if (typeof containerOpen !== 'undefined' && !containerOpen) return;
+    e.stopPropagation();
+    toggleContainer(false);
+  };
+  btn.addEventListener('pointerdown', closeNow, true);
+  btn.addEventListener('click', closeNow);
+}
+
 function toggleContainer(open, ref) {
   const modal = document.getElementById('containerModal');
   if (!modal) return;
+  bindContainerCloseBtn();
   if (open) {
     currentContainer = ref || currentContainer;
     if (!currentContainer) return;
@@ -951,9 +1017,12 @@ function toggleContainer(open, ref) {
         LaGrietaDialog.close();
       }
     } catch (eDlg) {}
-    if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
-    isGamePaused = true;
-    try { document.exitPointerLock(); } catch (e) {}
+    if (typeof beginModalPause === 'function') beginModalPause();
+    else {
+      if (typeof pauseMenu !== 'undefined' && pauseMenu) pauseMenu.style.display = 'none';
+      isGamePaused = true;
+      try { document.exitPointerLock(); } catch (e) {}
+    }
     setContainerStatus('');
     refreshContainerModal();
     modal.style.display = 'flex';
@@ -967,7 +1036,14 @@ function toggleContainer(open, ref) {
     if (typeof openModal !== 'undefined' && openModal === 'container') openModal = null;
     if ((typeof invOpen === 'undefined' || !invOpen) && (typeof benchOpen === 'undefined' || !benchOpen)) {
       isGamePaused = false;
-      lockPointer();
+      // Relock al frame siguiente: el gesto que cerró (mousedown/up/click)
+      // no debe interactuar con el puntero recién capturado.
+      setTimeout(() => {
+        if (containerOpen || isGamePaused) return;
+        if (typeof invOpen !== 'undefined' && invOpen) return;
+        if (typeof benchOpen !== 'undefined' && benchOpen) return;
+        try { lockPointer(); } catch (e) {}
+      }, 0);
     }
   }
 }

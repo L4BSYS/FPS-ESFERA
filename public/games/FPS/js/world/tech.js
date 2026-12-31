@@ -8,27 +8,26 @@
 // Cada nodo apunta a una receta de CRAFT_RECIPES o a una mejora de la mesa.
 // `parents` define los pasos previos que hay que completar.
 const TECH_NODES = [
-    { id: 'hammer',       recipe: 'hammer',    tier: 0, parents: [], title: 'Martillo',           desc: 'Con las manos juntás madera y piedra. El martillo abre la construcción y la mesa.' },
-    { id: 'torch',        recipe: 'torch',     tier: 0, parents: [], title: 'Antorcha',           desc: 'Luz portátil para explorar de noche.' },
+    { id: 'torch',        recipe: 'torch',     tier: 0, parents: [], title: 'Antorcha',            desc: 'Luz portátil para explorar de noche. A mano, repetible.' },
+    { id: 'axe',          recipe: 'axe',       tier: 0, parents: [], title: 'Hacha',               desc: 'Tu primera herramienta: corta árboles mucho más rápido. A mano, repetible.' },
+    { id: 'dressing',     recipe: 'dressing',  tier: 0, parents: [], title: 'Venda',               desc: 'Cura 30 de vida. Se fabrica a mano, repetible.' },
 
-    { id: 'axe',          recipe: 'axe',       tier: 1, parents: ['hammer'], title: 'Hacha',              desc: 'Corta árboles mucho más rápido.' },
-    { id: 'bench',        recipe: 'bench',     tier: 1, parents: ['hammer'], title: 'Mesa de trabajo',    desc: 'Reclama un área de base y desbloquea el crafteo avanzado.' },
+    { id: 'pickaxe',      recipe: 'pickaxe',   tier: 1, parents: ['axe'], title: 'Pico',            desc: 'Mina piedra y metal. A mano, repetible.' },
+    { id: 'backpack1',    recipe: 'backpack1', tier: 1, parents: ['axe'], title: 'Mochila de lona', desc: '+6 espacios reales para recursos, munición y herramientas. A mano.' },
 
-    { id: 'pickaxe',      recipe: 'pickaxe',   tier: 2, parents: ['axe'], title: 'Pico',               desc: 'Mina piedra y metal.' },
-    { id: 'backpack1',    recipe: 'backpack1', tier: 2, parents: ['hammer'], title: 'Mochila de lona',    desc: '+6 espacios reales para recursos, munición y herramientas.' },
-    { id: 'dressing',     recipe: 'dressing',  tier: 2, parents: ['bench'], title: 'Venda',              desc: 'Cura 30 de vida. Se fabrica en la mesa.' },
-    { id: 'bench_chest',  kind: 'benchUpgrade', upgrade: 'chest', tier: 2, parents: ['bench'], title: 'Cofre de mesa', desc: 'Mejora de la mesa: almacén propio de 12 espacios para alimentar al dispenser.' },
+    { id: 'bench',        recipe: 'bench',     tier: 2, parents: ['pickaxe'], title: 'Mesa de trabajo', desc: 'A mano sobrevivís; con la mesa construís y protegés tu base. Máx. 3 por jugador.' },
 
-    { id: 'pistol',       recipe: 'pistol',    tier: 3, parents: ['pickaxe'], title: 'Pistola',            desc: 'Arma de fuego con cargador de 12.' },
-    { id: 'ammo',         recipe: 'ammo',      tier: 3, parents: ['pistol'], title: 'Balas x12',          desc: 'Munición de reserva. Ahora ocupa espacio en la mochila.' },
-    { id: 'backpack2',    recipe: 'backpack2', tier: 3, parents: ['backpack1', 'bench'], title: 'Mochila reforzada', desc: '+6 espacios más. Se hace en la mesa.' },
-    { id: 'chest',        recipe: 'chest',     tier: 3, parents: ['bench_chest', 'pickaxe'], title: 'Cofre', desc: '12 espacios. Se fabrica después de instalar el cofre de mesa y se coloca dentro del área de la mesa.' },
+    { id: 'hammer',       recipe: 'hammer',    tier: 3, parents: ['bench'], title: 'Martillo',        desc: 'Se fabrica en la mesa: sin martillo no hay construcción. Repetible.' },
+    { id: 'bench_chest',  kind: 'benchUpgrade', upgrade: 'chest', tier: 3, parents: ['bench'], title: 'Cofre de mesa', desc: 'Mejora de la mesa: almacén propio de 12 espacios para alimentar al dispenser.' },
+    { id: 'backpack2',    recipe: 'backpack2', tier: 3, parents: ['backpack1', 'hammer'], title: 'Mochila reforzada', desc: '+6 espacios más. Se hace en la mesa.' },
 
-    { id: 'backpack3',    recipe: 'backpack3', tier: 4, parents: ['backpack2', 'pistol'], title: 'Mochila de explorador', desc: '+6 espacios más. Máxima capacidad.' },
+    { id: 'pistol',       recipe: 'pistol',    tier: 4, parents: ['hammer'], title: 'Pistola',               desc: 'Arma de fuego con cargador de 12. Repetible: guardá repuestos en la mesa.' },
+    { id: 'ammo',         recipe: 'ammo',      tier: 4, parents: ['hammer'], title: 'Balas x12',             desc: 'Munición de reserva. Ahora ocupa espacio en la mochila.' },
+    { id: 'chest',        recipe: 'chest',     tier: 4, parents: ['bench_chest', 'hammer'], title: 'Cofre', desc: '12 espacios. Se fabrica después de instalar el cofre de mesa y se coloca dentro del área de la mesa.' },
+    { id: 'backpack3',    recipe: 'backpack3', tier: 4, parents: ['backpack2', 'hammer'], title: 'Mochila de explorador', desc: '+6 espacios más. Máxima capacidad.' },
     { id: 'bench_dispenser', kind: 'benchUpgrade', upgrade: 'dispenser', tier: 4, parents: ['bench_chest', 'pistol'], title: 'Dispenser de mesa', desc: 'Mejora de la mesa: produce balas consumiendo metal y madera del almacén o de los cofres asociados.' },
     { id: 'dispenser',    recipe: 'dispenser', tier: 4, parents: ['bench_dispenser'], title: 'Dispenser colocable', desc: 'Se fabrica en la mesa y se coloca en tu base. También consume recursos de la base.' }
 ];
-
 const TECH_COLUMNS = ['Básicos', 'Herramientas', 'Base', 'Equipo', 'Expedición'];
 
 function techNodeById(id) {
@@ -585,6 +584,7 @@ function benchTakeAmmo(wb) {
 // 2b) UI unificada de la mesa: slots iguales a la mochila
 // ============================================================
 var benchSelected = null;
+var benchMoveQty = 0;
 
 function benchStorageSources(wb) {
     const out = [];
@@ -603,8 +603,11 @@ function benchMaxStack(entry) {
     return entry.stackable ? 99 : 1;
 }
 
-function benchAddEntry(wb, entry) {
-    const sources = benchStorageSources(wb);
+function benchAddEntry(wb, entry, targetKey) {
+    var sources = benchStorageSources(wb);
+    if (targetKey) {
+        sources = sources.filter(function (s) { return s.key === targetKey; });
+    }
     if (!sources.length || !entry) return 0;
     let left = Math.max(1, Math.floor(entry.quantity || entry.amount || 1));
     const want = left;
@@ -631,28 +634,41 @@ function benchAddEntry(wb, entry) {
     return want - left;
 }
 
-function benchDepositInvSlot(wb, area, idx) {
+function benchDepositInvSlot(wb, area, idx, opts) {
+    opts = opts || {};
     const inv = getPlayerInv();
     if (!inv || !wb) return;
     const item = inv.itemAt(area, idx);
     if (!item) return;
-    if (!benchStorageSources(wb).length) {
+    const sourcesAll = benchStorageSources(wb);
+    if (!sourcesAll.length) {
         setCraftStatus('Instalá el cofre de la mesa o colocá un cofre en tu base');
         return;
     }
-    const qty = item.quantity || 1;
-    const moved = benchAddEntry(wb, Object.assign({}, item, { quantity: qty }));
-    if (moved <= 0) { setCraftStatus('El almacén está lleno'); return; }
+    // Destino separado: por defecto el cofre de la mesa (nunca desborda solo
+    // al cofre vecino); arrastrar sobre un slot deposita en ESE almacén.
+    var targetKey = opts.targetKey || null;
+    if (!targetKey) {
+        var benchSrc = sourcesAll.find(function (s) { return s.key === 'bench'; });
+        targetKey = benchSrc ? 'bench' : sourcesAll[0].key;
+    }
+    const have = item.quantity || item.amount || 1;
+    const qty = opts.qty != null
+        ? Math.max(1, Math.min(have, Math.floor(Number(opts.qty) || have)))
+        : have;
+    const moved = benchAddEntry(wb, Object.assign({}, item, { quantity: qty }), targetKey);
+    if (moved <= 0) { setCraftStatus('Ese almacén está lleno'); return; }
     if (item.type === 'resource') inv.removeResource(item.resourceKey || item.id, moved);
     else if (item.type === 'ammo') inv.removeAmmo(item.ammoType, moved);
     else inv.removeItem(item, moved);
-    setCraftStatus('Guardaste ' + moved + ' × ' + item.name + ' en la base');
+    var tgt = sourcesAll.find(function (s) { return s.key === targetKey; });
+    setCraftStatus('Guardaste ' + moved + ' × ' + item.name + ' en ' + (tgt ? tgt.label : 'la base'));
     try { playSound('pickup'); } catch (e) {}
     benchSelected = null;
     renderBenchBaseUI(wb);
 }
 
-function benchWithdrawSlot(wb, key, idx) {
+function benchWithdrawSlot(wb, key, idx, qty) {
     const inv = getPlayerInv();
     if (!inv || !wb) return;
     const src = benchStorageSources(wb).find(s => s.key === key);
@@ -660,22 +676,25 @@ function benchWithdrawSlot(wb, key, idx) {
     const slot = src.slots[idx];
     if (!slot) return;
     const have = slot.quantity || slot.amount || 1;
+    const want = qty != null
+        ? Math.max(1, Math.min(have, Math.floor(Number(qty) || have)))
+        : have;
     let moved = 0;
     if (slot.type === 'resource') {
-        moved = inv.addResource(slot.id, have);
+        moved = inv.addResource(slot.id, want);
     } else if (slot.type === 'ammo') {
-        moved = inv.addAmmoAmount(slot.ammoType || 'pistol', have);
+        moved = inv.addAmmoAmount(slot.ammoType || 'pistol', want);
     } else {
         const def = (typeof ITEM_DEFINITIONS !== 'undefined' && (ITEM_DEFINITIONS[slot.id] || null)) || {};
-        const entry = Object.assign({}, def, slot, { quantity: have });
+        const entry = Object.assign({}, def, slot, { quantity: want });
         try { if (def.createModel) entry.model = def.createModel(); } catch (e) {}
-        if (entry.stackable && have > 1) {
-            for (let k = 0; k < have; k++) {
+        if (entry.stackable && want > 1) {
+            for (let k = 0; k < want; k++) {
                 if (!inv.addItem(Object.assign({}, entry, { quantity: 1 }))) break;
                 moved++;
             }
         } else if (inv.addItem(entry)) {
-            moved = have;
+            moved = want;
         }
     }
     if (moved <= 0) { setCraftStatus('Mochila llena'); return; }
@@ -735,7 +754,7 @@ function renderBenchInventory(wb) {
     const beltLabel = document.createElement('div');
     beltLabel.className = 'rg-inv-label';
     beltLabel.style.gridColumn = '1 / -1';
-    beltLabel.innerHTML = 'CINTURÓN <span>teclas 1-5</span>';
+    beltLabel.innerHTML = 'CINTURÓN <span>teclas 1-5 · almacenamiento rápido</span>';
     el.appendChild(beltLabel);
     for (let i = 0; i < inv.quickSlots.length; i++) {
         el.appendChild(makeItemSlot(inv.quickSlots[i], {
@@ -854,7 +873,7 @@ function renderBenchDetail(wb) {
     const item = benchSelectedItem(wb);
     if (!item) {
         detail.innerHTML = '<b>Seleccioná un objeto</b><br>' +
-            'Arrastrá recursos, munición o herramientas entre la mochila y el almacén. Doble clic mueve todo el stack.';
+            'Arrastrá entre mochila y almacén, o usá el slider del detalle para mover cantidades exactas y elegir destino. Doble clic mueve todo el stack.';
         return;
     }
     const title = document.createElement('div');
@@ -869,12 +888,47 @@ function renderBenchDetail(wb) {
     desc.className = 'inv-detail-desc';
     desc.textContent = invItemDesc(item, getPlayerInv());
     detail.appendChild(desc);
+    var qtyAll = item.quantity || item.amount || 1;
+    var canQty = qtyAll > 1 &&
+        (item.type === 'resource' || item.type === 'ammo' || item.stackable);
+    if (canQty) {
+        if (!benchMoveQty || benchMoveQty > qtyAll) benchMoveQty = qtyAll;
+        var qRow = document.createElement('div');
+        qRow.style.cssText = 'margin:8px 0 2px;display:block;';
+        qRow.innerHTML = '<label>Cantidad <span id="benchQtyVal">' + benchMoveQty + '</span> / ' + qtyAll + '</label>';
+        var slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '1';
+        slider.max = String(qtyAll);
+        slider.value = String(benchMoveQty);
+        slider.style.width = '100%';
+        slider.id = 'benchQtySlider';
+        slider.addEventListener('input', function () {
+            benchMoveQty = Number(slider.value) || 1;
+            var lbl = document.getElementById('benchQtyVal');
+            if (lbl) lbl.textContent = String(benchMoveQty);
+            document.querySelectorAll('[data-qty-label]').forEach(function (b) {
+                b.textContent = (b.getAttribute('data-qty-label') || '')
+                    .replace('{q}', String(benchMoveQty));
+            });
+        });
+        qRow.appendChild(slider);
+        detail.appendChild(qRow);
+    } else {
+        benchMoveQty = qtyAll;
+    }
+    function benchQtyNow() {
+        return Math.max(1, Math.min(qtyAll, benchMoveQty || qtyAll));
+    }
     const actions = document.createElement('div');
     actions.className = 'rg-item-actions';
     if (benchSelected.surface === 'storage') {
-        actions.appendChild(invDetailBtn('Pasar a la mochila', 'rg-btn-primary', () => {
-            benchWithdrawSlot(wb, benchSelected.refKey, benchSelected.idx);
-        }));
+        var wBtn = invDetailBtn('Pasar a la mochila × {q}', 'rg-btn-primary', () => {
+            benchWithdrawSlot(wb, benchSelected.refKey, benchSelected.idx, benchQtyNow());
+        });
+        wBtn.setAttribute('data-qty-label', 'Pasar a la mochila × {q}');
+        wBtn.textContent = wBtn.textContent.replace('{q}', String(benchQtyNow()));
+        actions.appendChild(wBtn);
     } else {
         const inv = getPlayerInv();
         if (item.toolType || item.type === 'weapon') {
@@ -903,9 +957,20 @@ function renderBenchDetail(wb) {
                 renderBenchBaseUI(wb);
             }));
         }
-        actions.appendChild(invDetailBtn('Guardar en la base', 'rg-btn-primary', () => {
-            benchDepositInvSlot(wb, benchSelected.area, benchSelected.idx);
-        }));
+        var benchSourcesNow = benchStorageSources(wb);
+        benchSourcesNow.forEach(function (src) {
+            var dBtn = invDetailBtn('Guardar en ' + src.label + ' × {q}', 'rg-btn-primary', () => {
+                benchDepositInvSlot(wb, benchSelected.area, benchSelected.idx, {
+                    qty: benchQtyNow(), targetKey: src.key
+                });
+            });
+            dBtn.setAttribute('data-qty-label', 'Guardar en ' + src.label + ' × {q}');
+            dBtn.textContent = dBtn.textContent.replace('{q}', String(benchQtyNow()));
+            actions.appendChild(dBtn);
+        });
+        if (!benchSourcesNow.length) {
+            actions.appendChild(invDetailBtn('Sin almacén: instalá el cofre o poné un cofre en tu base', '', () => {}));
+        }
     }
     detail.appendChild(actions);
 }
@@ -939,6 +1004,7 @@ function bindBenchInteractions(wb) {
         } else {
             benchSelected = { surface: 'storage', refKey: el.dataset.ref, idx: parseInt(el.dataset.idx, 10) };
         }
+        benchMoveQty = 0;
         renderBenchBaseUI(wb);
     };
     if (invEl) {
@@ -1020,7 +1086,7 @@ document.addEventListener('pointerup', (e) => {
     const target = benchSlotUnder(e.clientX, e.clientY);
     if (!target) return;
     if (drag.inInv && target.inStorage) {
-        benchDepositInvSlot(wb, drag.area, drag.idx);
+        benchDepositInvSlot(wb, drag.area, drag.idx, { targetKey: target.refKey });
     } else if (drag.inStorage && target.inInv) {
         benchWithdrawSlot(wb, drag.refKey, drag.idx);
     } else if (drag.inInv && target.inInv && getPlayerInv()) {

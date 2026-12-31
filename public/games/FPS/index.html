@@ -6,7 +6,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/retro.css?v=26">
+    <link rel="stylesheet" href="css/retro.css?v=28">
     <link rel="stylesheet" href="css/menu-flavor.css?v=2">
     <link rel="stylesheet" href="css/map-view.css?v=6">
     <link rel="stylesheet" href="css/wallet.css?v=3">
@@ -94,6 +94,7 @@
   <div id="gameOver" class="rg-overlay">
       <h2 id="gameOverTitle" class="rg-title danger">☠ MORISTE</h2>
       <div id="gameOverStats" class="rg-stats"></div>
+      <div id="deathBenchList"></div>
       <div>
         <button id="respawnBtn" onclick="respawnPlayer()" class="rg-btn rg-btn-primary">Reaparecer</button>
         <button onclick="fpsExitToSite()" class="rg-btn rg-btn-danger">🚪 Salir al sitio</button>
@@ -206,14 +207,14 @@
     </div>
   </div>
   <div id="containerModal" class="rg-overlay">
-    <div class="rg-panel rg-screen rg-container-screen">
-      <header class="rg-screen-head">
+    <div class="rg-panel rg-modalbox rg-inv-panel">
+      <header class="rg-inv-head">
         <h2 class="rg-title" id="containerTitle">🧰 Contenedor</h2>
         <div id="containerMsg" class="rg-status"></div>
-        <button id="containerCloseBtn" onclick="toggleContainer(false)" class="rg-btn rg-btn-small" title="Cerrar" aria-label="Cerrar">Cerrar (E)</button>
+        <button id="containerCloseBtn" type="button" class="rg-btn rg-btn-small" title="Cerrar" aria-label="Cerrar">Cerrar (E)</button>
       </header>
       <div class="rg-screen-body">
-        <div id="containerBody" class="rg-item-cols"></div>
+        <div id="containerBody" class="rg-inv-main"></div>
       </div>
       <footer class="rg-screen-foot">
         <div id="containerFoot" class="rg-matbar"></div>
@@ -245,8 +246,8 @@
   </div>
 
   <div id="benchModal" class="rg-overlay">
-    <div class="rg-panel rg-screen rg-bench-screen">
-      <header class="rg-screen-head">
+    <div class="rg-panel rg-modalbox rg-inv-panel">
+      <header class="rg-inv-head">
         <div style="flex:1; min-width:220px;">
           <h2 class="rg-title" id="benchTitle">🛠 Mesa de trabajo</h2>
           <div class="rg-hint">Estructura: <span id="benchHpTxt"></span></div>
@@ -255,30 +256,22 @@
         <button onclick="repairBench()" class="rg-btn rg-btn-small rg-btn-warn">Reparar +100</button>
         <button id="benchCloseBtn" onclick="toggleBench(false)" class="rg-btn rg-btn-small" title="Cerrar" aria-label="Cerrar">Cerrar (E)</button>
       </header>
-      <div class="rg-screen-body rg-bench-body">
-        <section class="rg-bench-col">
-          <div class="rg-inv-label">FABRICAR EN LA MESA <span>armas · munición · vendas</span></div>
-          <div id="benchCraft" class="rg-craft-grid"></div>
-          <div id="benchFoot" class="rg-matbar"></div>
-
+      <div class="rg-inv-main">
+        <section class="rg-inv-left">
+          <div id="benchInv" class="rg-item-grid"></div>
+          <div class="rg-inv-label">ALMACÉN DE LA BASE <span>mesa + cofres asociados</span></div>
+          <div id="benchStorage" class="rg-item-grid rg-base-grid"></div>
+          <div id="benchStoreHint" class="rg-hint"></div>
+        </section>
+        <section class="rg-inv-right" style="overflow-y:auto;padding-right:4px;">
+          <div id="benchDetail" class="rg-inv-detail"></div>
+          <div class="rg-inv-label">FABRICAR EN LA MESA <span>armas · munición · herramientas</span></div>
+          <div id="benchCraft" class="rg-inv-craft rg-craft-grid"></div>
           <div class="rg-inv-label">MEJORAS DE LA MESA</div>
           <div id="benchUpgrades" class="bench-upgrades"></div>
-        </section>
-        <section class="rg-bench-col rg-bench-right">
-          <div class="rg-bench-scroll">
-            <div class="rg-inv-label">MOCHILA <span>clic para seleccionar · doble clic para guardar</span></div>
-            <div id="benchInv" class="rg-item-grid"></div>
-
-            <div class="rg-inv-label">ALMACÉN DE LA BASE <span>mesa + cofres asociados</span></div>
-            <div id="benchStorage" class="rg-item-grid rg-base-grid"></div>
-            <div id="benchStoreHint" class="rg-hint"></div>
-
-            <div class="rg-inv-label">DISPENSER DE MUNICIÓN</div>
-            <div id="benchDispenser" class="bench-disp"></div>
-          </div>
-
-          <div class="rg-inv-label">DETALLE</div>
-          <div id="benchDetail" class="rg-inv-detail rg-bench-detail"></div>
+          <div class="rg-inv-label">DISPENSER DE MUNICIÓN</div>
+          <div id="benchDispenser" class="bench-disp"></div>
+          <div id="benchFoot" class="rg-matbar"></div>
         </section>
       </div>
       <footer class="rg-screen-foot">
@@ -333,7 +326,7 @@
   <script src="https://www.gstatic.com/firebasejs/ui/4.8.0/firebase-ui-auth__es.js"></script>
   <script type="module" src="../../js/authService.js"></script>
 
-  <script src="js/boot/manifest.js?v=79"></script>
+  <script src="js/boot/manifest.js?v=87"></script>
   <script src="js/boot/loader.js?v=3"></script>
 </body>
 </html>

@@ -3204,6 +3204,27 @@
       try { syncTerritoryToOwner(); } catch (e) {}
       try { placeQuadrantTotems(); } catch (e) {}
       try {
+        var rb = state._respawnBenchArrival;
+        if (rb && rb.qid === state.quadrantId) {
+          state._respawnBenchArrival = null;
+          var wbAlive = false;
+          (workbenches || []).forEach(function (w) {
+            if (w && w.hp > 0 && w.pos &&
+                Math.hypot(w.pos.x - rb.x, w.pos.z - rb.z) < 2) wbAlive = true;
+          });
+          if (wbAlive && typeof player !== 'undefined' && player && player.container) {
+            player.container.position.set(rb.x, (rb.y || 0) + 1.2, rb.z);
+            if (player.velocity) player.velocity.set(0, 0, 0);
+            if (player.updateColliderPosition) player.updateColliderPosition();
+            if (player.updateColliderBox) player.updateColliderBox();
+            try { placeDeathBagProp(); } catch (e) {}
+            toast('Reapareciste en tu mesa de trabajo.');
+          } else {
+            respawnInOwnCapital();
+          }
+        }
+      } catch (eRespawnBench) {}
+      try {
         if (typeof tryPlaceGovBuildingForCurrentCapital === 'function' &&
             typeof scene !== 'undefined' && scene) {
           var hasGov = false;
@@ -3530,6 +3551,7 @@
     // Teletransportadores de misión definidos por admin en lugares canónicos.
     try { placeMissionTeleporters(); } catch (eMissionPlace) {}
     try { refreshPlaceInfluenceCounts(); } catch (ePlaceTiles) {}
+    try { restoreProfileBenchesForQuadrant(); } catch (eBenches) {}
     // Monumento del lugar canónico (archivo JS asociado en world/places/).
     try {
       if (typeof LaGrietaPlaceMonuments !== 'undefined' &&
@@ -3725,6 +3747,76 @@
     } catch (e3) {}
   }
 
+  // Mesas del perfil (persistentes en servidor vía perfil): al entrar al
+  // cuadrante, las de este sector que el snapshot no trajo se crean acá; si
+  // ya vino una en el mismo lugar, se adopta y manda el perfil (HP/cofre).
+  function restoreProfileBenchesForQuadrant() {
+    try {
+      var inv = tramiteInv();
+      if (!inv || !Array.isArray(inv.benchRegistry)) return;
+      var qid = state.quadrantId;
+      if (!qid || typeof placeWorkbench !== 'function') return;
+      inv.benchRegistry.forEach(function (en) {
+        if (!en || en.qid !== qid || !(en.hp > 0) ||
+            typeof en.x !== 'number' || typeof en.z !== 'number') return;
+        var existing = null;
+        (workbenches || []).forEach(function (w) {
+          if (w && w.pos && Math.hypot(w.pos.x - en.x, w.pos.z - en.z) < 1.2) existing = w;
+        });
+        if (existing) {
+          existing.benchId = en.benchId;
+          existing.qid = qid;
+          if (typeof applyBenchUpgradeData === 'function' && en.bench) {
+            try { applyBenchUpgradeData(existing, en.bench); } catch (e) {}
+          }
+          if (typeof en.hp === 'number') {
+            existing.hp = Math.max(1, Math.min(existing.maxHp || 300, en.hp));
+            try { if (typeof updateBenchBar === 'function') updateBenchBar(existing); } catch (e) {}
+          }
+          return;
+        }
+        var wb = placeWorkbench(
+          new THREE.Vector3(en.x, typeof en.y === 'number' ? en.y : 0, en.z),
+          { remote: true, fromProfile: true, benchId: en.benchId, qid: qid, ownerUid: en.ownerUid || null }
+        );
+        if (wb && en.bench && typeof applyBenchUpgradeData === 'function') {
+          try { applyBenchUpgradeData(wb, en.bench); } catch (e) {}
+        }
+        if (wb && typeof en.hp === 'number') {
+          wb.hp = Math.max(1, Math.min(wb.maxHp || 300, en.hp));
+          try { if (typeof updateBenchBar === 'function') updateBenchBar(wb); } catch (e) {}
+        }
+      });
+    } catch (e) {}
+  }
+
+  // Reaparecer en una mesa elegida desde el menú de muerte. La mochila
+  // sigue donde moriste (death bag), igual que en la capital.
+  function respawnAtBench(choice) {
+    try { placeDeathBagProp(); } catch (e) {}
+    try {
+      if (choice.qid === state.quadrantId) {
+        if (typeof player !== 'undefined' && player && player.container) {
+          player.container.position.set(choice.x, (choice.y || 0) + 1.2, choice.z);
+          if (player.velocity) player.velocity.set(0, 0, 0);
+          if (player.updateColliderPosition) player.updateColliderPosition();
+          if (player.updateColliderBox) player.updateColliderBox();
+        }
+        toast('Reapareciste en tu mesa de trabajo. Tu mochila quedó donde moriste.');
+        return;
+      }
+      state._respawnBenchArrival = choice;
+      travelToQuadrant({
+        quadrantId: choice.qid,
+        tile: 0,
+        inventoryMode: 'keep'
+      });
+      toast('Reapareciendo en tu mesa… tu mochila quedó donde moriste.');
+    } catch (e) {
+      respawnInOwnCapital();
+    }
+  }
+
   function respawnInOwnCapital() {
     try {
       var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
@@ -3793,7 +3885,13 @@
           typeof player.health === 'number' && player.health > 50) {
         state._deathPendingCapital = false;
         state._deathDropDone = false;
-        respawnInOwnCapital();
+        var benchChoice = null;
+        try {
+          benchChoice = window.__lagrietaRespawnBenchChoice || null;
+          window.__lagrietaRespawnBenchChoice = null;
+        } catch (eB) {}
+        if (benchChoice) respawnAtBench(benchChoice);
+        else respawnInOwnCapital();
       }
     } catch (e6) {}
   }

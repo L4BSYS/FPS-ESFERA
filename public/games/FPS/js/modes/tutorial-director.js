@@ -475,14 +475,14 @@ function revealTutorialStep3() {
     updateCartelLines(DIRECTOR.step3Cartel, [
       'E     tomá la mochila',
       'Q     abrí el craft',
-      'Martillo  4 madera+2 piedra'
+      'Mesa de trabajo  6 madera+4 piedra'
     ], [
       'Hasta tomar la mochila, Q y el craft están bloqueados.',
       'E en el kit del pedestal desbloquea la mochila.',
       'Q abre inventario / craft a mano.',
-      'Crafteá el Martillo: 4 madera + 2 piedra.',
+      'Crafteá la Mesa de trabajo: 6 madera + 4 piedra (con el pico encima).',
       'Si te faltan recursos, volvé a picar al norte / noroeste.',
-      'El martillo no aparece en el piso: solo sale del craft.'
+      'La mesa no aparece en el piso: sale del craft a mano.'
     ]);
   } catch (e) { console.warn('update cartel step3', e); }
 
@@ -553,7 +553,7 @@ function directorOnHammerCrafted() {
   if (!DIRECTOR.invUnlocked || DIRECTOR.step < 3) return;
   DIRECTOR.step3Done = true;
   DIRECTOR.step = 4;
-  try { lvToast('Martillo listo'); } catch (e) {}
+  try { lvToast('Mesa en camino: colocala en el círculo'); } catch (e) {}
   try { revealTutorialStep4(); } catch (e) { console.warn('reveal step4', e); }
 }
 
@@ -617,15 +617,15 @@ function buildTutorialStep4Zone() {
 
   try {
     DIRECTOR.step4Cartel = placeCartel(
-      cartelLinesLater('el martillo'),
+      cartelLinesLater('la mesa de trabajo'),
       {
         x: cx, z: cz, rotY: rotToCenter, width: 2.5, height: 1.4, style: 'poste',
-        detail: cartelDetailLater('el martillo')
+        detail: cartelDetailLater('la mesa de trabajo')
       }
     );
   } catch (e) { console.warn('cartel paso4 locked', e); }
 
-  // Spot visible desde la salida (zona viva); la lección espera al martillo.
+  // Spot visible desde la salida (zona viva); la lección espera la mesa.
   try { placeTutorialBenchSpot(spotX, spotZ, DIRECTOR.benchSpotRadius); } catch (e) {}
 }
 
@@ -635,16 +635,16 @@ function revealTutorialStep4() {
 
   try {
     updateCartelLines(DIRECTOR.step4Cartel, [
-      'Q → craft → Mesa',
+      'Q → craft → Mesa de trabajo',
       'Colocala en el círculo',
-      'Martillo equipado'
+      'Martillo en la mesa'
     ], [
-      'La Mesa de trabajo exige tener un martillo en el inventario.',
+      'La Mesa de trabajo se craftea a mano con el pico encima.',
       'Costo: 6 madera + 4 piedra.',
       'Al craftarla entra en modo colocación: click para confirmar.',
       'Tiene que ir dentro del círculo azul marcado.',
       'Fuera del círculo se rechaza y se te reintegra el craft.',
-      'Más adelante: con el martillo también colocás bloques cerca de la mesa.'
+      'Después, en la mesa, crafteás el martillo: con él colocás bloques cerca de la mesa.'
     ]);
   } catch (e) { console.warn('update cartel step4', e); }
 

@@ -947,6 +947,61 @@ function applyPausePanels() {
     pauseUI.panels[k].forEach(el => { if (el) el.style.display = vis ? 'block' : 'none'; });
   }
 }
+function renderDeathBenchList() {
+  const host = document.getElementById('deathBenchList');
+  if (!host) return;
+  host.innerHTML = '';
+  host.style.cssText = 'text-align:center;margin:8px auto;max-width:560px;';
+  let reg = [];
+  try {
+    const inv = getPlayerInv();
+    if (inv && Array.isArray(inv.benchRegistry)) reg = inv.benchRegistry.slice();
+  } catch (e) {}
+  const liveById = {};
+  try {
+    (workbenches || []).forEach(function (w) {
+      if (w && w.benchId) liveById[w.benchId] = w;
+    });
+  } catch (e) {}
+  const entries = [];
+  reg.forEach(function (en) {
+    if (!en || !en.qid) return;
+    const liveWb = liveById[en.benchId];
+    const hp = liveWb ? liveWb.hp : (en.hp || 0);
+    if (hp > 0) entries.push({
+      benchId: en.benchId,
+      qid: en.qid,
+      x: liveWb ? liveWb.pos.x : en.x,
+      y: liveWb ? liveWb.pos.y : en.y,
+      z: liveWb ? liveWb.pos.z : en.z,
+      hp: hp
+    });
+  });
+  if (!entries.length) {
+    host.innerHTML = '<div class="rg-hint">Sin mesas de trabajo: reaparecés en tu capital.</div>';
+    return;
+  }
+  const title = document.createElement('div');
+  title.className = 'rg-hint';
+  title.textContent = 'O reaparecé en una de tus mesas:';
+  host.appendChild(title);
+  entries.forEach(function (en, i) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rg-btn rg-btn-small';
+    btn.textContent = '🛠 Mesa ' + (i + 1) + ' · ' + en.qid + ' (' + Math.round(en.hp) + ' HP)';
+    btn.addEventListener('click', function () {
+      try {
+        window.__lagrietaRespawnBenchChoice = {
+          benchId: en.benchId, qid: en.qid, x: en.x, y: en.y, z: en.z
+        };
+      } catch (e) {}
+      respawnPlayer();
+    });
+    host.appendChild(btn);
+  });
+}
+
 function showGameOver() {
   // Gremio Combat Lab match: no world game-over — lose overlay instead
   try {
@@ -976,6 +1031,7 @@ function showGameOver() {
       }
       go.style.display = 'flex';
   }
+  if (!onlineDown) { try { renderDeathBenchList(); } catch (e) {} }
   const respawnBtn = document.getElementById('respawnBtn');
   if (respawnBtn) respawnBtn.style.display = onlineDown ? 'none' : 'inline-block';
   const goTitle = document.getElementById('gameOverTitle');

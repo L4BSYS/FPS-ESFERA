@@ -135,6 +135,11 @@ class Inventory {
                 Object.assign({}, this.tramiteTerritorial) : null,
             statsClient: this.getStatsClient(),
             bagStashes: this._serializeBagStashes(),
+            benches: Array.isArray(this.benchRegistry)
+                ? this.benchRegistry.slice(0, 3).map(function (e) {
+                    return JSON.parse(JSON.stringify(e));
+                  })
+                : [],
             deathBag: this.deathBag ? JSON.parse(JSON.stringify(this.deathBag)) : null,
             bag: this.slots.map((s) => this._packSlot(s)),
             belt: this.quickSlots.map((s) => this._packSlot(s)),
@@ -166,6 +171,11 @@ class Inventory {
                     .map(function (k) { return { id: k.id, name: k.name || k.id }; })
                 : [];
             this._hydrateEconomy(data);
+            this.benchRegistry = Array.isArray(data.benches)
+                ? data.benches.filter(function (e) {
+                    return e && typeof e.x === 'number' && typeof e.z === 'number';
+                  }).slice(0, 3)
+                : [];
             this.selectedSlot = Math.max(0, Math.min(INV_BELT_SLOTS - 1, data.selectedSlot | 0));
             this.equippedItem = null;
             if (data.equipped && (data.equipped.area === 'belt' || data.equipped.area === 'bag')) {
@@ -552,6 +562,7 @@ class Inventory {
             this.slots = new Array(INV_MAX_BAG_SLOTS).fill(null);
             this.quickSlots = new Array(INV_BELT_SLOTS).fill(null);
             this.craftedFlags = {};
+            this.benchRegistry = [];
             this._keys = [];
             this.selectedSlot = 0;
             this.equippedItem = null;

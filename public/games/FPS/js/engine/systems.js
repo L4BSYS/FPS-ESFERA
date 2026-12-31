@@ -283,6 +283,9 @@ function endModalPause() {
 }
 function shouldSuppressUnlockPause() {
   if (suppressUnlockPause) return true;
+  if (typeof containerOpen !== 'undefined' && containerOpen) return true;
+  if (typeof invOpen !== 'undefined' && invOpen) return true;
+  if (typeof benchOpen !== 'undefined' && benchOpen) return true;
   if (typeof cartelOpen !== 'undefined' && cartelOpen) return true;
   if (typeof totemOpen !== 'undefined' && totemOpen) return true;
   if (typeof marketOpen !== 'undefined' && marketOpen) return true;
@@ -691,6 +694,95 @@ function isInAnyClaim(pos) {
   }
   return false;
 }
+// —— Registro persistente de mesas (perfil del jugador, máx. 3) ——
+var BENCH_LIMIT = 3;
+function benchInv() {
+    try {
+        if (typeof getPlayerInv === 'function') { var gi = getPlayerInv(); if (gi) return gi; }
+    } catch (e) {}
+    try { return (typeof player !== 'undefined' && player) ? player.inventory : null; } catch (e) { return null; }
+}
+function benchRegistry() {
+    var inv = benchInv();
+    if (!inv) return [];
+    if (!Array.isArray(inv.benchRegistry)) inv.benchRegistry = [];
+    return inv.benchRegistry;
+}
+function benchQidNow() {
+    try { if (window.__lagrietaQuadrantId) return window.__lagrietaQuadrantId; } catch (e) {}
+    try {
+        if (typeof LEVEL !== 'undefined' && LEVEL && LEVEL.current) return 'level:' + LEVEL.current;
+    } catch (e) {}
+    return 'level:unknown';
+}
+function benchRegRound(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function syncBenchRegistryEntry(wb) {
+    if (!wb || !wb.benchId) return false;
+    var inv = benchInv();
+    if (!inv) return false;
+    var reg = benchRegistry();
+    var entry = null;
+    for (var i = 0; i < reg.length; i++) {
+        if (reg[i] && reg[i].benchId === wb.benchId) { entry = reg[i]; break; }
+    }
+    if (!entry) {
+        if (reg.length >= BENCH_LIMIT) return false;
+        entry = { benchId: wb.benchId };
+        reg.push(entry);
+    }
+    entry.qid = wb.qid || benchQidNow();
+    entry.x = benchRegRound(wb.pos.x);
+    entry.y = benchRegRound(wb.pos.y);
+    entry.z = benchRegRound(wb.pos.z);
+    entry.hp = Math.max(0, Math.round(wb.hp || 0));
+    entry.maxHp = wb.maxHp || 300;
+    entry.ownerUid = wb.ownerUid || null;
+    try {
+        if (typeof serializedBenchUpgrades === 'function') {
+            var up = serializedBenchUpgrades(wb);
+            if (up && Array.isArray(up.storage)) {
+                up.storage = up.storage.map(function (s) {
+                    if (!s) return null;
+                    var c = Object.assign({}, s);
+                    delete c.model;
+                    return c;
+                });
+            }
+            entry.bench = up;
+        }
+    } catch (e) {}
+    try { if (inv.saveProfile) inv.saveProfile(); } catch (e) {}
+    try {
+        if (window.LaGrietaCloudSave && window.LaGrietaCloudSave.flushNow) {
+            window.LaGrietaCloudSave.flushNow();
+        }
+    } catch (e) {}
+    return true;
+}
+function unregisterBench(wb) {
+    if (!wb) return;
+    var reg = benchRegistry();
+    var removed = false;
+    var qid = wb.qid || benchQidNow();
+    for (var i = reg.length - 1; i >= 0; i--) {
+        var e = reg[i];
+        if (!e) continue;
+        var hit = wb.benchId
+            ? e.benchId === wb.benchId
+            : (e.qid === qid && Math.hypot((e.x || 0) - wb.pos.x, (e.z || 0) - wb.pos.z) < 1.2);
+        if (hit) { reg.splice(i, 1); removed = true; }
+    }
+    if (removed) {
+        var inv = benchInv();
+        try { if (inv && inv.saveProfile) inv.saveProfile(); } catch (e) {}
+        try {
+            if (window.LaGrietaCloudSave && window.LaGrietaCloudSave.flushNow) {
+                window.LaGrietaCloudSave.flushNow();
+            }
+        } catch (e) {}
+    }
+}
+
 function placeWorkbench(pos, opts) {
   opts = opts || {};
   // Tutorial paso 4: soft gate — solo cuenta / permite en el círculo marcado (SO).
@@ -706,6 +798,23 @@ function placeWorkbench(pos, opts) {
       }
     }
   } catch (e) {}
+  var benchOwnedPre = !opts.baseMap && (!opts.remote || opts.fromProfile);
+  if (benchOwnedPre && !opts.fromProfile) {
+      var regPre = benchRegistry();
+      var existsPre = null;
+      for (var bi = 0; bi < regPre.length; bi++) {
+          var be = regPre[bi];
+          if (!be) continue;
+          if (opts.benchId && be.benchId === opts.benchId) { existsPre = be; break; }
+          if (!opts.benchId && be.qid === benchQidNow() &&
+              Math.hypot((be.x || 0) - pos.x, (be.z || 0) - pos.z) < 1.2) { existsPre = be; break; }
+      }
+      if (!existsPre && regPre.length >= BENCH_LIMIT) {
+          try { showPlacementMessage('Límite de 3 mesas de trabajo por jugador: destruí una para hacer otra'); } catch (e) {}
+          return null;
+      }
+      if (existsPre && !opts.benchId) opts.benchId = existsPre.benchId;
+  }
   let g = null;
   let solids = [];
   let usedLook = false;
@@ -774,7 +883,7 @@ function placeWorkbench(pos, opts) {
 
   g.position.copy(pos);
   g.position.y = Math.max(0.05, pos.y);
-  const wb = { isWorkbench: true, name: 'Mesa de trabajo', mesh: g, pos: g.position.clone(), hp: 300, maxHp: 300, height: 1.6, bar: null, solids: [], ring: null, claimRadius: CLAIM_RADIUS,
+  const wb = { isWorkbench: true, name: 'Mesa de trabajo', mesh: g, pos: g.position.clone(), hp: 300, maxHp: 300, height: 1.6, bar: null, solids: [], ring: null, claimRadius: CLAIM_RADIUS, benchId: opts.benchId || null, qid: opts.qid || null,
       // Mejoras de base: cofre de mesa + dispenser de munición.
       upgrades: { chest: false, dispenser: false },
       storage: null, storageCapacity: 12, dispenserStock: 0, dispenserCap: 240 };
@@ -825,6 +934,14 @@ function placeWorkbench(pos, opts) {
       }
     } catch (e) {}
   }
+  if (!opts.baseMap && (!opts.remote || opts.fromProfile)) {
+    if (!wb.benchId) {
+        wb.benchId = 'bench-' + Date.now().toString(36) + '-' +
+            Math.floor(Math.random() * 1e6).toString(36);
+    }
+    if (!wb.qid) wb.qid = benchQidNow();
+    syncBenchRegistryEntry(wb);
+  }
   if (!opts.remote) {
     try { cancelZoneDecay(g.position.x, g.position.z); } catch (e) {}
     try { if (typeof directorOnWorkbenchPlaced === 'function') directorOnWorkbenchPlaced(wb); } catch (e) {}
@@ -856,6 +973,7 @@ function damageWorkbench(wb, n) {
   wb.hp -= n;
   lastBenchDamageTs = performance.now();
   updateBenchBar(wb);
+  if (wb.hp > 0) syncBenchRegistryEntry(wb);
   if (wb.hp <= 0) {
       wb.hp = 0;
       destroyBench(wb, false);
@@ -869,6 +987,7 @@ function destroyBench(wb, quiet) {
   const benchY = wb.pos ? wb.pos.y : 0;
   const benchZ = wb.pos ? wb.pos.z : 0;
   const benchOwner = wb.ownerUid || null;
+  if (!quiet) unregisterBench(wb);
   try {
       scene.remove(wb.mesh);
       (wb.solids || []).forEach(m => {
@@ -925,6 +1044,7 @@ function repairBench() {
   }
   wb.hp = Math.min(wb.maxHp, wb.hp + 100);
   updateBenchBar(wb);
+  syncBenchRegistryEntry(wb);
   refreshBenchModal();
   try { updateResourceHUD(); playSound('health-regen'); } catch (e) {}
   setCraftStatus('Mesa reparada (+100)');
@@ -1191,7 +1311,7 @@ function updateObjectiveHUD() {
       if (!DIRECTOR.invUnlocked) {
         txt = g('tutorial_bag', '🎒') + ' Oeste: tomá la mochila del pedestal (E)';
       } else {
-        txt = g('hammer', '🔨') + ' Q → craft: martillo (4 madera + 2 piedra)';
+        txt = g('workbench', '🛠') + ' Q → craft: mesa de trabajo (6 madera + 4 piedra)';
       }
     } else if (!DIRECTOR.step4Done) {
       if (typeof pendingPlacement !== 'undefined' && pendingPlacement) {
@@ -1938,15 +2058,20 @@ function clearWorldProps() {
 function snapshotScene() {
   registerExistingProps();
   const _isBaseMap = (o) => !!(o && o.userData && o.userData.baseMap);
-  const benchData = workbenches.map(w => ({
-    x: Math.round(w.pos.x * 100) / 100,
-    y: Math.round(w.pos.y * 100) / 100,
-    z: Math.round(w.pos.z * 100) / 100,
-    hp: Math.round(w.hp),
-    owner: w.ownerUid || null,
-    bench: (typeof serializedBenchUpgrades === 'function') ? serializedBenchUpgrades(w) : null,
-    baseMap: _isBaseMap(w.mesh)
-  }));
+  const benchData = workbenches.map(w => {
+    if (w.benchId) syncBenchRegistryEntry(w);
+    return {
+      x: Math.round(w.pos.x * 100) / 100,
+      y: Math.round(w.pos.y * 100) / 100,
+      z: Math.round(w.pos.z * 100) / 100,
+      hp: Math.round(w.hp),
+      owner: w.ownerUid || null,
+      benchId: w.benchId || null,
+      qid: w.qid || null,
+      bench: (typeof serializedBenchUpgrades === 'function') ? serializedBenchUpgrades(w) : null,
+      baseMap: _isBaseMap(w.mesh)
+    };
+  });
   return {
     blocks: serializeBlocks(),
     items: serializeProps(worldItems, false),
@@ -2230,17 +2355,24 @@ function deserializeProps(items, nodes, benches, extras) {
 // kind: tool | item | ammo | upgrade | prop
 // station: hand (mochila) | bench (mesa de trabajo)
 const CRAFT_RECIPES = [
-  { id: 'hammer', label: 'Martillo de piedra', name: 'Martillo', station: 'hand', kind: 'tool', defKey: 'hammer', requires: null,
-    cost: { wood: 4, stone: 2 } },
-  { id: 'axe', label: 'Hacha de piedra', name: 'Hacha', station: 'hand', kind: 'tool', defKey: 'axe', requires: 'hammer',
-    cost: { wood: 4, stone: 3 } },
-  { id: 'pickaxe', label: 'Pico de piedra', name: 'Pico', station: 'hand', kind: 'tool', defKey: 'pickaxe', requires: 'axe',
-    cost: { wood: 2, stone: 6 } },
-  { id: 'torch', label: 'Antorcha (alumbra)', name: 'Antorcha', station: 'hand', kind: 'tool', defKey: 'torch', requires: null,
+  // Progresión estilo Rust: A MANO se sobrevive (hacha, pico, antorcha,
+  // venda, mochila básica); la MESA (a mano, con pico) abre la construcción:
+  // el martillo y todo lo demás se fabrica en la mesa. Herramientas
+  // repetibles para guardar repuestos en cofres.
+  { id: 'torch', label: 'Antorcha (alumbra)', name: 'Antorcha', station: 'hand', kind: 'tool', defKey: 'torch', requires: null, repeatable: true,
     cost: { wood: 2 } },
-  { id: 'bench', label: 'Mesa de trabajo (tu base)', name: 'Mesa de trabajo', station: 'hand', kind: 'prop', requires: 'hammer',
+  { id: 'axe', label: 'Hacha de piedra', name: 'Hacha', station: 'hand', kind: 'tool', defKey: 'axe', requires: null, repeatable: true,
+    cost: { wood: 4, stone: 2 } },
+  { id: 'pickaxe', label: 'Pico de piedra', name: 'Pico', station: 'hand', kind: 'tool', defKey: 'pickaxe', requires: 'axe', repeatable: true,
+    cost: { wood: 2, stone: 6 } },
+  { id: 'dressing', label: 'Venda (+30 vida)', name: 'Venda', station: 'hand', kind: 'item', defKey: 'bandage', requires: null, repeatable: true,
+    cost: { wood: 3, stone: 1 } },
+  { id: 'backpack1', label: 'Mochila de lona (+6 espacios)', name: 'Mochila de lona', station: 'hand', kind: 'upgrade', bagTier: 1, requires: 'axe',
+    cost: { wood: 8, stone: 2 }, run: (inv) => inv.upgradeBackpack(1) },
+  { id: 'bench', label: 'Mesa de trabajo (tu base)', name: 'Mesa de trabajo', station: 'hand', kind: 'prop', requires: 'pickaxe', repeatable: true,
     cost: { wood: 6, stone: 4 },
     run: (inv) => {
+        try { if (typeof directorOnHammerCrafted === 'function') directorOnHammerCrafted(); } catch (e) {}
         closeCraftPanelsForPlacement();
         startPlacement({
             label: 'mesa de trabajo',
@@ -2256,28 +2388,26 @@ const CRAFT_RECIPES = [
         });
         return true;
     } },
-  { id: 'backpack1', label: 'Mochila de lona (+6 espacios)', name: 'Mochila de lona', station: 'hand', kind: 'upgrade', bagTier: 1, requires: 'hammer',
-    cost: { wood: 8, stone: 2 }, run: (inv) => inv.upgradeBackpack(1) },
-  // --- Solo en la mesa de trabajo (items avanzados) ---
-  { id: 'pistol', label: 'Pistola de chatarra (+6 balas)', name: 'Pistola', station: 'bench', kind: 'tool', defKey: 'pistol', requires: 'pickaxe',
+  // --- Solo en la mesa de trabajo (martillo primero: abre la construcción) ---
+  { id: 'hammer', label: 'Martillo de piedra', name: 'Martillo', station: 'bench', kind: 'tool', defKey: 'hammer', requires: null, repeatable: true,
+    cost: { wood: 4, stone: 2 } },
+  { id: 'pistol', label: 'Pistola de chatarra (+6 balas)', name: 'Pistola', station: 'bench', kind: 'tool', defKey: 'pistol', requires: 'hammer', repeatable: true,
     cost: { metal: 10, wood: 4 }, ammoBonus: { pistol: 6 } },
-  { id: 'ammo', label: 'Balas de pistola x12', name: 'Balas x12', station: 'bench', kind: 'ammo', requires: null, repeatable: true,
+  { id: 'ammo', label: 'Balas de pistola x12', name: 'Balas de pistola x12', station: 'bench', kind: 'ammo', requires: 'hammer', repeatable: true,
     cost: { metal: 3, wood: 2 },
     run: (inv) => {
         const n = inv.addAmmoAmount('pistol', 12);
         if (n < 12) { if (n > 0) inv.removeAmmo('pistol', n); return false; }
         return true;
     } },
-  { id: 'dressing', label: 'Venda (+30 vida)', name: 'Venda', station: 'bench', kind: 'item', defKey: 'bandage', requires: null, repeatable: true,
-    cost: { wood: 3, stone: 1 } },
-  { id: 'backpack2', label: 'Mochila reforzada (+6 espacios)', name: 'Mochila reforzada', station: 'bench', kind: 'upgrade', bagTier: 2, requires: 'pickaxe',
+  { id: 'backpack2', label: 'Mochila reforzada (+6 espacios)', name: 'Mochila reforzada', station: 'bench', kind: 'upgrade', bagTier: 2, requires: 'hammer',
     cost: { wood: 12, metal: 4 }, run: (inv) => inv.upgradeBackpack(2) },
-  { id: 'chest', label: 'Cofre (colocar en tu base)', name: 'Cofre', station: 'bench', kind: 'prop', requires: 'pickaxe', requiresBenchUpgrade: 'chest', repeatable: true,
+  { id: 'chest', label: 'Cofre (colocar en tu base)', name: 'Cofre', station: 'bench', kind: 'prop', requires: 'hammer', requiresBenchUpgrade: 'chest', repeatable: true,
     cost: { wood: 10, stone: 6 },
     run: (inv) => { beginContainerPlacement('chest', { wood: 10, stone: 6 }); return true; } },
-  { id: 'backpack3', label: 'Mochila de explorador (+6 espacios)', name: 'Mochila de explorador', station: 'bench', kind: 'upgrade', bagTier: 3, requires: 'pickaxe',
+  { id: 'backpack3', label: 'Mochila de explorador (+6 espacios)', name: 'Mochila de explorador', station: 'bench', kind: 'upgrade', bagTier: 3, requires: 'hammer',
     cost: { wood: 16, metal: 10 }, run: (inv) => inv.upgradeBackpack(3) },
-  { id: 'dispenser', label: 'Dispenser de munición (colocar)', name: 'Dispenser', station: 'bench', kind: 'prop', requires: 'pickaxe', requiresBenchUpgrade: 'dispenser', repeatable: true,
+  { id: 'dispenser', label: 'Dispenser de munición (colocar)', name: 'Dispenser', station: 'bench', kind: 'prop', requires: 'hammer', requiresBenchUpgrade: 'dispenser', repeatable: true,
     cost: { metal: 10, stone: 6, wood: 4 },
     run: (inv) => { beginContainerPlacement('dispenser', { metal: 10, stone: 6, wood: 4 }); return true; } }
 ];

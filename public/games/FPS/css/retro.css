@@ -2507,6 +2507,11 @@ input[type="range"] {
   overflow-y: auto;
   margin-top: 2px;
 }
+/* Mesa con plantilla de mochila: el anexo derecho no debe encoger el detalle */
+#benchModal .rg-inv-right > * { flex: 0 0 auto; }
+#benchModal #benchDetail { max-height: 280px; overflow-y: auto; }
+#benchModal #benchCraft { max-height: 340px; }
+#containerCloseBtn { position: relative; z-index: 6; pointer-events: auto; }
 .rg-bench-hp { flex: 0 0 160px; }
 .rg-base-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
