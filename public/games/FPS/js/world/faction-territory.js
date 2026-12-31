@@ -273,11 +273,72 @@ function placeFactionAnchor(opts) {
   return anchor;
 }
 
+// —— Santuario faccional: aura ligada a los tiles reclamados en Lujania ——
+var SANCTUARY_BAND_TO_KEY = { red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa' };
+function sanctuaryPowerForBand(band) {
+  var key = SANCTUARY_BAND_TO_KEY[band] || band;
+  var counts = (typeof window !== 'undefined' && window.__lagrietaPlaceTiles &&
+    window.__lagrietaPlaceTiles.lujania) || {};
+  var tiles = counts[key] || 0;
+  if (!(tiles > 0)) return null;
+  return {
+    tiles: tiles,
+    radius: 10 + tiles * 2,
+    healPerSec: 0.6 + tiles * 0.25,
+    damageCut: Math.min(0.4, tiles * 0.03)
+  };
+}
+
+var _sanctuaryAuraAcc = 0;
+function updateSanctuaryAuras(delta) {
+  _sanctuaryAuraAcc += (delta || 0);
+  if (_sanctuaryAuraAcc < 0.5) return;
+  var dt = _sanctuaryAuraAcc;
+  _sanctuaryAuraAcc = 0;
+  if (!factionAnchors.length) return;
+  if (typeof isGamePaused !== 'undefined' && isGamePaused) return;
+  var byBand = {};
+  factionAnchors.forEach(function (a) {
+    if (!a || !a.alive || a.hp <= 0) return;
+    var p = sanctuaryPowerForBand(a.faction);
+    if (p) byBand[a.faction] = p;
+  });
+  if (!Object.keys(byBand).length) return;
+  // La casa territorial se repara de a poco bajo el aura.
+  factionAnchors.forEach(function (a) {
+    if (!a || !a.alive || a.hp <= 0) return;
+    var p = byBand[a.faction];
+    if (!p || a.hp >= a.maxHp) return;
+    a.hp = Math.min(a.maxHp, a.hp + p.healPerSec * dt);
+    updateFactionAnchorBar(a);
+  });
+  // Los NPCs del bando se curan cerca de su casa (radio del santuario).
+  if (typeof npcs === 'undefined' || !npcs) return;
+  for (var i = 0; i < npcs.length; i++) {
+    var n = npcs[i];
+    if (!n || n.health <= 0 || n.state === 'dead' || !n.container) continue;
+    var np = byBand[n.faction];
+    if (!np || n.health >= (n.maxHealth || 100)) continue;
+    for (var j = 0; j < factionAnchors.length; j++) {
+      var a2 = factionAnchors[j];
+      if (!a2 || a2.faction !== n.faction || !a2.alive) continue;
+      var dx = n.container.position.x - a2.pos.x;
+      var dz = n.container.position.z - a2.pos.z;
+      if (dx * dx + dz * dz <= np.radius * np.radius) {
+        n.health = Math.min(n.maxHealth || 100, n.health + np.healPerSec * 2 * dt);
+        break;
+      }
+    }
+  }
+}
+
 function damageFactionAnchor(anchor, n, opts) {
   if (!anchor || !anchor.alive || anchor.hp <= 0) return;
   opts = opts || {};
   var dmg = n != null ? n : 15;
   if (!(dmg > 0)) return;
+  var sp = sanctuaryPowerForBand(anchor.faction);
+  if (sp) dmg = Math.max(1, Math.round(dmg * (1 - sp.damageCut)));
   anchor.hp -= dmg;
   updateFactionAnchorBar(anchor);
   tintFactionAnchor(anchor);

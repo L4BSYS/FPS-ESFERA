@@ -545,15 +545,36 @@
         return call(payload).then(function (result) {
             return result && result.data ? result.data : null;
         }).catch(function (error) {
+            // Cooldowns del servidor (defensa 5 min, captura 60 s): son
+            // rechazos esperados, no errores. Se avisan en una línea sin el
+            // objeto Error (nada de stack en consola) y quedan registrados
+            // para que el host no reintente hasta que venzan.
+            var code = error && error.code;
+            var message = (error && error.message) || '';
+            var waitMatch = /esperá\s+(\d+)\s*s/.exec(message);
+            var waitS = waitMatch ? Number(waitMatch[1]) : 0;
+            var benign = code === 'functions/resource-exhausted' ||
+                code === 'resource-exhausted' ||
+                /esperá\s+\d+\s*s|período de gracia|en curso/i.test(message);
             if (global.console && console.warn) {
-                console.warn('No se pudo reportar el evento de cuadrante:', error);
+                if (benign) {
+                    console.warn('Territorio: ' + message);
+                } else {
+                    console.warn('No se pudo reportar el evento de cuadrante:', error);
+                }
             }
             // El host lo lee para mostrar el motivo real (cooldown, candado…).
             try {
                 global.__lagrietaTerritoryError = {
-                    code: error && error.code,
-                    message: error && error.message
+                    code: code,
+                    message: message,
+                    waitS: waitS,
+                    benign: benign
                 };
+                if (benign && waitS > 0 && opts.type === 'defend_anchor') {
+                    localStorage.setItem('lagrieta_defendCooldownUntil',
+                        String(Date.now() + waitS * 1000));
+                }
             } catch (e) {}
             return null;
         });

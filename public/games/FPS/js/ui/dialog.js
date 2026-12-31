@@ -1975,7 +1975,8 @@
     ventanilla: { dx: -5.2, dz: 3.2, rotY: 0 },
     npc: { dx: 2.6, dz: 3.2, rotY: 0 },
     puesto: { dx: 9.5, dz: 14, rotY: -Math.PI / 2 },
-    teleporter: { dx: -3.6, dz: 6.8, rotY: 0 }
+    teleporter: { dx: -3.6, dz: 6.8, rotY: 0 },
+    santuario: { dx: 3.6, dz: 6.8, rotY: 0 }
   };
 
   var HUB_PACKS = {
@@ -2017,6 +2018,12 @@
         prompt: '[E] Hablar con la máquina',
         hola: 'Bzzt… hola, compañero. Cabina Argentek, atada con alambre pero andando. ¿A dónde te mando?',
         estado: 'Mantenimiento: parcheada. Tengo cinta en el tablero, un cable pelado y una caja de madera que hace de repuesto. Nunca perdí a nadie. Que yo sepa.'
+      },
+      santuario: {
+        name: 'La Efita del Conurbano',
+        prompt: '[E] Santuario de Efita',
+        hola: 'Pasá, compañero. Acá se reza bajito y se milagrea fuerte.',
+        topic: 'Efita heredó la fe de Lujania: cada tile que tu facción reclame allá agranda su bendición sobre nuestras casas territoriales.'
       }
     },
     chetoslovakia: {
@@ -2057,6 +2064,12 @@
         prompt: '[E] Hablar con la máquina',
         hola: 'Buenos días. Cabina Argentek, servicio ejecutivo. Seleccione su destino.',
         estado: 'Mantenimiento: impecable. Service al día, vidrios sin una marca y LED calibrados esta mañana. Le agradezco no apoyar los dedos.'
+      },
+      santuario: {
+        name: 'Jebús de las Colinas',
+        prompt: '[E] Santuario de Jebús',
+        hola: 'Bienvenido al santuario. Todo premium: hasta la fe, con vista al lago.',
+        topic: 'Jebús no hace milagros gratis, pero sí auspicia: los tiles reclamados en Lujania por tu facción agrandan el aura que protege tus casas.'
       }
     },
     franjaDegrassa: {
@@ -2097,6 +2110,12 @@
         prompt: '[E] Hablar con la máquina',
         hola: 'Ey… krrk… ¿me escuchás? Cabina Argentek. Si la antena aguanta, te llevo.',
         estado: 'Mantenimiento: improvisada. Chapa de un techo, nylon por si llueve y una antena que enderezan a los golpes. Mientras parpadee en ámbar, ando.'
+      },
+      santuario: {
+        name: 'El Guachito de la Esperanza',
+        prompt: '[E] Santuario del Guachito',
+        hola: 'Ey, fiera. El Guacho escucha... si hay cinta roja de por medio.',
+        topic: 'El Guachito cuida a los suyos: cada tile reclamado en Lujania agranda el círculo bendito alrededor de nuestras casas.'
       }
     }
   };
@@ -2824,6 +2843,52 @@
 
     register('hub.puesto.' + fk, marketVendorScript(fk, pack));
     register('hub.teleporter.' + fk, teleporterMachineScript(fk, pack));
+
+    // Santuario faccional: nicho de la capital conectado con los sectores
+    // reclamados en Lujania. El aura protege casas territoriales de la
+    // facción (curación de NPCs + resistencia), escala con tiles en Lujania.
+    register('hub.santuario.' + fk, {
+      mask: 'hablar',
+      speaker: 'machine',
+      factionKey: fk,
+      title: pack.santuario.name + ' · ' + pack.capital,
+      face: ['SANTUARIO', pack.santuario.name, 'E · rezar'],
+      start: 'hola',
+      steps: {
+        hola: function () {
+          var counts = (global.__lagrietaPlaceTiles && global.__lagrietaPlaceTiles.lujania) || {};
+          var mine = counts[fk] || 0;
+          var tier = mine === 0 ? 'sin vínculo' : (mine <= 4 ? 'vecindario' : (mine <= 9 ? 'parroquia' : 'catedral'));
+          var lines = [pack.santuario.hola];
+          lines.push('Vínculo con Lujania: ' + mine + ' tiles de tu facción allí (' + tier + ').');
+          if (mine > 0) {
+            lines.push('Aura sobre tus casas territoriales: ' + (10 + mine * 2) + ' m. Tus NPCs se curan a ' +
+              (0.6 + mine * 0.25).toFixed(1) + ' PS/s y las casas resisten ' + Math.min(40, mine * 3) + '% más de daño.');
+          } else {
+            lines.push('Sin tiles en Lujania el santuario duerme: reclamá sectores allá y la bendición despierta sobre tus casas.');
+          }
+          return {
+            mood: mine > 0 ? 'amable' : 'neutral',
+            message: lines,
+            options: [
+              { label: 'Contame de Lujania', next: 'lujania' },
+              { label: 'Chau.', next: null }
+            ]
+          };
+        },
+        lujania: {
+          mood: 'neutral',
+          message: [
+            pack.santuario.topic,
+            'Cada tile reclamado en Lujania agranda el aura del santuario sobre todas las casas territoriales de tu facción, en cualquier cuadrante.'
+          ],
+          options: [
+            { label: 'Volver', next: 'hola' },
+            { label: 'Chau.', next: null }
+          ]
+        }
+      }
+    });
     return true;
   }
 
@@ -3108,6 +3173,44 @@
       });
     }
     placed.props.push(teleRef);
+
+    // Santuario faccional: nicho espejo de la cabina, mismo tamaño.
+    var santSlot = slotMap.santuario;
+    var santDialogId = 'hub.santuario.' + faction;
+    var santRef = null;
+    if (santSlot && typeof placeSanctuary === 'function') {
+      try {
+        var shrine = placeSanctuary({
+          faction: faction,
+          x: cx + santSlot.dx,
+          z: cz + santSlot.dz,
+          rotY: santSlot.rotY || 0,
+          dialogId: santDialogId
+        });
+        if (shrine) {
+          santRef = attachPropMesh(shrine, {
+            dialogId: santDialogId,
+            prompt: pack.santuario.prompt,
+            factionKey: faction
+          });
+        }
+      } catch (eSant) {
+        try { console.warn('[dialog] santuario', eSant); } catch (e) {}
+        santRef = null;
+      }
+    }
+    if (!santRef && santSlot) {
+      santRef = placeProp({
+        dialogId: santDialogId,
+        x: cx + santSlot.dx,
+        z: cz + santSlot.dz,
+        rotY: santSlot.rotY,
+        face: ['SANTUARIO', pack.santuario.name, 'E · rezar'],
+        prompt: pack.santuario.prompt,
+        mask: 'terminal'
+      });
+    }
+    placed.props.push(santRef);
 
     try { console.log('[dialog] capital hub', pack.capital, faction); } catch (e) {}
     return placed;

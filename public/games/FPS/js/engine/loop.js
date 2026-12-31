@@ -223,6 +223,7 @@
           updateWaveManager();
           try { if (typeof updateWorldZones === 'function') updateWorldZones(delta); } catch (e) {}
           try { if (typeof updateFactionTerritorySpawns === 'function') updateFactionTerritorySpawns(delta); } catch (e) {}
+          try { if (typeof updateSanctuaryAuras === 'function') updateSanctuaryAuras(delta); } catch (e) {}
           try { if (typeof updateFactionBrains === 'function') updateFactionBrains(delta); } catch (e) {}
           try { if (typeof trialUpdate === 'function') trialUpdate(); } catch (e) {}
           try { if (typeof updateAmbience === 'function') updateAmbience(delta); } catch (e) {}

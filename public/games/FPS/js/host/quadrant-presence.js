@@ -6,6 +6,9 @@
 // Rutas RTDB: quadrantPresence/{qid}/cells/{cell}/players/{uid} (pose)
 //             quadrantPresence/{qid}/cells/{cell}/meta/{uid}    {n,f}
 //             quadrantPresence/{qid}/chat/{pushId}               {u,n,m,t}
+//             quadrantPresence/{qid}/emotes/{pushId}             {u,n,e,t}
+// Pose v2: [seq,x10,y10,z10,yaw16,poseState,toolState] — toolState 0 sin
+// pistola · 1 enfundada · 2 en mano (compatible: clientes viejos mandan 6).
 // Requiere usuario Firebase real (devAuth no publica).
 (function (global) {
   'use strict';
@@ -22,13 +25,86 @@
   };
   var CELL_SIZE = 20;
   var CELL_GRID = 8;
-  var PUBLISH_MOVE_M = 0.6;
-  var PUBLISH_YAW_RAD = 0.2;
-  var HEARTBEAT_MS = 10000;
+  var SNAP_KEEP = 8;
+
+  // —— Presupuesto de red tunable (sin redeploy) ——
+  // Capas: defaults por perfil <- localStorage del jugador <- RTDB
+  // worldSettings/presence (admin). La topologia de celdas no se toca.
+  var PRESENCE_PROFILES = {
+    eco:      { publishTickMs: 1000, publishMoveM: 0.6,  publishYawRad: 0.2,  heartbeatMs: 10000, interestM: 48, interpDelayMs: 130, staleMs: 20000 },
+    standard: { publishTickMs: 334,  publishMoveM: 0.35, publishYawRad: 0.12, heartbeatMs: 7000,  interestM: 48, interpDelayMs: 180, staleMs: 20000 },
+    smooth:   { publishTickMs: 200,  publishMoveM: 0.2,  publishYawRad: 0.08, heartbeatMs: 5000,  interestM: 36, interpDelayMs: 120, staleMs: 20000 }
+  };
+  var PRESENCE_RANGES = {
+    publishTickMs: [100, 2000], publishMoveM: [0.05, 2], publishYawRad: [0.02, 1],
+    heartbeatMs: [3000, 30000], interestM: [16, 80], interpDelayMs: [0, 500], staleMs: [8000, 60000]
+  };
+  var PRESENCE_LOCAL_KEY = 'lagrieta_presence_cfg';
+  var presenceLocalCfg = {};
+  var presenceRemoteCfg = {};
+  try {
+    var savedCfg = JSON.parse(localStorage.getItem(PRESENCE_LOCAL_KEY) || 'null');
+    if (savedCfg && typeof savedCfg === 'object') presenceLocalCfg = savedCfg;
+  } catch (eCfg) {}
+  // Vars efectivas (las consume el codigo caliente de abajo).
+  var PUBLISH_MOVE_M = 0.35;
+  var PUBLISH_YAW_RAD = 0.12;
+  var HEARTBEAT_MS = 7000;
   var STALE_MS = 20000;
   var INTEREST_M = 48;
-  var INTERP_DELAY_MS = 130;
-  var SNAP_KEEP = 8;
+  var INTERP_DELAY_MS = 180;
+
+  function sanitizePresenceCfg(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(PRESENCE_RANGES).forEach(function (k) {
+      var v = Number(raw[k]);
+      if (isFinite(v)) {
+        var r = PRESENCE_RANGES[k];
+        out[k] = Math.max(r[0], Math.min(r[1], v));
+      }
+    });
+    if (typeof raw.profile === 'string') out.profile = raw.profile.slice(0, 20);
+    return out;
+  }
+  function effectivePresenceCfg() {
+    var c = Object.assign(
+      {}, PRESENCE_PROFILES.standard,
+      sanitizePresenceCfg(presenceLocalCfg),
+      sanitizePresenceCfg(presenceRemoteCfg)
+    );
+    if (!c.profile) c.profile = 'standard';
+    return c;
+  }
+  function applyEffectivePresenceCfg() {
+    var c = effectivePresenceCfg();
+    PUBLISH_MOVE_M = c.publishMoveM;
+    PUBLISH_YAW_RAD = c.publishYawRad;
+    HEARTBEAT_MS = c.heartbeatMs;
+    STALE_MS = c.staleMs;
+    INTEREST_M = c.interestM;
+    INTERP_DELAY_MS = c.interpDelayMs;
+    if (state.tickTimer && state.tickMs !== c.publishTickMs) {
+      clearInterval(state.tickTimer);
+      state.tickMs = c.publishTickMs;
+      state.tickTimer = setInterval(tick, state.tickMs);
+    }
+    return c;
+  }
+  function saveLocalPresenceCfg() {
+    try { localStorage.setItem(PRESENCE_LOCAL_KEY, JSON.stringify(presenceLocalCfg)); } catch (e) {}
+  }
+  function setLocalPresenceCfg(patchObj) {
+    presenceLocalCfg = sanitizePresenceCfg(
+      Object.assign({}, presenceLocalCfg, patchObj || {}));
+    saveLocalPresenceCfg();
+    return applyEffectivePresenceCfg();
+  }
+  function resetLocalPresenceCfg() {
+    presenceLocalCfg = {};
+    saveLocalPresenceCfg();
+    return applyEffectivePresenceCfg();
+  }
 
   var state = {
     started: false,
@@ -138,10 +214,10 @@
     };
   }
 
-  function makeNameTag(name, cssColor) {
+  function makeNameTag(name, cssColor, bubbleMsg) {
     var canvas = document.createElement('canvas');
     canvas.width = 256;
-    canvas.height = 64;
+    canvas.height = bubbleMsg ? 112 : 64;
     var ctx = canvas.getContext('2d');
     ctx.font = 'bold 30px monospace';
     ctx.textAlign = 'center';
@@ -152,19 +228,57 @@
     ctx.strokeText(label, 128, 34);
     ctx.fillStyle = cssColor || '#ffffff';
     ctx.fillText(label, 128, 34);
+    if (bubbleMsg) {
+      var msg = String(bubbleMsg).slice(0, 60);
+      ctx.fillStyle = 'rgba(8,14,10,0.82)';
+      ctx.fillRect(14, 56, 228, 46);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(14, 56, 228, 46);
+      ctx.font = '19px monospace';
+      ctx.fillStyle = '#eaffea';
+      var words = msg.split(' ');
+      var line1 = '';
+      var line2 = '';
+      for (var wi = 0; wi < words.length; wi++) {
+        var probe = line1 ? line1 + ' ' + words[wi] : words[wi];
+        if (!line2 && probe.length <= 26) line1 = probe;
+        else if (line2.length + words[wi].length <= 26) line2 = (line2 ? line2 + ' ' : '') + words[wi];
+      }
+      ctx.fillText(line1, 128, 72);
+      if (line2) ctx.fillText(line2, 128, 94);
+    }
     var tex = new THREE.CanvasTexture(canvas);
     var mat = new THREE.SpriteMaterial({
       map: tex, transparent: true, depthTest: false
     });
     var sprite = new THREE.Sprite(mat);
-    sprite.scale.set(1.7, 0.425, 1);
+    sprite.scale.set(1.7, bubbleMsg ? 0.74 : 0.425, 1);
     sprite.renderOrder = 999;
     return sprite;
+  }
+
+  function redrawTag(r, bubbleMsg) {
+    if (!r || !r.tag) return;
+    try {
+      var fresh = makeNameTag(r.name, r.css, bubbleMsg || null);
+      fresh.position.copy(r.tag.position);
+      fresh.visible = r.tag.visible;
+      scene.add(fresh);
+      var old = r.tag;
+      r.tag = fresh;
+      if (old.parent) old.parent.remove(old);
+      if (old.material) {
+        if (old.material.map) old.material.map.dispose();
+        old.material.dispose();
+      }
+    } catch (e) {}
   }
 
   function removeRemote(uid) {
     var r = state.remotes[uid];
     if (!r) return;
+    if (r.body) { try { r.body.dispose(); } catch (eB) {} }
     try { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); } catch (e) {}
     try { if (r.tag && r.tag.parent) r.tag.parent.remove(r.tag); } catch (e2) {}
     try { if (r.blob && r.blob.parent) r.blob.parent.remove(r.blob); } catch (e3) {}
@@ -189,9 +303,11 @@
     var css = FACTION_CSS[faction] || '#ffffff';
     r.name = name;
     r.faction = faction;
+    r.css = css;
     try {
-      if (r.mesh.material && r.mesh.material.color) r.mesh.material.color.setHex(hex);
+      if (r.mesh && r.mesh.material && r.mesh.material.color) r.mesh.material.color.setHex(hex);
     } catch (e) {}
+    try { if (r.body && r.body.setShirtColor) r.body.setShirtColor(hex); } catch (eS) {}
     try {
       if (r.tag && r.tag.parent) r.tag.parent.remove(r.tag);
       if (r.tag && r.tag.material) {
@@ -205,6 +321,69 @@
     } catch (e2) {}
   }
 
+  // Cuerpo remoto (Fase 1): BodyRig npc con camiseta de faccion; el yaw del
+  // snapshot es del container del jugador remoto, y el cuerpo local se monta
+  // con yaw+PI sobre el container (BODY_MOUNT.yawPlayer) -> mismo offset aca.
+  function createRemoteBody(uid, snap, meta, hex, css) {
+    if (typeof createBody !== 'function') return null;
+    var body = null;
+    try {
+      body = createBody({
+        mode: 'npc',
+        bodyTypeId: 'normie',
+        palette: { shirt: hex },
+        showGunStub: false,
+        mountOnCharacter: false
+      });
+    } catch (e) { return null; }
+    if (!body || !body.root) return null;
+    try {
+      if (!blobGeo) blobGeo = new THREE.CircleGeometry(0.42, 20);
+      var blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({
+        color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false
+      }));
+      blob.rotation.x = -Math.PI / 2;
+      blob.position.set(snap.x, Math.max(0.14, snap.y - 0.85), snap.z);
+      blob.renderOrder = 1;
+      body.root.position.set(snap.x, snap.y - 0.8, snap.z);
+      body.root.rotation.y = snap.yaw + Math.PI;
+      scene.add(body.root);
+      scene.add(blob);
+      var tag = makeNameTag(String(meta.n || 'Jugador').slice(0, 16), css);
+      tag.position.set(snap.x, snap.y + 0.95, snap.z);
+      scene.add(tag);
+      body.update(0.016, { moving: false, onGround: true, speedH: 0 });
+      var r = {
+        kind: 'body',
+        body: body,
+        mesh: body.root,
+        blob: blob,
+        tag: tag,
+        css: css,
+        snaps: [snap],
+        name: String(meta.n || 'Jugador').slice(0, 16),
+        faction: meta.f || null,
+        toolState: snap.toolState || 0,
+        ts: Date.now(),
+        phase: 0,
+        speed: 0,
+        lastX: snap.x,
+        lastZ: snap.z,
+        emoteT: 0,
+        bubbleUntil: 0
+      };
+      if (r.toolState >= 1 && body.ensureGunProp) {
+        try { body.ensureGunProp(r.toolState === 2); } catch (eG) {}
+      }
+      state.remotes[uid] = r;
+      ensureAnimLoop();
+      return r;
+    } catch (e2) {
+      try { if (body.dispose) body.dispose(); } catch (e3) {}
+      return null;
+    }
+  }
+
   function createRemote(uid, snap) {
     if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return null;
     var meta = state.pendingMeta[uid] || {};
@@ -212,6 +391,8 @@
     var name = String(meta.n || 'Jugador').slice(0, 16);
     var hex = FACTION_HEX[faction] || 0x888888;
     var css = FACTION_CSS[faction] || '#ffffff';
+    var asBody = createRemoteBody(uid, snap, meta, hex, css);
+    if (asBody) return asBody;
     if (!capsuleGeo) {
       try { capsuleGeo = new THREE.CapsuleGeometry(0.35, 1.0, 4, 8); }
       catch (e) { return null; }
@@ -266,6 +447,7 @@
       z: arr[3] / 10,
       yaw: (yaw16 / 16) * Math.PI * 2,
       poseState: Math.max(0, Math.min(2, Math.floor(arr[5] || 0))),
+      toolState: Math.max(0, Math.min(2, Math.floor(arr[6] || 0))),
       t: Date.now()
     };
   }
@@ -300,7 +482,8 @@
           y: a.y + (b.y - a.y) * f,
           z: a.z + (b.z - a.z) * f,
           yaw: a.yaw + dyaw * f,
-          poseState: b.poseState
+          poseState: b.poseState,
+          toolState: b.toolState || 0
         };
       }
     }
@@ -335,14 +518,42 @@
           if (moving) r.phase += dt * (4 + r.speed * 2.2);
           var bob = moving ?
             Math.abs(Math.sin(r.phase)) * (s.poseState === 2 ? 0.09 : 0.06) : 0;
+          if (r.kind !== 'body' && r.emoteT && (Date.now() - r.emoteT) < 900) bob += 0.12;
           r.mesh.position.set(s.x, s.y + bob, s.z);
           r.mesh.rotation.y = s.yaw;
           r.mesh.rotation.z = moving ? Math.sin(r.phase) * 0.05 : 0;
           r.mesh.scale.y = moving ? 1 - Math.abs(Math.sin(r.phase)) * 0.04 : 1;
+          if (r.kind === 'body' && r.body && r.body.root) {
+            r.body.root.position.set(s.x, s.y - 0.8 + bob, s.z);
+            r.body.root.rotation.y = s.yaw + Math.PI;
+            r.body.root.rotation.z = 0;
+            r.body.root.scale.y = 1;
+            if ((s.toolState || 0) !== r.toolState) {
+              r.toolState = s.toolState || 0;
+              try {
+                if (r.toolState >= 1 && r.body.ensureGunProp) r.body.ensureGunProp(r.toolState === 2);
+                else if (r.body.hideGunProp) r.body.hideGunProp();
+              } catch (eT) {}
+            }
+            try {
+              r.body.update(dt, {
+                moving: moving, onGround: true, speedH: r.speed,
+                sprint: s.poseState === 2
+              });
+            } catch (eU) {}
+          }
+          if (r.bubbleUntil && Date.now() > r.bubbleUntil) {
+            r.bubbleUntil = 0;
+            redrawTag(r, null);
+          }
           if (r.blob) {
             r.blob.position.set(s.x, Math.max(0.14, s.y - 0.85), s.z);
           }
-          r.tag.position.set(s.x, s.y + bob + 1.5, s.z);
+          r.tag.position.set(
+            s.x,
+            (r.kind === 'body' ? s.y - 0.8 : s.y) + bob + (r.kind === 'body' ? 1.78 : 1.5),
+            s.z
+          );
           var visible = true;
           var dist = 0;
           if (p) {
@@ -488,6 +699,14 @@
       else if (speed > 0.4 || dist > PUBLISH_MOVE_M) poseState = 1;
       var yawNorm = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       var yaw16 = Math.floor((yawNorm / (Math.PI * 2)) * 16) % 16;
+      var toolState = 0;
+      try {
+        if (player.currentTool === 'gun') toolState = 2;
+        else if (player.inventory && player.inventory.items &&
+          player.inventory.items.some(function (it) {
+            return it && (it.id === 'pistol' || it.toolType === 'gun');
+          })) toolState = 1;
+      } catch (eTool) {}
       state.seq++;
       state.ownPlayersRef.set([
         state.seq,
@@ -495,7 +714,8 @@
         Math.round(pp.y * 10),
         Math.round(pp.z * 10),
         yaw16,
-        poseState
+        poseState,
+        toolState
       ]);
       var metaNow = myName() + '|' + (myFaction() || '');
       if (metaNow !== state.metaKey && state.ownMetaRef) {
@@ -510,6 +730,8 @@
     Object.keys(state.cellSubs).forEach(unsubscribeCell);
     try { if (state.chatRef) state.chatRef.off(); } catch (e2) {}
     state.chatRef = null;
+    try { if (state.emotesRef) state.emotesRef.off(); } catch (e2) {}
+    state.emotesRef = null;
     Object.keys(state.remotes).forEach(removeRemote);
   }
 
@@ -540,7 +762,7 @@
       state.chatRef.on('child_added', function (snap) {
         var d = snap && snap.val();
         if (!d || typeof d.m !== 'string') return;
-        chatLine(d.n || '?', d.m, d.u === state.uid);
+        chatLine(d.n || '?', d.m, d.u === state.uid, d.u);
       });
     } catch (e) { state.chatRef = null; }
   }
@@ -568,7 +790,7 @@
     return panel;
   }
 
-  function chatLine(name, msg, mine) {
+  function chatLine(name, msg, mine, uid) {
     var box = document.getElementById('quadChatLog');
     if (!box) return;
     var div = document.createElement('div');
@@ -582,6 +804,13 @@
     box.appendChild(div);
     while (box.children.length > 30) box.removeChild(box.firstChild);
     box.scrollTop = box.scrollHeight;
+    if (uid && !mine) {
+      var rB = state.remotes[uid];
+      if (rB) {
+        rB.bubbleUntil = Date.now() + 4000;
+        redrawTag(rB, msg);
+      }
+    }
   }
 
   function toggleChat(force) {
@@ -624,8 +853,204 @@
         m: text,
         t: firebase.database.ServerValue.TIMESTAMP
       };
-      database.ref('quadrantPresence/' + state.qid + '/chat').push(msg);
+      var chatPush = database.ref('quadrantPresence/' + state.qid + '/chat').push(msg);
+      if (chatPush && chatPush.catch) chatPush.catch(function () {});
     } catch (e) {}
+  }
+
+  // —— Emotes entre jugadores cercanos (Fase 2) ——
+  function playEmote(emote) {
+    var e = emote === 'cheer' ? 'cheer' : 'wave';
+    var now = Date.now();
+    if (state.lastEmote && now - state.lastEmote < 2000) return false;
+    state.lastEmote = now;
+    try {
+      if (typeof player !== 'undefined' && player && player.body && player.body.playEmote) {
+        player.body.playEmote(e);
+      }
+    } catch (err) {}
+    if (state.uid && state.qid && !inCoopRoom()) {
+      var database = db();
+      if (database) {
+        try {
+          var emotePush = database.ref('quadrantPresence/' + state.qid + '/emotes').push({
+            u: state.uid, n: myName(), e: e,
+            t: firebase.database.ServerValue.TIMESTAMP
+          });
+          if (emotePush && emotePush.catch) emotePush.catch(function () {});
+        } catch (e2) {}
+      }
+    }
+    return true;
+  }
+
+  function applyRemoteEmote(uid, emote) {
+    var r = state.remotes[uid];
+    if (!r) return;
+    r.emoteT = Date.now();
+    if (r.body && r.body.playEmote) {
+      try { r.body.playEmote(emote === 'cheer' ? 'cheer' : 'wave'); } catch (e) {}
+    }
+  }
+
+  function subscribeEmotes(qid) {
+    var database = db();
+    if (!database) return;
+    try {
+      state.emotesRef = database.ref('quadrantPresence/' + qid + '/emotes').limitToLast(20);
+      state.emotesRef.on('child_added', function (snap) {
+        var d = snap && snap.val();
+        if (!d || !d.u || d.u === state.uid) return;
+        if (d.t && (Date.now() - Number(d.t)) > 15000) return;
+        applyRemoteEmote(d.u, d.e);
+      });
+    } catch (e) { state.emotesRef = null; }
+  }
+
+  // Inspeccionar al jugador mas cercano (<7 m): nombre, faccion y pistola.
+  function inspectNearest() {
+    var best = null;
+    var bd = 7;
+    try {
+      var pp = (typeof player !== 'undefined' && player && player.container) ?
+        player.container.position : null;
+      if (!pp) return null;
+      Object.keys(state.remotes).forEach(function (uid) {
+        var r = state.remotes[uid];
+        if (!r || !r.mesh) return;
+        var dx = r.mesh.position.x - pp.x;
+        var dz = r.mesh.position.z - pp.z;
+        var dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist < bd) { bd = dist; best = { r: r, dist: dist }; }
+      });
+    } catch (e) {}
+    var msg;
+    if (!best) {
+      msg = 'No hay nadie cerca para inspeccionar.';
+    } else {
+      var fl = ({ peronia: 'Peronia', chetoslovakia: 'Chetoslovakia', franjaDegrassa: 'Franja Degrassa' })[best.r.faction] || 'sin facción';
+      var tool = best.r.toolState === 2 ? ' · pistola en mano' :
+        (best.r.toolState === 1 ? ' · pistola enfundada' : '');
+      msg = best.r.name + ' · ' + fl + tool + ' · a ' + best.dist.toFixed(1) + ' m';
+    }
+    try { if (typeof lvToast === 'function') lvToast(msg); } catch (e2) {}
+    return best ? { name: best.r.name, faction: best.r.faction, dist: best.dist } : null;
+  }
+
+  // —— Settings remotos (worldSettings/presence en RTDB; solo admins escriben) ——
+  function subscribePresenceSettings() {
+    if (state.settingsRef) return;
+    var database = db();
+    if (!database) return;
+    try {
+      state.settingsRef = database.ref('worldSettings/presence');
+      state.settingsRef.on('value', function (snap) {
+        var v = snap && snap.val();
+        presenceRemoteCfg = sanitizePresenceCfg(v || {});
+        applyEffectivePresenceCfg();
+        refreshPresencePanel();
+      });
+    } catch (e) { state.settingsRef = null; }
+  }
+
+  // —— Panel de presupuesto de red (F2, ajuste local en vivo) ——
+  var presencePanelOpen = false;
+  function ensurePresencePanel() {
+    var panel = document.getElementById('presenceCfgPanel');
+    if (panel) return panel;
+    panel = document.createElement('div');
+    panel.id = 'presenceCfgPanel';
+    panel.style.cssText = 'position:fixed;right:12px;top:96px;width:300px;max-width:88vw;' +
+      'background:rgba(10,14,18,.92);border:1px solid #3a5a3a;border-radius:6px;padding:10px;' +
+      'color:#dfe8d8;font:12px/1.5 monospace;z-index:9998;display:none;';
+    panel.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+      '<b>Red de presencia</b><span id="pccSource" style="opacity:.75"></span></div>' +
+      '<label style="display:block;margin-bottom:8px;">Perfil ' +
+      '<select id="pccProfile" style="width:100%;background:#0c120c;color:#dfe8d8;border:1px solid #3a5a3a;padding:4px;">' +
+      '<option value="eco">Eco (ahorro)</option>' +
+      '<option value="standard">Estándar</option>' +
+      '<option value="smooth">Suave</option>' +
+      '<option value="custom">Personalizado</option></select></label>' +
+      '<label style="display:block;">Publicación <span id="pccTickVal"></span><br>' +
+      '<input id="pccTick" type="range" min="100" max="1000" step="16" style="width:100%;"></label>' +
+      '<label style="display:block;">Radio de interés <span id="pccInterestVal"></span><br>' +
+      '<input id="pccInterest" type="range" min="16" max="80" step="2" style="width:100%;"></label>' +
+      '<label style="display:block;">Delay de interpolación <span id="pccInterpVal"></span><br>' +
+      '<input id="pccInterp" type="range" min="0" max="400" step="10" style="width:100%;"></label>' +
+      '<label style="display:block;">Heartbeat <span id="pccHbVal"></span><br>' +
+      '<input id="pccHb" type="range" min="3000" max="20000" step="1000" style="width:100%;"></label>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;">' +
+      '<button id="pccReset" type="button" style="background:#14261a;color:#dfe8d8;border:1px solid #3a5a3a;padding:4px 8px;cursor:pointer;">Restablecer local</button>' +
+      '<span id="pccNote" style="opacity:.7"></span></div>' +
+      '<div style="opacity:.65;margin-top:6px;">Ajuste local en vivo. Si hay config remota (admin), manda esa.</div>';
+    document.body.appendChild(panel);
+    function onInput() {
+      setLocalPresenceCfg({
+        profile: 'custom',
+        publishTickMs: Number(document.getElementById('pccTick').value),
+        interestM: Number(document.getElementById('pccInterest').value),
+        interpDelayMs: Number(document.getElementById('pccInterp').value),
+        heartbeatMs: Number(document.getElementById('pccHb').value)
+      });
+      var prof = document.getElementById('pccProfile');
+      if (prof) prof.value = 'custom';
+      refreshPresencePanel();
+    }
+    ['pccTick', 'pccInterest', 'pccInterp', 'pccHb'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', onInput);
+    });
+    var profEl = document.getElementById('pccProfile');
+    if (profEl) {
+      profEl.addEventListener('change', function () {
+        var preset = PRESENCE_PROFILES[profEl.value];
+        if (!preset) return;
+        presenceLocalCfg = Object.assign({}, preset, { profile: profEl.value });
+        saveLocalPresenceCfg();
+        applyEffectivePresenceCfg();
+        refreshPresencePanel();
+      });
+    }
+    var resetEl = document.getElementById('pccReset');
+    if (resetEl) {
+      resetEl.addEventListener('click', function () {
+        resetLocalPresenceCfg();
+        refreshPresencePanel();
+      });
+    }
+    return panel;
+  }
+
+  function refreshPresencePanel() {
+    var panel = document.getElementById('presenceCfgPanel');
+    if (!panel) return;
+    var c = effectivePresenceCfg();
+    function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = String(v); }
+    function setTxt(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+    setVal('pccTick', c.publishTickMs);
+    setVal('pccInterest', c.interestM);
+    setVal('pccInterp', c.interpDelayMs);
+    setVal('pccHb', c.heartbeatMs);
+    setTxt('pccTickVal', (1000 / Math.max(1, c.publishTickMs)).toFixed(1) + ' poses/s máx');
+    setTxt('pccInterestVal', c.interestM + ' m');
+    setTxt('pccInterpVal', c.interpDelayMs + ' ms');
+    setTxt('pccHbVal', (c.heartbeatMs / 1000).toFixed(0) + ' s quieto');
+    var prof = document.getElementById('pccProfile');
+    if (prof) {
+      prof.value = PRESENCE_PROFILES[c.profile] ? c.profile : 'custom';
+    }
+    var remoteOn = Object.keys(sanitizePresenceCfg(presenceRemoteCfg)).length > 0;
+    setTxt('pccSource', remoteOn ? '(remoto activo)' : '');
+    setTxt('pccNote', 'tick ' + c.publishTickMs + ' ms');
+  }
+
+  function togglePresencePanel(force) {
+    var panel = ensurePresencePanel();
+    if (!panel) return;
+    presencePanelOpen = typeof force === 'boolean' ? force : !presencePanelOpen;
+    panel.style.display = presencePanelOpen ? 'block' : 'none';
+    if (presencePanelOpen) refreshPresencePanel();
   }
 
   function tick() {
@@ -642,11 +1067,12 @@
       leaveCurrentQid();
       state.qid = qid;
       subscribeChat(qid);
+      subscribeEmotes(qid);
       if (!state.hinted) {
         state.hinted = true;
         try {
           if (typeof lvToast === 'function') {
-            lvToast('Estás en un sector compartido: T abre el chat del sector.');
+            lvToast('Sector compartido: T chat · H saludo · O cheer · I inspeccionar · F2 red.');
           }
         } catch (e) {}
       }
@@ -667,13 +1093,23 @@
   function boot() {
     if (state.started) return;
     state.started = true;
-    setInterval(tick, 1000);
+    state.tickMs = effectivePresenceCfg().publishTickMs;
+    applyEffectivePresenceCfg();
+    state.tickTimer = setInterval(tick, state.tickMs);
     try {
       document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'F2') {
+          var act = document.activeElement;
+          if (act && act.id === 'quadChatInput') return;
+          ev.preventDefault();
+          togglePresencePanel();
+          return;
+        }
         if (!state.qid) return;
         var active = document.activeElement;
         if (active && active.id === 'quadChatInput') return;
-        if (ev.key !== 't' && ev.key !== 'T') return;
+        var key = String(ev.key || '').toLowerCase();
+        if (key !== 't' && key !== 'h' && key !== 'o' && key !== 'i') return;
         try {
           if (global.LaGrietaDialog && global.LaGrietaDialog.isOpen()) return;
         } catch (e) {}
@@ -681,7 +1117,10 @@
           if (typeof isGamePaused !== 'undefined' && isGamePaused) return;
         } catch (e2) {}
         ev.preventDefault();
-        toggleChat();
+        if (key === 't') toggleChat();
+        else if (key === 'h') playEmote('wave');
+        else if (key === 'o') playEmote('cheer');
+        else inspectNearest();
       }, true);
     } catch (e3) {}
     try {
@@ -690,6 +1129,7 @@
           if (user && user.uid && String(user.uid).indexOf('dev-local-') !== 0) {
             state.uid = user.uid;
             state.name = myName();
+            subscribePresenceSettings();
             tick();
           } else {
             state.uid = null;
@@ -703,15 +1143,32 @@
   global.LaGrietaQuadrantPresence = {
     boot: boot,
     toggleChat: toggleChat,
+    playEmote: playEmote,
+    inspectNearest: inspectNearest,
     getState: function () {
       return {
         uid: state.uid,
         qid: state.qid,
         cell: state.cell,
         remotes: Object.keys(state.remotes).length,
-        panelOpen: state.panelOpen
+        panelOpen: state.panelOpen,
+        tickMs: state.tickMs || 0,
+        cfg: effectivePresenceCfg(),
+        remoteCfg: Object.assign({}, presenceRemoteCfg)
       };
-    }
+    },
+    getConfig: function () { return effectivePresenceCfg(); },
+    setLocalConfig: function (patchObj) {
+      var c = setLocalPresenceCfg(patchObj);
+      refreshPresencePanel();
+      return c;
+    },
+    resetLocalConfig: function () {
+      var c = resetLocalPresenceCfg();
+      refreshPresencePanel();
+      return c;
+    },
+    toggleConfigPanel: function (force) { togglePresencePanel(force); }
   };
 
   boot();

@@ -183,6 +183,33 @@
       colorToken: ['res-stone', 'metal-prop', 'faction-yellow-world', 'claim-amber'],
       aliases: ['teleporter_franja']
     },
+    'urban:sanctuary_peronia': {
+      id: 'urban:sanctuary_peronia',
+      nameES: 'Santuario de Efita',
+      class: 'prop-base',
+      glyph: '🕯️',
+      glyphFuture: null,
+      colorToken: ['accent-red', 'paper-cream', 'claim-amber', 'paper-sign'],
+      aliases: ['sanctuary_peronia']
+    },
+    'urban:sanctuary_chetos': {
+      id: 'urban:sanctuary_chetos',
+      nameES: 'Santuario de Jebús',
+      class: 'prop-base',
+      glyph: '✨',
+      glyphFuture: null,
+      colorToken: ['paper-white', 'faction-blue-world', 'struct-neutral', 'metal-prop'],
+      aliases: ['sanctuary_chetos']
+    },
+    'urban:sanctuary_franja': {
+      id: 'urban:sanctuary_franja',
+      nameES: 'Santuario del Guachito',
+      class: 'prop-base',
+      glyph: '🎀',
+      glyphFuture: null,
+      colorToken: ['accent-red', 'faction-yellow-world', 'faction-blue-world', 'wood-prop'],
+      aliases: ['sanctuary_franja']
+    },
     'enemy:spawn': { id: 'enemy:spawn', nameES: 'Spawn enemigo', class: 'ui-meta', glyph: '👾', glyphFuture: null, colorToken: 'zone-spawn' },
     'erase:erase': { id: 'erase:erase', nameES: 'Sacar', class: 'ui-meta', glyph: '❌', glyphFuture: null, colorToken: 'zone-damage' },
 

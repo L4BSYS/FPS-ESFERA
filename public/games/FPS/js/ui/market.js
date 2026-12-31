@@ -87,6 +87,39 @@
     }
   };
 
+  // —— Pandora mueve los precios regionales ——
+  // La facción que predomina en la Feria de Pandora vende más caro (+0,5%
+  // por tile, tope +50%) y compra con descuento (tope -20%) en todos los
+  // mercados regionales de su moneda.
+  var PANDORA_FACTIONS = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
+  function pandoraInfluence() {
+    var counts = (typeof window !== 'undefined' && window.__lagrietaPlaceTiles &&
+      window.__lagrietaPlaceTiles.pandora) || {};
+    var leader = null;
+    var lead = 0;
+    var second = 0;
+    PANDORA_FACTIONS.forEach(function (f) {
+      var c = counts[f] || 0;
+      if (c > lead) { second = lead; lead = c; leader = f; }
+      else if (c > second) { second = c; }
+    });
+    return { counts: counts, leader: lead > 0 ? leader : null, leadTiles: lead, secondTiles: second };
+  }
+  function pandoraSellMult(marketKey) {
+    var inf = pandoraInfluence();
+    if (inf.leader !== marketKey) return 1;
+    return 1 + Math.min(0.5, (inf.leadTiles / 16) * 0.5);
+  }
+  function pandoraBuyMult(marketKey) {
+    var inf = pandoraInfluence();
+    if (inf.leader !== marketKey) return 1;
+    return 1 - Math.min(0.2, (inf.leadTiles / 16) * 0.2);
+  }
+  function effectiveSellPrice(def, key, rk) {
+    var base = def && def.sellPrices ? def.sellPrices[rk] : 0;
+    return base ? Math.max(1, Math.round(base * pandoraSellMult(key))) : 0;
+  }
+
   global.marketOpen = false;
   var currentMarketFaction = null;
   var marketSelected = null;
@@ -247,7 +280,7 @@
     var prog = marketLevelInfo(def, inv, key);
     var unlockLevel = offer && offer.unlockLevel ? offer.unlockLevel : 1;
     var lockedLevel = unlockLevel > prog.level;
-    var price = offer ? offer.price : 0;
+    var price = offer ? Math.max(1, Math.round(offer.price * pandoraBuyMult(key))) : 0;
     var currency = inv.getCurrency(key);
     var canAfford = currency >= price;
     var owned = false;
@@ -397,7 +430,7 @@
     var def = key ? MARKET_DEFS[key] : null;
     var inv = playerInv();
     if (!def || !inv) return fail('Mercado no disponible');
-    var price = def.sellPrices ? def.sellPrices[resourceKey] : 0;
+    var price = effectiveSellPrice(def, key, resourceKey);
     var rn = (typeof INV_RESOURCE_NAMES !== 'undefined' && INV_RESOURCE_NAMES[resourceKey]) ||
       (typeof RESOURCE_ES !== 'undefined' && RESOURCE_ES[resourceKey]) || resourceKey;
     if (!price) return fail('El mercado no compra ' + rn);
@@ -472,7 +505,7 @@
     var extra = '';
     if (item && item.type === 'resource') {
       var rk = item.resourceKey || item.id;
-      var price = def.sellPrices ? def.sellPrices[rk] : 0;
+      var price = effectiveSellPrice(def, key, rk);
       if (price) extra = ' · el mercado paga ' + curGlyph(key) + price;
     }
     return makeItemSlot(item, {
@@ -573,7 +606,7 @@
     var text = (typeof invItemDesc === 'function' ? invItemDesc(item, inv) : (item.desc || ''));
     if (item.type === 'resource') {
       var rk = item.resourceKey || item.id;
-      var price = def.sellPrices ? def.sellPrices[rk] : 0;
+      var price = effectiveSellPrice(def, key, rk);
       var rn = (typeof INV_RESOURCE_NAMES !== 'undefined' && INV_RESOURCE_NAMES[rk]) ||
         (typeof RESOURCE_ES !== 'undefined' && RESOURCE_ES[rk]) || rk;
       if (price) {
@@ -591,7 +624,7 @@
 
     if (item.type === 'resource') {
       var rk2 = item.resourceKey || item.id;
-      var price2 = def.sellPrices ? def.sellPrices[rk2] : 0;
+      var price2 = effectiveSellPrice(def, key, rk2);
       if (price2) {
         var have2 = inv.countResource(rk2);
         var totalAll = have2 * price2;
@@ -688,11 +721,18 @@
     var rates = document.createElement('div');
     rates.className = 'rg-hint rg-market-rates';
     var rateParts = ['wood', 'stone', 'metal'].map(function (rk) {
-      var p = def.sellPrices ? def.sellPrices[rk] : 0;
+      var p = effectiveSellPrice(def, key, rk);
       if (!p) return '';
       return identityGlyph(rk, rk) + ' ' + p;
     }).filter(Boolean);
     rates.textContent = 'Te compra recursos: ' + rateParts.join(' · ') + ' por unidad.';
+    var pInf = pandoraInfluence();
+    if (pInf.leader) {
+      rates.textContent += ' Pandora: manda ' + pInf.leader + ' (' + pInf.leadTiles + ' tiles)' +
+        (pInf.leader === key
+          ? ' · vendés a +' + Math.round((pandoraSellMult(key) - 1) * 100) + '% y comprás con descuento.'
+          : ' · sin bono en este puesto.');
+    }
     left.appendChild(rates);
     var offersGrid = document.createElement('div');
     offersGrid.className = 'rg-item-grid rg-market-offers';
@@ -867,7 +907,20 @@
       maxed: prog.maxed,
       trades: prog.trades,
       resources: resources,
-      sellPrices: Object.assign({}, def.sellPrices || {}),
+      sellPrices: {
+        wood: effectiveSellPrice(def, key, 'wood'),
+        stone: effectiveSellPrice(def, key, 'stone'),
+        metal: effectiveSellPrice(def, key, 'metal')
+      },
+      pandora: (function () {
+        var inf = pandoraInfluence();
+        return {
+          leader: inf.leader,
+          leadTiles: inf.leadTiles,
+          sellMult: pandoraSellMult(key),
+          buyMult: pandoraBuyMult(key)
+        };
+      })(),
       bagUsed: inv.usedBagSlots,
       bagCapacity: inv.capacity
     };

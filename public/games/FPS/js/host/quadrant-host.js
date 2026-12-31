@@ -1211,6 +1211,38 @@
     return counts;
   }
 
+  // Conteo de tiles por facción en Lujania y Pandora: alimenta el aura del
+  // santuario de capital y la cotización de los mercados regionales.
+  function refreshPlaceInfluenceCounts() {
+    try {
+      if (!window.__lagrietaPlaceTiles) window.__lagrietaPlaceTiles = {};
+      var wm = window.LaGrietaWorldMap;
+      if (!wm || !territory || !territory.load) return;
+      ['lujania', 'pandora'].forEach(function (pid) {
+        var pl = null;
+        (wm.clonePlaces() || []).forEach(function (p) { if (p.id === pid) pl = p; });
+        var qid = pl && placeQuadrantIdOf(pl);
+        if (!qid) return;
+        function applyCounts(ctrl) {
+          var counts = {};
+          var tiles = ctrl && ctrl.tiles;
+          if (tiles) {
+            for (var i = 0; i < tiles.length; i++) {
+              var f = tiles[i] && tiles[i].f;
+              if (f) counts[f] = (counts[f] || 0) + 1;
+            }
+          }
+          window.__lagrietaPlaceTiles[pid] = counts;
+        }
+        if (qid === state.quadrantId && state.control) {
+          applyCounts(state.control);
+          return;
+        }
+        Promise.resolve(territory.load(qid)).then(applyCounts).catch(function () {});
+      });
+    } catch (e) {}
+  }
+
   function placeCanonicalServices(pl, mx, mz) {
     var D = (typeof LaGrietaDialog !== 'undefined') ? LaGrietaDialog : null;
     var wm = window.LaGrietaWorldMap;
@@ -2550,10 +2582,17 @@
     if (state.mode !== 'defend' || state.defendScheduled) return;
     if (state.captured || state.reported) return;
     state.defendScheduled = true;
+    // Si el servidor ya nos frenó por cooldown (5 min), no disparar el POST
+    // hasta que venza: evita el 429 y reprograma solo.
+    var waitMs = DEFEND_HOLD_MS;
+    try {
+      var until = Number(localStorage.getItem('lagrieta_defendCooldownUntil')) || 0;
+      if (until > Date.now()) waitMs = Math.max(waitMs, until - Date.now());
+    } catch (e) {}
     setTimeout(function () {
       if (state.mode !== 'defend' || state.captured || state.reported) return;
       reportDefend();
-    }, DEFEND_HOLD_MS);
+    }, waitMs);
   }
 
   function reportDefend() {
@@ -2582,6 +2621,9 @@
         state.anchor.hp = Math.min(state.anchor.maxHp, state.anchor.hp + heal);
         try { if (typeof updateFactionAnchorBar === 'function') updateFactionAnchorBar(state.anchor); } catch (e) {}
       }
+      try {
+        localStorage.setItem('lagrieta_defendCooldownUntil', String(Date.now() + 300000));
+      } catch (e) {}
       toast('Defensa registrada: el tile gana ' + (result.gained || 120) + ' pts.');
       renderInfo();
     }).catch(function () {
@@ -3487,6 +3529,7 @@
     } catch (e) {}
     // Teletransportadores de misión definidos por admin en lugares canónicos.
     try { placeMissionTeleporters(); } catch (eMissionPlace) {}
+    try { refreshPlaceInfluenceCounts(); } catch (ePlaceTiles) {}
     // Monumento del lugar canónico (archivo JS asociado en world/places/).
     try {
       if (typeof LaGrietaPlaceMonuments !== 'undefined' &&
