@@ -754,11 +754,51 @@
     state.lastPub = { x: 0, y: 0, z: 0, yaw: 0, ts: 0 };
   }
 
+  // Limpieza de canales con push (chat/emotes): las poses se sobreescriben
+  // en la misma clave y se borran al salir, pero push acumula para siempre.
+  // Cada cliente purga lo de mas de 1 hora al suscribirse y cada minuto; las
+  // reglas solo permiten borrar mensajes con t < now - 1h.
+  function pruneChannel(qid, channel) {
+    var database = db();
+    if (!database || !qid) return;
+    try {
+      var ref = database.ref('quadrantPresence/' + qid + '/' + channel);
+      ref.orderByChild('t').limitToFirst(50).once('value', function (snap) {
+        var cutoff = Date.now() - 3600000;
+        var updates = {};
+        var n = 0;
+        if (snap) {
+          snap.forEach(function (child) {
+            var d = child && child.val();
+            var t = d ? Number(d.t) : 0;
+            if (t && t < cutoff) {
+              updates[child.key] = null;
+              n++;
+            }
+          });
+        }
+        if (n) {
+          var pr = ref.update(updates);
+          if (pr && pr.catch) pr.catch(function () {});
+        }
+      }, function () {});
+    } catch (e) {}
+  }
+  function pruneOldChannelMessages() {
+    if (!state.qid || !state.uid) return;
+    var now = Date.now();
+    if (state.lastPrune && now - state.lastPrune < 60000) return;
+    state.lastPrune = now;
+    pruneChannel(state.qid, 'chat');
+    pruneChannel(state.qid, 'emotes');
+  }
+
   function subscribeChat(qid) {
     var database = db();
     if (!database) return;
     try {
       state.chatRef = database.ref('quadrantPresence/' + qid + '/chat').limitToLast(30);
+      pruneChannel(qid, 'chat');
       state.chatRef.on('child_added', function (snap) {
         var d = snap && snap.val();
         if (!d || typeof d.m !== 'string') return;
@@ -898,6 +938,7 @@
     if (!database) return;
     try {
       state.emotesRef = database.ref('quadrantPresence/' + qid + '/emotes').limitToLast(20);
+      pruneChannel(qid, 'emotes');
       state.emotesRef.on('child_added', function (snap) {
         var d = snap && snap.val();
         if (!d || !d.u || d.u === state.uid) return;
@@ -1083,6 +1124,7 @@
       if (myCell !== state.cell) joinCell(myCell);
     }
     publishPose(false);
+    pruneOldChannelMessages();
     var now = Date.now();
     Object.keys(state.remotes).forEach(function (uid) {
       var r = state.remotes[uid];

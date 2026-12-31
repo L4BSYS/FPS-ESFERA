@@ -1886,6 +1886,45 @@ function onlineUpdate(delta) {
     }
   }
 }
+// Limpieza de salas muertas: la salida normal ya borra la sala, pero un
+// host que cierra el navegador la deja huérfana. Al loguearse, cada cliente
+// purga (máx. 1 vez por sesión): ended hace >1h, lobby abandonada hace
+// >24h, o en juego con hostSeen de hace >6h. Las reglas solo permiten
+// borrar salas en esos mismos estados.
+var _onlinePrunedAt = 0;
+async function onlinePruneStaleRooms() {
+  const user = onlineUser();
+  const db = onlineDb();
+  if (!user || !db) return 0;
+  const now = Date.now();
+  if (_onlinePrunedAt && now - _onlinePrunedAt < 600000) return 0;
+  _onlinePrunedAt = now;
+  let removed = 0;
+  try {
+    const snap = await db.ref('rooms')
+      .orderByChild('meta/updatedAt').limitToFirst(50).once('value');
+    const updates = {};
+    snap.forEach(function (child) {
+      const roomId = child.key;
+      if (!roomId || roomId === ONLINE.roomId) return;
+      const val = child.val() || {};
+      const meta = val.meta || {};
+      const status = meta.status;
+      const upd = Number(meta.updatedAt) || 0;
+      const hostSeen = Number(meta.hostSeen) || 0;
+      const endedOld = status === 'ended' && upd && (now - upd) > 3600000;
+      const abandoned = status && status !== 'playing' && upd && (now - upd) > 86400000;
+      const stalePlaying = status === 'playing' && hostSeen && (now - hostSeen) > 21600000;
+      if (endedOld || abandoned || stalePlaying) {
+        updates[roomId] = null;
+        removed++;
+      }
+    });
+    if (removed) await db.ref('rooms').update(updates);
+  } catch (e) {}
+  return removed;
+}
+
 function onlineOnAuth(user) {
   if (!user) {
     if (ONLINE.roomId) onlineDetach();
@@ -1894,6 +1933,7 @@ function onlineOnAuth(user) {
     return;
   }
   onlineRefreshUI();
+  try { onlinePruneStaleRooms().catch(function () {}); } catch (e) {}
   if (ONLINE.inviteCode && !ONLINE.roomId && !ONLINE.busy) {
     const code = ONLINE.inviteCode;
     ONLINE.inviteCode = null;
