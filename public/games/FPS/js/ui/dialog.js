@@ -1145,6 +1145,112 @@
         } catch (eWithdraw) {}
         return;
       }
+      if (action === 'houseWithdrawAll') {
+        try {
+          var ancWA = houseAnchorForDialog();
+          if (!ancWA || !player || !player.inventory) {
+            if (typeof lvToast === 'function') lvToast('No hay casa cerca');
+          } else if (!houseAnchorOwnedByPlayer(ancWA)) {
+            if (typeof lvToast === 'function') lvToast('Esa casa es de otra facción');
+          } else {
+            var partsW = [];
+            var movedAll = 0;
+            ['wood', 'stone', 'metal'].forEach(function (rt) {
+              var wantW = Math.max(0,
+                Math.floor(Number(ancWA.stock && ancWA.stock[rt]) || 0));
+              if (!wantW) return;
+              ancWA.stock[rt] = 0;
+              var addedOne = 0;
+              try {
+                addedOne = player.inventory.addResource(rt, wantW) || 0;
+              } catch (eAddW) { addedOne = 0; }
+              if (addedOne < wantW) ancWA.stock[rt] = wantW - addedOne;
+              if (addedOne > 0) {
+                movedAll += addedOne;
+                partsW.push('+' + addedOne + ' ' + rt);
+              }
+            });
+            if (movedAll > 0) {
+              try {
+                if (typeof hivePersistStockSnapshot === 'function') {
+                  hivePersistStockSnapshot();
+                }
+              } catch (ePW1) {}
+              try {
+                if (typeof refreshAnchorCrateVisual === 'function') {
+                  refreshAnchorCrateVisual(ancWA);
+                }
+              } catch (ePW2) {}
+              try {
+                if (typeof updateResourceHUD === 'function') {
+                  updateResourceHUD();
+                }
+              } catch (ePW3) {}
+              if (typeof lvToast === 'function') {
+                lvToast('Retiraste de la casa: ' + partsW.join(' · '));
+              }
+            } else if (typeof lvToast === 'function') {
+              lvToast('Sin stock: los tuyos todavía no juntaron');
+            }
+          }
+        } catch (eWithdrawAll) {}
+        return;
+      }
+      if (action === 'houseDepositAll') {
+        try {
+          var ancD = houseAnchorForDialog();
+          if (!ancD || !player || !player.inventory) {
+            if (typeof lvToast === 'function') lvToast('No hay casa cerca');
+          } else if (!houseAnchorOwnedByPlayer(ancD)) {
+            if (typeof lvToast === 'function') lvToast('Esa casa es de otra facción');
+          } else {
+            var invD = player.inventory;
+            var partsD = [];
+            ancD.stock = ancD.stock || { wood: 0, stone: 0, metal: 0 };
+            ['wood', 'stone', 'metal'].forEach(function (rt) {
+              var amt = 0;
+              try {
+                amt = invD.countResource ?
+                  Math.max(0, Math.floor(Number(invD.countResource(rt)) || 0)) : 0;
+              } catch (eCnt) { amt = 0; }
+              if (!amt) return;
+              var movedD = 0;
+              try {
+                movedD = invD.removeResource ?
+                  (invD.removeResource(rt, amt) || 0) : 0;
+              } catch (eRem) { movedD = 0; }
+              if (movedD > 0) {
+                ancD.stock[rt] =
+                  Math.max(0, Math.floor(Number(ancD.stock[rt]) || 0)) + movedD;
+                partsD.push('+' + movedD + ' ' + rt);
+              }
+            });
+            if (partsD.length) {
+              try {
+                if (typeof hivePersistStockSnapshot === 'function') {
+                  hivePersistStockSnapshot();
+                }
+              } catch (ePD1) {}
+              try {
+                if (typeof refreshAnchorCrateVisual === 'function') {
+                  refreshAnchorCrateVisual(ancD);
+                }
+              } catch (ePD2) {}
+              try {
+                if (typeof updateResourceHUD === 'function') {
+                  updateResourceHUD();
+                }
+              } catch (ePD3) {}
+              if (typeof lvToast === 'function') {
+                lvToast('Depositaste en la casa: ' + partsD.join(' · '));
+              }
+            } else if (typeof lvToast === 'function') {
+              lvToast('Tu mochila no trae madera, piedra ni metal');
+            }
+          }
+        } catch (eDepositAll) {}
+        return;
+      }
       if (action === 'openWallet' || action === 'openDni') {
         if (typeof LaGrietaWallet !== 'undefined') {
           if (LaGrietaWallet.open) LaGrietaWallet.open();
@@ -3195,6 +3301,47 @@
     return ref;
   }
 
+  function houseAnchorForDialog() {
+    try {
+      if (typeof player === 'undefined' || !player || !player.container) return null;
+      if (typeof factionAnchors === 'undefined' || !factionAnchors) return null;
+      var px = player.container.position.x;
+      var pz = player.container.position.z;
+      var best = null;
+      var bd = 7;
+      for (var i = 0; i < factionAnchors.length; i++) {
+        var a = factionAnchors[i];
+        if (!a || !a.alive || !a.pos) continue;
+        var d = Math.hypot(a.pos.x - px, a.pos.z - pz);
+        if (d < bd) { bd = d; best = a; }
+      }
+      return best;
+    } catch (eHouseFind) { return null; }
+  }
+
+  function houseStockOf(anc) {
+    var s = (anc && anc.stock) || {};
+    return {
+      wood: Math.max(0, Math.floor(Number(s.wood) || 0)),
+      stone: Math.max(0, Math.floor(Number(s.stone) || 0)),
+      metal: Math.max(0, Math.floor(Number(s.metal) || 0))
+    };
+  }
+
+  function houseAnchorOwnedByPlayer(anc) {
+    if (!anc) return false;
+    try {
+      var bandToKey = {
+        red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa'
+      };
+      var aKey = bandToKey[String(anc.faction || '').toLowerCase()] || anc.faction;
+      var pBand = (typeof player !== 'undefined' && player) ?
+        (player.faction || null) : null;
+      var pKey = bandToKey[String(pBand || '').toLowerCase()] || pBand;
+      return !(pKey && aKey && pKey !== aKey);
+    } catch (eHouseOwn) { return false; }
+  }
+
   // Mocks sueltos (dev); en capital los reemplaza placeCapitalHub.
   function registerSamples() {
     register('house_visit', {
@@ -3203,26 +3350,107 @@
       face: ['Casa', 'Timbre', 'E · visitar'],
       start: 'door',
       steps: {
-        door: {
-          message: [
-            'Los tuyos cosechan el sector reclamado y acopian acá.',
-            'Lo reclamado no se renueva: ese stock es el botín de la facción.'
-          ],
-          options: [
-            { header: true, label: '── Colmena ──' },
-            { label: '⛏️ Enviar a trabajar', next: null, action: 'housePosture:work' },
-            { label: '📦 Llamar a todos a la caja', next: null, action: 'housePosture:recall' },
-            { label: '🛡️ Defensa: guardia y patrulla', next: null, action: 'housePosture:defend' },
-            { label: '⚔️ Ataque al rival cercano', next: null, action: 'housePosture:attack' },
-            { label: '🕊️ Amistoso: no pelear', next: null, action: 'housePosture:friendly' },
-            { label: '😴 Descanso en la casa', next: null, action: 'housePosture:rest' },
-            { header: true, label: '── Recursos de la casa ──' },
-            { label: '🪵 Retirar madera acopiada', next: null, action: 'houseWithdraw:wood' },
-            { label: '🪨 Retirar piedra acopiada', next: null, action: 'houseWithdraw:stone' },
-            { label: '🔩 Retirar metal acopiado', next: null, action: 'houseWithdraw:metal' },
-            { label: '[tocar de nuevo]', next: 'door', feedback: { toast: 'Nadie de la casa' } },
-            { label: '[irse]', next: null }
-          ]
+        door: function () {
+          var anc = houseAnchorForDialog();
+          var st = houseStockOf(anc);
+          var mine = { wood: 0, stone: 0, metal: 0 };
+          try {
+            var invH = (typeof getPlayerInv === 'function') ?
+              getPlayerInv() : null;
+            if (invH && invH.countResource) {
+              mine.wood = Math.max(0,
+                Math.floor(Number(invH.countResource('wood')) || 0));
+              mine.stone = Math.max(0,
+                Math.floor(Number(invH.countResource('stone')) || 0));
+              mine.metal = Math.max(0,
+                Math.floor(Number(invH.countResource('metal')) || 0));
+            }
+          } catch (eMine) {}
+          var opts = [];
+          if (anc) {
+            opts.push({ header: true, label: '── Acopio de la casa ──' });
+            opts.push({
+              label: '📦 Retirar todo (🪵 ' + st.wood + ' · 🪨 ' + st.stone +
+                ' · 🔩 ' + st.metal + ')',
+              next: null, action: 'houseWithdrawAll'
+            });
+            opts.push({
+              label: '🪵 Madera (' + st.wood + ')',
+              next: null, action: 'houseWithdraw:wood'
+            });
+            opts.push({
+              label: '🪨 Piedra (' + st.stone + ')',
+              next: null, action: 'houseWithdraw:stone'
+            });
+            opts.push({
+              label: '🔩 Metal (' + st.metal + ')',
+              next: null, action: 'houseWithdraw:metal'
+            });
+            opts.push({ header: true, label: '── Tu mochila ──' });
+            opts.push({
+              label: '🎒 Depositar todo (🪵 ' + mine.wood + ' · 🪨 ' +
+                mine.stone + ' · 🔩 ' + mine.metal + ')',
+              next: null, action: 'houseDepositAll'
+            });
+          } else {
+            opts.push({ label: 'Sin casa cerca', next: null });
+          }
+          opts.push({ header: true, label: '── Colmena ──' });
+          opts.push({
+            label: '⛏️ Órdenes a la colmena',
+            next: 'postures'
+          });
+          opts.push({ label: '[irse]', next: null });
+          return {
+            message: [
+              'La casa guarda lo que cosechan los tuyos.',
+              'Retirá acopio a tu mochila o depositá lo que traés.'
+            ],
+            options: opts
+          };
+        },
+        postures: function () {
+          var anc = houseAnchorForDialog();
+          var cur = '';
+          try {
+            if (anc && typeof getFactionBrain === 'function') {
+              var br = getFactionBrain(anc.faction);
+              cur = br && br.posture ? String(br.posture) : '';
+            }
+          } catch (eCur) {}
+          function plab(icon, txt, key) {
+            return (cur === key ? '● ' : '○ ') + icon + ' ' + txt;
+          }
+          return {
+            message: ['Orden actual: ' + (cur || '—') + '.'],
+            options: [
+              {
+                label: plab('⛏️', 'Trabajar: cosechar y acopiar', 'work'),
+                next: null, action: 'housePosture:work'
+              },
+              {
+                label: plab('📦', 'Llamar a todos a la caja', 'recall'),
+                next: null, action: 'housePosture:recall'
+              },
+              {
+                label: plab('🛡️', 'Defensa: guardia y patrulla', 'defend'),
+                next: null, action: 'housePosture:defend'
+              },
+              {
+                label: plab('⚔️', 'Ataque al rival cercano', 'attack'),
+                next: null, action: 'housePosture:attack'
+              },
+              {
+                label: plab('🕊️', 'Amistoso: no pelear', 'friendly'),
+                next: null, action: 'housePosture:friendly'
+              },
+              {
+                label: plab('😴', 'Descanso en la casa', 'rest'),
+                next: null, action: 'housePosture:rest'
+              },
+              { label: '← Volver a la casa', next: 'door' }
+            ]
+          };
         }
       }
     });

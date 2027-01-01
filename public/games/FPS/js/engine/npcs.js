@@ -2485,11 +2485,32 @@
     detachNpcWorkTool(npc);
   }
 
+  // Radio de busqueda de cosecha: el predominio de tu faccion en el
+  // Kiosco de Figuritas amplia el area donde los obreros encuentran
+  // recursos (x1 a x2 con 16 tiles), como el aura de Lujania.
+  function workSeekDistFor(npc) {
+    var base = WORK_SEEK_DIST;
+    try {
+      var counts = (typeof window !== 'undefined' &&
+        window.__lagrietaPlaceTiles) ?
+        window.__lagrietaPlaceTiles.figuritas : null;
+      if (!counts || !npc || !npc.faction) return base;
+      var bandMap = {
+        red: 'peronia', blue: 'chetoslovakia', yellow: 'franjaDegrassa'
+      };
+      var key = bandMap[String(npc.faction).toLowerCase()] || npc.faction;
+      var tiles = Math.max(0, Math.floor(Number(counts[key]) || 0));
+      return base * (1 + tiles / 16);
+    } catch (eSeekFig) {
+      return base;
+    }
+  }
+
   /** Nearest harvestable resource node within maxDist (xz). */
   function findNpcWorkTarget(npc, maxDist) {
     if (!npc || !npc.container) return null;
     if (typeof resourceNodes === 'undefined' || !resourceNodes || !resourceNodes.length) return null;
-    var maxD = maxDist != null ? maxDist : WORK_SEEK_DIST;
+    var maxD = maxDist != null ? maxDist : workSeekDistFor(npc);
     var nx = npc.container.position.x;
     var nz = npc.container.position.z;
     var best = null;
@@ -2619,7 +2640,8 @@
     if (!npc || !npc.body) return false;
     if (npc.state === 'dead' || npc.health <= 0) return false;
     if (presenceCombatBusy(npc)) return false;
-    var node = target || findNpcWorkTarget(npc, WORK_SEEK_DIST);
+    var seekDist = workSeekDistFor(npc);
+    var node = target || findNpcWorkTarget(npc, seekDist);
     if (!node || !node.position) return false;
     if (typeof node.position.x !== 'number' || typeof node.position.z !== 'number') return false;
     try {
@@ -2634,7 +2656,8 @@
       swingsLeft: node.isStall ? (1 + Math.floor(Math.random() * 2)) : 5,
       didUse: false,
       swingCd: 0,
-      timeout: node.isStall ? 8 : 18
+      timeout: node.isStall ? 8 :
+        18 + Math.max(0, seekDist - WORK_SEEK_DIST) * 1.2
     };
     return true;
   }

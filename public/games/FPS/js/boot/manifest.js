@@ -6,9 +6,9 @@
   var V = {
     config: 6, identity: 21, floors: 6, look: 9, lookCatalog: 3, lookGov: 2, lookUrban: 1, lookUrbanHouses: 2, lookUrbanInfo: 1, lookUrbanTeleporter: 1, icons: 4,
     systems: 51, worlddata: 16, vfx: 3, bodyRig: 19, melee: 9,
-    characterBase: 7, player: 7, npcs: 22,
+    characterBase: 7, player: 7, npcs: 23,
     inventory: 24, entities: 29, build: 46, containers: 17, zones: 11, tech: 17,
-    menu: 26, wallet: 4, dialog: 60, controls: 25, loop: 37, audio: 12,
+    menu: 26, wallet: 4, dialog: 61, controls: 25, loop: 37, audio: 12,
     serialize: 7, ui: 32, marketUi: 5, hud: 5, ambience: 8, levels: 55, cloudSave: 5, boot: 12,
     gov: 31, market: 5, teleporter: 1, sanctuary: 2, house: 9, office: 9, infoBooth: 10, lore: 9, territory: 40,
     leaderPortraits: 1, tutorPortraits: 1, plazaPortraits: 1,
@@ -19,7 +19,7 @@
     aiCoreActuators: 1, aiCoreTasks: 1, aiCoreLod: 1, aiCoreGroup: 1, aiCoreAgent: 2,
     aiCoreHeuristic: 1, aiCoreHiveOrders: 1, aiCoreHiveGroup: 1, aiCoreNeural: 1,
     aiFaunaActions: 1, aiFaunaProfile: 3, aiNpcActions: 28, aiNpcLabProfile: 6, aiNpcHostileProfile: 6, aiNpcHiveProfile: 7, aiNpcCivilianProfile: 13,
-    places: 3, territoryClient: 7, tiles: 12, host: 92, authoring: 3, quadrantPresence: 7, capitalDressing: 1
+    places: 3, territoryClient: 8, tiles: 12, host: 93, authoring: 3, quadrantPresence: 7, capitalDressing: 1
   };
 
   function q(path, v) { return path + '?v=' + v; }

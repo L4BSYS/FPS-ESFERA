@@ -540,6 +540,7 @@
             quadrantId: id,
             type: opts.type === 'defend_anchor' ? 'defend_anchor' : 'capture_anchor'
         };
+        if (opts.via) payload.via = String(opts.via) === 'anchor' ? 'anchor' : 'channel';
         var tile = normalizeTile(opts.tile);
         if (tile != null) payload.tile = tile;
         return call(payload).then(function (result) {

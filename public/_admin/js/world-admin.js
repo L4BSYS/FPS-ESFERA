@@ -679,6 +679,12 @@
         'cantidad, desempatan los puntos acumulados. Los tiles fuera del ' +
         'perímetro (mar) no cuentan ni se pueden reclamar.') +
 
+      p('<strong>Último cuadrante protegido:</strong> si una facción ' +
+        'tiene más de un sector, se le van reclamando uno por uno como ' +
+        'siempre. Pero cuando le queda <strong>un solo cuadrante</strong>, ' +
+        'el canal de reclamo de tiles queda bloqueado ahí: para ' +
+        'reclamarlo hay que <strong>destruir la base</strong> (el ancla ' +
+        'de ese sector). Lo valida el servidor en cada reclamo.') +
       h2('Puntos por tile (p) — fortificación, no presencia pasiva') +
       p('Cada tile tiene un campo <code>p</code> que sube solo por ' +
         'acciones reportadas y validadas por el servidor, no por estar ' +
@@ -734,6 +740,29 @@
         'barato en los mercados regionales de su moneda: ' +
         'venta ×(1 + min(0,5; L/16 × 0,5)), compra ×(1 − min(0,2; ' +
         'L/16 × 0,2)).') +
+      p('<strong>Kiosco de Figuritas (el lugar industrial):</strong> ' +
+        'con T tiles de tu facción en ese cuadrante, tus obreros ' +
+        'buscan recursos hasta <strong>(1 + T/16)×</strong> más lejos ' +
+        'en su propio cuadrante (base 10 m, máx. 20 m con 16 tiles), ' +
+        'como el aura de Lujania pero aplicada a la cosecha. Solo ' +
+        'beneficia a los obreros de tu facción.') +
+
+      h2('Cosecha de las casas (la colmena)') +
+      p('Cada casa territorial tiene una colmena de obreros. Con la ' +
+        'orden <strong>Trabajar</strong>, los obreros buscan el nodo de ' +
+        'recurso más cercano dentro de su radio (10 m base, ampliado ' +
+        'por Figuritas), lo cosechan con herramientas, cargan hasta ' +
+        '<strong>10 unidades por viaje</strong> y al volver a la caja ' +
+        '(radio de depósito de 5 m) lo depositan en el <strong>stock ' +
+        'de la casa</strong>. El stock es por casa (cuadrante + facción) ' +
+        'y persiste entre sesiones; lo cosechado sale del mismo pool ' +
+        'de nodos que el del jugador.') +
+      p('Desde la casa (E) administras ese stock: retirar todo o por ' +
+        'recurso a tu mochila, y depositar tu propia cosecha. Las ' +
+        'demás órdenes son Llamar a la caja, Defensa, Ataque, Amistoso ' +
+        'y Descanso. Sin orden de trabajo la colmena no cosecha, y sin ' +
+        'obreros vivos no hay acopio: la producción depende de que la ' +
+        'casa esté viva y de tu predominio en Figuritas.') +
 
       h2('Honor municipal (ranking de aporte)') +
       p('Puntaje verificado por jugador, solo época vigente: ' +

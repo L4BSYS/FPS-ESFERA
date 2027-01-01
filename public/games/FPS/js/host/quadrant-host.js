@@ -1253,7 +1253,7 @@
       if (!window.__lagrietaPlaceTiles) window.__lagrietaPlaceTiles = {};
       var wm = window.LaGrietaWorldMap;
       if (!wm || !territory || !territory.load) return;
-      ['lujania', 'pandora'].forEach(function (pid) {
+      ['lujania', 'pandora', 'figuritas'].forEach(function (pid) {
         var pl = null;
         (wm.clonePlaces() || []).forEach(function (p) { if (p.id === pid) pl = p; });
         var qid = pl && placeQuadrantIdOf(pl);
@@ -1864,7 +1864,8 @@
         return territory.report({
           quadrantId: qid,
           tile: idx,
-          type: 'capture_anchor'
+          type: 'capture_anchor',
+          via: 'channel'
         }).then(function (result) {
           if (gen !== travelGen || state.quadrantId !== qid) {
             state.claimInFlight = false;
@@ -2567,7 +2568,8 @@
     var reportPromise = territory.report({
       quadrantId: state.quadrantId,
       tile: targetTile,
-      type: 'capture_anchor'
+      type: 'capture_anchor',
+      via: 'anchor'
     });
     reportPromise.then(function (result) {
       if (result) {
