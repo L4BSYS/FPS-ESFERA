@@ -364,7 +364,8 @@
         wrap.name = 'officeClerk' + win.num + '_' + factionKey;
         wrap.position.set(win.x, OFFICE_SEAT_Y, OFFICE_CHAIR_Z);
         wrap.add(body.root);
-        addDialogHitProxy(wrap, 1.7);
+        // Sin trigger en el empleado: el prompt detras del mostrador
+        // confundia y casi nunca era alcanzable. Entra por campanilla.
         officeRoot.add(wrap);
         try { body.playEmote('sit'); } catch (e) {}
         try { body.update(0.016, { moving: false, onGround: true }); } catch (e2) {}
@@ -381,28 +382,276 @@
           walkToWindow: false
         };
         clerk.moodUntil = Date.now() + officeMoodDuration(clerk.mood);
-        var ref = attachPropMesh(wrap, {
-          dialogId: 'hub.ventanilla' + win.num + '.' + factionKey,
-          prompt: officeClerkPrompt(clerk)
-        });
-        clerk.ref = ref;
+        clerk.ref = null;
         // Campanilla de mostrador: tocarla llama al empleado; cuántas veces
         // haya que insistir depende de su humor (atento 1, ocupado 3, café 4).
         var bell = makeOfficeBell(win.num);
         bell.position.set(win.x, 1.08, -7.55);
         officeRoot.add(bell);
         clerk.bell = bell;
-        clerk.bellRef = attachPropMesh(bell, {
+        // Hit generoso e invisible: apuntar al mostrador ya encuentra
+        // la campanilla sin pelear con props vecinos.
+        var bellHitMat = new THREE.MeshBasicMaterial({
+          transparent: true, opacity: 0, depthWrite: false
+        });
+        bellHitMat.colorWrite = false;
+        var bellHit = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55, 8, 6), bellHitMat);
+        bellHit.name = 'officeBellHit' + win.num;
+        bellHit.position.set(win.x, 1.08, -7.55);
+        officeRoot.add(bellHit);
+        clerk.bellHit = bellHit;
+        clerk.bellRef = attachPropMesh(bellHit, {
           dialogId: 'hub.bell' + win.num + '.' + factionKey,
           prompt: '[E] Campanilla · Ventanilla ' + win.num
         });
         officeClerks.push(clerk);
-        ventanillaNpcs.push({ wrap: wrap, body: body, ref: ref, clerk: clerk, seated: true });
+        ventanillaNpcs.push({ wrap: wrap, body: body, ref: null, clerk: clerk, seated: true });
         placed++;
       } catch (e3) {}
     });
     if (placed) ensureVentanillaAnimLoop();
+    if (placed) loadMunicipalBoard(factionKey);
     return placed;
+  }
+
+  // —— Boletín municipal vivo + honor de facción ——
+  // Los readables dinámicos de la oficina (cartelera, diario, directorio
+  // y display de turno) leen el snapshot del host (tiles, cotización,
+  // bóvedas, lugares) más el tablero verificado del servidor.
+  var boardCache = { at: 0, faction: null, data: null, loading: false, syncing: false };
+
+  // Reconciliacion de boveda: el saldo local (docs.credito.balance) pudo
+  // crecer sin que reportVaultMovement llegara (deploy posterior, offline,
+  // error tragado). Si el verificado del servidor va atras, se reporta
+  // solo la diferencia que falta — nunca de mas: los retiros/gastos bajan
+  // el saldo local pero no el historico verificado, asi que no re-suma.
+  function syncVaultBalance() {
+    if (boardCache.syncing) return;
+    var board = boardCache.data;
+    if (!board || !board.caller) return;
+    var fk = null;
+    var balance = 0;
+    try {
+      var inv = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+      var cr = inv && inv.getCredito ? inv.getCredito() : null;
+      if (!cr || !cr.balance) return;
+      fk = cr.faction || currentOfficeFaction();
+      balance = Math.floor(Number(cr.balance) || 0);
+    } catch (eSync0) { return; }
+    var verified = Math.floor(Number(board.caller.vault) || 0);
+    var missing = balance - verified;
+    if (missing <= 0) return;
+    if (typeof firebase === 'undefined' || !firebase.functions) return;
+    boardCache.syncing = true;
+    try {
+      firebase.functions().httpsCallable('reportVaultMovement')({
+        currency: fk, delta: missing, reconcile: true
+      }).then(function (res) {
+        boardCache.syncing = false;
+        boardCache.at = 0;
+        boardCache.data = null;
+        try {
+          var vt2 = window.__lagrietaVaultTotals || (window.__lagrietaVaultTotals = {});
+          var vaultNow = res && res.data &&
+            Math.floor(Number(res.data.vault));
+          vt2[fk] = (vaultNow != null && isFinite(vaultNow) && vaultNow >= 0)
+            ? vaultNow
+            : Math.max(0, Math.floor(Number(vt2[fk]) || 0) + missing);
+        } catch (eVt2) {}
+      }).catch(function (err) {
+        boardCache.syncing = false;
+        try {
+          console.warn('[municipal] sync boveda fallo:', err && err.message);
+        } catch (eSyncLog) {}
+      });
+    } catch (eSync1) { boardCache.syncing = false; }
+  }
+
+  function currentOfficeFaction() {
+    if (officeClerks.length && officeClerks[0].factionKey) {
+      return officeClerks[0].factionKey;
+    }
+    try {
+      var inv = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+      if (inv && inv.docs && inv.docs.pasaporte &&
+          inv.docs.pasaporte.faction) return inv.docs.pasaporte.faction;
+    } catch (eCf) {}
+    return 'peronia';
+  }
+
+  function loadMunicipalBoard(fk) {
+    if (!fk || boardCache.loading) return;
+    if (boardCache.faction === fk && boardCache.data &&
+        Date.now() - boardCache.at < 60000) return;
+    if (typeof firebase === 'undefined' || !firebase.functions) return;
+    boardCache.loading = true;
+    try {
+      firebase.functions().httpsCallable('getLeaderboard')({ faction: fk })
+        .then(function (res) {
+          boardCache.loading = false;
+          if (res && res.data) {
+            boardCache.data = res.data;
+            boardCache.faction = fk;
+            boardCache.at = Date.now();
+            try {
+              var bv = Math.floor(Number(res.data.vault));
+              if (isFinite(bv) && bv >= 0) {
+                var vt3 = window.__lagrietaVaultTotals ||
+                  (window.__lagrietaVaultTotals = {});
+                vt3[fk] = bv;
+              }
+            } catch (eBoardVault) {}
+            syncVaultBalance();
+          }
+        })
+        .catch(function () { boardCache.loading = false; });
+    } catch (eBoard) { boardCache.loading = false; }
+  }
+
+  var vaultReadAt = 0;
+  function refreshVaultMirror() {
+    var now = Date.now();
+    if (now - vaultReadAt < 60000) return;
+    vaultReadAt = now;
+    try {
+      if (typeof LaGrietaTramites !== 'undefined' &&
+          LaGrietaTramites.readVaultTotals) {
+        LaGrietaTramites.readVaultTotals();
+      }
+    } catch (eRefreshVault) {}
+  }
+
+  function boardOf(fk) {
+    loadMunicipalBoard(fk);
+    refreshVaultMirror();
+    return (boardCache.faction === fk) ? boardCache.data : null;
+  }
+
+  function municipalBulletinLines(fk, kind) {
+    var pack = HUB_PACKS[fk] || HUB_PACKS.peronia;
+    var B = null;
+    try {
+      if (typeof LaGrietaTramites !== 'undefined' &&
+          LaGrietaTramites.bulletin) B = LaGrietaTramites.bulletin();
+    } catch (eB) {}
+    B = B || { counts: {}, fx: null, placeTiles: {}, vault: {}, machine: null };
+    var counts = B.counts || {};
+    var glyph = pack.ventanilla.currencyGlyph || '';
+    var labelOf = {
+      peronia: 'Peronia', chetoslovakia: 'Chetoslovaquia',
+      franjaDegrassa: 'Franja Degrassa'
+    };
+    var totalTiles = 0;
+    Object.keys(counts).forEach(function (k) { totalTiles += counts[k] || 0; });
+    function moodTxt(n) {
+      var c = officeClerkFor(fk, n);
+      var m = c ? officeClerkMoodNow(c) : 'atento';
+      return m === 'atento' ? 'atiende ahora'
+        : (m === 'ocupado' ? 'ocupado (campanilla ×3)' : 'pausa café (campanilla ×4)');
+    }
+    function honorLines(maxN) {
+      var board = boardOf(fk);
+      if (!board || !board.entries || !board.entries.length) {
+        return ['Honor municipal: cargando puntajes verificados…'];
+      }
+      var out = board.entries.slice(0, maxN).map(function (e, i) {
+        return (i + 1) + '. ' + e.name + ' — ' + e.score + ' pts';
+      });
+      if (board.caller) {
+        out.push('Vos: puesto ' + board.caller.rank + ' · ' +
+          board.caller.score + ' pts (' + board.caller.tiles +
+          ' reclamos, ' + board.caller.defenses + ' guardias, ' +
+          board.caller.vault + ' a la bóveda)');
+        try {
+          var invC = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+          var crC = invC && invC.getCredito ? invC.getCredito() : null;
+          if (crC && crC.balance > 0) {
+            out.push('Guardado ahora en tu cuenta: ' + crC.balance + ' ' + glyph);
+          }
+        } catch (eCallerVault) {}
+      }
+      return out;
+    }
+    if (kind === 'number_display') {
+      var freeWin = null;
+      [1, 2, 3].forEach(function (n) {
+        if (!freeWin && moodTxt(n) === 'atiende ahora') freeWin = n;
+      });
+      return ['#TURNO',
+        freeWin ? ('VENTANILLA ' + freeWin + ' LIBRE')
+          : 'SIN VENTANILLAS LIBRES',
+        'Tocá la campanilla del mostrador si está en pausa.'];
+    }
+    if (kind === 'directory_sign') {
+      return ['#DIRECTORIO',
+        'Ventanilla 1 · Expediente territorial — ' + moodTxt(1),
+        'Ventanilla 2 · Documentos — ' + moodTxt(2),
+        'Ventanilla 3 · Crédito y teletransporte — ' + moodTxt(3),
+        'Plaza: mercado al este · cabina Argentek al oeste · santuario junto a la puerta'];
+    }
+    if (kind === 'newspaper_open') {
+      var vaultLeader = null, vaultBest = -1;
+      Object.keys(labelOf).forEach(function (k) {
+        var vv = B.vault[k] || 0;
+        if (vv > vaultBest) { vaultBest = vv; vaultLeader = k; }
+      });
+      var domLine = vaultLeader && vaultBest > 0
+        ? (vaultLeader === fk
+            ? 'Tu facción lidera la bóveda municipal (' + vaultBest + ' ' + glyph + ')'
+            : 'La bóveda la lidera ' + labelOf[vaultLeader] + ' (' + vaultBest + ' ' + glyph + ')')
+        : 'La bóveda municipal está en cero: primer depósito, primer titular';
+      var lujN = (B.placeTiles.lujania || {})[fk] || 0;
+      var panN = (B.placeTiles.pandora || {})[fk] || 0;
+      return ['#LA GACETA MUNICIPAL',
+        domLine + '.',
+        'Aura de Lujania para tu facción: ' + lujN + ' tiles. ' +
+          'Pandora rinde para tu facción en ' + panN + ' tiles.',
+        'Bóveda municipal: ' + (B.vault[fk] || 0) + ' ' + glyph +
+          ' guardados por la facción.',
+        'Honor municipal:'].concat(honorLines(3)).concat([
+        pack.npc.quienSos || '']);
+    }
+    // notice_board (default): solo datos de tu faccion. Los tiles del
+    // sector son los de la capital (siempre propios): no aportan nada.
+    var lines = ['#BOLETÍN MUNICIPAL',
+      pack.capital + ' · ' + (labelOf[fk] || fk),
+      'Bóveda de tu facción: ' + (B.vault[fk] || 0) + ' ' + glyph];
+    try {
+      var invA = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+      var crA = invA && invA.getCredito ? invA.getCredito() : null;
+      if (crA) {
+        lines.push('Tu cuenta de crédito: deuda ' + crA.debt +
+          ' · a favor ' + crA.balance + ' ' + glyph);
+      }
+    } catch (eAcct) {}
+    lines.push('Honor municipal (reclamos, guardias y aportes a la bóveda):');
+    return lines.concat(honorLines(5));
+  }
+
+  function registerOfficeDynamicScripts() {
+    var titles = {
+      notice_board: 'Cartelera municipal',
+      newspaper_open: 'La Gaceta municipal',
+      directory_sign: 'Directorio',
+      number_display: 'Display de turno'
+    };
+    Object.keys(titles).forEach(function (kind) {
+      register('office_dyn.' + kind, {
+        mask: 'lectura',
+        title: titles[kind],
+        start: 'start',
+        steps: {
+          start: function () {
+            var fk = currentOfficeFaction();
+            return {
+              message: municipalBulletinLines(fk, kind),
+              options: [{ label: '[cerrar]', next: null }]
+            };
+          }
+        }
+      });
+    });
   }
 
   function removeOfficeEmployees() {
@@ -423,6 +672,10 @@
       try {
         if (clerk.wrap && clerk.wrap.parent) clerk.wrap.parent.remove(clerk.wrap);
       } catch (e3) {}
+      try {
+        if (clerk.bellHit && clerk.bellHit.parent) clerk.bellHit.parent.remove(clerk.bellHit);
+        if (clerk.bellHit && clerk.bellHit.geometry) clerk.bellHit.geometry.dispose();
+      } catch (eBellHit) {}
       try {
         var bi = props.indexOf(clerk.bellRef);
         if (bi > -1) props.splice(bi, 1);
@@ -2506,13 +2759,17 @@
             { label: 'Cerrar', next: null }
           ]
         },
-        archivo: {
-          message: [
-            'Carpeta de plaza lista.',
-            'Último dato: {{plaza_tag}}',
-            'Podés ver el DNI o rehacer el trámite.'
-          ],
-          options: [
+        archivo: function () {
+          var stats = [];
+          try {
+            var bl = municipalBulletinLines(fk, 'notice_board');
+            stats = bl.slice(2, 5);
+          } catch (eArchivo) {}
+          return {
+            message: ['Carpeta de plaza lista.',
+              'Último dato: {{plaza_tag}}'].concat(stats).concat([
+              'Podés ver el DNI o rehacer el trámite.']),
+            options: [
             { label: 'Ver DNI', next: null, action: 'openDni' },
             {
               label: 'Rehacer trámite',
@@ -2521,7 +2778,8 @@
             },
             { label: 'Menú de trámites', next: 'menu' },
             { label: 'Cerrar', next: null }
-          ]
+            ]
+          };
         },
         tramiteOk: {
           message: ['{{res_title}}', '{{res_line1}}', '{{res_line2}}'],
@@ -2894,6 +3152,7 @@
 
   function registerAllHubScripts() {
     Object.keys(HUB_PACKS).forEach(function (k) { registerHubScriptsFor(k); });
+    registerOfficeDynamicScripts();
   }
 
   /** Adjunta un mesh ya colocado (casa/mercado) al raycast de diálogo. */

@@ -694,21 +694,21 @@ const OFFICE_LAYOUT_PROPS = [
   { id: 'crt_computer', x: 2.88, z: -10.45, rotY: Math.PI, y: 0.76 },
 
   // Señalética de sala
-  { id: 'closed_sign', x: 2.5, z: -7.1, rotY: 0 },
+  { id: 'closed_sign', x: 4.3, z: -7.35, rotY: 0 },
   { id: 'number_display', x: -6.5, z: -6.6, rotY: 0 },
   { id: 'flag_stand', x: 7.2, z: -6.8, rotY: 0 },
   { id: 'wall_clock_stuck', x: -8.2, z: -6.8, rotY: 0 },
 
   // Sobre el mostrador (ordenado por ventanilla: 1 Territorio, 2 Documentos, 3 Credito/tele)
-  { id: 'dni_card', x: -0.75, z: -7.85, rotY: 0.3, y: 1.1, scale: 3 },
-  { id: 'passport', x: 0.55, z: -7.85, rotY: -0.4, y: 1.1, scale: 2.5 },
-  { id: 'fingerprint_pad', x: -0.1, z: -8.1, rotY: 0, y: 1.1, scale: 3 },
+  { id: 'dni_card', x: -1.9, z: -7.85, rotY: 0.3, y: 1.1, scale: 2 },
+  { id: 'passport', x: 3.4, z: -7.9, rotY: -0.4, y: 1.1, scale: 1.8 },
+  { id: 'fingerprint_pad', x: 1.1, z: -8.15, rotY: 0, y: 1.1, scale: 1.6 },
   { id: 'ticket_number', x: 2.95, z: -7.95, rotY: 0.2, y: 1.1, scale: 4 },
     { id: 'payment_slip', x: 2.05, z: -7.95, rotY: 0.2, y: 1.1, scale: 3 },
   { id: 'form_stack', x: -3.3, z: -8, rotY: 0, y: 1.1, scale: 2.2 },
   { id: 'stamp_approved', x: -2.75, z: -7.9, rotY: 0, y: 1.1, scale: 2.5 },
   { id: 'stamp_rejected', x: -2.15, z: -7.9, rotY: 0, y: 1.1, scale: 2.5 },
-  { id: 'folder_manila', x: 3.35, z: -8, rotY: 0.3, y: 1.1, scale: 1.8 },
+  { id: 'folder_manila', x: 0.55, z: -8.05, rotY: 0.3, y: 1.1, scale: 1.8 },
   { id: 'form_blank', x: -1.75, z: -7.95, rotY: 0.2, y: 1.1, scale: 1.8 },
 
   // Archivo al fondo
@@ -810,12 +810,13 @@ function createOfficeInterior(opts) {
     [-5.4, 2.15, 7.8, 0.3],
     [5.4, 2.15, 7.8, 0.3]
   ];
+  var accentToken = FACTION_WORLD_TOKEN[factionBand] || 'ok-green';
   wallRects.forEach(function (w) {
     addBox(root, w[2], 3.2, w[3], w[0], 0, w[1], 'struct-neutral');
     addBox(
       root,
       w[2] < 1 ? w[2] + 0.04 : w[2], 1.0, w[3] < 1 ? w[3] + 0.04 : w[3],
-      w[0], 0, w[1], 'ok-green'
+      w[0], 0, w[1], accentToken
     );
   });
 
@@ -849,6 +850,36 @@ function createOfficeInterior(opts) {
   addBox(root, 5.25, 0.05, 0.8, -6.375, 1.05, -8, 'wood-prop');
   addBox(root, 5.25, 1.05, 0.7, 6.375, 0, -8, 'res-stone');
   addBox(root, 5.25, 0.05, 0.8, 6.375, 1.05, -8, 'wood-prop');
+
+  // Iluminación interior propia: el pocket vive lejos de las luces del
+  // cuadrante y de noche el ambiente global lo deja a oscuras (el piso
+  // damero usa material básico y "brilla", pero paredes/props no).
+  var officeLights = new THREE.Group();
+  officeLights.name = 'officeLights';
+  officeLights.add(new THREE.AmbientLight(0xffe9c4, 0.55));
+  [
+    [0, 2.7, 0.5, 1.6],
+    [-2.5, 2.7, -8, 2.0], [0, 2.7, -8, 2.0], [2.5, 2.7, -8, 2.0],
+    [0, 2.7, -12.5, 1.2],
+    [-5.5, 2.7, -4, 1.1], [5.5, 2.7, -4, 1.1]
+  ].forEach(function (lp) {
+    var pl = new THREE.PointLight(0xffdfae, lp[3], 16, 1.3);
+    pl.position.set(lp[0], lp[1], lp[2]);
+    officeLights.add(pl);
+  });
+  root.add(officeLights);
+
+  // Alfombra de ingreso en color de facción (decorativa, sin colisión).
+  addBox(root, 3.0, 0.04, 9.6, 0, 0.02, -2.7, accentToken);
+  // Banners verticales flanqueando los mostradores, con nombre de facción.
+  var factionBannerTxt = {
+    red: '#PERONIA', blue: '#CHETOSLOVAQUIA', yellow: '#FRANJA DEGRASSA'
+  }[factionBand] || '#MUNICIPALIDAD';
+  [-5.4, 5.4].forEach(function (bx) {
+    addBox(root, 0.9, 1.85, 0.12, bx, 1.35, -7.9, accentToken);
+    addTextPlane(root, 0.8, 0.3, bx, 2.55, -7.82,
+      accentToken, 'paper-white', [factionBannerTxt]);
+  });
 
   // Props del interior
   OFFICE_LAYOUT_PROPS.forEach(function (spec) {
@@ -1284,8 +1315,15 @@ function createOfficeInterior(opts) {
           return (s && s[0] === '#') ? s.slice(1) : s;
         });
         o.userData.readLines = lines;
-        var sid = 'office_read.' + (o.userData.id || o.name || 'prop') + '.' + (n++);
-        if (typeof LaGrietaDialog.register === 'function') {
+        var dynKinds = {
+          notice_board: 1, newspaper_open: 1,
+          directory_sign: 1, number_display: 1
+        };
+        var dynKind = dynKinds[o.userData.id] ? o.userData.id : null;
+        var sid = dynKind
+          ? 'office_dyn.' + dynKind
+          : 'office_read.' + (o.userData.id || o.name || 'prop') + '.' + (n++);
+        if (!dynKind && typeof LaGrietaDialog.register === 'function') {
           LaGrietaDialog.register(sid, {
             mask: 'lectura',
             title: (o.userData && o.userData.label) || 'Lectura',

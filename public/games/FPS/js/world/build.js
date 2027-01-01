@@ -1107,6 +1107,21 @@
           collidableObjects.push(node);
       }
   }
+  // Zonas de exclusión de lugares canónicos publicadas por el host
+  // (window.__lagrietaPlaceExclusions = [{x,z,r}]): ningún nodo suelto
+  // ni cluster de oleada cae adentro/pegado a la edificación.
+  function pointInPlaceExclusion(x, z, pad) {
+      try {
+          var list = (typeof window !== 'undefined') ? window.__lagrietaPlaceExclusions : null;
+          if (!list || !list.length) return false;
+          for (var i = 0; i < list.length; i++) {
+              var c = list[i];
+              if (c && Math.hypot(x - c.x, z - c.z) < c.r + (pad || 0)) return true;
+          }
+      } catch (eExcl) {}
+      return false;
+  }
+
   function spawnResourceCluster(type, cx, cz, count) {
       count = count || 4;
       const placed = [];
@@ -1117,6 +1132,7 @@
               const a = Math.random() * Math.PI * 2;
               const r = 1.4 + Math.random() * 4.5;
               x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r;
+              if (pointInPlaceExclusion(x, z, 0.8)) continue;
               if (placed.every(q => Math.hypot(q.x - x, q.z - z) > 1.7)) { ok = true; break; }
           }
           if (!ok) continue;
@@ -1309,6 +1325,7 @@
               }
           } catch (eCan) {}
           if (Math.hypot(x - sx0, z - sz0) < 5.5) return false;
+          if (pointInPlaceExclusion(x, z, 0.8)) return false;
           if (keepOut && typeof pointInGovCapitalKeepOut === 'function' &&
               pointInGovCapitalKeepOut(x, z, keepOut)) return false;
           if (keepOut && Math.hypot(x - keepOut.x, z - keepOut.z) < keepOut.radius) return false;
@@ -1507,7 +1524,7 @@
  * llama tras montar un lugar canonico para garantizar los 3 recursos cerca.
  * Marca strategicResource para sobrevivir scrubs de capital.
  */
-function ensureStrategicResourceRing(cx, cz) {
+function ensureStrategicResourceRing(cx, cz, clearanceR) {
     try {
         if (typeof createResourceNode !== 'function' || typeof scene === 'undefined' ||
             typeof THREE === 'undefined' || typeof cx !== 'number' || typeof cz !== 'number') return 0;
@@ -1538,13 +1555,42 @@ function ensureStrategicResourceRing(cx, cz) {
                     }
                 }
             } catch (eFar) {}
+            // Nunca adentro de la huella del lugar ni de sus servicios.
+            if (pointInPlaceExclusion(x, z, 1.0)) return false;
+            try {
+                if (typeof collidableObjects !== 'undefined' && collidableObjects) {
+                    for (var pi = 0; pi < collidableObjects.length; pi++) {
+                        var pc = collidableObjects[pi];
+                        if (!pc || !pc.userData || !pc.userData.placeCollider ||
+                            !pc.userData.worldBoundingBox) continue;
+                        var pbb = pc.userData.worldBoundingBox;
+                        if (x > pbb.min.x - 1.2 && x < pbb.max.x + 1.2 &&
+                            z > pbb.min.z - 1.2 && z < pbb.max.z + 1.2) return false;
+                    }
+                }
+            } catch (ePlaceCol) {}
             return true;
         }
+        // Radio base: fuera de la huella del monumento (clearanceR o,
+        // si no viene, el círculo de exclusión que contenga al centro).
+        var baseR = 8.5;
+        try {
+            if (typeof clearanceR === 'number' && clearanceR > 0) baseR = clearanceR;
+            var exclList = (typeof window !== 'undefined') ? window.__lagrietaPlaceExclusions : null;
+            if (exclList && exclList.length) {
+                var bestD = Infinity;
+                for (var ei = 0; ei < exclList.length; ei++) {
+                    var ec = exclList[ei];
+                    var ed = Math.hypot(ec.x - cx, ec.z - cz);
+                    if (ed < bestD) { bestD = ed; baseR = Math.max(baseR, ec.r); }
+                }
+            }
+        } catch (eBaseR) {}
         var made = 0;
         ['wood', 'stone', 'metal'].forEach(function (tp, k) {
-            for (var t2 = 0; t2 < 12; t2++) {
+            for (var t2 = 0; t2 < 16; t2++) {
                 var a = (k / 3) * Math.PI * 2 + (Math.random() - 0.5) * 0.9;
-                var r = 8.5 + (Math.random() - 0.5) * 3;
+                var r = baseR + 1.6 + Math.random() * 2.6;
                 var x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
                 if (!okXZ(x, z)) continue;
                 var y = (typeof groundTopY === 'function') ? groundTopY(x, z) : 0;
@@ -1565,7 +1611,7 @@ function ensureStrategicResourceRing(cx, cz) {
                 for (var j = 0; j < 2; j++) {
                     for (var t3 = 0; t3 < 12; t3++) {
                         var a2 = Math.random() * Math.PI * 2;
-                        var r2 = 6.5 + Math.random() * 4;
+                        var r2 = Math.max(6.5, baseR - 0.6) + Math.random() * 4;
                         var x2 = cx + Math.cos(a2) * r2, z2 = cz + Math.sin(a2) * r2;
                         if (!okXZ(x2, z2)) continue;
                         var item = placeWorldItem(key, new THREE.Vector3(x2, 0.35, z2));

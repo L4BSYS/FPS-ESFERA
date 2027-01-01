@@ -192,6 +192,7 @@
   }
 
   function clearPlaceMonuments() {
+    publishExclusions([]);
     if (!mounted) return;
     try {
       if (typeof collidableObjects !== 'undefined') {
@@ -249,10 +250,117 @@
     // Baranda baja, postecito decorativo
     if (minH <= 0.2 && sz.y <= 0.5) return false;
 
-    // Por encima del alcance del jugador (banderas, cruces, agujas)
-    if (bb.min.y > 8.0) return false;
+    // Por encima del alcance del jugador (techos, banderas, cruces,
+    // agujas): base a más de 3.2 m no se puede tocar ni saltar encima
+    // desde el piso (salto ~1 m + cabeza ~1.8 m).
+    if (bb.min.y > 3.2) return false;
 
     return true;
+  }
+
+  // OBB del mesh desde su matriz mundo: el grupo del monumento rota
+  // (atan2 al centro) y la AABB mundo se infla a un cuadrado con esquinas
+  // vacías que frenan al jugador en el aire. Con ejes orientados el
+  // resolver SAT sigue la forma real del asset (mismo patrón que las
+  // casitas de tile de capital en quadrant-tiles).
+  function attachObb(o) {
+    try {
+      if (!o || !o.geometry || typeof THREE === 'undefined') return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      var gb = o.geometry.boundingBox;
+      if (!gb || gb.isEmpty()) return;
+      o.updateWorldMatrix(true, false);
+      var m = o.matrixWorld.elements;
+      var ax = new THREE.Vector3(m[0], m[1], m[2]);
+      var ay = new THREE.Vector3(m[4], m[5], m[6]);
+      var az = new THREE.Vector3(m[8], m[9], m[10]);
+      var sx = ax.length(), sy = ay.length(), sz = az.length();
+      if (!sx || !sy || !sz) return;
+      var cLocal = gb.getCenter(new THREE.Vector3());
+      var size = gb.getSize(new THREE.Vector3());
+      o.userData.obb = true;
+      o.userData.obbCenter = cLocal.applyMatrix4(o.matrixWorld);
+      o.userData.obbAxes = [ax.normalize(), ay.normalize(), az.normalize()];
+      o.userData.obbHalf = [size.x * sx / 2, size.y * sy / 2, size.z * sz / 2];
+    } catch (eObb) {}
+  }
+
+  // ── Exclusión de recursos alrededor del lugar ────────────────────
+  // El scatter de recursos corre ANTES de montar el monumento, así que
+  // el host publica estas zonas antes del loadLevel y acá se republican
+  // + se barren los auto-nodos que ya hayan caído adentro.
+  function footprintForPlace(place) {
+    try {
+      var id = moduleIdForScript(place && place.script);
+      var def = id ? registry[id] : null;
+      if (def && def.footprint) return def.footprint;
+    } catch (eFp) {}
+    return (place && place.footprint) || null;
+  }
+
+  function clearanceForFootprint(fp) {
+    if (!fp) return 9;
+    return Math.hypot(fp.w || 10, fp.d || 10) / 2 + 2;
+  }
+
+  // Círculos de exclusión: monumento + servicios (cabina, mercado,
+  // teletransportador) con los mismos offsets que placeCanonicalServices.
+  function exclusionsFor(place, x, z) {
+    var r = clearanceForFootprint(footprintForPlace(place));
+    var rotY = Math.atan2(-x, -z);
+    var fx = Math.sin(rotY), fz = Math.cos(rotY);
+    var rx = Math.cos(rotY), rz = -Math.sin(rotY);
+    function pt(d, l) { return { x: x + fx * d + rx * l, z: z + fz * d + rz * l }; }
+    var out = [{ x: x, z: z, r: r }];
+    [pt(12, -8.5), pt(12, 8.5), pt(15.5, 0)].forEach(function (p) {
+      out.push({ x: p.x, z: p.z, r: 3.6 });
+    });
+    return out;
+  }
+
+  function publishExclusions(list) {
+    try { global.__lagrietaPlaceExclusions = list || []; } catch (ePub) {}
+  }
+
+  function sweepAutoResources() {
+    var list = [];
+    try { list = global.__lagrietaPlaceExclusions || []; } catch (eList) {}
+    if (!list.length) return 0;
+    function inside(x, z) {
+      for (var i = 0; i < list.length; i++) {
+        if (Math.hypot(x - list[i].x, z - list[i].z) < list[i].r) return true;
+      }
+      return false;
+    }
+    var removed = 0;
+    try {
+      if (typeof resourceNodes !== 'undefined' && resourceNodes) {
+        for (var i = resourceNodes.length - 1; i >= 0; i--) {
+          var n = resourceNodes[i];
+          if (n && n.userData && n.userData.autoResource && n.position &&
+              inside(n.position.x, n.position.z)) {
+            if (n.parent) n.parent.remove(n);
+            resourceNodes.splice(i, 1);
+            removed++;
+          }
+        }
+      }
+      if (typeof collidableObjects !== 'undefined' && collidableObjects) {
+        for (var j = collidableObjects.length - 1; j >= 0; j--) {
+          var c = collidableObjects[j];
+          if (c && c.userData && c.userData.autoResource && c.position &&
+              inside(c.position.x, c.position.z)) {
+            collidableObjects.splice(j, 1);
+            if (c.parent) c.parent.remove(c);
+            removed++;
+          }
+        }
+      }
+    } catch (eSweep) {}
+    if (removed) {
+      try { console.warn('[places] recursos auto barridos del lugar: ' + removed); } catch (eLog) {}
+    }
+    return removed;
   }
 
   function mountForPlace(place, ctx) {
@@ -308,6 +416,8 @@
             o.userData.solid = true;
             o.isStatic = true;
             o.userData.worldBoundingBox = bb;
+            o.userData.placeCollider = true;
+            attachObb(o);
             colliders.push(o);
             if (typeof collidableObjects !== 'undefined' &&
                 collidableObjects.indexOf(o) === -1) {
@@ -325,6 +435,8 @@
             o.userData.solid = true;
             o.isStatic = true;
             o.userData.worldBoundingBox = bb;
+            o.userData.placeCollider = true;
+            attachObb(o);
             colliders.push(o);
             if (typeof collidableObjects !== 'undefined' &&
                 collidableObjects.indexOf(o) === -1) {
@@ -346,7 +458,17 @@
 
     g.userData.collideMeshes = colliders;
     g.userData.collideMesh = colliders.length ? colliders[0] : null;
-    mounted = { group: g, collider: colliders[0] || null, colliders: colliders, placeId: place.id };
+    var fpMount = footprintForPlace(place);
+    var monX = (ctx && typeof ctx.x === 'number') ? ctx.x : 0;
+    var monZ = (ctx && typeof ctx.z === 'number') ? ctx.z : 0;
+    mounted = {
+      group: g, collider: colliders[0] || null, colliders: colliders, placeId: place.id,
+      x: monX, z: monZ, footprint: fpMount,
+      clearanceR: clearanceForFootprint(fpMount)
+    };
+    // Exclusión de recursos + barrido de lo ya sembrado adentro/pegado.
+    publishExclusions(exclusionsFor(place, monX, monZ));
+    sweepAutoResources();
     return g;
   }
 
@@ -355,6 +477,12 @@
     register: register,
     mountForPlace: mountForPlace,
     clear: clearPlaceMonuments,
-    list: function () { return Object.keys(registry); }
+    list: function () { return Object.keys(registry); },
+    footprintForPlace: footprintForPlace,
+    clearanceForFootprint: clearanceForFootprint,
+    exclusionsFor: exclusionsFor,
+    publishExclusions: publishExclusions,
+    sweepAutoResources: sweepAutoResources,
+    mountedInfo: function () { return mounted; }
   };
 })(window);

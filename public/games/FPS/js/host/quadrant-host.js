@@ -750,7 +750,22 @@
       if (typeof firebase === 'undefined' || !firebase.functions ||
           typeof firebase.functions().httpsCallable !== 'function') return;
       firebase.functions().httpsCallable('reportVaultMovement')({ currency: factionKey, delta: delta })
-        .catch(function () {});
+        .then(function (res) {
+          // Espejo local: la cartelera lee __lagrietaVaultTotals, que se
+          // carga una vez por cuadrante — sin esto queda viejo tras depositar.
+          // El total devuelto manda (la reconciliacion puede atribuir sin sumar).
+          try {
+            var vt = window.__lagrietaVaultTotals || (window.__lagrietaVaultTotals = {});
+            var vaultNow2 = res && res.data &&
+              Math.floor(Number(res.data.vault));
+            vt[factionKey] = (vaultNow2 != null && isFinite(vaultNow2) && vaultNow2 >= 0)
+              ? vaultNow2
+              : Math.max(0, Math.floor(Number(vt[factionKey]) || 0) + delta);
+          } catch (eVt) {}
+        })
+        .catch(function (err) {
+          try { console.warn('[vault] reporte a servidor fallo:', err && err.message); } catch (eV) {}
+        });
     } catch (e) {}
   }
 
@@ -1213,7 +1228,27 @@
 
   // Conteo de tiles por facción en Lujania y Pandora: alimenta el aura del
   // santuario de capital y la cotización de los mercados regionales.
+  // Boveda municipal por faccion (influence/current): lectura publica
+  // y best-effort. Va separado del guard de territorio: si ese guard
+  // corta, la cartelera quedaba en 0 toda la sesion.
+  function readVaultTotalsNow() {
+    try {
+      if (typeof firebase === 'undefined' || !firebase.firestore) return;
+      firebase.firestore().collection('influence').doc('current').get()
+        .then(function (snap) {
+          if (!snap || !snap.exists) return;
+          var d = snap.data() || {};
+          var vt = window.__lagrietaVaultTotals || (window.__lagrietaVaultTotals = {});
+          ['peronia', 'chetoslovakia', 'franjaDegrassa'].forEach(function (k) {
+            var v = Math.max(0, Math.floor(Number(d['vault_' + k]) || 0));
+            if (v > 0 || vt[k] == null || vt[k] === 0) vt[k] = v;
+          });
+        }).catch(function () {});
+    } catch (eVaultReadNow) {}
+  }
+
   function refreshPlaceInfluenceCounts() {
+    readVaultTotalsNow();
     try {
       if (!window.__lagrietaPlaceTiles) window.__lagrietaPlaceTiles = {};
       var wm = window.LaGrietaWorldMap;
@@ -1467,6 +1502,13 @@
         });
       }
     }
+    // Última pasada: ningún auto-nodo bajo el monumento ni los servicios.
+    try {
+      if (typeof LaGrietaPlaceMonuments !== 'undefined' &&
+          LaGrietaPlaceMonuments.sweepAutoResources) {
+        LaGrietaPlaceMonuments.sweepAutoResources();
+      }
+    } catch (eSweepSvc) {}
   }
 
   // Coloca la prop del teletransportador de misión en los cuadrantes cuyo
@@ -1662,7 +1704,21 @@
       runTramite: runTramite,
       teleportToCapital: teleportToCapital,
       machineState: teleporterMachineStateSync,
-      refreshMachineState: refreshTeleporterMachineState
+      refreshMachineState: refreshTeleporterMachineState,
+      readVaultTotals: readVaultTotalsNow,
+      bulletin: function () {
+        var fx = null;
+        try { fx = fxSnapshot(); } catch (eFxB) {}
+        var machine = null;
+        try { machine = teleporterMachineStateSync(state.quadrantId); } catch (eMB) {}
+        return {
+          counts: placeTileCounts(),
+          fx: fx,
+          placeTiles: window.__lagrietaPlaceTiles || {},
+          vault: window.__lagrietaVaultTotals || {},
+          machine: machine
+        };
+      }
     };
   } catch (eTramites) {}
 
@@ -3277,6 +3333,20 @@
       try {
         if (typeof teardownLevel === 'function') teardownLevel({ silentNpcs: true });
       } catch (e) {}
+      // Exclusión de recursos del lugar canónico: se publica antes del
+      // loadLevel porque el scatter siembra apenas entra el nivel.
+      // No-capital: afterLoad usa cx=0, cz=-5 → monumento en (9,-8).
+      try {
+        var prePlaceId = params.get('place') || placeForQuadrant(state.quadrantId) || null;
+        var prePlace = prePlaceId ? missionPlaceById(prePlaceId) : null;
+        if (prePlace && prePlace.script && !prePlace.capital &&
+            typeof LaGrietaPlaceMonuments !== 'undefined' &&
+            LaGrietaPlaceMonuments.exclusionsFor &&
+            LaGrietaPlaceMonuments.publishExclusions) {
+          LaGrietaPlaceMonuments.publishExclusions(
+            LaGrietaPlaceMonuments.exclusionsFor(prePlace, 9, -8));
+        }
+      } catch (ePreExcl) {}
       try {
         if (typeof loadLevel === 'function') {
           loadLevel('mundo-1', {
@@ -3577,11 +3647,20 @@
           try { placeCanonicalServices(placeObj2, monX, monZ); } catch (eSvc) { try { console.warn('[places] services', eSvc); } catch (e2) {} }
           // Lugar canonico = punto estrategico: garantiza los 3 recursos cerca
           // (en capitales no: sin recursos, solo naturaleza/decoracion).
+          // El radio sale de la huella del monumento: nada adentro ni pegado.
           try {
             if (typeof ensureStrategicResourceRing === 'function' && !isCapitalSector) {
+              var ringClear = 0;
+              try {
+                var monInfo = (typeof LaGrietaPlaceMonuments !== 'undefined' &&
+                  LaGrietaPlaceMonuments.mountedInfo) ?
+                  LaGrietaPlaceMonuments.mountedInfo() : null;
+                if (monInfo && monInfo.clearanceR) ringClear = monInfo.clearanceR;
+              } catch (eMonInfo) {}
               ensureStrategicResourceRing(
                 (typeof hubX === 'number' && isFinite(hubX) ? hubX : cx) + 9,
-                (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3);
+                (typeof hubZ === 'number' && isFinite(hubZ) ? hubZ : cz) - 3,
+                ringClear);
             }
           } catch (eRing) {}
         }
@@ -4004,7 +4083,12 @@
       checkDeathDrop();
       checkStuckPause();
       updatePlayerTile(false);
-      renderInfo();
+      // renderInfo reconstruye el panel de pausa: solo si esta visible
+      // (updatePlayerTile ya renderiza al cambiar de tile).
+      try {
+        var pmTick = (typeof pauseMenu !== 'undefined') ? pauseMenu : null;
+        if (pmTick && pmTick.style.display === 'flex') renderInfo();
+      } catch (eTickRender) {}
     }, 500);
     setInterval(function () {
       try {
