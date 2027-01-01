@@ -156,6 +156,22 @@
     overlay.style.transition = 'opacity 0.15s ease-out';
     document.body.appendChild(overlay);
 
+    // Stamina overlay (pedido de cuerpo sin recurso: puño soft / guardia
+    // imposible / bloqueo cansado). Pulso por evento, nunca continuo.
+    var staminaOverlay = document.createElement('div');
+    staminaOverlay.id = 'staminaOverlay';
+    staminaOverlay.style.position = 'fixed';
+    staminaOverlay.style.top = '0';
+    staminaOverlay.style.left = '0';
+    staminaOverlay.style.width = '100%';
+    staminaOverlay.style.height = '100%';
+    staminaOverlay.style.backgroundColor = 'rgba(40, 120, 255, 0.85)';
+    staminaOverlay.style.pointerEvents = 'none';
+    staminaOverlay.style.zIndex = '998';
+    staminaOverlay.style.opacity = '0';
+    staminaOverlay.style.transition = 'opacity 0.15s ease-out';
+    document.body.appendChild(staminaOverlay);
+
     initSounds();
     startAmbientMusic();
     try { if (typeof startAmbientBed === 'function') startAmbientBed(); } catch (e) {}

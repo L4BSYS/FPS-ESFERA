@@ -441,7 +441,12 @@
                        if (dWp < 1.3 || dFor > 4) { this._steerWaypoint = null; wp = null; }
                    }
                    if (!wp && distT > 3) {
-                       var det = this._computeDetourWaypoint(tx, tz);
+                       var det = this._computeDetourWaypoint(tx, tz,
+                            // Default intrínseco del NPC (2027-01-01): el desvío
+                            // por waypoint solo se activa cerca del obstáculo
+                            // (≤4.5m a su caja inflada); lejos se avanza directo.
+                            // Un caller puede override con opts.detourRange.
+                            (opts && opts.detourRange != null) ? opts.detourRange : 4.5);
                        if (det) {
                            this._steerWaypoint = { x: det.x, z: det.z, forX: tx, forZ: tz, box: det.box };
                            wp = this._steerWaypoint;
@@ -486,7 +491,10 @@
            let diff = goalYaw - this.container.rotation.y;
            while (diff > Math.PI) diff -= Math.PI * 2;
            while (diff < -Math.PI) diff += Math.PI * 2;
-           const step = 0.16;
+           // Giro escalado por tiempo (como turnTowards): antes paso fijo
+           // 0.16rad/llamada ≈ snap a 60fps sin importar el framerate.
+           const moveDt = (opts && typeof opts.dt === 'number' && opts.dt > 0) ? Math.min(opts.dt, 0.05) : 1 / 60;
+           const step = 3.2 * moveDt;
            this.container.rotation.y += Math.max(-step, Math.min(step, diff));
            this.input.forward = -1;
       }
@@ -514,6 +522,12 @@
                    let box = null;
                    try { box = self.getObjectBoundingBox(obj); } catch (e) {}
                    if (!box) continue;
+                   // Cajas-piso fuera de la sonda: su XZ contiene siempre el
+                   // punto sondeado (suelo de 184m) y forzaban yaw lateral
+                   // permanente. Top bajo los pies (+tolerancia de escalón)
+                   // no es obstáculo de paso.
+                   const feetY = self.container.position.y - (self.halfHeight || 0.9);
+                   if (box.max.y <= feetY + 0.36) continue;
                    if (qx > box.min.x - 0.35 && qx < box.max.x + 0.35 &&
                        qz > box.min.z - 0.35 && qz < box.max.z + 0.35) return true;
                }
@@ -532,7 +546,7 @@
       // Esquina de desvio mas barata si el segmento NPC->destino cruza un
       // AABB inflado. Devuelve {x,z,box} o null. Ignora cajas que contienen
       // al destino (p.ej. el propio nodo en aproximacion final).
-      _computeDetourWaypoint(tx, tz) {
+      _computeDetourWaypoint(tx, tz, maxBoxDist) {
            const list = (typeof collidableObjects !== 'undefined' && collidableObjects) ? collidableObjects : null;
            if (!list || !list.length) return null;
            const px = this.container.position.x;
@@ -585,6 +599,16 @@
                if (px > box.min.x - pad && px < box.max.x + pad &&
                    pz > box.min.z - pad && pz < box.max.z + pad) continue;
                if (!segHitsBox(box)) continue;
+                // Gate de proximidad del propio moveTo (default 4.5m, override
+                // por opts.detourRange): sin esto el desvío se activaba a
+                // cualquier distancia (corrección omnisciente).
+                if (maxBoxDist != null) {
+                    const loX2 = box.min.x - pad, hiX2 = box.max.x + pad;
+                    const loZ2 = box.min.z - pad, hiZ2 = box.max.z + pad;
+                    const ddx = Math.max(loX2 - px, 0, px - hiX2);
+                    const ddz = Math.max(loZ2 - pz, 0, pz - hiZ2);
+                    if (Math.hypot(ddx, ddz) > maxBoxDist) continue;
+                }
                const corners = [
                    { x: box.min.x - pad, z: box.min.z - pad },
                    { x: box.max.x + pad, z: box.min.z - pad },
@@ -763,12 +787,28 @@
                       huntIsAnchor = (typeof factionAnchors !== 'undefined' && factionAnchors &&
                           factionAnchors.indexOf(this.baseHunt) >= 0);
                   } catch (e) {}
+                  // Superficie, no centro (igual que la rama de estructura):
+                  // el centro queda tras el collider y el NPC empujaría la
+                  // pared sin entrar nunca en rango de golpeo.
+                  var huntPos = this.baseHunt.pos;
+                  if (huntIsAnchor) {
+                      try {
+                          const hc = this.baseHunt.collideMesh || this.baseHunt.mesh;
+                          const hb = hc ? this.getObjectBoundingBox(hc) : null;
+                          if (hb && !hb.isEmpty()) {
+                              huntPos = new THREE.Vector3(
+                                  Math.max(hb.min.x, Math.min(hb.max.x, this.container.position.x)),
+                                  this.baseHunt.pos.y || 0,
+                                  Math.max(hb.min.z, Math.min(hb.max.z, this.container.position.z)));
+                          }
+                      } catch (eSurfH) {}
+                  }
                   return {
                       kind: huntIsAnchor ? 'anchor' : 'base',
                       ref: this.baseHunt,
-                      pos: this.baseHunt.pos,
+                      pos: huntPos,
                       target: {
-                          container: { position: this.baseHunt.pos },
+                          container: { position: huntPos },
                           height: 1.4,
                           collider: this.baseHunt.mesh,
                           mesh: this.baseHunt.mesh
@@ -835,17 +875,50 @@
                   }
               } catch (e) {}
               if (best && (bestD < toPlayer - 4 || bestD < toPlayer * 0.7) && bestD < this.detectionRange * 1.5) {
-                  return {
-                      kind: bestKind,
-                      ref: best,
-                      pos: best.pos,
-                      target: {
-                          container: { position: best.pos },
-                          height: 1.4,
-                          collider: best.mesh,
-                          mesh: best.mesh
+                  // Casa defendida: mientras haya luchadores vivos de su facción
+                  // en su frente (≤8m), la casa NO es foco — primero los
+                  // defensores. Sin defensores, foco a la casa PERO remapeado
+                  // a superficie (el centro es inalcanzable tras el collider:
+                  // el NPC empujaba la pared sin entrar en rango de golpe).
+                  var _anchorDefended = false;
+                  var _surfPos = best.pos;
+                  if (bestKind === 'anchor') {
+                      try {
+                          if (typeof npcs !== 'undefined' && npcs) {
+                              for (let di = 0; di < npcs.length; di++) {
+                                  const dn = npcs[di];
+                                  if (!dn || dn === this || dn.health <= 0 || dn.state === 'dead' || !dn.container) continue;
+                                  if (best.faction && dn.faction !== best.faction) continue;
+                                  if (Math.hypot(dn.container.position.x - best.pos.x, dn.container.position.z - best.pos.z) <= 8) { _anchorDefended = true; break; }
+                              }
+                          }
+                      } catch (eDef) {}
+                      if (!_anchorDefended) {
+                          try {
+                              const colMesh = best.collideMesh || best.mesh;
+                              let bx = colMesh ? this.getObjectBoundingBox(colMesh) : null;
+                              if (bx && !bx.isEmpty()) {
+                                  const cx = Math.max(bx.min.x, Math.min(bx.max.x, this.container.position.x));
+                                  const cz = Math.max(bx.min.z, Math.min(bx.max.z, this.container.position.z));
+                                  _surfPos = new THREE.Vector3(cx, best.pos.y || 0, cz);
+                              }
+                          } catch (eSurf) {}
                       }
-                  };
+                  }
+                  if (!_anchorDefended) {
+                      return {
+                          kind: bestKind,
+                          ref: best,
+                          pos: _surfPos,
+                          target: {
+                              container: { position: _surfPos },
+                              height: 1.4,
+                              collider: best.mesh,
+                              mesh: best.mesh
+                          }
+                      };
+                  }
+                  // Defendida: cae al foco de luchador de abajo.
               }
           }
 

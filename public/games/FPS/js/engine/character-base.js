@@ -425,6 +425,25 @@
           };
       }
 
+      /** Overlay azul (solo jugador): "pediste un recurso que no tenés".
+       *  Pulso por evento de demanda sin recurso — nunca continuo.
+       *  level = opacidad pico; minInterval throttle (def. 250ms). */
+      flashStaminaOverlay(level, minInterval) {
+          if (!this.camera) return;
+          const now = performance.now();
+          const gap = minInterval != null ? minInterval : 250;
+          if (this._staminaOverlayT && now - this._staminaOverlayT < gap) return;
+          this._staminaOverlayT = now;
+          const el = (typeof document !== 'undefined') ? document.getElementById('staminaOverlay') : null;
+          if (!el) return;
+          el.style.transition = 'opacity 0.04s linear';
+          el.style.opacity = String(level != null ? level : 0.4);
+          setTimeout(() => {
+              el.style.transition = 'opacity 0.3s ease-out';
+              el.style.opacity = '0';
+          }, 50);
+      }
+
       /** Lab fists: spend Aguante; resets regen delay. */
       spendFistsStamina(amount) {
           if (!(amount > 0)) return;
@@ -473,9 +492,11 @@
           const want = !!on;
           // S1 Soft: exhausted → cannot raise guard
           if (want && this.usesFistsCombat() && this.staminaExhausted) {
+              this.flashStaminaOverlay(0.55);
               return this.isGuarding;
           }
           if (want && this.usesFistsCombat() && (this.stamina || 0) <= 0) {
+              this.flashStaminaOverlay(0.55);
               return this.isGuarding;
           }
           if (want === this.isGuarding) {
@@ -550,11 +571,14 @@
           if (fists) {
               const cost = stats.punchCost != null ? stats.punchCost : 9;
               soft = this.fistsStaminaSoft();
+              const wasExhausted = !!this.staminaExhausted;
               if (soft) {
                   dmg = Math.max(1, Math.round(dmg * (stats.softDamageMult != null ? stats.softDamageMult : 0.5)));
                   cd *= (stats.softCooldownMult != null ? stats.softCooldownMult : 1.4);
               }
               this.spendFistsStamina(cost);
+              // Feedback: el puño salió soft porque el recurso no alcanza.
+              if (soft) this.flashStaminaOverlay(wasExhausted ? 0.55 : 0.35);
           }
 
           try {
@@ -937,8 +961,13 @@
                   this.stamina = 0;
                   this.staminaExhausted = true;
                   this.isSprinting = false;
+                  this.flashStaminaOverlay(0.55);
                   try { if (typeof lvToast === 'function') lvToast('Sin aguante: caminá un poco para recuperarlo'); } catch (e) {}
               }
+          }
+          // Sprint sostenido sin recurso: pulso throttleado 1/s (demanda sin reserva).
+          if (this.camera && this.isSprinting && (this.stamina || 0) <= 0.5) {
+              this.flashStaminaOverlay(0.35, 900);
           }
           // S1 Soft: holding guard drains Aguante (lab fists)
           if (this.isGuarding && typeof this.usesFistsCombat === 'function' && this.usesFistsCombat()) {

@@ -1740,7 +1740,8 @@
               const fs = (typeof this.getFistsStats === 'function') ? this.getFistsStats() : null;
               let mult = (fs && fs.guardDamageMult != null) ? fs.guardDamageMult : 0.18;
               // S1 Soft: tired guard absorbs worse
-              if (fs && (this.stamina || 0) < (fs.guardTiredBelow != null ? fs.guardTiredBelow : 15)) {
+              const guardTired = !!(fs && (this.stamina || 0) < (fs.guardTiredBelow != null ? fs.guardTiredBelow : 15));
+              if (guardTired) {
                   mult = fs.guardTiredMult != null ? fs.guardTiredMult : 0.45;
               }
               dmg = Math.max(1, Math.round(dmg * mult));
@@ -1750,6 +1751,8 @@
                       this.spendFistsStamina(fs && fs.blockHitCost != null ? fs.blockHitCost : 4);
                   }
               } catch (e) {}
+              // Feedback: bloqueaste con la guardia cansada (filtra 45%).
+              if (guardTired) this.flashStaminaOverlay(0.4);
               try {
                   if (this.body && typeof this.body.emit === 'function') this.body.emit('blocked', zone);
               } catch (e) {}

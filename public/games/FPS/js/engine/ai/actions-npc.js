@@ -415,20 +415,41 @@
     var strikeReach = ctx.strikeReach || npc.attackRange || 1.35;
     var inPunch = focusDist <= strikeReach * 1.05;
     var outOfReach = focusDist > strikeReach * 1.12;
-    if (focus && focus.pos) npc.turnTowards(focus.pos, delta, 3.0);
+    // En banda de combate se encara al foco; lejos manda el ruteo por
+    // waypoint (abajo) y un turnTowards directo pelearía con su yaw.
+    if (focus && focus.pos && focusDist <= strikeReach * 1.35) npc.turnTowards(focus.pos, delta, 3.0);
     if (!outOfReach) {
       npc.state = 'attacking';
       npc.attackMode = 'melee';
       if (npc.isGuarding && npc._guardAiT <= 0) npc.setGuard(false);
       if (npc.isGuarding) return;
-      if ((npc.attackCooldown || 0) <= 0) {
-        var gc = npc.guardChance != null ? npc.guardChance : 0.35;
-        var fs = (typeof npc.getFistsStats === 'function') ? npc.getFistsStats() : null;
-        if (inPunch && Math.random() < gc) {
+      // Guardia REACTIVA (2026-12-31): reemplaza el dado aleatorio. Si el
+      // foco inició un strike (windup activo, peak ~0.12s), está en rango
+      // y de frente, el NPC reacciona levantando la guardia antes del
+      // impacto. Probabilidad por distancia: 0.9 en rango de puño, 0.5 en
+      // el borde (reach×1.35). Ignora el cooldown de ataque (es defensa).
+      var _incoming = false;
+      try {
+        var _ref = focus && focus.ref;
+        var _pend = _ref && _ref._meleePending;
+        if (_pend && !_pend.resolved && !_pend.cancelled && _pend.fists) _incoming = true;
+      } catch (eIn) {}
+      if (_incoming && focusDist <= strikeReach * 1.35) {
+        var _dx = (focus.pos ? focus.pos.x : 0) - npc.container.position.x;
+        var _dz = (focus.pos ? focus.pos.z : 0) - npc.container.position.z;
+        var _len = Math.hypot(_dx, _dz) || 1;
+        var _ry = npc.container.rotation.y || 0;
+        var _dot = (Math.sin(_ry) * _dx + Math.cos(_ry) * _dz) / _len;
+        var _pReact = inPunch ? 0.9 : 0.5;
+        if (_dot > 0.2 && Math.random() < _pReact) {
           npc.setGuard(true);
           npc._guardAiT = npc.guardDuration != null ? npc.guardDuration : 0.65;
-          npc.attackCooldown = 0.35;
-        } else if (inPunch) {
+          return;
+        }
+      }
+      if ((npc.attackCooldown || 0) <= 0) {
+        var fs = (typeof npc.getFistsStats === 'function') ? npc.getFistsStats() : null;
+        if (inPunch) {
           npc.startStrike({
             fists: true,
             damage: npc.attackDamage,
@@ -447,7 +468,12 @@
     }
     if (npc.isGuarding) npc.setGuard(false);
     npc.state = 'chasing';
-    npc.input.forward = -1;
+    // Persecución ruteada (2026-12-31): actuatorGoTo usa moveTo con waypoint
+    // de desvío + watchdog anti-atasco ya existentes, en vez de avance directo
+    // contra el obstáculo (la caja entre NPC y jugador se rodea por su esquina).
+    var _routed = false;
+    try { _routed = !!(typeof actuatorGoTo === 'function' && focus && focus.pos && actuatorGoTo(npc, focus.pos, { dt: delta })); } catch (eR) {}
+    if (!_routed) npc.input.forward = -1;
     try { npc.smartAvoidance(collidables, player); } catch (e2) {}
   }
 
@@ -463,10 +489,19 @@
     var atkPad = (focus && (focus.kind === 'base' || focus.kind === 'anchor')) ? 0.5 : 0;
     var attackRange = (npc.attackRange || 3) + atkPad;
 
-    // Fists path if enabled
+    // Fists path: solo melee-only, cargador seco, o ya en banda de puño.
+    // Corrección (2027-01-01): el flag de puños lo activa spawnRobot en todos
+    // los robots, así que antes TODO hostil peleaba a puños siempre, incluso
+    // armado a distancia. Ahora el armado usa la rama ranged de abajo y entra
+    // a puños al acortar distancia (o si el arma no sirve).
     if (typeof npc.usesFistsCombat === 'function' && npc.usesFistsCombat()) {
-      runEngageFists(npc, focus, ctx, delta, collidables, player);
-      return;
+      var _sr = ctx.strikeReach || npc.attackRange || 1.35;
+      var _dryMag = (typeof npc.magazine === 'number' && npc.magazine <= 0);
+      var _fistsOnly = (npc.canRanged === false || !(npc.rangedRange > 0) || _dryMag);
+      if (_fistsOnly || focusDist <= _sr * 1.12) {
+        runEngageFists(npc, focus, ctx, delta, collidables, player);
+        return;
+      }
     }
 
     var blockingBlock = null;
@@ -510,23 +545,31 @@
       return;
     }
 
-    // Chase
+    // Chase ruteado: mismo actuador con waypoint de desvío que la persecución
+    // de puños (fallback: giro directo + avance, como antes).
     npc.state = 'chasing';
-    try { npc.smartAvoidance(collidables, player); } catch (e5) {}
     try { if (typeof npc.tryBreakBlockAhead === 'function') npc.tryBreakBlockAhead(); } catch (e6) {}
-    npc.input.forward = -1;
     var chaseAim = focus && focus.pos ? focus.pos : null;
     try {
       if (npc.factionStrategy === 'pack' && typeof getPackChaseAim === 'function' && chaseAim) {
         chaseAim = getPackChaseAim(npc, chaseAim) || chaseAim;
       }
     } catch (e7) {}
-    if (chaseAim) npc.turnTowards(chaseAim, delta, (npc.config && npc.config.speed ? npc.config.speed : 5) * 2.0);
+    var _chaseRouted = false;
+    try { _chaseRouted = !!(typeof actuatorGoTo === 'function' && chaseAim && actuatorGoTo(npc, chaseAim, { dt: delta })); } catch (eR2) {}
+    if (!_chaseRouted) {
+      npc.input.forward = -1;
+      if (chaseAim) npc.turnTowards(chaseAim, delta, (npc.config && npc.config.speed ? npc.config.speed : 5) * 2.0);
+    }
+    try { npc.smartAvoidance(collidables, player); } catch (e5) {}
 
     var chaseGunOk = !npc.holsters || (npc.body && npc.body.gunDrawn);
     // Plaza/hive: need sense.aware|hasLos. Lab cage: SoftBrain ctx.aware/inDetect is enough.
     var labAware = !!(npc.labEnemy && (ctx.aware || ctx.inDetect || ctx.canShoot));
-    var senseOk = !!(sense.hasLos || sense.aware || labAware);
+    // Foco NPC/jugador: ctx.aware ya incluye inDetect para foco npc (contexto
+    // hostil) — disparar a un rival NPC no depende del LOS contra el jugador.
+    var focusAware = !!(ctx.aware && focus && (focus.kind === 'npc' || focus.kind === 'player'));
+    var senseOk = !!(sense.hasLos || sense.aware || labAware || focusAware);
     if (npc.canRanged !== false && npc.rangedRange > 0 && chaseGunOk &&
         focusDist <= npc.rangedRange && (npc.attackCooldown || 0) <= 0 &&
         (ctx.baseFocus || (npc.energy || 0) > 30) &&
@@ -776,6 +819,101 @@
     return true;
   }
 
+  /**
+   * Wander hostil acotado (2026-12-31): reemplaza la deriva continua.
+   * Ciclo scan (barrido de cono ~1.5s) → destino corto 3–6m → scan.
+   * Rescate por atascado/timeout a scan en vez de moler la pared.
+   * Cada tick la decisión global puede interrumpir (ver/oír → Engage,
+   * última posición → Investigate): este runner solo corre en Wander.
+   */
+  function pickHostileWanderDest(npc, collidables) {
+    if (!npc || !npc.container) return null;
+    var px = npc.container.position.x;
+    var pz = npc.container.position.z;
+    var home = homeOf(npc);
+    for (var tries = 0; tries < 6; tries++) {
+      var ang = Math.random() * Math.PI * 2;
+      var dist = 6 + Math.random() * 4;
+      var tx = px + Math.sin(ang) * dist;
+      var tz = pz + Math.cos(ang) * dist;
+      if (home) {
+        var hr = (home.radius || 36) * 0.88;
+        var ddx = tx - home.x, ddz = tz - home.z;
+        var dd = Math.sqrt(ddx * ddx + ddz * ddz);
+        if (dd > hr && dd > 0.001) { tx = home.x + ddx * (hr / dd); tz = home.z + ddz * (hr / dd); }
+      }
+      // Validar punto: no adentro de un sólido (los que ya contienen la
+      // posición actual —pisos, suelo— se ignoran).
+      var bad = false;
+      if (collidables && typeof npc.getObjectBoundingBox === 'function') {
+        for (var ci = 0; ci < collidables.length; ci++) {
+          var b = null;
+          try { b = npc.getObjectBoundingBox(collidables[ci]); } catch (eB) {}
+          if (!b) continue;
+          var inDest = tx > b.min.x && tx < b.max.x && tz > b.min.z && tz < b.max.z;
+          var inNow = px > b.min.x && px < b.max.x && pz > b.min.z && pz < b.max.z;
+          if (inDest && !inNow) { bad = true; break; }
+        }
+      }
+      if (!bad) return { x: tx, z: tz };
+    }
+    return null;
+  }
+
+  function runHostileBoundedWander(npc, delta, collidables, player) {
+    if (npc.isGuarding) npc.setGuard(false);
+    npc.state = 'wandering';
+    if (!npc._hwPhase) { npc._hwPhase = 'scan'; npc._hwT = 0.7 + Math.random() * 0.5; }
+    if (npc._hwPhase === 'scan') {
+      npc.state = 'idle';
+      npc._hwT -= delta || 0;
+      npc.input.forward = 0;
+      npc.input.backward = 0;
+      npc.container.rotation.y += (delta || 0) * 1.35;
+      if (npc._hwT <= 0) {
+        var dest = pickHostileWanderDest(npc, collidables);
+        if (dest) {
+          npc._hwDest = dest;
+          npc._hwPhase = 'go';
+          npc._hwT = 7;
+          npc._hwStuckT = 0;
+        } else {
+          npc._hwT = 0.7 + Math.random() * 0.5;
+        }
+      }
+      return true;
+    }
+    // Fase go: destino corto con rescate a scan (llegada / atascado / timeout).
+    var dest = npc._hwDest;
+    if (!dest) { npc._hwPhase = 'scan'; npc._hwT = 0.7 + Math.random() * 0.5; return true; }
+    var dx = dest.x - npc.container.position.x;
+    var dz = dest.z - npc.container.position.z;
+    var dist = Math.sqrt(dx * dx + dz * dz);
+    npc._hwT -= delta || 0;
+    var spd = Math.hypot(npc.velocity && npc.velocity.x || 0, npc.velocity && npc.velocity.z || 0);
+    if (spd < 0.3 && dist > 2.2) npc._hwStuckT = (npc._hwStuckT || 0) + (delta || 0);
+    else npc._hwStuckT = 0;
+    if (dist <= 1.15 || npc._hwStuckT > 1.5 || npc._hwT <= 0) {
+      npc._hwPhase = 'scan';
+      npc._hwT = 0.7 + Math.random() * 0.5;
+      npc._hwDest = null;
+      npc._hwStuckT = 0;
+      npc.input.forward = 0;
+      npc.input.backward = 0;
+      return true;
+    }
+    try {
+      if (!(typeof actuatorGoTo === 'function' && actuatorGoTo(npc, { x: dest.x, y: npc.container.position.y, z: dest.z }, { dt: delta }))) {
+        npc.turnTowards({ x: dest.x, y: 0, z: dest.z }, delta, 2.2);
+        npc.input.forward = -1;
+      }
+    } catch (eMove) {
+      npc.input.forward = -1;
+    }
+    try { if (typeof npc.smartAvoidance === 'function') npc.smartAvoidance(collidables, player); } catch (eAv) {}
+    return true;
+  }
+
   function runNpcHostileIntention(npc, intention, world, delta) {
     world = world || {};
     var focus = world.focus;
@@ -785,14 +923,17 @@
     var sense = world.sense || {};
 
     if (intention === 'FleeThreat') {
+      npc._hwPhase = null;
       runFlee(npc, focus, delta);
       return true;
     }
     if (intention === 'EngageThreat') {
+      npc._hwPhase = null;
       runEngageHostile(npc, focus, ctx, delta, collidables, player, sense);
       return true;
     }
     if (intention === 'Investigate') {
+      npc._hwPhase = null;
       if (npc._searchTimeout == null || npc._searchTimeout <= 0) {
         npc._searchTimeout = 10 + Math.random() * 4;
         npc._searchLookT = 0;
@@ -800,7 +941,9 @@
       runInvestigate(npc, delta, player, sense);
       return true;
     }
-    runWander(npc, delta, collidables, player, { breakBlocks: true, allowBack: true, turnScale: 2.2 });
+    // Wander acotado (scan → destino corto → scan); la deriva continua
+    // anterior grindaba paredes sin timeout de atascado.
+    runHostileBoundedWander(npc, delta, collidables, player);
     return true;
   }
 

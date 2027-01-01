@@ -3226,6 +3226,26 @@
         }
       }
     });
+    // Mock Captura (Combat Lab): solo defensa/ataque/amistoso sobre la casa-ancla.
+    register('lab.house', {
+      mask: 'lectura',
+      title: 'Casa faccional',
+      face: ['Casa', 'Timbre', 'E · visitar'],
+      start: 'door',
+      steps: {
+        door: {
+          message: [
+            'Los tuyos guardan la casa. Dales una orden.'
+          ],
+          options: [
+            { label: '🛡️ Defensa: guardia y patrulla', next: null, action: 'housePosture:defend' },
+            { label: '⚔️ Ataque al rival cercano', next: null, action: 'housePosture:attack' },
+            { label: '🕊️ Amistoso: no pelear', next: null, action: 'housePosture:friendly' },
+            { label: '[irse]', next: null }
+          ]
+        }
+      }
+    });
     register('mock.lectura.aviso', {
       mask: 'lectura',
       title: 'Aviso del sector',

@@ -48,6 +48,7 @@ function combatLabBuildArenaData() {
     modes: {
       '1v1': { id: 'arena_spawns_1v1', slots: one },
       '4v4': { id: 'arena_spawns_4v4', slots: four },
+      'captura': { id: 'arena_spawns_captura', slots: four },
       '4v4v4': { id: 'arena_spawns_4v4v4', slots: tri }
     },
     // Armas: un cargador lleno, sin reserva (tick en config).
@@ -70,6 +71,10 @@ var COMBAT_LAB = {
   craft: false,
   resourceNodes: false,
   persistInventory: false,
+  // Paridad total (2026-12-31): el rival del lab ya no tiene números propios
+  // (ni velocidad, daño, detección o guardia custom) — nace como cualquier
+  // hostil del mundo vía spawnRobot + personalidad. El kiteo a velocidad de
+  // mundo (2.5 base) se resuelve, si hace falta, tocando el default global.
   enemyPolicy: {
     meleeOnly: true,
     fists: true,
@@ -77,12 +82,7 @@ var COMBAT_LAB = {
     count: 1,
     onKillSpawn: 0,
     maxAlive: 12,
-    damage: 7,
-    speed: 2.5,
-    attackRange: null,
-    detectionRange: 28,
-    guardChance: 0.35,
-    guardDuration: 0.65
+    attackRange: null
   },
   loadout: {
     belt: [null, null, null, null, null],
@@ -117,8 +117,12 @@ function combatLabModeSlots(modeId) {
 
 function combatLabPlayerSpawn(modeId) {
   var slots = combatLabModeSlots(modeId || (LAB && LAB.mode) || '1v1');
-  var s = slots[0] || { x: 5, z: 0, rot: Math.PI };
-  return { x: s.x, z: s.z, rot: typeof s.rot === 'number' ? s.rot : Math.PI };
+  var s = slots[0] || { x: 5, z: 0, rot: Math.PI / 2 };
+  // slot.rot es frente +Z (convención NPC/cono); el jugador mira con frente
+  // −Z: sin el +π nacía de espaldas a la arena (minimapa N lo mostraba
+  // mirando al este). Con +π mira al centro de la arena (ej. 1v1: al oeste).
+  var rot = (typeof s.rot === 'number') ? s.rot + Math.PI : Math.PI / 2;
+  return { x: s.x, z: s.z, rot: rot };
 }
 
 function combatLabSlotsForTeam(modeId, teamId) {
@@ -155,7 +159,7 @@ function combatLabAllySlots(modeId) {
 
 function combatLabNormalizeMode(modeId) {
   modeId = String(modeId || '1v1');
-  if (modeId === '1v1' || modeId === '4v4' || modeId === '4v4v4') return modeId;
+  if (modeId === '1v1' || modeId === '4v4' || modeId === '4v4v4' || modeId === 'captura') return modeId;
   return '1v1';
 }
 
@@ -188,7 +192,11 @@ function combatLabResolveFactions() {
 function combatLabFactionForTeam(teamId) {
   var f = combatLabResolveFactions();
   if (teamId === 0) return f.player;
-  if (teamId === 1) return f.rivals[0] || 'blue';
+  if (teamId === 1) {
+    // Captura: rival random ≠ jugador, elegido al iniciar la ronda.
+    if (LAB && LAB.mode === 'captura' && LAB._captureRivalBand) return LAB._captureRivalBand;
+    return f.rivals[0] || 'blue';
+  }
   return f.rivals[1] || f.rivals[0] || 'yellow';
 }
 
@@ -404,7 +412,8 @@ function combatLabCountEnemyAlive() {
     for (var i = 0; i < npcs.length; i++) {
       var npc = npcs[i];
       if (!npc || npc.health <= 0 || npc.state === 'dead') continue;
-      if (!npc.labEnemy) continue;
+      // Paridad: en 1v1/4v4 no hay marca labEnemy; se cuenta por team de ronda.
+      if (!npc.labEnemy && npc.labTeamId == null) continue;
       if (myBand && npc.faction === myBand) continue;
       n++;
     }
@@ -418,6 +427,13 @@ function combatLabSpawnOneAtSlot(slot, teamId) {
   var npc = null;
   try { npc = spawnRobot(pos); } catch (e) { npc = null; }
   if (!npc) return null;
+  // Paso 1 paridad de spawn (2026-12-31): el rival mira al centro igual que
+  // el jugador (slot.rot). Sin esto nacía con yaw 0 mirando al sur: el
+  // jugador quedaba a 90° de su cono de visión, no lo detectaba y su
+  // intención por defecto era vagar hasta chocar con la pared de la arena.
+  try {
+    if (typeof slot.rot === 'number') npc.container.rotation.y = slot.rot;
+  } catch (eR) {}
   try { npc.labTeamId = teamId; } catch (eT) {}
   applyCombatLabEnemyPolicy(npc, teamId);
   return npc;
@@ -439,6 +455,7 @@ function spawnCombatLabEnemyRoster() {
 var COMBAT_LAB_PRIZES = {
   '1v1': 50,
   '4v4': 100,
+  'captura': 100,
   '4v4v4': 180
 };
 
@@ -476,7 +493,14 @@ function combatLabGrantWinPrize() {
 }
 
 /** Hubs 4v4v4: dentro de jaula ±30 con footprint casa ~6×scale 0.88. */
-function combatLabBaseSlots() {
+function combatLabBaseSlots(modeId) {
+  var m = combatLabNormalizeMode(modeId || (LAB && LAB.mode) || '1v1');
+  if (m === 'captura') {
+    return [
+      { teamId: 0, x: -24, z: 0 },
+      { teamId: 1, x: 24, z: 0 }
+    ];
+  }
   return [
     { teamId: 0, x: 0, z: -24.5 },
     { teamId: 1, x: 21, z: 13 },
@@ -485,7 +509,8 @@ function combatLabBaseSlots() {
 }
 
 function combatLabModeHasBases(modeId) {
-  return combatLabNormalizeMode(modeId || (LAB && LAB.mode) || '1v1') === '4v4v4';
+  var m = combatLabNormalizeMode(modeId || (LAB && LAB.mode) || '1v1');
+  return m === '4v4v4' || m === 'captura';
 }
 
 /**
@@ -705,6 +730,12 @@ function spawnCombatLabShack(opts) {
   try {
     if (typeof factionAnchors !== 'undefined' && factionAnchors) factionAnchors.push(anchor);
   } catch (eA) {}
+  // Captura mock: cerebro de colmena para que setHivePosture tenga a quién
+  // ordenar (las bases 4v4v4 no lo crean: sus NPCs son roster de lab).
+  if (LAB && LAB.mode === 'captura') {
+    anchor.stock = { wood: 0, stone: 0, metal: 0 };
+    try { if (typeof createFactionBrain === 'function') createFactionBrain(anchor); } catch (eBr) {}
+  }
   try {
     if (typeof tintFactionAnchor === 'function') tintFactionAnchor(anchor);
     if (typeof updateFactionAnchorBar === 'function') updateFactionAnchorBar(anchor);
@@ -737,6 +768,64 @@ function spawnCombatLabBases() {
   }
   LAB.bases = { list: list, byTeam: byTeam };
   return LAB.bases;
+}
+
+/** Captura mock: TU casa en amistoso + diálogo de órdenes en tu casa.
+ *  La rival NO se fuerza: queda con el comportamiento de colmena del mundo
+ *  (roles duros por defecto, disparadores de guerra activos si la atacan). */
+function setupCombatLabCaptureMock() {
+  if (!LAB || !LAB.bases || !LAB.bases.byTeam) return;
+  var ownForFriendly = LAB.bases.byTeam[0];
+  if (ownForFriendly && typeof setHivePosture === 'function') {
+    try { setHivePosture(ownForFriendly, 'friendly'); } catch (eP) {}
+  }
+  var own = LAB.bases.byTeam[0];
+  if (own && own.mesh) {
+    try { own.mesh.userData.noInteract = false; } catch (eU) {}
+    try { own.mesh.userData.dialogId = 'lab.house'; } catch (eU2) {}
+    try {
+      if (typeof LaGrietaDialog !== 'undefined' && LaGrietaDialog &&
+          typeof LaGrietaDialog.attachPropMesh === 'function') {
+        LaGrietaDialog.attachPropMesh(own.mesh, { dialogId: 'lab.house', prompt: '[E] Casa', mask: 'lectura' });
+      }
+    } catch (eD) {}
+  }
+  try { if (typeof lvToast === 'function') lvToast('Captura: E en tu casa para dar órdenes a la colmena'); } catch (eT) {}
+}
+
+/** Captura mock: repone caídos en la casa mientras siga en pie (tick ~0.15s vía HUD). */
+function combatLabCaptureTick() {
+  if (!LAB || !LAB.active || LAB.mode !== 'captura' || LAB.matchState !== 'fighting' || !LAB.bases) return;
+  var now = performance.now();
+  if (LAB._capRespawnAt && now < LAB._capRespawnAt) return;
+  LAB._capRespawnAt = now + 4000;
+  [0, 1].forEach(function (teamId) {
+    var anch = LAB.bases.byTeam[teamId];
+    if (!anch || !anch.alive || anch.hp <= 0) return;
+    var wantNpcs = (teamId === 0) ? 3 : 4;
+    var alive = 0;
+    try {
+      if (typeof npcs !== 'undefined' && npcs) {
+        for (var i = 0; i < npcs.length; i++) {
+          var n = npcs[i];
+          if (n && n.health > 0 && n.state !== 'dead' && n.labTeamId === teamId) alive++;
+        }
+      }
+    } catch (eC) {}
+    if (alive >= wantNpcs) return;
+    var fx = (anch.pos && anch.pos.x > 0) ? -1 : 1;
+    var slot = { x: anch.pos.x + fx * 4.5, z: anch.pos.z, teamId: teamId };
+    var fresh = null;
+    try { fresh = combatLabSpawnOneAtSlot(slot, teamId); } catch (eS) {}
+    if (fresh) {
+      try {
+        var br = (typeof getFactionBrainForAnchor === 'function') ? getFactionBrainForAnchor(anch) : null;
+        if (br && br.memory && br.memory.posture && typeof setHivePosture === 'function') {
+          setHivePosture(anch, br.memory.posture);
+        }
+      } catch (eP) {}
+    }
+  });
 }
 
 function combatLabPlayerBaseAlive() {
@@ -905,6 +994,7 @@ function hideCombatLabHud() {
 }
 
 function updateCombatLabHud() {
+  try { combatLabCaptureTick(); } catch (eCap) {}
   hideCombatLabHud();
 }
 
@@ -1007,7 +1097,16 @@ function applyCombatLabEnemyPolicy(npc, teamId) {
   var armed = !!(LAB && LAB.weapons);
   var wantFists = !armed;
   var meleeOnly = !armed;
-  npc.labEnemy = true;
+  // Paridad: sin bases (1v1/4v4) el NPC NO lleva marca de lab → perfil
+  // hostil común (sentidos reales, investigar última posición, huída global).
+  // Con bases (4v4v4) conserva la identidad de lab: la caza/remap de bases
+  // es estructura del modo y no tiene equivalente 1:1 en 1v1.
+  var _labModeId = combatLabNormalizeMode((LAB && LAB.mode) || '1v1');
+  var _isCapture = (_labModeId === 'captura');
+  // Captura: sin marca labEnemy (perfil colmena vía factionAnchorId, abajo).
+  var _parity = _isCapture || !(typeof combatLabModeHasBases === 'function' && combatLabModeHasBases(_labModeId));
+  npc.labEnemy = !_parity;
+  if (_parity) npc.isHostile = true;
   npc.labWeapons = armed;
   npc._labDryFists = false;
   npc._labFleeLatch = false;
@@ -1023,24 +1122,24 @@ function applyCombatLabEnemyPolicy(npc, teamId) {
     npc.faction = band;
   }
   try { npc.labTeamId = teamId; } catch (eT) {}
+  // Captura mock: el luchador nace tentáculo de su casa (el brain lo ordena).
+  if (_isCapture && LAB.bases && LAB.bases.byTeam && LAB.bases.byTeam[teamId] &&
+      LAB.bases.byTeam[teamId].id != null) {
+    npc.factionAnchorId = LAB.bases.byTeam[teamId].id;
+    npc.territoryRole = armed ? 'ranged' : 'melee';
+  }
 
   if (wantFists && typeof enableFistsCombat === 'function') {
+    // Sin overrides numéricos: daño/velocidad/detección/guardia = mundo
+    // (spawnRobot + personalidad, aplicados arriba/abajo como en el mundo).
     enableFistsCombat(npc, {
       meleeOnly: meleeOnly,
-      guardChance: ep.guardChance != null ? ep.guardChance : 0.35,
-      guardDuration: ep.guardDuration != null ? ep.guardDuration : 0.65,
-      damage: ep.damage,
-      speed: ep.speed,
-      detectionRange: ep.detectionRange,
-      attackRange: (typeof ep.attackRange === 'number') ? ep.attackRange : undefined,
-      attackCooldownBase: 0.42
+      attackRange: (typeof ep.attackRange === 'number') ? ep.attackRange : undefined
     });
   } else if (!armed) {
     npc.fistsCombat = true;
     npc.canRanged = false;
     npc.rangedRange = 0;
-    if (ep.damage != null) npc.attackDamage = ep.damage;
-    if (ep.detectionRange != null) npc.detectionRange = ep.detectionRange;
   } else {
     // Armado: pistola, un cargador (sin reserva / sin refill).
     npc.fistsCombat = false;
@@ -1049,11 +1148,6 @@ function applyCombatLabEnemyPolicy(npc, teamId) {
     // Melee fallback reach (spawn enableFists leaves ~1.4 — restore gunfight spacing).
     npc.attackRange = 2.4;
     npc.attackMode = 'ranged';
-    if (ep.damage != null) npc.attackDamage = ep.damage;
-    if (ep.detectionRange != null) npc.detectionRange = ep.detectionRange;
-    if (ep.speed != null) {
-      try { npc.config.speed = ep.speed; npc.speed = ep.speed; } catch (eS) {}
-    }
   }
   try {
     if (typeof applyNpcPersonality === 'function') {
@@ -1105,6 +1199,10 @@ function beginCombatLabRound() {
   try { resetCombatLabStats(); } catch (e) {}
   try { combatLabApplyRoundPolicy(); } catch (eP) {}
   var modeId = combatLabNormalizeMode(LAB.mode || '1v1');
+  if (modeId === 'captura') {
+    var _riv = combatLabResolveFactions().rivals;
+    LAB._captureRivalBand = _riv.length ? _riv[Math.floor(Math.random() * _riv.length)] : 'blue';
+  }
   try {
     if (player) {
       player.health = player.maxHealth || 100;
@@ -1125,6 +1223,9 @@ function beginCombatLabRound() {
   try { applyCombatLabLoadout(); } catch (e) {}
   try { spawnCombatLabBases(); } catch (eBase) { console.warn('lab bases', eBase); }
   try { spawnCombatLabPack(); } catch (e) {}
+  if (modeId === 'captura') {
+    try { setupCombatLabCaptureMock(); } catch (eCap) { console.warn('lab captura mock', eCap); }
+  }
   LAB.matchState = 'fighting';
   try {
     isGamePaused = false;
@@ -1642,7 +1743,7 @@ function showCombatLabConfigScreen(opts) {
       all[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
   }
-  ['1v1', '4v4', '4v4v4'].forEach(function (m) {
+  ['1v1', '4v4', 'captura', '4v4v4'].forEach(function (m) {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'rg-btn rg-btn-small rg-lab-mode';
