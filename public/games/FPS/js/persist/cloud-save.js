@@ -164,6 +164,15 @@
 
   function resetLocalForEpoch(inv) {
     clearQuadrantSnapshots();
+    // Sin esto, los flags locales (dialogo/lore) se re-sincronizan a la
+    // nube en el proximo flush y la era anterior resucita en parte.
+    try { localStorage.removeItem('lagrieta-dialog-flags'); } catch (e) {}
+    try { localStorage.removeItem('lagrieta-lore-read'); } catch (e) {}
+    try {
+      if (global.LaGrietaDialog && global.LaGrietaDialog.clearFlags) {
+        global.LaGrietaDialog.clearFlags();
+      }
+    } catch (e) {}
     try { if (inv && inv.resetProfile) inv.resetProfile(); } catch (e) {}
     try { if (inv && inv.clearProfile) inv.clearProfile(); } catch (e) {}
     state.rev = 0;

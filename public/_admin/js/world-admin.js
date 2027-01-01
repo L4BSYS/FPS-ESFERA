@@ -360,6 +360,7 @@
       '<button type="button" class="aw-tab" data-aw-tabbtn="lugares">Lugares canónicos</button>' +
       '<button type="button" class="aw-tab" data-aw-tabbtn="capitales">Capitales</button>' +
       '<button type="button" class="aw-tab" data-aw-tabbtn="guardados">Guardados</button>' +
+      '<button type="button" class="aw-tab" data-aw-tabbtn="guia">Guía del juego</button>' +
       '<button type="button" class="aw-tab" data-aw-tabbtn="mantenimiento">Mantenimiento</button>' +
       '</div>' +
       '<div class="aw-tab-pane" data-aw-pane="mapa">' +
@@ -372,6 +373,7 @@
       '<span><i class="aw-dot" style="background:#c9a227"></i>Franja Degrassa</span>' +
       '<span><i class="aw-dot aw-dot-neutral"></i>Neutral / sin datos</span>' +
       '<span><i class="aw-dot aw-dot-capital"></i>Capital</span>' +
+      '<span><i class="aw-dot aw-dot-place"></i>Lugar canónico</span>' +
       '</div>' +
       '<div id="aw-map" class="aw-map"><div class="admin-empty">Cargando…</div></div>' +
       '<p class="admin-note aw-map-note">Cada celda es un cuadrante 4×4. ' +
@@ -395,6 +397,7 @@
       '<div id="aw-capitals-panel" class="aw-tab-pane" data-aw-pane="capitales" style="display:none"></div>' +
       '<div id="aw-places-panel" class="aw-tab-pane" data-aw-pane="lugares" style="display:none"></div>' +
       '<div id="aw-saved-panels" class="aw-tab-pane" data-aw-pane="guardados" style="display:none"></div>' +
+      '<div id="aw-guide-panel" class="aw-tab-pane" data-aw-pane="guia" style="display:none"></div>' +
       '<div class="admin-panel aw-tab-pane" data-aw-pane="mantenimiento" style="display:none">' +
       '<h3>Base de datos y mantenimiento</h3>' +
       '<p class="admin-note" id="ad-page-status"></p>' +
@@ -402,6 +405,7 @@
       '</div>'
     );
     awShowTab(AW.activeTab || 'mapa');
+    awRenderGuideInto();
     awRefreshAll();
   }
 
@@ -496,6 +500,21 @@
     }
     var cells = [];
     var savedCount = 0;
+    var placeByQid = {};
+    try {
+      awPlaceList().forEach(function (row) {
+        var qid = null;
+        if (wm.quadrantForPlace) qid = wm.quadrantForPlace(row.place);
+        if (!qid && wm.quadrantForLatLon) {
+          var lonP = wm.LON0 + (Number(row.place.t) || 0) * wm.COLS * wm.DLON;
+          qid = wm.quadrantForLatLon(Number(row.place.lat) || 0, lonP);
+        }
+        if (qid && !row.hidden) {
+          (placeByQid[qid] = placeByQid[qid] || []).push(
+            row.place.name || row.place.id);
+        }
+      });
+    } catch (ePlaceMarks) {}
     for (var qr = 0; qr < wm.QROWS; qr++) {
       for (var qc = 0; qc < wm.QCOLS; qc++) {
         var id = wm.quadrantId(qc, qr);
@@ -524,18 +543,23 @@
             (owner ? awFactionLabel(owner) : 'Sin reclamos'));
         if (control) title += ' · ' + awTileSummary(tiles);
         if (wmDoc) title += ' · mapa base';
+        var cellMarks = (cap ? '<span class="aw-cell-mark">\u2605</span>' : '') +
+          (placeByQid[id] ? '<span class="aw-cell-dot"></span>' : '');
+        if (placeByQid[id]) {
+          title += ' · ' + placeByQid[id].join(', ');
+        }
         cells.push(
           '<button type="button" class="' + classes.join(' ') + '" ' +
           'data-aw-select="' + escapeHtmlAdmin(id) + '" ' +
           'title="' + escapeHtmlAdmin(title) + '" ' +
           'style="grid-column:' + (qc + 1) + ';grid-row:' + (qr + 1) +
-          ';background:' + color + '"></button>'
+          ';background:' + color + '">' + cellMarks + '</button>'
         );
       }
     }
     host.innerHTML =
       '<div class="aw-map-grid" style="grid-template-columns:repeat(' +
-      wm.QCOLS + ',12px)">' + cells.join('') + '</div>' +
+      wm.QCOLS + ',16px)">' + cells.join('') + '</div>' +
       '<p class="admin-note aw-map-count">' + savedCount +
       ' sector(es) con datos guardados.</p>';
   }
@@ -609,36 +633,218 @@
     return fallback || id || '—';
   }
 
+  function awRenderGuideInto() {
+    var host = document.getElementById('aw-guide-panel');
+    if (!host) return;
+    function h2(t) { return '<h3 class="aw-guide-h">' + t + '</h3>'; }
+    function p(t) { return '<p class="admin-note aw-guide-p">' + t + '</p>'; }
+    function tbl(head, rows) {
+      var th = head.map(function (c) { return '<th>' + c + '</th>'; }).join('');
+      var tr = rows.map(function (r) {
+        return '<tr>' + r.map(function (c) {
+          return '<td>' + c + '</td>';
+        }).join('') + '</tr>';
+      }).join('');
+      return '<div class="aw-table-wrap"><table class="table table-sm aw-table ' +
+        'aw-guide-table"><thead><tr>' + th + '</tr></thead><tbody>' + tr +
+        '</tbody></table></div>';
+    }
+    host.innerHTML =
+      '<div class="admin-panel aw-guide">' +
+      h2('Qué es Argenlandia') +
+      p('Es un mundo persistente de supervivencia y conquista territorial. ' +
+        'Cada jugador elige una facción, nace en su capital, se equipa ' +
+        '(a mano y después con mesa de trabajo), sale a cosechar y a ' +
+        'reclamar tiles con expediente territorial, defiende anclas, ' +
+        'vende recursos en mercados, se teletransporta entre lugares ' +
+        'canónicos y aporta a la bóveda de su municipalidad. Argenlandia ' +
+        'vive por épocas: un reinicio total archiva la partida anterior ' +
+        'y empieza una nueva (ver Mantenimiento).') +
+      tbl(['Facción', 'Moneda', 'Capital', 'Sector inicial'], [
+        ['Peronia', '₱ Peronios', 'Conurbano Profundo', 'qc5r18… (su capital)'],
+        ['Chetoslovaquia', 'C$ Chetodólares', 'Cheto Hills', '—'],
+        ['Franja Degrassa', 'G$ Grassos', 'Villa Esperanza', '—']
+      ]) +
+      p('La alineación se elige una vez y queda bloqueada en la cuenta. ' +
+        'Cada moneda solo se gasta en su facción, salvo el cambio en la ' +
+        'Guarida del Gato.') +
+
+      h2('Influencia (el número global de cada facción)') +
+      p('La influencia de una facción es la <strong>cantidad de tiles ' +
+        'controlados</strong> sumada en todos los cuadrantes. Las 3 ' +
+        'capitales cuentan siempre sus 16 tiles para su facción y no se ' +
+        'pueden capturar. En un sector (cuadrante de 16 tiles): tiene ' +
+        '<strong>dueño</strong> solo si una facción pasa los 8 tiles; el ' +
+        '<strong>dominante</strong> es el de más tiles y, en empate de ' +
+        'cantidad, desempatan los puntos acumulados. Los tiles fuera del ' +
+        'perímetro (mar) no cuentan ni se pueden reclamar.') +
+
+      h2('Puntos por tile (p) — fortificación, no presencia pasiva') +
+      p('Cada tile tiene un campo <code>p</code> que sube solo por ' +
+        'acciones reportadas y validadas por el servidor, no por estar ' +
+        'parado en el tile:') +
+      tbl(['Acción', 'Efecto en p', 'Cooldown'], [
+        ['Reclamar tile (expediente)', 'p = 400 fijo', '60 s entre reclamos del jugador'],
+        ['Defender (guardia 60 s en el tile, modo defensa)', '+120 por defensa', '5 min por jugador'],
+        ['Tile de capital', 'arranca en 0', 'defender suma +120 igual']
+      ]) +
+      p('La vida del ancla del tile es <strong>240 + min(p, 960)</strong>: ' +
+        'recién reclamado tiene 640 de vida y cada defensa lo refuerza ' +
+        'hasta 1200 como máximo. Los puntos NO dan influencia global ' +
+        '(eso es conteo de tiles) ni afectan cotizaciones: solo ' +
+        'fortifican y desempatan el dominio del sector.') +
+
+      h2('Economía: trámites, crédito y bóveda') +
+      tbl(['Trámite (ventanilla)', 'Costo', 'Efecto'], [
+        ['1 · Expediente territorial', '150', '3 cupones de reclamo (se gastan al reclamar)'],
+        ['2 · Pasaporte', '250', 'Documento permanente; requisito de teletransporte'],
+        ['2 · Mapa papel', '80', 'Requisito de teletransporte (no reemplaza la tecla M)'],
+        ['3 · Línea de crédito', '60 emisión', 'Límite 500: cubre faltantes en trámites y viajes'],
+        ['3 · Renovar teletransportador', '200', 'Habilita la máquina de la capital por 30 días']
+      ]) +
+      p('Teletransportarse cuesta <strong>60 + 10 por celda</strong> de ' +
+        'distancia en la grilla de cuadrantes, más el <strong>sobrecargo ' +
+        'del destino</strong> (campo de acceso de cada lugar: pasaporte, ' +
+        'mapa papel y/o crédito activo según configuración).') +
+      p('<strong>Cuenta de crédito y bóveda:</strong> depositar en la ' +
+        'ventanilla 3 pasa tu moneda a la bóveda de tu facción: primero ' +
+        'saldés tu deuda y el resto queda a favor, gastable solo en tu ' +
+        'moneda. Depositar suma al total de la bóveda (servidor) y ' +
+        'también a tu aporte verificado; retirar resta del total. Los ' +
+        'totales por facción viven en <code>factionVault</code> y se ' +
+        'espejan en <code>influence/current</code> como ' +
+        '<code>vault_&lt;facción&gt;</code>.') +
+
+      h2('Cotización FX — Guarida del Gato') +
+      p('En el sector de la Guarida, la facción con más tiles cotiza con ' +
+        'bonus: <strong>bonus = min(25%, (diferencia de tiles contra la ' +
+        'segunda) / 16 × 0,5)</strong>, es decir +3,125% por tile de ' +
+        'ventaja, con tope al llegar a 8 tiles de diferencia. La moneda ' +
+        'líder vale 1 + bonus y las demás 1; sin líder claro, cambio a ' +
+        'la par.') +
+
+      h2('Santuario y Pandora (efectos de lugares canónicos)') +
+      p('<strong>Santuario de capital</strong> (Efita, Jebús, Guachito): ' +
+        'con T tiles de tu facción reclamados en Lujania, el aura sobre ' +
+        'tus anclas tiene radio 10 + 2·T (máx. 42), cura el ancla a ' +
+        '0,6 + 0,25·T PS/s (los NPCs cercanos ×2) y recorta el daño al ' +
+        'ancla en min(40%, 3%·T). Sin tiles en Lujania no hay aura.') +
+      p('<strong>Feria de Pandora:</strong> la facción predominante ' +
+        '(L tiles) vende hasta +50% más caro y compra hasta −20% más ' +
+        'barato en los mercados regionales de su moneda: ' +
+        'venta ×(1 + min(0,5; L/16 × 0,5)), compra ×(1 − min(0,2; ' +
+        'L/16 × 0,2)).') +
+
+      h2('Honor municipal (ranking de aporte)') +
+      p('Puntaje verificado por jugador, solo época vigente: ' +
+        '<strong>reclamos ×100 + guardias ×25 + depositado en bóveda' +
+        '</strong>. Sale de contadores del servidor ' +
+        '(<code>statsServer</code>), no del cliente, y se muestra en la ' +
+        'cartelera de la oficina. Los depósitos se atribuyen desde que ' +
+        'existe el tracking; lo previo puede reconciliarse una vez.') +
+
+      h2('Supervivencia, construcción y respawn') +
+      p('Árbol tipo Rust: a mano salen antorcha, hacha, pico (con hacha), ' +
+        'venda y mochila de lona. La mesa de trabajo se craftea a mano ' +
+        'con pico y es repetible, pero colocás como máximo <strong>3 ' +
+        'mesas</strong>. En la mesa, el <strong>martillo es el primer ' +
+        'crafteo</strong> y sin martillo no hay construcción; después ' +
+        'siguen pistola, munición, cofres, dispenser y mochilas mejores. ' +
+        'Tu mesa es punto de respawn (elegible al morir; si no hay mesa ' +
+        'viva, la capital). Herramientas y armas son repetibles para ' +
+        'guardar repuestos.') +
+
+      h2('Presencia y rendimiento (sin deploy)') +
+      p('Los jugadores cercanos se ven como cuerpos con facción, arma ' +
+        'enfundada/desenfundada, emotes (H/O), burbujas de chat e ' +
+        'inspección (I). El presupuesto de publicación se ajusta sin ' +
+        'redesplegar: perfiles eco (1000 ms), standard (334 ms) y smooth ' +
+        '(200 ms), en orden código → este navegador (F2) → ' +
+        '<code>worldSettings/presence</code> en RTDB. La limpieza de ' +
+        'chat/emotes/salas viejas la hacen los propios clientes.') +
+
+      h2('Épocas y reinicio total') +
+      p('<code>worldMeta/current.epoch</code> marca la era vigente. Al ' +
+        'reiniciar desde Mantenimiento: la época saliente se archiva en ' +
+        '<code>partidaArchive/{época}</code> (influencia, bóvedas, tiles ' +
+        'por cuadrante, totales y honor top-10 por facción, para lore ' +
+        'futuro) y todo vuelve a cero: capitales definidas, bóvedas en ' +
+        '0, jugadores purgados, cooldowns limpios y RTDB efímero ' +
+        'borrado. Cada cliente descarta su progresión guardada al ' +
+        'reconectar. Las cuentas, pagos y alineación no se tocan.') +
+      '</div>';
+  }
+
   function awRenderCapitalsInto() {
     var host = document.getElementById('aw-capitals-panel');
     if (!host) return;
     var registry = window.LaGrietaFactions;
     var caps = (registry && registry.FACTION_CAPITALS) || {};
-    var rows = Object.keys(caps).map(function (key) {
+    var glyphs = {peronia: '\u20B1', chetoslovakia: 'C$', franjaDegrassa: 'G$'};
+    var infl = (AD.state && AD.state.influence) || null;
+    var vaults = (infl && infl.vault) || {};
+    function claimedOutside(fk) {
+      var n = 0;
+      Object.keys(AW.quadrants || {}).forEach(function (qid) {
+        if (awCapitalFor(qid)) return;
+        var tiles = awNormalizeTiles(qid, AW.quadrants[qid]);
+        (tiles || []).forEach(function (t) {
+          if (t && t.f === fk) n++;
+        });
+      });
+      return n;
+    }
+    function capStat(labelTxt, valTxt) {
+      return '<div class="aw-cap-stat"><span>' + labelTxt +
+        '</span><strong>' + valTxt + '</strong></div>';
+    }
+    var cards = Object.keys(caps).map(function (key) {
       var cap = caps[key] || {};
       var faction = awFactionInfo(key);
       var label = faction ? faction.label : key;
-      return '<tr>' +
-        '<td><strong style="color:' + awFactionColor(key) + '">' +
-        escapeHtmlAdmin(label) + '</strong></td>' +
-        '<td>' + escapeHtmlAdmin(awPlaceNameOf(cap.place, cap.name)) +
-        ' <code>' + escapeHtmlAdmin(cap.place || '') + '</code></td>' +
-        '<td><code>' + escapeHtmlAdmin(cap.quadrant || '') + '</code></td>' +
-        '<td class="aw-num">' + escapeHtmlAdmin(cap.tile) + '</td>' +
-        '<td><button type="button" class="btn btn-sm btn-outline-secondary" ' +
-        'data-aw-select="' + escapeHtmlAdmin(cap.quadrant || '') + '">Abrir sector</button></td>' +
-        '</tr>';
+      var color = awFactionColor(key);
+      var stored = AW.quadrants[cap.quadrant] || null;
+      var capTiles = stored ? awNormalizeTiles(cap.quadrant, stored) : null;
+      var capOwned = capTiles ? capTiles.filter(function (t) {
+        return t && t.f === key;
+      }).length : 16;
+      var capPoints = stored && stored.control ?
+        (stored.control.points || 0) : 0;
+      var totalInf = infl ? (infl[key] || 0) : null;
+      var vault = infl ? (vaults[key] || 0) : null;
+      var isLeading = !!(infl && infl.leading === key);
+      return '<div class="admin-panel aw-cap-card" style="--fc:' + color + '">' +
+        '<div class="aw-cap-head"><strong style="color:' + color + '">' +
+        escapeHtmlAdmin(label) + '</strong>' +
+        (isLeading ? '<span class="aw-pill is-capital">Líder global</span>' : '') +
+        '</div>' +
+        '<div class="aw-cap-place">' +
+        escapeHtmlAdmin(awPlaceNameOf(cap.place, cap.name)) +
+        ' <code>' + escapeHtmlAdmin(cap.place || '') + '</code></div>' +
+        '<div class="aw-cap-stats">' +
+        capStat('Influencia total',
+          totalInf != null ? totalInf + ' tiles' : '—') +
+        capStat('Reclamados fuera', claimedOutside(key)) +
+        capStat('Capital', capOwned + '/16 · ' + capPoints + ' pts') +
+        capStat('Bóveda', vault != null ?
+          vault + ' ' + (glyphs[key] || '') : '—') +
+        '</div>' +
+        '<div class="aw-cap-meta"><code>' +
+        escapeHtmlAdmin(cap.quadrant || '') + '</code> · tile ' +
+        escapeHtmlAdmin(cap.tile) + ' · ' +
+        awDateHtml(stored &&
+          ((stored.control && stored.control.updatedAt) || stored.updatedAt)) +
+        '</div>' +
+        '<button type="button" class="btn btn-sm btn-outline-secondary" ' +
+        'data-aw-select="' + escapeHtmlAdmin(cap.quadrant || '') + '">' +
+        'Abrir sector</button>' +
+        '</div>';
     }).join('');
     host.innerHTML =
-      '<div class="admin-panel aw-places-panel">' +
-      '<h3>Capitales</h3>' +
-      '<div class="aw-table-wrap"><table class="table table-sm aw-table">' +
-      '<thead><tr><th>Facción</th><th>Lugar</th><th>Sector</th>' +
-      '<th class="aw-num">Tile</th><th></th></tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>' +
-      '<p class="admin-note">Cada capital controla siempre sus 16 tiles y no se ' +
-      'puede capturar.</p>' +
-      '</div>';
+      '<div class="aw-cap-grid">' + cards + '</div>' +
+      '<p class="admin-note">Cada capital controla siempre sus 16 tiles y ' +
+      'no se puede capturar. Influencia y bóveda salen de ' +
+      '<code>influence/current</code> (se recargan con Actualizar).</p>';
   }
 
   // ------------------------------------------------------------
@@ -848,7 +1054,18 @@
     }).join('');
     host.innerHTML =
       '<div class="aw-place-form">' +
-      '<h4>' + (isNew ? 'Nuevo lugar' : 'Editar ' + escapeHtmlAdmin(p.id)) + '</h4>' +
+      '<div class="aw-form-head">' +
+      '<span class="aw-pill">' + (isNew ? 'Nuevo lugar' :
+        (row && row.isDefault ? 'Default del juego' : 'Override guardado')) +
+      '</span>' +
+      (p.capital ? '<span class="aw-pill is-capital">Capital</span>' : '') +
+      '<strong>' + escapeHtmlAdmin(p.name || p.id || 'Sin nombre') + '</strong>' +
+      '<code>' + escapeHtmlAdmin(p.id || 'sin-id') + '</code>' +
+      '<span class="aw-muted">Cuadrante resultante: ' +
+      '<span id="aw-place-preview" class="aw-preview-q">—</span></span>' +
+      '</div>' +
+
+      '<fieldset class="aw-mod"><legend>1 · Identidad</legend>' +
       '<div class="aw-place-grid">' +
       '<label class="aw-field"><span>ID</span>' +
       '<input type="text" id="aw-place-id" class="form-control form-control-sm" ' +
@@ -860,6 +1077,14 @@
       '<label class="aw-field"><span>Ícono</span>' +
       '<input type="text" id="aw-place-icon" class="form-control form-control-sm" ' +
       'value="' + escapeHtmlAdmin(p.icon) + '" maxlength="16"></label>' +
+      '</div>' +
+      '<label class="aw-field"><span>Descripción pública</span>' +
+      '<textarea id="aw-place-desc" class="form-control form-control-sm" ' +
+      'rows="2" maxlength="600">' + escapeHtmlAdmin(p.desc || '') + '</textarea></label>' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>2 · Geografía</legend>' +
+      '<div class="aw-place-grid">' +
       '<label class="aw-field"><span>Latitud</span>' +
       '<input type="number" id="aw-place-lat" class="form-control form-control-sm" ' +
       'step="any" min="-90" max="90" value="' + escapeHtmlAdmin(p.lat) + '"></label>' +
@@ -869,14 +1094,88 @@
       '<label class="aw-field"><span>Zoom mínimo z</span>' +
       '<input type="number" id="aw-place-z" class="form-control form-control-sm" ' +
       'step="0.5" min="1" max="20" value="' + escapeHtmlAdmin(p.z) + '"></label>' +
-      '<label class="aw-field"><span>Archivo JS del lugar</span>' +
-      '<input type="text" id="aw-place-script" class="form-control form-control-sm" ' +
-      'value="' + escapeHtmlAdmin(p.script || '') + '" maxlength="48" ' +
-      'placeholder="lujania.js (vacío = sin monumento)"></label>' +
-      '<label class="aw-field"><span>Teletransporte misión · destino</span>' +
+      '<label class="aw-field"><span>Región</span>' +
+      '<select id="aw-place-reg" class="form-control form-control-sm">' +
+      regionOptions + '</select></label>' +
+      '</div>' +
+      '<div class="aw-actions">' +
+      '<button type="button" class="btn btn-sm btn-outline-secondary" id="aw-place-pick">' +
+      'Tomar ubicación del mapa</button>' +
+      '<span class="admin-note">Latitud + t definen la celda; se puede ' +
+      'elegir un cuadrante en el mapa y este botón trae su centro.</span>' +
+      '</div>' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>3 · Grupo de poder</legend>' +
+      '<label class="aw-field"><span>Grupo</span>' +
+      '<select id="aw-place-group" class="form-control form-control-sm">' +
+      groupOptions + '</select></label>' +
+      '<p class="admin-note">Identidad política del lugar: influencia, ' +
+      'servicios y textos derivan de este grupo.</p>' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>4 · Servicios en el lugar</legend>' +
+      '<div class="aw-svc-grid">' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-svc-npc"' + (svcP.npc ? ' checked' : '') + '><span><strong>Cabina NPC</strong>' +
+      '<small>Personaje de informes con su diálogo</small></span></label>' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-svc-market"' + (svcP.market ? ' checked' : '') + '><span><strong>Mercado local</strong>' +
+      '<small>Puesto de la facción del visitante</small></span></label>' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-svc-teleporter"' + (svcP.teleporter ? ' checked' : '') +
+      '><span><strong>Teletransportador</strong>' +
+      '<small>Máquina de la red de lugares</small></span></label>' +
+      '</div>' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>5 · NPC de informes</legend>' +
+      '<div class="aw-place-grid">' +
+      '<label class="aw-field"><span>Nombre</span>' +
+      '<input type="text" id="aw-place-npc-name" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.name || '') + '" maxlength="60" ' +
+      'placeholder="Sinodio, el acomodador eterno"></label>' +
+      '<label class="aw-field"><span>Rol</span>' +
+      '<input type="text" id="aw-place-npc-role" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.role || '') + '" maxlength="100"></label>' +
+      '<label class="aw-field aw-field-wide"><span>Saludo</span>' +
+      '<input type="text" id="aw-place-npc-greeting" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.greeting || '') + '" maxlength="300"></label>' +
+      '<label class="aw-field aw-field-wide"><span>Dato del lugar (tema)</span>' +
+      '<input type="text" id="aw-place-npc-topic" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(npcP.topic || '') + '" maxlength="400"></label>' +
+      '</div>' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>6 · Acceso por teletransportador</legend>' +
+      '<p class="admin-note">Condiciones para viajar hasta este lugar ' +
+      '(encarecer o blindar el destino).</p>' +
+      '<div class="aw-place-grid">' +
+      '<label class="aw-field"><span>Sobrecargo de tarifa</span>' +
+      '<input type="number" id="aw-place-acc-fare" class="form-control form-control-sm" ' +
+      'min="0" step="1" value="' + escapeHtmlAdmin(accP.fare || 0) + '"></label>' +
+      '</div>' +
+      '<div class="aw-svc-grid">' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-acc-passport"' + (accP.requiresPassport !== false ? ' checked' : '') +
+      '><span><strong>Pasaporte</strong><small>Documento de facción (V2)</small></span></label>' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-acc-map"' + (accP.requiresMap !== false ? ' checked' : '') +
+      '><span><strong>Mapa papel</strong><small>Plano oficial (V2)</small></span></label>' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-acc-credit"' + (accP.requiresCredit ? ' checked' : '') +
+      '><span><strong>Línea de crédito</strong><small>Cuenta activa (V3)</small></span></label>' +
+      '</div>' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>7 · Teletransportador de misión (admin)</legend>' +
+      '<p class="admin-note">Máquina especial definida por admin en este ' +
+      'cuadrante. Vacío = sin máquina de misión.</p>' +
+      '<div class="aw-place-grid">' +
+      '<label class="aw-field"><span>Destino (cuadrante)</span>' +
       '<input type="text" id="aw-place-tm-dest" class="form-control form-control-sm" ' +
       'value="' + escapeHtmlAdmin(tmPlace.destQuadrantId || '') + '" maxlength="16" ' +
-      'placeholder="qcNrM (vacío = sin máquina)"></label>' +
+      'placeholder="qcNrM"></label>' +
       '<label class="aw-field"><span>Preset de inventario al llegar</span>' +
       '<select id="aw-place-tm-preset" class="form-control form-control-sm">' +
       '<option value=""' + (!tmPlace.loadoutPreset ? ' selected' : '') + '>Sin teletransportador</option>' +
@@ -886,60 +1185,38 @@
       '<label class="aw-field"><span>Tarifa misión (moneda del jugador)</span>' +
       '<input type="number" id="aw-place-tm-fare" class="form-control form-control-sm" ' +
       'min="0" step="1" value="' + escapeHtmlAdmin(tmPlace.fare || 0) + '"></label>' +
-      '<label class="aw-field"><span>Grupo de poder</span>' +
-      '<select id="aw-place-group" class="form-control form-control-sm">' + groupOptions + '</select></label>' +
-      '<label class="aw-field"><span>NPC de informes · nombre</span>' +
-      '<input type="text" id="aw-place-npc-name" class="form-control form-control-sm" ' +
-      'value="' + escapeHtmlAdmin(npcP.name || '') + '" maxlength="60" ' +
-      'placeholder="Sinodio, el acomodador eterno"></label>' +
-      '<label class="aw-field"><span>NPC · rol</span>' +
-      '<input type="text" id="aw-place-npc-role" class="form-control form-control-sm" ' +
-      'value="' + escapeHtmlAdmin(npcP.role || '') + '" maxlength="100"></label>' +
-      '<label class="aw-field"><span>NPC · saludo</span>' +
-      '<input type="text" id="aw-place-npc-greeting" class="form-control form-control-sm" ' +
-      'value="' + escapeHtmlAdmin(npcP.greeting || '') + '" maxlength="300"></label>' +
-      '<label class="aw-field"><span>NPC · dato del lugar</span>' +
-      '<input type="text" id="aw-place-npc-topic" class="form-control form-control-sm" ' +
-      'value="' + escapeHtmlAdmin(npcP.topic || '') + '" maxlength="400"></label>' +
-      '<label class="aw-field"><span>Teletransportador · sobrecargo de tarifa</span>' +
-      '<input type="number" id="aw-place-acc-fare" class="form-control form-control-sm" ' +
-      'min="0" step="1" value="' + escapeHtmlAdmin(accP.fare || 0) + '"></label>' +
       '</div>' +
-      '<label class="aw-field"><span>Cuadrante resultante</span>' +
-      '<span id="aw-place-preview" class="aw-muted">—</span></label>' +
-      '<label class="aw-field"><span>Descripción</span>' +
-      '<textarea id="aw-place-desc" class="form-control form-control-sm" ' +
-      'rows="2" maxlength="600">' + escapeHtmlAdmin(p.desc || '') + '</textarea></label>' +
-      '<div class="aw-bulk-row">' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-svc-npc"' + (svcP.npc ? ' checked' : '') + '> Cabina NPC</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-svc-market"' + (svcP.market ? ' checked' : '') + '> Mercado local</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-svc-teleporter"' + (svcP.teleporter ? ' checked' : '') + '> Teletransportador</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-acc-passport"' + (accP.requiresPassport !== false ? ' checked' : '') + '> Acceso: pasaporte</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-acc-map"' + (accP.requiresMap !== false ? ' checked' : '') + '> Acceso: mapa papel</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-acc-credit"' + (accP.requiresCredit ? ' checked' : '') + '> Acceso: línea de crédito</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="aw-place-locked"' + (p.locked ? ' checked' : '') + '> Bloqueado</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
+      '</fieldset>' +
+
+      '<fieldset class="aw-mod"><legend>8 · Monumento y estado</legend>' +
+      '<div class="aw-place-grid">' +
+      '<label class="aw-field"><span>Archivo JS del monumento</span>' +
+      '<input type="text" id="aw-place-script" class="form-control form-control-sm" ' +
+      'value="' + escapeHtmlAdmin(p.script || '') + '" maxlength="48" ' +
+      'placeholder="lujania.js (vacío = sin monumento)"></label>' +
+      '</div>' +
+      '<div class="aw-svc-grid">' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
+      'id="aw-place-locked"' + (p.locked ? ' checked' : '') +
+      '><span><strong>Bloqueado</strong><small>No acepta reclamos</small></span></label>' +
+      '<label class="aw-toggle-item"><input type="checkbox" ' +
       'id="aw-place-hidden"' + (p.capital ? ' disabled' : '') +
-      (hidden && !p.capital ? ' checked' : '') + '> Oculto' +
-      (p.capital ? ' (las capitales no se ocultan)' : '') + '</label>' +
+      (hidden && !p.capital ? ' checked' : '') +
+      '><span><strong>Oculto</strong><small>' +
+      (p.capital ? 'Las capitales no se ocultan' : 'No aparece en mapa ni teletransporte') +
+      '</small></span></label>' +
       '</div>' +
-      '<div class="aw-actions">' +
-      '<button type="button" class="btn btn-sm btn-outline-secondary" id="aw-place-pick">' +
-      'Ubicar en el mapa</button>' +
+      '</fieldset>' +
+
+      '<div class="aw-actions aw-form-actions">' +
       '<button type="button" class="btn btn-sm btn-primary" id="aw-place-save">' +
       'Guardar lugar</button>' +
-      '<button type="button" class="btn btn-sm btn-outline-secondary" ' +
-      'id="aw-place-cancel">Cancelar</button>' +
+      '<button type="button" class="btn btn-sm btn-outline-secondary" id="aw-place-cancel">' +
+      'Cancelar</button>' +
+      '<span id="aw-place-form-status" class="admin-toolbar-label aw-status"></span>' +
       '</div>' +
-      '<div id="aw-place-form-status" class="admin-toolbar-label aw-status"></div>' +
       '</div>';
+    awUpdatePlacePreview();
   }
 
   function awPersistPlace(place, hidden, message, onDone) {
@@ -1006,12 +1283,12 @@
       name: val('aw-place-name'),
       icon: val('aw-place-icon'),
       lat: val('aw-place-lat'),
-      reg: val('aw-place-reg'),
       t: val('aw-place-t'),
       z: val('aw-place-z'),
       script: val('aw-place-script'),
       game: (current && current.place ? current.place.game : '') || '',
-      reg: (current && current.place ? current.place.reg : 0) || 0,
+      reg: (current && current.place ? current.place.reg :
+        (val('aw-place-reg') || 0)),
       tAbsolute: true,
       desc: val('aw-place-desc'),
       locked: checked('aw-place-locked'),
@@ -1241,7 +1518,12 @@
         '<label class="aw-field"><span>Puntos</span>' +
         '<input type="number" min="0" step="1" class="form-control form-control-sm" ' +
         'data-tile-index="' + i + '" data-field="points" value="' + points + '"></label>' :
-        '<span class="aw-muted aw-sea-note">Tile de mar</span>';
+        '';
+      var typeHtml = editableOwner ?
+        '<label class="aw-field"><span>Bioma</span>' +
+        '<select class="form-control form-control-sm" data-tile-index="' + i +
+        '" data-field="type">' + typeOptions + '</select></label>' :
+        '<span class="aw-muted aw-sea-note">Mar · no editable</span>';
       cells.push(
         '<div class="aw-tile' + (land ? '' : ' is-sea') + '" style="--tile-color:' +
         tileColor + '">' +
@@ -1252,10 +1534,7 @@
           awHex(catalog.types[typeInfo.id].color) + '"></span>' : '') +
         '</div>' +
         '<label class="aw-field"><span>Dueño</span>' + ownerHtml + '</label>' +
-        pointsHtml +
-        '<label class="aw-field"><span>Bioma / tile type</span>' +
-        '<select class="form-control form-control-sm" data-tile-index="' + i +
-        '" data-field="type">' + typeOptions + '</select></label>' +
+        '<div class="aw-tile-row">' + pointsHtml + typeHtml + '</div>' +
         '</div>'
       );
     }
@@ -1286,7 +1565,7 @@
       }).join('') +
       '</select>' +
       '<button type="button" class="btn btn-sm btn-outline-secondary" id="aw-apply-type">' +
-      'Aplicar bioma a los 16 tiles</button>' +
+      'Aplicar bioma a tiles de tierra</button>' +
       '</div>';
 
     var actions =
@@ -1412,6 +1691,9 @@
       AD.loaded = true;
       AD.loading = false;
       AD.state = data;
+      if (document.getElementById('aw-capitals-panel')) {
+        awRenderCapitalsInto();
+      }
       if (pageStatus) {
         pageStatus.textContent = 'Actualizado ' +
           adminFormatDate(new Date(data.generatedAt || Date.now()));
@@ -1563,21 +1845,21 @@
       '<div class="aw-actions-grid">' +
       '<div class="admin-panel aw-danger-panel">' +
       '<h3>Restablecer estado inicial</h3>' +
-      '<p class="admin-note">Deja en <code>quadrants</code> únicamente los 3 ' +
-      'cuadrantes capitalinos (Conurbano, Cheto Hills y Villa Esperanza), cada uno ' +
-      'con sus 16 tiles de la facción capitalina y 0 puntos, y recalcula ' +
-      '<code>influence/current</code>. Además sube la época del mundo ' +
-      '(<code>worldMeta/current</code>): los clientes descartan su progresión ' +
-      'guardada y empiezan de cero. No toca usuarios, pagos, configuración ni ' +
-      'lugares canónicos; mapas base y jugadores solo si marcás la opción.</p>' +
+      '<p class="admin-note">Reinicio total de la partida: archiva la época ' +
+      'saliente en <code>partidaArchive</code> (influencia, bóvedas, tiles por ' +
+      'cuadrante y honor por facción, para lore futuro), sube la época del ' +
+      'mundo y deja todo de cero: solo las 3 capitales con 16 tiles y 0 ' +
+      'puntos, bóvedas en 0, <code>seasonPoints</code> borrados, todos los ' +
+      'jugadores purgados (colección <code>players</code>), cooldowns de ' +
+      'territorio en usuarios limpios y RTDB efímero (presencia/salas) ' +
+      'borrado. Los clientes descartan su progresión guardada y empiezan de ' +
+      'cero. Conserva cuentas/pagos, alineación de facción, configuración y ' +
+      'lugares canónicos; los mapas base solo se borran si marcás la opción.</p>' +
       '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
       'id="ad-include-worldmaps"> Borrar también TODOS los mapas base (worldMaps)</label>' +
-      '<label class="admin-toolbar-label aw-check"><input type="checkbox" ' +
-      'id="ad-include-players"> Reinicio total: borrar también la progresión ' +
-      'y logros de todos los jugadores (colección players)</label>' +
       '<div class="aw-actions">' +
       '<button type="button" class="btn btn-sm btn-warning" id="ad-reset">' +
-      'Restablecer mapa territorial (solo capitales)</button>' +
+      'Reiniciar la partida (nueva época)</button>' +
       '</div>' +
       '<div id="ad-reset-status" class="admin-toolbar-label aw-status"></div>' +
       '</div>' +
@@ -1604,14 +1886,15 @@
 
   function adDoReset() {
     var includeWM = !!document.getElementById('ad-include-worldmaps').checked;
-    var includePlayers = !!document.getElementById('ad-include-players').checked;
-    var message = '¿Restablecer el mapa territorial? Se borrarán todos los ' +
-      'cuadrantes no capitalinos. Las 3 capitales quedarán definidas con 16 ' +
-      'tiles y 0 puntos, se recalculará la influencia y subirá la época del ' +
-      'mundo (todos los jugadores pierden su progresión guardada al reconectar).' +
+    var includePlayers = true;
+    var message = '¿Reiniciar Argenlandia desde cero?' +
+      ' La época saliente queda archivada en partidaArchive (lore).' +
+      ' Se borran los cuadrantes no capitalinos y sus seasonPoints, las ' +
+      'bóvedas vuelven a 0, se purgan TODOS los jugadores (players) y el ' +
+      'RTDB efímero (presencia/salas), y sube la época del mundo: al ' +
+      'reconectar, cada cliente descarta su progresión y empieza de cero.' +
       (includeWM ? ' También se borrarán TODOS los mapas base (worldMaps).' : '') +
-      (includePlayers ? ' Y se BORRARÁN las partidas y logros de TODOS los ' +
-        'jugadores (colección players). Esto es irreversible.' : '');
+      ' Esto es irreversible.';
     if (!confirm(message)) return;
     var status = document.getElementById('ad-reset-status');
     var btn = document.getElementById('ad-reset');
@@ -1621,13 +1904,16 @@
       AW.draftDirty = false;
       AW.selectedId = null;
       AW.pendingSelect = null;
-      AD.flash = 'Reset listo: ' + (result.deletedQuadrants || 0) +
-        ' cuadrante(s) borrado(s), ' + (result.capitals || []).length +
-        ' capital(es) definidas, época del mundo n.° ' + (result.epoch || '?') +
+      AD.flash = 'Reinicio listo: época n.° ' +
+        (result.previousEpoch || '?') + ' archivada en partidaArchive, ' +
+        'nueva época n.° ' + (result.epoch || '?') + '. ' +
+        (result.deletedQuadrants || 0) + ' cuadrante(s) borrado(s), ' +
+        (result.deletedSeasonPoints || 0) + ' seasonPoints, ' +
+        (result.deletedPlayers || 0) + ' jugador(es) purgado(s), ' +
+        'bóvedas en 0, ' + (result.rtdbRooms || 0) +
+        ' sala(s) RTDB borrada(s)' +
         (includeWM ? ', ' + (result.deletedWorldMaps || 0) +
-          ' mapa(s) base borrado(s)' : '') +
-        (includePlayers ? ', ' + (result.deletedPlayers || 0) +
-          ' jugador(es) borrado(s)' : '') + '.';
+          ' mapa(s) base borrado(s)' : '') + '.';
       return awRefreshAll();
     }).catch(function (error) {
       console.error('Error resetting world:', error);
@@ -1798,9 +2084,19 @@
   $(document).on('click', '#aw-apply-type', function () {
     var select = document.getElementById('aw-bulk-type');
     var typeId = awResolveType(select && select.value);
-    for (var i = 0; i < TILES; i++) AW.draftTypes[i] = typeId;
+    var wmT = window.LaGrietaWorldMap;
+    for (var i = 0; i < TILES; i++) {
+      if (wmT && AW.selectedId && !wmT.tileInPerimeter(AW.selectedId, i)) {
+        continue;
+      }
+      AW.draftTypes[i] = typeId;
+    }
     AW.draftDirty = true;
     awRenderEditorBody();
+  });
+
+  $(document).on('input', '#aw-place-lat, #aw-place-t', function () {
+    awUpdatePlacePreview();
   });
 
   $(document).on('click', '#aw-reset-draft', function () {

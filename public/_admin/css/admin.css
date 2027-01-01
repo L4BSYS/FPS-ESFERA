@@ -1781,3 +1781,45 @@ body.admin-modal-open {
     color: #fff;
     font-weight: 600;
 }
+
+/* Rediseño Mundo: módulos de lugar, tarjetas de capitales, mapa compacto */
+.aw-form-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.aw-preview-q{font-weight:700;color:#333}
+.aw-mod{border:1px solid #e3e3e3;border-radius:10px;padding:10px 12px 12px;margin:0 0 12px;background:#fcfcfc}
+.aw-mod legend{font-size:12px;font-weight:700;letter-spacing:.03em;padding:0 6px;color:#444;float:none;width:auto}
+.aw-svc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.aw-toggle-item{display:flex;gap:8px;align-items:flex-start;border:1px solid #e0e0e0;border-radius:8px;padding:8px 10px;background:#fff;font-size:12px;cursor:pointer;margin:0}
+.aw-toggle-item small{display:block;color:#888;font-weight:400}
+.aw-field-wide{grid-column:1/-1}
+.aw-form-actions{border-top:1px solid #eee;padding-top:10px}
+.aw-cap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.aw-cap-card{border-top:4px solid var(--fc,#ccc)}
+.aw-cap-head{display:flex;align-items:center;gap:8px;font-size:16px}
+.aw-cap-place{color:#555;font-size:13px;margin:2px 0 10px}
+.aw-cap-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.aw-cap-stat{border:1px solid #eee;border-radius:8px;padding:6px 8px}
+.aw-cap-stat span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#888;font-weight:600}
+.aw-cap-stat strong{font-size:15px}
+.aw-cap-meta{color:#888;font-size:12px;margin-bottom:10px}
+.aw-cell{font-size:11px;line-height:1}
+.aw-cell-mark{color:#fff;text-shadow:0 0 2px rgba(0,0,0,.65);font-size:10px}
+.aw-cell-dot{display:block;width:5px;height:5px;margin:1px auto 0;border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.7)}
+.aw-dot-place{background:#fff;border:2px solid #333;width:6px;height:6px}
+.aw-tile{padding:6px}
+.aw-tile.is-sea{border-style:dashed;color:#7a93a8;background:#eef4f9}
+.aw-tile-row{display:grid;grid-template-columns:1fr 1.4fr;gap:6px}
+.aw-sea-note{align-self:center}
+/* (place grid para campos dentro de módulos) */
+
+/* Guía del juego (solapa Mundo) */
+.aw-guide-h{margin:18px 0 6px;font-size:15px;border-bottom:1px solid #eee;padding-bottom:4px}
+.aw-guide-h:first-child{margin-top:2px}
+.aw-guide-p{font-size:13px;line-height:1.55;color:#444;max-width:880px}
+.aw-guide-table{font-size:12.5px;max-width:880px}
+.aw-guide-table td:first-child{font-weight:600;white-space:nowrap}
+.aw-guide code{background:#f1f1f1;border-radius:4px;padding:0 4px;font-size:12px}
+
+/* app.css pone body.hero-anime p en opacity:0 (animación del home), pero
+   app.js nunca carga en el admin: sin esto, TODO párrafo del panel
+   (notas y guía) queda invisible aunque exista en el DOM. */
+body.mainFrame.hero-anime p{opacity:1;transform:none}

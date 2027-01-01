@@ -9,7 +9,7 @@
     characterBase: 6, player: 6, npcs: 16,
     inventory: 24, entities: 29, build: 46, containers: 17, zones: 11, tech: 17,
     menu: 26, wallet: 4, dialog: 59, controls: 25, loop: 37, audio: 12,
-    serialize: 7, ui: 32, marketUi: 5, hud: 5, ambience: 8, levels: 55, cloudSave: 4, boot: 11,
+    serialize: 7, ui: 32, marketUi: 5, hud: 5, ambience: 8, levels: 55, cloudSave: 5, boot: 11,
     gov: 31, market: 5, teleporter: 1, sanctuary: 2, house: 9, office: 9, infoBooth: 10, lore: 9, territory: 40,
     leaderPortraits: 1, tutorPortraits: 1, plazaPortraits: 1,
     playground: 35, tutorial: 12, lab: 31,
