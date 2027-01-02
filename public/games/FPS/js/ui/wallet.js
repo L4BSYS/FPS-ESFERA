@@ -118,6 +118,13 @@
   function refreshProfile() {
     return fetchProfileReadOnly().then(function (p) {
       if (dniOpen) renderDni(p);
+      if (walletOpen) {
+        renderDocCells();
+        var panelR = $('walletPlacesPanel');
+        if (panelR && panelR.style.display !== 'none') {
+          renderPlacesList();
+        }
+      }
       return p;
     });
   }
@@ -196,6 +203,110 @@
     return null;
   }
 
+  var WALLET_CURRENCIES = [
+    { key: 'peronia', glyph: '\u20B1', name: 'Peronios' },
+    { key: 'chetoslovakia', glyph: 'C$', name: 'Chetodólares' },
+    { key: 'franjaDegrassa', glyph: 'G$', name: 'Grassos' }
+  ];
+  var PLACE_EFFECTS = {
+    lujania: 'Santuario de tu capital: aura sobre anclas (radio, cura y \u2212daño según tus tiles acá).',
+    pandora: 'Predomina tu facción: vende más caro y compra más barato en mercados regionales.',
+    figuritas: 'Tus obreros cosechan hasta \u00D7(1+T/16) más lejos en tu cuadrante.',
+    gato: 'FX: la moneda predominante del sector cotiza con bonus al cambiar.',
+    monte: 'Gremios: con predominio acá, tu pasaporte habilita trámites en municipios ajenos.',
+    bombobanda: 'Deporte y pasión: la tribuna gremial del fútbol argentino.',
+    capitolio: 'Poder político: influencia del sector para tu facción.',
+    jubilado: 'Memoria de barrio: influencia del sector para tu facción.',
+    libertino: 'Sin peaje: reclamá tiles de la cueva para tu facción.',
+    'base-argentek': 'Acceso duro: sobrecargo + pasaporte, mapa papel y línea de crédito.',
+    esperanza: 'Tu capital: municipalidad, mercado, teletransporte y santuario.',
+    conurbano: 'Tu capital: municipalidad, mercado, teletransporte y santuario.',
+    chetohills: 'Tu capital: municipalidad, mercado, teletransporte y santuario.'
+  };
+
+  function ownFactionKey() {
+    try {
+      var invO = walletInv();
+      if (invO && invO.docs && invO.docs.pasaporte &&
+          invO.docs.pasaporte.faction) return invO.docs.pasaporte.faction;
+    } catch (eOwn0) {}
+    var p = profileCache;
+    return (p && p.alignment) || null;
+  }
+
+  function togglePlacesPanel() {
+    var panel = $('walletPlacesPanel');
+    if (!panel) return;
+    var invT = walletInv();
+    var hasMapa = false;
+    try {
+      hasMapa = !!(invT && invT.hasMapaPapel && invT.hasMapaPapel());
+    } catch (eMapaT) {}
+    if (!hasMapa) {
+      showDocStatus('mapaPapel');
+      return;
+    }
+    if (panel.style.display === 'none' || !panel.style.display) {
+      renderPlacesList();
+      panel.style.display = '';
+    } else {
+      panel.style.display = 'none';
+    }
+  }
+
+  function renderPlacesList() {
+    var host = $('walletPlaces');
+    if (!host) return;
+    var wm = null;
+    try { wm = global.LaGrietaWorldMap; } catch (eWm) {}
+    if (!wm || !wm.clonePlaces) {
+      host.innerHTML = '<div class="rg-wallet-tip">Lugares no disponibles.</div>';
+      return;
+    }
+    var own = ownFactionKey();
+    var cached = null;
+    try {
+      cached = global.__lagrietaPlaceTiles || null;
+    } catch (eCache) {}
+    var fst = null;
+    try {
+      if (typeof LaGrietaTramites !== 'undefined' &&
+          LaGrietaTramites.foreignTramites) {
+        fst = LaGrietaTramites.foreignTramites();
+      }
+    } catch (eFst2) {}
+    host.innerHTML = wm.clonePlaces().map(function (pl) {
+      var tilesTxt = '';
+      if (own && cached && cached[pl.id] &&
+          cached[pl.id][own] != null) {
+        tilesTxt = ' · ' + cached[pl.id][own] + ' tiles tuyos';
+      } else if (pl.id === 'monte' && fst && fst.playerFaction === own) {
+        tilesTxt = ' · ' + (fst.monteTiles || 0) + ' tiles tuyos';
+      }
+      var group = pl.powerGroup
+        ? (' · ' + pl.powerGroup.label) : '';
+      var effect = PLACE_EFFECTS[pl.id] ||
+        'Reclamá tiles para tu facción e influencia en el sector.';
+      return '<div class="rg-wallet-place">' +
+        '<div class="rg-wallet-place-head"><span class="wc-ico">' +
+        escapeHtmlPlace(pl.icon || '') + '</span><strong>' +
+        escapeHtmlPlace(pl.name || pl.id) + '</strong>' +
+        '<span class="rg-wallet-place-group">' + escapeHtmlPlace(group) +
+        tilesTxt + '</span></div>' +
+        '<div class="rg-wallet-place-desc">' +
+        escapeHtmlPlace(pl.desc || '') + '</div>' +
+        '<div class="rg-wallet-place-fx">' + escapeHtmlPlace(effect) +
+        '</div></div>';
+    }).join('');
+  }
+
+  function escapeHtmlPlace(t) {
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
   function renderDocCells() {
     function setSub(cell, txt, locked) {
       var btn = document.querySelector('[data-wallet-cell="' + cell + '"]');
@@ -212,15 +323,46 @@
       return;
     }
     var docs = inv.getDocs();
+    var fstNow = null;
+    try {
+      if (typeof LaGrietaTramites !== 'undefined' &&
+          LaGrietaTramites.foreignTramites) {
+        fstNow = LaGrietaTramites.foreignTramites();
+      }
+    } catch (eFstNow) {}
+    try {
+      if (typeof LaGrietaTramites !== 'undefined' &&
+          LaGrietaTramites.refreshForeignTramites) {
+        var fstSeen2 = fstNow;
+        LaGrietaTramites.refreshForeignTramites().then(function (fresh) {
+          if (fresh && fresh !== fstSeen2) renderDocCells();
+        }).catch(function () {});
+      }
+    } catch (eFstKick2) {}
     setSub('pasaporte',
-      docs.pasaporte ? ('Emitido · ' + factionLabel(docs.pasaporte.faction)) : 'Sin emitir · ventanilla',
+      docs.pasaporte
+        ? ('Emitido · ' + factionLabel(docs.pasaporte.faction) + ' · ' +
+            (fstNow && fstNow.ok
+              ? 'trámites ajenos: habilitados'
+              : 'trámites ajenos: sin Monte'))
+        : 'Sin emitir · ventanilla',
       !docs.pasaporte);
     var cr = inv.getCredito ? inv.getCredito() : null;
+    var curParts = WALLET_CURRENCIES.map(function (c) {
+      var amtC = 0;
+      try {
+        amtC = inv.getCurrency
+          ? Math.max(0, Math.floor(Number(inv.getCurrency(c.key)) || 0)) : 0;
+      } catch (eAmtC) { amtC = 0; }
+      return c.glyph + amtC;
+    });
     setSub('credito',
-      cr ? ('Límite ' + cr.limit + ' · deuda ' + cr.debt + ' · a favor ' + cr.balance) : 'Sin emitir · ventanilla',
+      curParts.join(' · ') +
+        (cr ? (' · cuenta: a favor ' + cr.balance + ' · deuda ' + cr.debt)
+          : ' · sin crédito'),
       !cr);
     setSub('mapa',
-      docs.mapaPapel ? 'Emitido' : 'Sin emitir · ventanilla',
+      docs.mapaPapel ? 'Emitido · tocar para ver lugares' : 'Sin emitir · ventanilla',
       !docs.mapaPapel);
   }
 
@@ -231,7 +373,20 @@
       msg = 'Documentos: tramitalos en la ventanilla de tu capital.';
     } else if (kind === 'pasaporte') {
       var p = inv.getDocs().pasaporte;
-      msg = p ? ('Pasaporte emitido (' + factionLabel(p.faction) + '). Sirve para el teletransportador.')
+      var fstMsg = null;
+      try {
+        if (typeof LaGrietaTramites !== 'undefined' &&
+            LaGrietaTramites.foreignTramites) {
+          fstMsg = LaGrietaTramites.foreignTramites();
+        }
+      } catch (eFstMsg) {}
+      msg = p ? ('Pasaporte emitido (' + factionLabel(p.faction) +
+          '). Sirve para el teletransportador.' +
+          (fstMsg && fstMsg.ok
+            ? ' Con predominio en el Monte Libertador también ' +
+              'podés tramitar en municipios ajenos.'
+            : ' Para tramitar en municipios ajenos necesitás ' +
+              'predominio en el Monte Libertador.'))
         : 'Sin pasaporte. Emitilo en la ventanilla de tu municipalidad.';
     } else if (kind === 'credito') {
       var c = inv.getCredito();
@@ -257,11 +412,16 @@
         if (id === 'dni') openDni();
         else if (id === 'pasaporte') showDocStatus('pasaporte');
         else if (id === 'credito') showDocStatus('credito');
-        else if (id === 'mapa') showDocStatus('mapaPapel');
+        else if (id === 'mapa') togglePlacesPanel();
       });
     });
     var closeBtn = $('walletCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', function () { close(); });
+    var placesCloseBtn = $('walletPlacesClose');
+    if (placesCloseBtn) placesCloseBtn.addEventListener('click', function () {
+      var panelC = $('walletPlacesPanel');
+      if (panelC) panelC.style.display = 'none';
+    });
     var backBtn = $('walletBackBtn');
     if (backBtn) backBtn.addEventListener('click', function () { closeDni(); });
     var refreshBtn = $('dniRefreshBtn');
@@ -272,6 +432,10 @@
     var modal = $('walletModal');
     if (!modal) return;
     wireCells();
+    try {
+      var panelO = $('walletPlacesPanel');
+      if (panelO) panelO.style.display = 'none';
+    } catch (ePanelO) {}
     // Mutua exclusión
     try {
       if (typeof invOpen !== 'undefined' && invOpen && typeof toggleInventory === 'function') toggleInventory();

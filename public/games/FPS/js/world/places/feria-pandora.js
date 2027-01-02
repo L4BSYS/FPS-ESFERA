@@ -196,6 +196,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('feria-pandora', {
       label: 'Feria de Pandora · La Salada (mercado popular argentino)',
+      powerGroupId: 'comercial',
       footprint: { w: 24, d: 18, h: 6 },
       mount: mount
     });

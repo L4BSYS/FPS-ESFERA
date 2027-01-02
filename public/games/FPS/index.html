@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="css/retro.css?v=28">
     <link rel="stylesheet" href="css/menu-flavor.css?v=2">
     <link rel="stylesheet" href="css/map-view.css?v=6">
-    <link rel="stylesheet" href="css/wallet.css?v=3">
+    <link rel="stylesheet" href="css/wallet.css?v=8">
     <link rel="stylesheet" href="css/dialog.css?v=9">
   <title>FPS La Grieta — Jugando en La Grieta</title>
 </head>
@@ -165,6 +165,13 @@
             <span class="wc-title">Mapa</span>
             <span class="wc-sub">Papel · requisito teletransporte</span>
           </button>
+        </div>
+        <div id="walletPlacesPanel" class="rg-wallet-places-panel" style="display:none">
+          <div class="rg-wallet-places-head">
+            <button type="button" class="rg-btn rg-btn-small" id="walletPlacesClose">← Billetera</button>
+            <h3 class="rg-wallet-places-title">Lugares canónicos</h3>
+          </div>
+          <div id="walletPlaces" class="rg-wallet-places"></div>
         </div>
         <div class="rg-wallet-tip">Papeles del país · trámites en tu capital · B cierra</div>
       </div>
@@ -322,11 +329,11 @@
       }
     } catch (e) { console.warn('FPS devAuth bootstrap:', e); }
   </script>
-  <script src="../../js/worldMap.js?v=13"></script>
+  <script src="../../js/worldMap.js?v=15"></script>
   <script src="https://www.gstatic.com/firebasejs/ui/4.8.0/firebase-ui-auth__es.js"></script>
   <script type="module" src="../../js/authService.js"></script>
 
-  <script src="js/boot/manifest.js?v=117"></script>
+  <script src="js/boot/manifest.js?v=130"></script>
   <script src="js/boot/loader.js?v=3"></script>
 </body>
 </html>

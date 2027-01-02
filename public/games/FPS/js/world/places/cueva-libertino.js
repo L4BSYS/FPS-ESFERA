@@ -152,6 +152,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('cueva-libertino', {
       label: 'Central agrícola · Terminal agroexportadora del Gran Rosario',
+      powerGroupId: 'agro',
       footprint: { w: 30, d: 24, h: 15 },
       mount: mount
     });

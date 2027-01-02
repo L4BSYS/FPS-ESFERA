@@ -147,6 +147,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('guarida-del-gato', {
       label: 'Guarida de El Gato · Palacio Financiero (BCRA / Bolsa de Comercio)',
+      powerGroupId: 'financiero',
       footprint: { w: 20, d: 16, h: 22 },
       mount: mount
     });

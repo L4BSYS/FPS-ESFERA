@@ -805,33 +805,56 @@
       return pay.error + '. Vendé recursos en el puesto de mercado de tu capital o emití crédito en la ventanilla 3.';
     }
     function payOkLine(pay, fee) {
-      return pay.fromCredit > 0 ?
-        'Pagaste ' + fee + ' con saldo y crédito (deuda +' + pay.fromCredit + ').' :
-        'Pagaste ' + fee + ' de moneda de tu facción.';
+      if (pay.fromCredit > 0) {
+        return 'Pagaste ' + fee +
+          ' con saldo y crédito (deuda +' + pay.fromCredit + ').';
+      }
+      var glyphL = '';
+      try {
+        if (window.LaGrietaMarket && window.LaGrietaMarket.currencyGlyph) {
+          glyphL = window.LaGrietaMarket.currencyGlyph(factionKey);
+        }
+      } catch (eGlyphL) {}
+      var foreignTxt = (playerF && factionKey && factionKey !== playerF)
+        ? ' (moneda local de esta municipalidad)'
+        : ' de moneda de tu facción';
+      return 'Pagaste ' + fee + ' ' + glyphL + foreignTxt + '.';
     }
     var inv = tramiteInv();
     if (!inv) {
       return fail('Sin mochila activa', 'No tenés mochila activa para pagar trámites.', 'No se hizo ningún cargo.');
     }
     var playerF = normalizeFactionKey(playerFactionKey() || state.playerFaction);
-    if (factionKey && playerF && factionKey !== playerF) {
-      return fail('Municipalidad ajena',
-        'Esa ventanilla es de otra facción. Tramitalo en la de tu propio bando.',
-        'No se hizo ningún cargo.');
+    var isForeignTramite = !!(factionKey && playerF && factionKey !== playerF);
+    if (isForeignTramite) {
+      // Permiso gremial: pasaporte vigente + predominio en el Monte
+      // Libertador (misma regla que la compuerta de dialogo).
+      var fstPay = null;
+      try { fstPay = foreignTramitesSync(); } catch (eFstPay) {}
+      try { refreshForeignTramites(); } catch (eFstKick) {}
+      if (!fstPay || !fstPay.ok) {
+        return fail('Municipalidad ajena',
+          'Necesitás pasaporte vigente y predominio de tu facción en ' +
+            'el Monte Libertador (Los Gremios) para tramitar acá.',
+          'No se hizo ningún cargo.');
+      }
     }
+    // Lo emitido queda a nombre de TU faccion; la tasa se paga en la
+    // moneda de esta municipalidad (la que corre en la ventanilla).
+    var docFaction = isForeignTramite ? playerF : factionKey;
     if (kind.indexOf('creditoDepositar') === 0 || kind.indexOf('creditoRetirar') === 0) {
       var isDep = kind.indexOf('creditoDepositar') === 0;
       var amtArg = kind.indexOf('Todo') > 0 ? 'all' : 100;
       var glyph0 = '';
-      try { if (window.LaGrietaMarket && window.LaGrietaMarket.currencyGlyph) glyph0 = window.LaGrietaMarket.currencyGlyph(factionKey); } catch (e) {}
-      var mv = isDep ? inv.depositCredit(factionKey, amtArg) : inv.withdrawCredit(factionKey, amtArg);
+      try { if (window.LaGrietaMarket && window.LaGrietaMarket.currencyGlyph) glyph0 = window.LaGrietaMarket.currencyGlyph(docFaction); } catch (e) {}
+      var mv = isDep ? inv.depositCredit(docFaction, amtArg) : inv.withdrawCredit(docFaction, amtArg);
       if (!mv.ok) {
         return fail(isDep ? 'Depósito rechazado' : 'Retiro rechazado',
           mv.error + '.',
           'No se movió dinero de tu cuenta. Emití la línea en la ventanilla 3 si todavía no la tenés.');
       }
       cloudFlush();
-      reportVaultMovement(factionKey, isDep ? mv.amount : -mv.amount);
+      reportVaultMovement(docFaction, isDep ? mv.amount : -mv.amount);
       if (isDep) {
         return {
           ok: true,
@@ -878,12 +901,12 @@
       };
     }
     if (kind === 'pasaporte') {
-      if (inv.hasPasaporte(factionKey)) {
+      if (inv.hasPasaporte(docFaction)) {
         return fail('Pasaporte', 'Tu pasaporte ya está emitido.', 'No se hizo ningún cargo.');
       }
       pay = inv.payTramite(factionKey, def.fee);
       if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
-      inv.issueDoc('pasaporte', factionKey);
+      inv.issueDoc('pasaporte', docFaction);
       cloudFlush();
       return {
         ok: true,
@@ -903,7 +926,7 @@
       }
       pay = inv.payTramite(factionKey, def.fee);
       if (!pay.ok) return fail('Trámite rechazado', payErrLine(pay), 'No se hizo ningún cargo.');
-      inv.issueDoc('credito', factionKey);
+      inv.issueDoc('credito', docFaction);
       cloudFlush();
       return {
         ok: true,
@@ -1245,6 +1268,95 @@
           });
         }).catch(function () {});
     } catch (eVaultReadNow) {}
+  }
+
+  // Precios de mercado editables desde el admin (economyConfig/markets):
+  // se aplican al entrar al cuadrante; sin doc o sin sesion, defaults.
+  // Tramites en municipios ajenos: pasaporte vigente + predominio de tu
+  // faccion en el Monte Libertador (Los Gremios). Cache 60s por sesion.
+  var foreignTramitesCache = { at: 0, data: null, loading: null };
+  function monteQuadrantId() {
+    try {
+      var wmF = window.LaGrietaWorldMap;
+      if (!wmF || !wmF.clonePlaces) return null;
+      var listF = wmF.clonePlaces();
+      for (var iF = 0; iF < listF.length; iF++) {
+        if (listF[iF].id === 'monte') return placeQuadrantIdOf(listF[iF]);
+      }
+    } catch (eMonteQ) {}
+    return null;
+  }
+  function refreshForeignTramites() {
+    var nowF = Date.now();
+    if (foreignTramitesCache.data &&
+        nowF - foreignTramitesCache.at < 60000) {
+      return Promise.resolve(foreignTramitesCache.data);
+    }
+    if (foreignTramitesCache.loading) return foreignTramitesCache.loading;
+    var pf = null;
+    var hasPassport = false;
+    try {
+      pf = playerFactionKey();
+      var invF = tramiteInv();
+      if (invF && invF.docs && invF.docs.pasaporte) {
+        hasPassport = true;
+        if (!pf) pf = invF.docs.pasaporte.faction || null;
+      }
+    } catch (eForeignBase) {}
+    var baseF = {
+      ok: false, playerFaction: pf || null,
+      monteQid: monteQuadrantId(), monteTiles: 0,
+      monteOwner: null, hasPassport: hasPassport
+    };
+    if (!baseF.monteQid || !pf ||
+        typeof territory === 'undefined' || !territory.load) {
+      foreignTramitesCache = { at: nowF, data: baseF, loading: null };
+      return Promise.resolve(baseF);
+    }
+    foreignTramitesCache.loading =
+      Promise.resolve(territory.load(baseF.monteQid)).then(function (ctrl) {
+        var countsF = {};
+        var tilesF = ctrl && ctrl.tiles ? ctrl.tiles : [];
+        tilesF.forEach(function (t) {
+          if (t && t.f) countsF[t.f] = (countsF[t.f] || 0) + 1;
+        });
+        var ownerF = null;
+        var bestF = 8;
+        Object.keys(countsF).forEach(function (k) {
+          if (countsF[k] > bestF) { bestF = countsF[k]; ownerF = k; }
+        });
+        baseF.monteTiles = countsF[pf] || 0;
+        baseF.monteOwner = ownerF;
+        baseF.ok = !!(baseF.hasPassport && ownerF === pf);
+        foreignTramitesCache = {
+          at: Date.now(), data: baseF, loading: null
+        };
+        return baseF;
+      }).catch(function () {
+        foreignTramitesCache = {
+          at: Date.now(), data: baseF, loading: null
+        };
+        return baseF;
+      });
+    return foreignTramitesCache.loading;
+  }
+  function foreignTramitesSync() {
+    return foreignTramitesCache.data;
+  }
+
+  function loadEconomyPriceOverrides() {
+    try {
+      if (typeof firebase === 'undefined' || !firebase.firestore) return;
+      if (typeof LaGrietaMarket === 'undefined' ||
+          !LaGrietaMarket.applyPriceOverrides) return;
+      firebase.firestore().collection('economyConfig').doc('markets').get()
+        .then(function (snap) {
+          if (!snap || !snap.exists) return;
+          try {
+            LaGrietaMarket.applyPriceOverrides(snap.data());
+          } catch (eApplyCfg) {}
+        }).catch(function () {});
+    } catch (eCfgLoad) {}
   }
 
   function refreshPlaceInfluenceCounts() {
@@ -1706,6 +1818,8 @@
       machineState: teleporterMachineStateSync,
       refreshMachineState: refreshTeleporterMachineState,
       readVaultTotals: readVaultTotalsNow,
+      foreignTramites: foreignTramitesSync,
+      refreshForeignTramites: refreshForeignTramites,
       bulletin: function () {
         var fx = null;
         try { fx = fxSnapshot(); } catch (eFxB) {}
@@ -3623,6 +3737,8 @@
     // Teletransportadores de misión definidos por admin en lugares canónicos.
     try { placeMissionTeleporters(); } catch (eMissionPlace) {}
     try { refreshPlaceInfluenceCounts(); } catch (ePlaceTiles) {}
+    try { loadEconomyPriceOverrides(); } catch (eEcoCfg) {}
+    try { refreshForeignTramites(); } catch (eForeignBoot) {}
     try { restoreProfileBenchesForQuadrant(); } catch (eBenches) {}
     // Monumento del lugar canónico (archivo JS asociado en world/places/).
     try {

@@ -2756,8 +2756,44 @@
     // Tres ventanillas de oficina (2026-12-25): 1 Territorio, 2 Documentos,
     // 3 Crédito y teletransporte. El cartel de plaza (hub.ventanilla) solo
     // deriva adentro; el humor del empleado abre el menú o una excusa.
+    function dialogPlayerFaction() {
+      try {
+        var invP = (typeof getPlayerInv === 'function') ? getPlayerInv() : null;
+        if (invP && invP.docs && invP.docs.pasaporte &&
+            invP.docs.pasaporte.faction) {
+          return invP.docs.pasaporte.faction;
+        }
+      } catch (ePf0) {}
+      try {
+        if (typeof LaGrietaWallet !== 'undefined' &&
+            LaGrietaWallet.getCachedProfile) {
+          var profP = LaGrietaWallet.getCachedProfile();
+          if (profP && profP.alignment) return profP.alignment;
+        }
+      } catch (ePf1) {}
+      return null;
+    }
     function clerkStartStep(winNum) {
       return function () {
+        // Municipio ajeno: sin permiso (pasaporte + predominio gremial
+        // en el Monte Libertador) la ventanilla no atiende.
+        var pfHere = dialogPlayerFaction();
+        if (pfHere && pfHere !== fk) {
+          var fstHere = null;
+          try {
+            if (typeof LaGrietaTramites !== 'undefined' &&
+                LaGrietaTramites.foreignTramites) {
+              fstHere = LaGrietaTramites.foreignTramites();
+            }
+          } catch (ePf2) {}
+          try {
+            if (typeof LaGrietaTramites !== 'undefined' &&
+                LaGrietaTramites.refreshForeignTramites) {
+              LaGrietaTramites.refreshForeignTramites();
+            }
+          } catch (ePf3) {}
+          if (!fstHere || !fstHere.ok) return 'foreignDenied';
+        }
         var c = officeClerkFor(fk, winNum);
         var mood = c ? officeClerkMoodNow(c) : 'atento';
         if (mood === 'cafe') return 'cafe';
@@ -2774,6 +2810,35 @@
       };
       var lines = OFFICE_MOOD_LINES[fk] || OFFICE_MOOD_LINES.peronia;
       return {
+        foreignDenied: function () {
+          var fst = null;
+          try {
+            if (typeof LaGrietaTramites !== 'undefined' &&
+                LaGrietaTramites.foreignTramites) {
+              fst = LaGrietaTramites.foreignTramites();
+            }
+          } catch (eFd0) {}
+          var lines = [
+            'Esta es una municipalidad extranjera: no tramitamos ' +
+              'para otras facciones... todavía.',
+            'Con pasaporte vigente y predominio de tu facción en el ' +
+              'Monte Libertador (Los Gremios), el gremio te habilita ' +
+              'a tramitar acá como un vecino más.'
+          ];
+          if (fst) {
+            lines.push('Monte Libertador: tus tiles ' +
+              (fst.monteTiles || 0) + '/16' +
+              (fst.monteOwner
+                ? ' · manda ' + fst.monteOwner
+                : ' · sin dueño') +
+              ' · Pasaporte: ' +
+              (fst.hasPassport ? 'emitido' : 'sin emitir') + '.');
+          }
+          return {
+            message: lines,
+            options: [{ label: 'Entendido', next: null }]
+          };
+        },
         busy: {
           message: [lines.ocupado, labels[winNum] + ': el empleado está con la vista en el expediente.'],
           options: [

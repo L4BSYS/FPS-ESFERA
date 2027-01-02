@@ -161,6 +161,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('kiosco-figuritas', {
       label: 'Complejo Industrial Argentino · poder industrial',
+      powerGroupId: 'industria',
       footprint: { w: 28, d: 20, h: 16 },
       mount: mount
     });

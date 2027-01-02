@@ -229,3 +229,22 @@
   .rg-dni-photo { width: 100px; height: 120px; }
   #dniRefreshBtn { padding: 8px 10px; font-size: 9px; }
 }
+
+/* Vista de lugares: ocupa toda la billetera (encima del grid) */
+#walletModal .rg-wallet-panel{position:relative}
+.rg-wallet-places-panel{position:absolute;inset:0;z-index:6;background:var(--rg-panel,#171717);border-radius:6px;padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.rg-wallet-places-head{display:flex;align-items:center;gap:12px}
+.rg-wallet-places-title{margin:0;font-size:1.45rem;letter-spacing:.06em}
+.rg-wallet-places{display:flex;flex-direction:column;gap:10px}
+.rg-wallet-place{border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:12px 16px;background:rgba(255,255,255,.05)}
+.rg-wallet-place-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rg-wallet-place-head .wc-ico{font-size:1.35rem}
+.rg-wallet-place-head strong{font-size:1.3rem}
+.rg-wallet-place-group{font-size:.85rem;font-weight:700;color:var(--rg-green,#33ff66);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:1px 8px}
+.rg-wallet-place-desc{font-size:1.02rem;line-height:1.45;opacity:.92;margin-top:4px}
+.rg-wallet-place-fx{font-size:.98rem;color:var(--rg-green,#33ff66);margin-top:6px;border-left:3px solid var(--rg-green,#33ff66);padding-left:10px;line-height:1.4}
+
+/* Subtítulo visible dentro de la celda: va ARRIBA del título (el
+   clip-path recorta lo que desborda por abajo). */
+.rg-wallet-cell .wc-sub{order:2}
+.rg-wallet-cell .wc-title{order:3}

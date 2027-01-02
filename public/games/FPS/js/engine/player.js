@@ -800,6 +800,33 @@
           return null;
       }
 
+      // ¿Hay un jugador de presencia libre bajo la mira?
+      lookAtPresenceRemote(reach) {
+          try {
+              if (!this.camera ||
+                  typeof LaGrietaQuadrantPresence === 'undefined' ||
+                  !LaGrietaQuadrantPresence.collectHitMeshes) return null;
+              var r = (typeof reach === 'number') ? reach : 2.6;
+              var originP = this.camera.getWorldPosition(new THREE.Vector3());
+              var dirP = this.camera.getWorldDirection(new THREE.Vector3());
+              var rayP = new THREE.Raycaster(originP, dirP, 0, r);
+              var targetsP = LaGrietaQuadrantPresence.collectHitMeshes();
+              if (!targetsP.length) return null;
+              var hitsP = rayP.intersectObjects(targetsP, true);
+              for (var hiP = 0; hiP < hitsP.length; hiP++) {
+                  var objP = hitsP[hiP].object;
+                  while (objP) {
+                      if (objP.userData && objP.userData.presenceFree &&
+                          objP.userData.remoteUid) {
+                          return { uid: objP.userData.remoteUid };
+                      }
+                      objP = objP.parent;
+                  }
+              }
+          } catch (e) {}
+          return null;
+      }
+
       // ¿Hay un nodo de recurso bajo la mira?
       lookAtResourceNode(reach) {
           if (!this.camera) return null;

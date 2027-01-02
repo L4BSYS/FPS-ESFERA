@@ -157,6 +157,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('plaza-jubilado', {
       label: 'Palacio de la Seguridad Social · poder de los jubilados y pensionados',
+      powerGroupId: 'jubilados',
       footprint: { w: 20, d: 18, h: 20 },
       mount: mount
     });

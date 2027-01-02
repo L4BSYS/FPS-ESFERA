@@ -1823,3 +1823,7 @@ body.admin-modal-open {
    app.js nunca carga en el admin: sin esto, TODO párrafo del panel
    (notas y guía) queda invisible aunque exista en el DOM. */
 body.mainFrame.hero-anime p{opacity:1;transform:none}
+
+/* Solapa Economía */
+.aw-eco-markets{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-bottom:12px}
+.aw-eco-price{max-width:96px;margin-left:auto;text-align:right}

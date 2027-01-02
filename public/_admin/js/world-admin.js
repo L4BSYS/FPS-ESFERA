@@ -361,6 +361,7 @@
       '<button type="button" class="aw-tab" data-aw-tabbtn="capitales">Capitales</button>' +
       '<button type="button" class="aw-tab" data-aw-tabbtn="guardados">Guardados</button>' +
       '<button type="button" class="aw-tab" data-aw-tabbtn="guia">Guía del juego</button>' +
+      '<button type="button" class="aw-tab" data-aw-tabbtn="economia">Economía</button>' +
       '<button type="button" class="aw-tab" data-aw-tabbtn="mantenimiento">Mantenimiento</button>' +
       '</div>' +
       '<div class="aw-tab-pane" data-aw-pane="mapa">' +
@@ -398,6 +399,7 @@
       '<div id="aw-places-panel" class="aw-tab-pane" data-aw-pane="lugares" style="display:none"></div>' +
       '<div id="aw-saved-panels" class="aw-tab-pane" data-aw-pane="guardados" style="display:none"></div>' +
       '<div id="aw-guide-panel" class="aw-tab-pane" data-aw-pane="guia" style="display:none"></div>' +
+      '<div id="aw-economia-panel" class="aw-tab-pane" data-aw-pane="economia" style="display:none"></div>' +
       '<div class="admin-panel aw-tab-pane" data-aw-pane="mantenimiento" style="display:none">' +
       '<h3>Base de datos y mantenimiento</h3>' +
       '<p class="admin-note" id="ad-page-status"></p>' +
@@ -406,6 +408,7 @@
     );
     awShowTab(AW.activeTab || 'mapa');
     awRenderGuideInto();
+    awRenderEconomiaInto();
     awRefreshAll();
   }
 
@@ -720,6 +723,17 @@
         'totales por facción viven en <code>factionVault</code> y se ' +
         'espejan en <code>influence/current</code> como ' +
         '<code>vault_&lt;facción&gt;</code>.') +
+      p('<strong>Trámites en municipios ajenos:</strong> con ' +
+        '<strong>pasaporte vigente</strong> y <strong>predominio de ' +
+        'tu facción en el Monte Libertador</strong> (los Gremios: dueño ' +
+        'del sector con más de 8 tiles), podés tramitar en las ' +
+        'ventanillas de otras capitales como un vecino más. La tasa ' +
+        'se paga en la moneda de la municipalidad anfitriona, pero lo ' +
+        'emitido queda a nombre de <strong>tu</strong> facción ' +
+        '(pasaporte y crédito propios); depositar/retirar en una ' +
+        'ventanilla ajena opera sobre tu cuenta en tu moneda. Sin el ' +
+        'permiso, la ventanilla no atiende y no cobra. El estado se ' +
+        've en la Billetera (B), sección Pasaporte.') +
 
       h2('Cotización FX — Guarida del Gato') +
       p('En el sector de la Guarida, la facción con más tiles cotiza con ' +
@@ -802,6 +816,191 @@
         'borrado. Cada cliente descarta su progresión guardada al ' +
         'reconectar. Las cuentas, pagos y alineación no se tocan.') +
       '</div>';
+  }
+
+  function awEcoFxInfo() {
+    var wm = window.LaGrietaWorldMap;
+    var gatoQid = null;
+    try {
+      var places = wm && wm.clonePlaces ? wm.clonePlaces() : [];
+      for (var i = 0; i < places.length; i++) {
+        if (places[i].id === 'gato') {
+          gatoQid = wm.quadrantForPlace(places[i]);
+          break;
+        }
+      }
+    } catch (eFxFind) {}
+    var counts = {peronia: 0, chetoslovakia: 0, franjaDegrassa: 0};
+    if (gatoQid && AW.quadrants && AW.quadrants[gatoQid]) {
+      var tiles = awNormalizeTiles(gatoQid, AW.quadrants[gatoQid]);
+      (tiles || []).forEach(function (t) {
+        if (t && t.f && counts[t.f] != null) counts[t.f]++;
+      });
+    }
+    var keys = ['peronia', 'chetoslovakia', 'franjaDegrassa'];
+    var sorted = keys.slice().sort(function (a, b) {
+      return counts[b] - counts[a];
+    });
+    var bonus = counts[sorted[0]] > counts[sorted[1]] ?
+      Math.min(0.25, ((counts[sorted[0]] - counts[sorted[1]]) / 16) * 0.5) : 0;
+    return {
+      qid: gatoQid, counts: counts,
+      leader: counts[sorted[0]] > 0 ? sorted[0] : null,
+      bonus: bonus, keys: keys
+    };
+  }
+
+  function awRenderEconomiaInto() {
+    var host = document.getElementById('aw-economia-panel');
+    if (!host) return;
+    if (typeof window.LaGrietaMarket === 'undefined') {
+      // El tag estatico puede no estar si el SW sirvio un HTML viejo:
+      // cargar el catalogo bajo demanda y re-renderizar.
+      host.innerHTML = '<div class="admin-empty">Cargando catálogo de mercado…</div>';
+      try {
+        var scEco = document.createElement('script');
+        scEco.src = '../games/FPS/js/ui/market.js?v=6';
+        scEco.onload = function () { awRenderEconomiaInto(); };
+        document.head.appendChild(scEco);
+      } catch (eLoadMarket) {}
+      return;
+    }
+    var glyphs = {peronia: '\u20B1', chetoslovakia: 'C$', franjaDegrassa: 'G$'};
+    var infl = (AD.state && AD.state.influence) || null;
+    var vaults = (infl && infl.vault) || {};
+    function stat(labelTxt, valTxt) {
+      return '<div class="aw-cap-stat"><span>' + labelTxt +
+        '</span><strong>' + valTxt + '</strong></div>';
+    }
+    var statCards = adminFactions().map(function (f) {
+      var fk = f.key || f.id;
+      var isLeading = !!(infl && infl.leading === fk);
+      return '<div class="admin-panel aw-cap-card" style="--fc:' +
+        awFactionColor(fk) + '">' +
+        '<div class="aw-cap-head"><strong style="color:' +
+        awFactionColor(fk) + '">' + escapeHtmlAdmin(f.label || fk) +
+        '</strong>' +
+        (isLeading ? '<span class="aw-pill is-capital">Líder global</span>' : '') +
+        '</div><div class="aw-cap-stats">' +
+        stat('Influencia (tiles)',
+          infl ? (infl[fk] || 0) : '—') +
+        stat('Bóveda', infl ? (vaults[fk] || 0) + ' ' + (glyphs[fk] || '') : '—') +
+        '</div></div>';
+    }).join('');
+
+    var fx = awEcoFxInfo();
+    var fxRows = fx.keys.map(function (k) {
+      var rate = fx.leader === k ? (1 + fx.bonus) : 1;
+      return '<tr><td>' + escapeHtmlAdmin(awFactionLabel(k)) + '</td>' +
+        '<td class="aw-num">' + fx.counts[k] + '</td>' +
+        '<td class="aw-num">' + rate.toFixed(3) + '</td></tr>';
+    }).join('');
+    var fxPanel =
+      '<div class="admin-panel"><h3>Tipo de cambio · Guarida del Gato</h3>' +
+      '<p class="admin-note">Sector ' +
+      '<code>' + escapeHtmlAdmin(fx.qid || '—') + '</code>: la facción ' +
+      'con más tiles en simultáneo cotiza con bonus ' +
+      '<code>min(25%, (diferencia/16) × 0,5)</code>; el resto vale 1. ' +
+      'La fórmula vive en código (no editable acá).</p>' +
+      '<div class="aw-table-wrap"><table class="table table-sm aw-table">' +
+      '<thead><tr><th>Facción</th><th class="aw-num">Tiles en el sector</th>' +
+      '<th class="aw-num">Cotización</th></tr></thead><tbody>' + fxRows +
+      '</tbody></table></div></div>';
+
+    var markets = (window.LaGrietaMarket &&
+      window.LaGrietaMarket.MARKETS) || {};
+    var marketPanels = Object.keys(markets).map(function (fk) {
+      var def = markets[fk] || {};
+      var sell = def.sellPrices || {};
+      var offerRows = (def.offers || []).map(function (of) {
+        var detalle = of.kind === 'resource'
+          ? (of.amount + '× ' + of.resource)
+          : (of.recipeId || of.id);
+        return '<tr><td><code>' + escapeHtmlAdmin(of.id) + '</code></td>' +
+          '<td>' + escapeHtmlAdmin(detalle) + '</td>' +
+          '<td class="aw-num">N' + of.unlockLevel + '</td>' +
+          '<td class="aw-num"><input type="number" min="0" step="1" ' +
+          'class="form-control form-control-sm aw-eco-price" ' +
+          'id="aw-eco-offer-' + escapeHtmlAdmin(fk) + '-' +
+          escapeHtmlAdmin(of.id) + '" value="' + of.price + '"></td></tr>';
+      }).join('');
+      function sellInput(rk, labelTxt) {
+        return '<label class="aw-field"><span>' + labelTxt + '</span>' +
+          '<input type="number" min="0" step="1" ' +
+          'class="form-control form-control-sm" id="aw-eco-sell-' +
+          escapeHtmlAdmin(fk) + '-' + rk + '" value="' +
+          (sell[rk] != null ? sell[rk] : '') + '"></label>';
+      }
+      return '<div class="admin-panel aw-eco-market">' +
+        '<h3>' + escapeHtmlAdmin(def.name || fk) + ' · ' +
+        escapeHtmlAdmin(def.capital || '') + '</h3>' +
+        '<div class="aw-place-grid">' +
+        sellInput('wood', 'Compra madera') +
+        sellInput('stone', 'Compra piedra') +
+        sellInput('metal', 'Compra metal') +
+        '</div>' +
+        '<div class="aw-table-wrap"><table class="table table-sm aw-table">' +
+        '<thead><tr><th>Oferta</th><th>Detalle</th>' +
+        '<th class="aw-num">Nivel</th><th class="aw-num">Precio ' +
+        (glyphs[fk] || '') + '</th></tr></thead><tbody>' + offerRows +
+        '</tbody></table></div></div>';
+    }).join('');
+
+    host.innerHTML =
+      '<div class="aw-cap-grid">' + statCards + '</div>' +
+      fxPanel +
+      '<div class="admin-panel"><h3>Mercados y precios</h3>' +
+      '<p class="admin-note">Precios de compra (sellPrices) y de venta ' +
+      '(ofertas) por facción. Se guardan en ' +
+      '<code>economyConfig/markets</code> y el juego los aplica al ' +
+      'entrar al cuadrante; sin documento, rigen los defaults de código.' +
+      '</p></div>' +
+      '<div class="aw-eco-markets">' + marketPanels + '</div>' +
+      '<div class="aw-actions">' +
+      '<button type="button" class="btn btn-sm btn-primary" ' +
+      'id="aw-eco-save">Guardar precios</button>' +
+      '<span id="aw-eco-status" class="admin-toolbar-label aw-status"></span>' +
+      '</div>';
+  }
+
+  function awSaveEconomy() {
+    var status = document.getElementById('aw-eco-status');
+    function setSt(t) { if (status) status.textContent = t; }
+    var markets = (window.LaGrietaMarket &&
+      window.LaGrietaMarket.MARKETS) || {};
+    var factionsCfg = {};
+    Object.keys(markets).forEach(function (fk) {
+      var sell = {};
+      ['wood', 'stone', 'metal'].forEach(function (rk) {
+        var el = document.getElementById('aw-eco-sell-' + fk + '-' + rk);
+        var v = el ? Math.floor(Number(el.value)) : NaN;
+        if (isFinite(v) && v >= 0) sell[rk] = v;
+      });
+      var offers = {};
+      (markets[fk].offers || []).forEach(function (of) {
+        var el2 = document.getElementById(
+          'aw-eco-offer-' + fk + '-' + of.id);
+        var pv = el2 ? Math.floor(Number(el2.value)) : NaN;
+        if (isFinite(pv) && pv >= 0) offers[of.id] = pv;
+      });
+      factionsCfg[fk] = {sellPrices: sell, offers: offers};
+    });
+    setSt('Guardando precios…');
+    var user = null;
+    try { user = firebase.auth().currentUser; } catch (eAuthEco) {}
+    firebase.firestore().collection('economyConfig').doc('markets')
+      .set({
+        factions: factionsCfg,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedBy: user ? user.uid : null
+      }, {merge: true})
+      .then(function () {
+        setSt('Precios guardados. Entran en vigencia al próximo ' +
+          'ingreso al cuadrante.');
+      })
+      .catch(function (err) {
+        setSt('Error al guardar: ' + ((err && err.message) || err));
+      });
   }
 
   function awRenderCapitalsInto() {
@@ -1073,7 +1272,7 @@
     var svcP = p.services || {};
     var accP = p.teleporterAccess || {};
     var groupP = p.powerGroup || {};
-    var groupOptions = [['politico', 'Poder político'], ['religioso', 'La Fe'], ['comercial', 'El Comercio'], ['deportivo', 'El Deporte'], ['jubilados', 'Los Jubilados'], ['frontera', 'La Frontera'], ['picardia', 'La Picardía'], ['libertario', 'El Libertario'], ['militar', 'La Fuerza Militar'], ['capital', 'Capital de facción']].map(function (go) {
+    var groupOptions = [['politico', 'Poder político'], ['religioso', 'La Fe'], ['comercial', 'El Comercio'], ['deportivo', 'El Deporte y la Pasión'], ['jubilados', 'Los Jubilados'], ['frontera', 'La Frontera'], ['picardia', 'La Picardía'], ['libertario', 'El Libertario'], ['militar', 'La Fuerza Militar'], ['gremios', 'Los Gremios'], ['industria', 'La Industria Argentina'], ['agro', 'El Agro'], ['financiero', 'La Patria Financiera'], ['capital', 'Capital de facción']].map(function (go) {
       return '<option value="' + go[0] + '"' + (groupP.id === go[0] ? ' selected' : '') + '>' + go[1] + '</option>';
     }).join('') + (!groupP.id ? '<option value="" selected>Sin grupo</option>' : '');
     var regionOptions = [1, 2, 3].map(function (reg) {
@@ -1723,6 +1922,9 @@
       if (document.getElementById('aw-capitals-panel')) {
         awRenderCapitalsInto();
       }
+      if (document.getElementById('aw-economia-panel')) {
+        awRenderEconomiaInto();
+      }
       if (pageStatus) {
         pageStatus.textContent = 'Actualizado ' +
           adminFormatDate(new Date(data.generatedAt || Date.now()));
@@ -2182,6 +2384,10 @@
   $(document).on('click', '[data-aw-place-delete]', function () {
     var id = String($(this).attr('data-aw-place-delete') || '').trim();
     if (id) awDeletePlace(id);
+  });
+
+  $(document).on('click', '#aw-eco-save', function () {
+    awSaveEconomy();
   });
 
   $(document).on('click', '#ad-reset', function () {

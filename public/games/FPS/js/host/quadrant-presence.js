@@ -123,6 +123,12 @@
     pendingMeta: {},
     lastPub: { x: 0, y: 0, z: 0, yaw: 0, ts: 0 },
     lastSend: 0,
+    combatSeq: 0,
+    combatLast: {},
+    combatSeen: {},
+    combatSeqBySender: {},
+    combatLastHit: {},
+    combatPruneAt: 0,
     panelOpen: false,
     hinted: false
   };
@@ -375,6 +381,7 @@
       if (r.toolState >= 1 && body.ensureGunProp) {
         try { body.ensureGunProp(r.toolState === 2); } catch (eG) {}
       }
+      tagPresenceRemote(r, uid);
       state.remotes[uid] = r;
       ensureAnimLoop();
       return r;
@@ -429,6 +436,7 @@
       lastX: snap.x,
       lastZ: snap.z
     };
+    tagPresenceRemote(r, uid);
     state.remotes[uid] = r;
     ensureAnimLoop();
     return r;
@@ -592,6 +600,129 @@
     return 'quadrantPresence/' + qid + '/cells/' + cell + '/meta';
   }
 
+  function combatPath(qid, cell) {
+    return 'quadrantPresence/' + qid + '/cells/' + cell + '/combat';
+  }
+
+  function tagPresenceRemote(r, uid) {
+    try {
+      if (!r || !r.mesh) return;
+      r.mesh.userData = r.mesh.userData || {};
+      r.mesh.userData.isRemotePlayer = true;
+      r.mesh.userData.remoteUid = uid;
+      r.mesh.userData.presenceFree = true;
+    } catch (eTagP) {}
+  }
+
+  // Combate entre pares cercanos: eventos discretos (no stream). El
+  // tirador raycastea contra el remoto interpolado y solo avisa si
+  // hubo hit; la victima valida distancia/cooldown/dano y aplica.
+  function publishCombatEvent(targetUid, kind, weapon, dmg, reach) {
+    try {
+      if (!state.uid || !state.qid || !state.cell || inCoopRoom()) return false;
+      if (!targetUid || targetUid === state.uid) return false;
+      var nowP = Date.now();
+      var minGapP = kind === 'shot' ? 100 : 250;
+      if (nowP - (state.combatLast[kind] || 0) < minGapP) return false;
+      state.combatLast[kind] = nowP;
+      var database = db();
+      if (!database) return false;
+      var pp = (typeof player !== 'undefined' && player &&
+        player.container) ? player.container.position : null;
+      if (!pp) return false;
+      state.combatSeq++;
+      var capP = kind === 'shot' ? 20 : 32;
+      var payload = {
+        u: targetUid, k: kind,
+        w: String(weapon || '').slice(0, 14),
+        d: Math.max(1, Math.min(capP, Math.round(Number(dmg) || 1))),
+        t: nowP, s: state.combatSeq,
+        x: Math.round(pp.x * 10), y: Math.round(pp.y * 10),
+        z: Math.round(pp.z * 10),
+        r: Math.round((Number(reach) || 2.2) * 10) / 10
+      };
+      var cRef = database.ref(combatPath(state.qid, state.cell))
+        .child(state.uid);
+      cRef.push(payload).catch(function () {});
+      if (nowP - (state.combatPruneAt || 0) > 5000) {
+        state.combatPruneAt = nowP;
+        try {
+          cRef.orderByChild('t').endAt(nowP - 30000).once('value')
+            .then(function (snapOld) {
+              if (!snapOld) return;
+              snapOld.forEach(function (ch) {
+                try { ch.ref.remove(); } catch (eRm) {}
+              });
+            }).catch(function () {});
+        } catch (ePrune) {}
+      }
+      return true;
+    } catch (eCombatOut) { return false; }
+  }
+
+  function handleCombatEvent(senderUid, eventId, p) {
+    try {
+      if (!p || p.u !== state.uid) return;
+      var seenKey = senderUid + '/' + eventId;
+      if (state.combatSeen[seenKey]) return;
+      state.combatSeen[seenKey] = 1;
+      var seenKeys = Object.keys(state.combatSeen);
+      if (seenKeys.length > 400) {
+        for (var si2 = 0; si2 < 200; si2++) {
+          delete state.combatSeen[seenKeys[si2]];
+        }
+      }
+      var nowC = Date.now();
+      var ts = Math.floor(Number(p.t) || 0);
+      if (!ts || Math.abs(nowC - ts) > 6000) return;
+      var seqC = Math.floor(Number(p.s) || 0);
+      if (seqC <= (state.combatSeqBySender[senderUid] || 0)) return;
+      state.combatSeqBySender[senderUid] = seqC;
+      var kindC = String(p.k || '');
+      if (kindC !== 'shot' && kindC !== 'melee' && kindC !== 'tool') return;
+      var lk = senderUid + ':' + kindC;
+      var minGapC = kindC === 'shot' ? 90 : 220;
+      if (nowC - (state.combatLastHit[lk] || 0) < minGapC) return;
+      var remoteC = state.remotes[senderUid];
+      var senderFaction = remoteC && remoteC.faction ? remoteC.faction : null;
+      if (!senderFaction) {
+        var pendM = state.pendingMeta[senderUid];
+        senderFaction = pendM && pendM.f ? pendM.f : null;
+      }
+      var myFac = myFaction();
+      if (!senderFaction || !myFac || senderFaction === myFac) return;
+      var px = (typeof player !== 'undefined' && player &&
+        player.container) ? player.container.position : null;
+      if (!px) return;
+      var distC = Math.hypot(
+        Math.floor(Number(p.x) || 0) / 10 - px.x,
+        Math.floor(Number(p.z) || 0) / 10 - px.z);
+      var maxDistC = kindC === 'shot' ? 150 :
+        (Math.floor(Number(p.r) || 22) / 10 + 3.5);
+      if (distC > maxDistC) return;
+      var dmgC = Math.floor(Number(p.d) || 0);
+      if (dmgC <= 0) return;
+      var capC = kindC === 'shot' ? 20 : 32;
+      if (dmgC > capC) dmgC = capC;
+      state.combatLastHit[lk] = nowC;
+      if (typeof player !== 'undefined' && player &&
+          typeof player.takeDamage === 'function') {
+        player.takeDamage(dmgC, { preScaled: true, fromPlayer: true });
+      }
+    } catch (eCombatIn) {}
+  }
+
+  function collectPresenceHitMeshes() {
+    var out = [];
+    try {
+      Object.keys(state.remotes).forEach(function (uid) {
+        var r = state.remotes[uid];
+        if (r && r.mesh) out.push(r.mesh);
+      });
+    } catch (eCollect) {}
+    return out;
+  }
+
   function subscribeCell(cell) {
     if (state.cellSubs[cell] || !state.qid) return;
     var database = db();
@@ -624,6 +755,22 @@
         if (snap) delete state.pendingMeta[snap.key];
       });
     } catch (e2) { sub.metaRef = null; }
+    try {
+      sub.combatRef = database.ref(combatPath(state.qid, cell));
+      sub.combatSenders = {};
+      sub.combatRef.on('child_added', function (snap) {
+        if (!snap || snap.key === state.uid) return;
+        var senderUid = snap.key;
+        if (sub.combatSenders[senderUid]) return;
+        var sRef = sub.combatRef.child(senderUid);
+        sub.combatSenders[senderUid] = sRef;
+        sRef.on('child_added', function (evSnap) {
+          if (evSnap) {
+            handleCombatEvent(senderUid, evSnap.key, evSnap.val());
+          }
+        });
+      });
+    } catch (e3) { sub.combatRef = null; }
     state.cellSubs[cell] = sub;
   }
 
@@ -632,6 +779,14 @@
     if (!sub) return;
     try { if (sub.playersRef) sub.playersRef.off(); } catch (e) {}
     try { if (sub.metaRef) sub.metaRef.off(); } catch (e2) {}
+    try {
+      if (sub.combatSenders) {
+        Object.keys(sub.combatSenders).forEach(function (sk) {
+          try { sub.combatSenders[sk].off(); } catch (eSk) {}
+        });
+      }
+      if (sub.combatRef) sub.combatRef.off();
+    } catch (e3) {}
     delete state.cellSubs[cell];
   }
 
@@ -1210,7 +1365,9 @@
       refreshPresencePanel();
       return c;
     },
-    toggleConfigPanel: function (force) { togglePresencePanel(force); }
+    toggleConfigPanel: function (force) { togglePresencePanel(force); },
+    collectHitMeshes: collectPresenceHitMeshes,
+    reportHit: publishCombatEvent
   };
 
   boot();

@@ -151,6 +151,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('lujania', {
       label: 'Lujania · Basílica de Nuestra Señora de Luján (neogótico)',
+      powerGroupId: 'religioso',
       footprint: { w: 16, d: 18, h: 24 },
       mount: mount
     });

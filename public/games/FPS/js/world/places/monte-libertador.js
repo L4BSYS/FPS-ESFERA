@@ -181,6 +181,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('monte-libertador', {
       label: 'Complejo Multimodal de Transporte · hidrovía, ferrocarril y puerto',
+      powerGroupId: 'gremios',
       footprint: { w: 30, d: 24, h: 16 },
       mount: mount
     });

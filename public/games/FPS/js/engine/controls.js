@@ -517,7 +517,9 @@
           case TOOLS.HAMMER: {
               const labNoCraft = (typeof combatLabBlocksCraft === 'function' && combatLabBlocksCraft());
               const npc = (typeof player.lookAtHostileNpc === 'function')
-                  ? player.lookAtHostileNpc(stats.reach)
+                  ? (player.lookAtHostileNpc(stats.reach) ||
+                     (typeof player.lookAtPresenceRemote === 'function'
+                      ? player.lookAtPresenceRemote(stats.reach) : null))
                   : null;
               if (npc || labNoCraft) {
                   player.meleeAttack(stats.damage, stats.reach);

@@ -99,6 +99,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('base-argentek', {
       label: 'Base Argentek · fuerza militar de Argenlandia (hangar, torre y radar)',
+      powerGroupId: 'militar',
       footprint: { w: 24, d: 19, h: 11 },
       mount: mount
     });

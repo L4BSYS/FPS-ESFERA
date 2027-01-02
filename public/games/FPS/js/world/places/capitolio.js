@@ -178,6 +178,7 @@
   if (global.LaGrietaPlaceMonuments) {
     global.LaGrietaPlaceMonuments.register('capitolio', {
       label: 'El Capitolio · Palacio del Congreso de la Nación Argentina (academicismo italiano)',
+      powerGroupId: 'politico',
       footprint: { w: 20, d: 14, h: 24 },
       mount: mount
     });

@@ -748,6 +748,17 @@
           } else if (typeof meleeCollectPlayerTargets === 'function') {
               meleeCollectPlayerTargets(targets);
           }
+          if (isPlayerAtk) {
+              try {
+                  if (typeof LaGrietaQuadrantPresence !== 'undefined' &&
+                      LaGrietaQuadrantPresence.collectHitMeshes) {
+                      var pMeshesM = LaGrietaQuadrantPresence.collectHitMeshes();
+                      for (var pm2 = 0; pm2 < pMeshesM.length; pm2++) {
+                          targets.push(pMeshesM[pm2]);
+                      }
+                  }
+              } catch (e) {}
+          }
           // Faction anchors: player any alive; NPC only enemy-faction
           try {
               if (typeof meleeCollectFactionAnchorTargets === 'function') {
@@ -763,12 +774,18 @@
                   : { npc: null, hitPlayer: false };
               let npc = id.npc;
               let hitPlayer = id.hitPlayer;
+              let hitPresenceUid = null;
               if (!npc && !hitPlayer) {
                   // Fallback walk if helper missing / pre-NPC-class edge
                   let obj = hits[i].object;
                   while (obj) {
                       if (obj.userData && obj.userData.parentCharacter instanceof NPC) {
                           npc = obj.userData.parentCharacter;
+                          break;
+                      }
+                      if (obj.userData && obj.userData.presenceFree &&
+                          obj.userData.remoteUid) {
+                          hitPresenceUid = obj.userData.remoteUid;
                           break;
                       }
                       if (typeof player !== 'undefined' && player &&
@@ -785,6 +802,19 @@
 
               if (isPlayerAtk && npc && npc.health > 0) {
                   this._applyStrikeToTarget(npc, hits[i].point, p);
+                  hitSomething = true;
+                  break;
+              }
+              if (isPlayerAtk && hitPresenceUid) {
+                  try {
+                      if (typeof LaGrietaQuadrantPresence !== 'undefined' &&
+                          LaGrietaQuadrantPresence.reportHit) {
+                          LaGrietaQuadrantPresence.reportHit(
+                              hitPresenceUid,
+                              p.fists ? 'melee' : 'tool',
+                              p.tool || 'hands', p.damage, p.reach);
+                      }
+                  } catch (e) {}
                   hitSomething = true;
                   break;
               }

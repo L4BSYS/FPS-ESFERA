@@ -154,7 +154,19 @@
                   }
               }
           } catch (e) {}
-          objectsToCheck.push(...placedBlocks);
+          // Presencia libre (sin coop): meshes de remotos como blanco
+        if (!isEnemyBullet && !this.cosmetic) {
+            try {
+                if (typeof LaGrietaQuadrantPresence !== 'undefined' &&
+                    LaGrietaQuadrantPresence.collectHitMeshes) {
+                    var pMeshesB = LaGrietaQuadrantPresence.collectHitMeshes();
+                    for (var pb2 = 0; pb2 < pMeshesB.length; pb2++) {
+                        objectsToCheck.push(pMeshesB[pb2]);
+                    }
+                }
+            } catch (e) {}
+        }
+        objectsToCheck.push(...placedBlocks);
 
           const hits = bulletRay.intersectObjects(objectsToCheck, true); // Recursive check
 
@@ -344,6 +356,16 @@
 
       hitRemotePlayer(uid, hitPosition) {
           if (!uid) return;
+          try {
+              const isCoopRemote = (typeof remotes !== 'undefined' &&
+                  remotes && remotes[uid]);
+              if (!isCoopRemote && this.owner !== 'enemy' &&
+                  typeof LaGrietaQuadrantPresence !== 'undefined' &&
+                  LaGrietaQuadrantPresence.reportHit) {
+                  LaGrietaQuadrantPresence.reportHit(
+                      uid, 'shot', 'pistol', this.damage || 15, 0);
+              }
+          } catch (e) {}
           try {
               if (typeof onlineHostDamagePlayer === 'function' &&
                   typeof ONLINE !== 'undefined' && ONLINE.isHost) {

@@ -959,6 +959,37 @@
     });
   }
 
+  // Overrides de precios desde economyConfig/markets (admin Economia):
+  // sellPrices por recurso y precio por oferta id. {} = defaults de codigo.
+  function applyPriceOverrides(cfg) {
+    if (!cfg || !cfg.factions || typeof cfg.factions !== 'object') return 0;
+    var applied = 0;
+    Object.keys(cfg.factions).forEach(function (fk) {
+      var def = MARKET_DEFS[fk];
+      var src = cfg.factions[fk];
+      if (!def || !src || typeof src !== 'object') return;
+      if (src.sellPrices) {
+        ['wood', 'stone', 'metal'].forEach(function (rk) {
+          var v = Math.floor(Number(src.sellPrices[rk]));
+          if (isFinite(v) && v >= 0 && v <= 100000) {
+            def.sellPrices[rk] = v;
+            applied++;
+          }
+        });
+      }
+      if (src.offers && def.offers) {
+        def.offers.forEach(function (of) {
+          var pv = Math.floor(Number(src.offers[of.id]));
+          if (isFinite(pv) && pv >= 0 && pv <= 100000) {
+            of.price = pv;
+            applied++;
+          }
+        });
+      }
+    });
+    return applied;
+  }
+
   global.LaGrietaMarket = {
     CURRENCIES: CURRENCY_META,
     MARKETS: MARKET_DEFS,
@@ -973,7 +1004,8 @@
     buy: buyOffer,
     sell: sellResource,
     summary: marketSummary,
-    offers: marketOfferList
+    offers: marketOfferList,
+    applyPriceOverrides: applyPriceOverrides
   };
 
   global.toggleMarket = toggleMarket;
